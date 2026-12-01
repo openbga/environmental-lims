@@ -76,11 +76,23 @@ backup_dir="/path/to/private/backups/roots-$(date -u +%Y%m%dT%H%M%SZ)"
 python manage.py backup_with_inventory --output "$backup_dir"
 ```
 
-A successful run creates `database.dump` (a custom-format archive), `source-files.json`
-(the verified file inventory), `source-records.json` (the recovery record summary) and
-`source-triggers.json` (the history trigger inventory) from one PostgreSQL snapshot.
-Check the exit status, then encrypt and retain all four files together. An interrupted run can leave a private directory with partial output.
-Retry with a fresh path.
+The default creates a single custom-format archive at `database.dump`. For a larger
+database, add `--jobs 4` to dump up to four tables at once. With more than one job,
+`database.dump` is a directory. Choose the job count to fit the server's capacity.
+Four jobs use six source connections in total, including the dump leader and the
+application connection that holds the snapshot. [PostgreSQL 17 parallel dumps](https://www.postgresql.org/docs/17/app-pgdump.html)
+
+Both modes save `source-files.json` (verified file inventory), `source-records.json`
+(recovery record summary) and `source-triggers.json` (history trigger inventory) from
+the archive's snapshot. Check the exit status, then encrypt and retain the entire backup
+directory, including every file inside a directory archive. An interrupted run can
+leave partial output. Retry with a fresh path.
+
+On macOS a parallel dump uses a private temporary connection file named
+`openbga-backup-service-*` in the backup user's temporary directory. It can contain
+database credentials. The command removes it on normal exit and on handled errors. If
+the process is killed, check for a file left by that run and remove it once its workers
+have stopped.
 
 To verify the backup, [create an empty restore database](#restore-into-an-isolated-database)
 and set `TARGET_URL` to its connection string. Run the source application against that copy.
@@ -95,8 +107,9 @@ pg_restore --dbname="${TARGET_URL:?Set TARGET_URL to the empty restore database}
 
 #### Parallel directory-format dumps
 
-To take a parallel directory-format dump, use the following two-terminal procedure. Supply the same
-password-free `SOURCE_URL` in both terminals.
+Use `backup_with_inventory --jobs` as described above for a parallel dump with all three
+inventories. If you manage the dump and file check separately, you can still share a
+snapshot between them. Supply the same password-free `SOURCE_URL` in both terminals.
 
 In the first terminal, run `psql -X --dbname="$SOURCE_URL"` and export a snapshot:
 

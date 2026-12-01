@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from hashlib import sha256
 from io import StringIO
 from tempfile import TemporaryFile
+from types import SimpleNamespace
 
 import pytest
 from django.core.management import call_command
@@ -112,8 +113,44 @@ def test_dump_service_uses_selected_multihost_endpoint():
     }
 
 
+@pytest.mark.parametrize("working_directory", [None, b"/original"], ids=["serial", "parallel"])
+def test_dump_service_preserves_connection_paths(monkeypatch, working_directory):
+    params = {
+        b"sslrootcert": b"system",
+        b"passfile": b"connection/../pgpass",
+        b"sslcert": b"",
+        b"sslcrl": b"/trust/client.crl",
+        b"sslkey": b"engine:key",
+    }
+    options = [
+        SimpleNamespace(keyword=key, val=value, envvar=None) for key, value in params.items()
+    ]
+    raw_connection = SimpleNamespace(
+        pgconn=SimpleNamespace(host=None, hostaddr=None, port=None, password=None, info=options)
+    )
+    monkeypatch.setenv("SSL_CERT_FILE", "trust/lab:ca.pem")
+    monkeypatch.setenv("SSL_CERT_DIR", ":trust/certs::/trust/certs:other:")
+
+    with TemporaryFile() as service_file:
+        env = backup_with_inventory._dump_service_file(
+            raw_connection, service_file, working_directory=working_directory
+        )
+        next(service_file)
+        service_params = dict(line.rstrip(b"\n").split(b"=", 1) for line in service_file)
+
+    prefix = b"/original/" if working_directory else b""
+    assert env[b"SSL_CERT_FILE"] == prefix + b"trust/lab:ca.pem"
+    assert env[b"SSL_CERT_DIR"] == b":".join(
+        (b"", prefix + b"trust/certs", b"", b"/trust/certs", prefix + b"other", b"")
+    )
+    assert service_params == params | {b"passfile": prefix + params[b"passfile"]}
+
+
 @pytest.mark.django_db(transaction=True)
-def test_backup_pairs_dump_and_inventory_at_export_time(staff, tmp_path, monkeypatch, pg_restore):
+@pytest.mark.parametrize("jobs", [[], ["--jobs", "2"]], ids=["default-serial", "parallel"])
+def test_backup_pairs_dump_and_inventory_at_export_time(
+    staff, tmp_path, monkeypatch, pg_restore, jobs
+):
     uploader = staff("synthetic-backup-uploader", "admin")
     original = _create_logo(uploader, "synthetic-before-snapshot.png")
     later_filename = "synthetic-after-snapshot.png"
@@ -147,7 +184,7 @@ def test_backup_pairs_dump_and_inventory_at_export_time(staff, tmp_path, monkeyp
 
     monkeypatch.setattr(backup_with_inventory, "_exported_snapshot", export_then_commit)
     output = tmp_path / "backup"
-    call_command("backup_with_inventory", "--output", str(output))
+    call_command("backup_with_inventory", "--output", str(output), *jobs)
 
     assert stat.S_IMODE(output.stat().st_mode) == 0o700
     assert {path.name for path in output.iterdir()} == {
@@ -156,7 +193,7 @@ def test_backup_pairs_dump_and_inventory_at_export_time(staff, tmp_path, monkeyp
         "source-records.json",
         "source-triggers.json",
     }
-    assert all(stat.S_IMODE(path.stat().st_mode) == 0o600 for path in output.iterdir())
+    assert all(stat.S_IMODE(path.stat().st_mode) == 0o600 for path in output.glob("*.json"))
     inventory = json.loads((output / "source-files.json").read_text(encoding="utf-8"))
     assert inventory["version"] == 1
     assert inventory == before
@@ -168,8 +205,15 @@ def test_backup_pairs_dump_and_inventory_at_export_time(staff, tmp_path, monkeyp
     call_command("verify_history_triggers", "--compare", str(output / "source-triggers.json"))
 
     dump = output / "database.dump"
-    with dump.open("rb") as archive:
-        assert archive.read(5) == b"PGDMP"
+    if jobs:
+        assert dump.is_dir()
+        assert stat.S_IMODE(dump.stat().st_mode) == 0o700
+        assert (dump / "toc.dat").is_file()
+        assert all(stat.S_IMODE(path.stat().st_mode) == 0o600 for path in dump.iterdir())
+    else:
+        assert stat.S_IMODE(dump.stat().st_mode) == 0o600
+        with dump.open("rb") as archive:
+            assert archive.read(5) == b"PGDMP"
     restore_sql = subprocess.run(
         [pg_restore, "--data-only", "--table=core_lablogo", "--file=-", str(dump)],
         check=True,
@@ -182,6 +226,22 @@ def test_backup_pairs_dump_and_inventory_at_export_time(staff, tmp_path, monkeyp
     assert later_filename not in restore_sql
     assert connection.get_autocommit()
     assert _live_inventory()["categories"]["Laboratory logos"]["count"] == 2
+
+
+@pytest.mark.parametrize(
+    "jobs, message",
+    [
+        ("0", "positive integer"),
+        ("-1", "positive integer"),
+        ("two", "invalid int value"),
+        (str(2**31), "cannot exceed"),
+    ],
+)
+def test_backup_rejects_invalid_jobs_before_creating_output(tmp_path, jobs, message):
+    output = tmp_path / "backup"
+    with pytest.raises(CommandError, match=message):
+        call_command("backup_with_inventory", "--jobs", jobs, "--output", str(output))
+    assert not output.exists()
 
 
 @pytest.mark.parametrize("existing", ["directory", "file", "dangling symlink"])
@@ -239,7 +299,8 @@ def test_backup_resolves_parent_after_following_symlink(tmp_path, monkeypatch):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_backup_removes_partial_dump_without_exposing_diagnostics(tmp_path, monkeypatch):
+@pytest.mark.parametrize("jobs", [1, 2], ids=["serial", "parallel"])
+def test_backup_removes_partial_dump_without_exposing_diagnostics(tmp_path, monkeypatch, jobs):
     fake_dump = tmp_path / "pg_dump"
     server_major = connection.pg_version // 10000
     fake_dump.write_text(
@@ -249,6 +310,14 @@ def test_backup_removes_partial_dump_without_exposing_diagnostics(tmp_path, monk
         "    exit 0\n"
         "fi\n"
         'printf "dump called" > "$0.attempted"\n'
+        'for arg in "$@"; do\n'
+        '    case "$arg" in\n'
+        '        --jobs=2) printf " with 2 jobs" >> "$0.attempted" ;;\n'
+        "        --file=*)\n"
+        '            mkdir "${arg#--file=}" || exit 2\n'
+        '            printf "PGDMP partial archive" > "${arg#--file=}/toc.dat" ;;\n'
+        "    esac\n"
+        "done\n"
         "printf 'PGDMP partial archive'\n"
         "printf 'synthetic private diagnostic' >&2\n"
         "exit 1\n",
@@ -256,17 +325,90 @@ def test_backup_removes_partial_dump_without_exposing_diagnostics(tmp_path, monk
     )
     fake_dump.chmod(0o700)
     monkeypatch.setenv("PATH", str(tmp_path), prepend=os.pathsep)
+    monkeypatch.setattr(backup_with_inventory.tempfile, "tempdir", str(tmp_path))
     output = tmp_path / "backup"
     stdout, stderr = StringIO(), StringIO()
 
     with pytest.raises(CommandError, match="pg_dump failed") as error:
-        call_command("backup_with_inventory", output=str(output), stdout=stdout, stderr=stderr)
+        call_command(
+            "backup_with_inventory", output=str(output), jobs=jobs, stdout=stdout, stderr=stderr
+        )
 
     assert "synthetic private diagnostic" not in str(error.value)
     assert "synthetic private diagnostic" not in stdout.getvalue() + stderr.getvalue()
     attempted = tmp_path / "pg_dump.attempted"
-    assert attempted.read_text(encoding="ascii") == "dump called"
+    assert attempted.read_text(encoding="ascii") == (
+        "dump called with 2 jobs" if jobs == 2 else "dump called"
+    )
     assert set(tmp_path.iterdir()) == {fake_dump, attempted, output}
+    assert list(output.iterdir()) == []
+    assert connection.get_autocommit()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_parallel_dump_stays_in_open_output_after_parent_symlink_changes(
+    tmp_path, monkeypatch, pg_restore
+):
+    physical_parent = tmp_path / "physical-parent"
+    physical_parent.mkdir()
+    alternate_parent = tmp_path / "alternate-parent"
+    alternate_parent.mkdir()
+    symlink = tmp_path / "link"
+    symlink.symlink_to(physical_parent, target_is_directory=True)
+    original_dump = backup_with_inventory._dump_database
+
+    def retarget_before_dump(*args, **kwargs):
+        symlink.unlink()
+        symlink.symlink_to(alternate_parent, target_is_directory=True)
+        original_dump(*args, **kwargs)
+
+    monkeypatch.setattr(backup_with_inventory, "_dump_database", retarget_before_dump)
+
+    call_command("backup_with_inventory", output=str(symlink / "backup"), jobs=2)
+
+    assert (physical_parent / "backup" / "database.dump" / "toc.dat").is_file()
+    assert (physical_parent / "backup" / "source-files.json").is_file()
+    assert list(alternate_parent.iterdir()) == []
+
+
+@pytest.mark.django_db(transaction=True)
+def test_parallel_dump_does_not_replace_existing_archive_directory(tmp_path, monkeypatch):
+    output = tmp_path / "backup"
+    final = output / "database.dump"
+
+    def write_staged_dump_and_create_destination(snapshot, *, jobs, directory):
+        staged = output / ".database.dump.partial" / "database.dump"
+        staged.mkdir()
+        (staged / "toc.dat").write_bytes(b"PGDMP synthetic archive")
+        final.mkdir()
+
+    monkeypatch.setattr(
+        backup_with_inventory, "_dump_database", write_staged_dump_and_create_destination
+    )
+
+    with pytest.raises(CommandError, match="Could not write the paired backup"):
+        call_command("backup_with_inventory", output=str(output), jobs=2)
+
+    assert list(output.iterdir()) == [final]
+    assert list(final.iterdir()) == []
+    assert connection.get_autocommit()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_parallel_dump_sync_failure_discards_partial_backup(tmp_path, monkeypatch, pg_restore):
+    output = tmp_path / "backup"
+    sync = os.fsync
+
+    def fail_toc_sync(fd):
+        if stat.S_ISREG(os.fstat(fd).st_mode) and os.pread(fd, 5, 0) == b"PGDMP":
+            raise OSError("synthetic archive sync failure")
+        sync(fd)
+
+    monkeypatch.setattr(backup_with_inventory.os, "fsync", fail_toc_sync)
+
+    with pytest.raises(CommandError, match="Could not write the paired backup"):
+        call_command("backup_with_inventory", output=str(output), jobs=2)
+
     assert list(output.iterdir()) == []
     assert connection.get_autocommit()
 
