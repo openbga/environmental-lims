@@ -10,6 +10,7 @@ from django.db import connection, router, transaction
 from psycopg import Error as PsycopgError
 
 from core.management.commands._stored_file_manifest import _unique_keys
+from core.management.commands._verification_snapshot import add_snapshot_argument, imported_snapshot
 
 _MAX_INVENTORY_BYTES = 256 * 1024
 _IDENTIFIER = re.compile(r"[^\x00\ud800-\udfff]{1,63}")
@@ -71,10 +72,10 @@ def _app_tables():
     )
 
 
-def _read_triggers(app_tables):
+def _read_triggers(app_tables, snapshot):
     try:
-        fresh = connection.get_autocommit()
-        with transaction.atomic():
+        fresh = snapshot is None and connection.get_autocommit()
+        with imported_snapshot(snapshot), transaction.atomic():
             with connection.cursor() as cursor:
                 if fresh:
                     cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
@@ -175,6 +176,7 @@ class Command(BaseCommand):
     requires_system_checks = []
 
     def add_arguments(self, parser):
+        add_snapshot_argument(parser)
         parser.add_argument(
             "--compare", metavar="PATH", help="Compare a saved version 1 inventory."
         )
@@ -186,7 +188,7 @@ class Command(BaseCommand):
         app_tables = _app_tables()
         path = options["compare"]
         expected = _load_triggers(path, set(app_tables)) if path is not None else None
-        actual = _read_triggers(app_tables)
+        actual = _read_triggers(app_tables, options["snapshot"])
         if expected is not None:
             differences = list(_differences(expected, actual))
             if differences:

@@ -3001,31 +3001,17 @@ def test_compare_manifest_json_emits_no_result_when_scan_is_interrupted(
     assert "synthetic private database diagnostics" not in diagnostics
 
 
-@contextmanager
-def _exported_snapshot():
-    exporter = connection.copy()
-    try:
-        exporter.set_autocommit(False)
-        with exporter.cursor() as cursor:
-            cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-            cursor.execute("SELECT pg_catalog.pg_export_snapshot()")
-            (snapshot,) = cursor.fetchone()
-        yield snapshot
-    finally:
-        exporter.close()
-
-
 @pytest.mark.django_db(transaction=True)
-def test_migration_preflight_uses_the_exported_snapshot():
+def test_migration_preflight_uses_the_exported_snapshot(export_snapshot):
     recorder = MigrationRecorder(connection)
     reference = _verification_output(*MANIFEST_FORMAT)
     try:
-        with _exported_snapshot() as snapshot:
+        with export_snapshot() as snapshot:
             recorder.record_applied(*UNKNOWN_MIGRATION)
             assert _verification_output(*MANIFEST_FORMAT, "--snapshot", snapshot) == reference
         _assert_migration_preflight_failure(*MANIFEST_FORMAT, unknown=1)
 
-        with _exported_snapshot() as snapshot:
+        with export_snapshot() as snapshot:
             recorder.record_unapplied(*UNKNOWN_MIGRATION)
             _assert_migration_preflight_failure(*MANIFEST_FORMAT, "--snapshot", snapshot, unknown=1)
         assert _verification_output(*MANIFEST_FORMAT) == reference
@@ -3069,10 +3055,10 @@ def test_standalone_scan_excludes_files_committed_between_categories(staff, outp
 
 
 @pytest.mark.django_db(transaction=True)
-def test_compare_manifest_uses_the_exported_snapshot(staff, tmp_path):
+def test_compare_manifest_uses_the_exported_snapshot(staff, tmp_path, export_snapshot):
     reference = _write_reference_manifest(tmp_path)
 
-    with _exported_snapshot() as snapshot:
+    with export_snapshot() as snapshot:
         _lab_logo(staff("snapshot-uploader", "admin")).save()
         output = _verification_output("--compare-manifest", str(reference), "--snapshot", snapshot)
         assert "match" in output.lower()
@@ -3082,7 +3068,7 @@ def test_compare_manifest_uses_the_exported_snapshot(staff, tmp_path):
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("output_format", OUTPUT_FORMATS, ids=OUTPUT_FORMAT_IDS)
-def test_snapshot_verifies_committed_files_at_export_time(staff, output_format):
+def test_snapshot_verifies_committed_files_at_export_time(staff, output_format, export_snapshot):
     uploader = staff("snapshot-uploader", "admin")
     logo_fields = {"uploaded_by": uploader, "content_type": "image/png", "width": 8, "height": 8}
     LabLogo.objects.create(image=PNG, sha256=sha256(PNG).hexdigest(), size=len(PNG), **logo_fields)
@@ -3096,7 +3082,7 @@ def test_snapshot_verifies_committed_files_at_export_time(staff, output_format):
             assert cursor.fetchone() == ("on",)
         return execute(query, params, many, context)
 
-    with _exported_snapshot() as snapshot:
+    with export_snapshot() as snapshot:
         later = PNG + b" committed after export"
         LabLogo.objects.create(
             image=later, sha256=sha256(later).hexdigest(), size=len(later), **logo_fields
@@ -3109,8 +3095,8 @@ def test_snapshot_verifies_committed_files_at_export_time(staff, output_format):
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("output_format", OUTPUT_FORMATS, ids=OUTPUT_FORMAT_IDS)
-def test_expired_snapshot_fails_without_an_inventory(output_format):
-    with _exported_snapshot() as snapshot:
+def test_expired_snapshot_fails_without_an_inventory(output_format, export_snapshot):
+    with export_snapshot() as snapshot:
         pass
 
     stdout, stderr = StringIO(), StringIO()
@@ -3142,12 +3128,12 @@ def test_malformed_snapshot_fails_without_an_inventory(snapshot):
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("caller_transaction", ["django", "psycopg"])
-def test_snapshot_does_not_reuse_caller_transaction(caller_transaction):
+def test_snapshot_does_not_reuse_caller_transaction(caller_transaction, export_snapshot):
     connection.ensure_connection()
     begin = (
         transaction.atomic if caller_transaction == "django" else connection.connection.transaction
     )
-    with _exported_snapshot() as snapshot, begin():
+    with export_snapshot() as snapshot, begin():
         stdout, stderr = StringIO(), StringIO()
         with pytest.raises(CommandError, match="requires a fresh PostgreSQL transaction"):
             call_command("verify_stored_files", snapshot=snapshot, stdout=stdout, stderr=stderr)
