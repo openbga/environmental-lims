@@ -6,6 +6,18 @@ What was added or changed in OpenBGA Environmental LIMS, newest first. Changes a
 grouped by the calendar month they were merged in and ranked from high to low impact.
 The same list is shown in the application under What's new.
 
+## December 2026 (2026-12-01)
+
+### Medium impact
+
+- **Added:** Check history protections after restoring a backup (2026-12-01, Backup and recovery)
+
+  Deployers can check whether a restored database has the same history triggers as the source. The comparison identifies missing and additional triggers, changes to their definitions or functions, and changes to when they fire.
+
+  Technical notes:
+
+  > New paired backups include source-triggers.json. Before upgrading the restored database, run python manage.py verify_history_triggers --compare /path/to/backup/source-triggers.json. A difference causes the command to exit unsuccessfully.
+
 ## November 2026 (2026-11-11 to 2026-11-27)
 
 ### High impact

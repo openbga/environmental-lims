@@ -68,7 +68,8 @@ On a Linux or macOS backup host, install the source application and put PostgreS
 `pg_dump` on `PATH`. The web image does not include PostgreSQL client tools. Point
 `DATABASE_URL` at the source database. Use your usual PostgreSQL password file.
 Choose a new directory inside an existing private backup location outside the checkout.
-Run between deployments so the schema stays stable. Staff can continue entering records.
+Run between deployments and keep the schema, triggers and their functions unchanged until
+the backup finishes. Staff can continue entering records.
 
 ```sh
 backup_dir="/path/to/private/backups/roots-$(date -u +%Y%m%dT%H%M%SZ)"
@@ -76,9 +77,9 @@ python manage.py backup_with_inventory --output "$backup_dir"
 ```
 
 A successful run creates `database.dump` (a custom-format archive), `source-files.json`
-(the verified file inventory) and `source-records.json` (the recovery record summary)
-from one PostgreSQL snapshot. Check the exit status, then encrypt and retain all three
-files together. An interrupted run can leave a private directory with partial output.
+(the verified file inventory), `source-records.json` (the recovery record summary) and
+`source-triggers.json` (the history trigger inventory) from one PostgreSQL snapshot.
+Check the exit status, then encrypt and retain all four files together. An interrupted run can leave a private directory with partial output.
 Retry with a fresh path.
 
 To verify the backup, [create an empty restore database](#restore-into-an-isolated-database)
@@ -88,7 +89,8 @@ and set `TARGET_URL` to its connection string. Run the source application agains
 pg_restore --dbname="${TARGET_URL:?Set TARGET_URL to the empty restore database}" \
   --single-transaction --exit-on-error --no-owner --no-privileges "$backup_dir/database.dump" &&
   DATABASE_URL="$TARGET_URL" python manage.py verify_stored_files --compare-manifest "$backup_dir/source-files.json" &&
-  DATABASE_URL="$TARGET_URL" python manage.py verify_backup_records --compare "$backup_dir/source-records.json"
+  DATABASE_URL="$TARGET_URL" python manage.py verify_backup_records --compare "$backup_dir/source-records.json" &&
+  DATABASE_URL="$TARGET_URL" python manage.py verify_history_triggers --compare "$backup_dir/source-triggers.json"
 ```
 
 #### Parallel directory-format dumps
@@ -183,8 +185,18 @@ union all select 'issued_invoices', count(*), max(id)::text from commercial_issu
 
 1. `python manage.py migrate --check` exits successfully (no unapplied migrations).
 2. The restored record summary matches the source summary saved with the backup.
-3. Immutability triggers match the source (run on both and diff the output):
-   `select tgrelid::regclass, tgname from pg_trigger where not tgisinternal and tgname like '%immutable%' order by 1, 2`
+3. Compare history triggers against the source before upgrading. Use the same application
+   version, PostgreSQL 17 and schema names on both sides. For a paired backup, run
+   `python manage.py verify_history_triggers --compare /path/to/backup/source-triggers.json`.
+   It names missing, additional and changed triggers. For each trigger ending in
+   `_immutable` on an application table, it compares the firing mode and fingerprints of
+   the trigger definition and its directly called function. A match means the restored definitions and
+   modes agree with the source, including any protection already disabled there. The
+   rehearsal separately exercises history protections on disposable records.
+   For a separately managed backup, run `python manage.py verify_history_triggers > source-triggers.json`
+   on the source while its schema is stable through the dump. Older backups can still use
+   the file and record comparisons for which they have references. A trigger comparison
+   needs an inventory captured from the source at backup time.
 4. Run `python manage.py verify_stored_files` on the restored database. This read-only check
    first compares the recorded migrations with those known to the running application. If it
    reports unapplied or unknown migrations, check the database connection and the application

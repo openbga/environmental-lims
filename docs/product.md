@@ -228,6 +228,11 @@ of audit events, custody events, result revisions, report versions, report files
 invoices from that snapshot. For each group except report files it records the greatest
 primary key. On the restored copy a deployer can compare these figures before upgrading.
 Any difference must identify the affected group and fail the comparison.
+With the schema stable during backup, the same command captures the database triggers
+that protect history on application tables.
+A deployer can compare their firing modes and the definitions of the triggers and their
+directly called functions after restoring. The check must name missing, added and changed
+triggers and leave laboratory records untouched.
 For separately managed dumps,
 the source inventory can also read an exported PostgreSQL snapshot. Files
 committed after that snapshot are excluded from both. An unavailable snapshot must cause
