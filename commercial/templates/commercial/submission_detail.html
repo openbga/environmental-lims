@@ -15,6 +15,7 @@ Accepting opens an order in intake only. Physical receipt is recorded per sample
 {% endpage_meta %}{% endblock %}
 {% block page_actions %}
 <a class="btn btn-outline-secondary" href="{% url 'commercial:submission-labels' submission.pk %}">{% icon name="printer" %}Planned bottle labels</a>
+<a class="btn btn-outline-secondary" href="{% url 'commercial:submission-custody-sheet' submission.pk snap.number %}">{% icon name="download" %}Download paper custody sheet</a>
 {% if awaiting %}
 {% url 'commercial:submission-accept' submission.pk as accept_url %}{% post_button action=accept_url label="Accept into intake" variant="primary" fields=accept_form %}
 {% endif %}

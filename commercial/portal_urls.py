@@ -1,5 +1,6 @@
 from django.urls import path
 
+from . import custody_views
 from . import portal_views as views
 
 app_name = "client_commercial"
@@ -11,6 +12,11 @@ urlpatterns = [
     path("submissions/", views.submission_list, name="submission-list"),
     path("submissions/new/", views.submission_create, name="submission-create"),
     path("submissions/<int:pk>/", views.submission_detail, name="submission-detail"),
+    path(
+        "submissions/<int:pk>/versions/<int:number>/custody-sheet.pdf",
+        custody_views.client_download,
+        name="submission-custody-sheet",
+    ),
     path("submissions/<int:pk>/edit/", views.submission_edit, name="submission-edit"),
     path("submissions/<int:pk>/submit/", views.submission_submit, name="submission-submit"),
     path("submissions/<int:pk>/discard/", views.submission_discard, name="submission-discard"),

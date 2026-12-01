@@ -678,10 +678,16 @@ Deliverable and reporting targets for milestones 2 to 4. All are exploratory. A 
 Added 2026-12-01 at the owner's request, in this order: a mobile, offline chain of custody that
 feeds sample receipt; its link to OpenBGA Lab Ops bottle orders and pickups; and equipment
 calibration and use checks following OpenBGA QM LIMS. The [roadmap](../website/about/roadmap/index.html)
-lists the increments and open decisions. This section holds the rules they must keep. Nothing
-here is built yet.
+lists the increments and open decisions. This section holds the rules for those increments and records what has shipped.
 
 ### Field chain of custody
+
+Implemented 2026-12-01: a client or an authorized intake user can print the paper custody
+sheet for a specific submitted version before a field visit or shipment. The sheet uses the
+frozen declaration, including its sample IDs, collection details, intended tests and declared
+containers. The sampler can complete collection details and sign handovers on paper. Printing
+leaves the electronic declaration, receipt and custody history unchanged. Offline capture and
+delivery of a signed electronic field record remain planned.
 
 Delivery: an installable web app served by this application at its own path, sharing its
 accounts, roles, audit trail and deployment. It is the one place where the application works

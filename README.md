@@ -64,6 +64,8 @@ records; it does not certify compliance or accreditation.
   The worksheet shows the mean and highest daily concentration in mg/L and links to the issued PDFs.
 - **Operations:** price lists and versioned quotes, client-submitted COCs, delivery scheduling,
   labels, subcontracted results and staff account-hold notices at receipt and report release.
+  Clients and intake staff can download a paper custody sheet for the submitted version they select.
+  Samplers can take it into the field to record collection details and sign container handovers.
   Internal draft invoices take received tests and an explicitly selected price list or matching
   accepted quote, preserve billing details and source identities, and keep reasoned edits and
   cancellations. Accepted quotes also carry their fees and discounts into the draft once, with
