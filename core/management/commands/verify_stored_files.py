@@ -1,5 +1,4 @@
 import json
-import re
 from datetime import UTC, datetime
 from hashlib import sha256
 from itertools import groupby
@@ -8,7 +7,7 @@ from operator import attrgetter
 from django.apps import apps
 from django.core.management.base import BaseCommand, CommandError
 from django.db import Error as DjangoDatabaseError
-from django.db import connection, transaction
+from django.db import connection
 from django.db.migrations.loader import MigrationLoader
 from django.db.migrations.recorder import MigrationRecorder
 from django.db.models import (
@@ -42,14 +41,16 @@ from django.db.models.functions import (
     Substr,
 )
 from psycopg import Error as PsycopgError
-from psycopg import sql
-from psycopg.pq import TransactionStatus
 
 from analytical.models import Batch, ImportSourceFile
 from commercial.models import InvoiceDraft, IssuedInvoice
 from core.management.commands._stored_file_manifest import (
     inventory_differences,
     load_manifest_categories,
+)
+from core.management.commands._verification_snapshot import (
+    add_snapshot_argument,
+    verification_snapshot,
 )
 from core.models import AuditEvent, LabLogo
 from laboratory.models import (
@@ -1005,11 +1006,7 @@ class Command(BaseCommand):
             metavar="PATH",
             help="Check restored files against a saved version 1 inventory (text or JSON output).",
         )
-        parser.add_argument(
-            "--snapshot",
-            metavar="ID",
-            help="Use a PostgreSQL snapshot whose exporting transaction is still open.",
-        )
+        add_snapshot_argument(parser)
 
     def handle(self, *args, **options):
         output_format = options["format"]
@@ -1021,7 +1018,11 @@ class Command(BaseCommand):
                 raise CommandError("--compare-manifest requires --format text or json.")
             saved = load_manifest_categories(reference_path)
         scan_format = "manifest" if saved is not None else output_format
-        summary, total_checked, total_failures = self._scan_snapshot(snapshot, scan_format)
+        try:
+            with verification_snapshot(snapshot):
+                summary, total_checked, total_failures = self._scan(scan_format)
+        except DjangoDatabaseError, PsycopgError:
+            raise CommandError("A PostgreSQL error interrupted stored file verification.") from None
 
         if saved is not None:
             self._report_comparison(saved, summary, total_checked, total_failures, output_format)
@@ -1061,48 +1062,6 @@ class Command(BaseCommand):
             raise CommandError("\n".join(["Stored file inventory differs.", *messages]))
         if output_format == "text":
             self.stdout.write(f"Stored file inventory matches. Files checked: {checked}.")
-
-    def _scan_snapshot(self, snapshot, output_format):
-        # pg_export_snapshot() returns two eight-digit hex fields and a decimal counter.
-        if snapshot is not None and (
-            not isinstance(snapshot, str)
-            or not re.fullmatch(r"[0-9A-F]{8}-[0-9A-F]{8}-[1-9][0-9]{0,9}", snapshot)
-        ):
-            raise CommandError("--snapshot requires a PostgreSQL snapshot ID.")
-
-        try:
-            autocommit = connection.get_autocommit()
-        except DjangoDatabaseError:
-            raise CommandError(
-                "Could not connect to PostgreSQL for snapshot verification."
-            ) from None
-        if (
-            not autocommit
-            or connection.connection.info.transaction_status != TransactionStatus.IDLE
-        ):
-            if snapshot is not None:
-                raise CommandError("Snapshot verification requires a fresh PostgreSQL transaction.")
-            # Programmatic callers own their isolation level and any uncommitted records.
-            return self._scan(output_format)
-
-        try:
-            with transaction.atomic(durable=True):
-                with connection.connection.cursor() as cursor:
-                    cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-                    if snapshot is not None:
-                        # SET needs a SQL literal. Keep the ID out of Django's query logs.
-                        try:
-                            cursor.execute(
-                                sql.SQL("SET TRANSACTION SNAPSHOT {}").format(sql.Literal(snapshot))
-                            )
-                        except PsycopgError:
-                            raise CommandError(
-                                "Could not import the PostgreSQL snapshot. Use the same database "
-                                "and keep the exporting transaction open during import."
-                            ) from None
-                return self._scan(output_format)
-        except DjangoDatabaseError, PsycopgError:
-            raise CommandError("A PostgreSQL error interrupted stored file verification.") from None
 
     def _scan(self, output_format):
         _check_migration_history()

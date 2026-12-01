@@ -108,8 +108,10 @@ pg_restore --dbname="${TARGET_URL:?Set TARGET_URL to the empty restore database}
 #### Parallel directory-format dumps
 
 Use `backup_with_inventory --jobs` as described above for a parallel dump with all three
-inventories. If you manage the dump and file check separately, you can still share a
-snapshot between them. Supply the same password-free `SOURCE_URL` in both terminals.
+inventories. If you run `pg_dump` yourself, you can capture the same three inventories
+from its snapshot while staff continue working. Use the source application version and
+keep the schema, triggers and their functions unchanged until all four commands finish.
+Supply the same password-free `SOURCE_URL` in both terminals.
 
 In the first terminal, run `psql -X --dbname="$SOURCE_URL"` and export a snapshot:
 
@@ -130,19 +132,22 @@ backup_dir=$(mktemp -d "$backup_root/roots-backup-XXXXXXXX") &&
   pg_dump --dbname="$SOURCE_URL" --snapshot="$backup_snapshot" --format=directory --jobs=4 --no-owner \
     --file="$backup_dir/database.dump" &&
   DATABASE_URL="$SOURCE_URL" python manage.py verify_stored_files --snapshot "$backup_snapshot" --format manifest \
-    > "$backup_dir/source-files.json"
+    > "$backup_dir/source-files.json" &&
+  DATABASE_URL="$SOURCE_URL" python manage.py verify_backup_records --snapshot "$backup_snapshot" \
+    > "$backup_dir/source-records.json" &&
+  DATABASE_URL="$SOURCE_URL" python manage.py verify_history_triggers --snapshot "$backup_snapshot" \
+    > "$backup_dir/source-triggers.json"
 ```
 
-Check the exit status before accepting the pair. If either command fails or the exporting
-session disconnects before both tools import the snapshot, start again with a fresh snapshot
-and directory. If you also want [source record counts](#verify-the-restore), run the
-summary query in the exporting session before closing it. Once both commands finish,
-enter `ROLLBACK;` there. Encrypt and retain the successful dump and inventory together. After
-restoring `database.dump`, compare the inventories as described below.
+Check the exit status of the command chain. Keep the exporting session open until the
+commands finish, then enter `ROLLBACK;` there. If any command fails, start again with a
+fresh snapshot and directory. Shell redirection can leave empty or incomplete files.
+Encrypt and retain the successful dump and its three inventories together. After
+restoring `database.dump`, use the three comparison commands above on the restored copy.
 
 PostgreSQL makes an exported snapshot available for import while its transaction is open.
-Both readers see the same committed records, including when another session adds a file
-between the dump and the inventory check. [PostgreSQL 17 snapshot synchronization](https://www.postgresql.org/docs/17/functions-admin.html#FUNCTIONS-SNAPSHOT-SYNCHRONIZATION-TABLE) · [pg_dump snapshot option](https://www.postgresql.org/docs/17/app-pgdump.html)
+Each reader sees the same committed records, even when another session adds a file
+or an audit event between the dump and an inventory check. [PostgreSQL 17 snapshot synchronization](https://www.postgresql.org/docs/17/functions-admin.html#FUNCTIONS-SNAPSHOT-SYNCHRONIZATION-TABLE) · [pg_dump snapshot option](https://www.postgresql.org/docs/17/app-pgdump.html)
 
 ## Restore into an isolated database
 
@@ -167,9 +172,9 @@ not delete the original until you have verified the new one.
 
 ## Verify the restore
 
-For a source comparison, run the summary queries in the interactive transaction that exported
-the backup snapshot. Alternatively, pause writes before the backup and keep them paused
-through all source checks. With a provider export that does not share its snapshot, this
+For a source comparison, capture the inventories from the backup snapshot as described
+above. Alternatively, pause writes before the backup and keep them paused through all
+source checks. With a provider export that does not share its snapshot, this
 pause is necessary to compare a separately captured inventory or summary. The restored
 database can also be checked on its own. Run the restore checks with the source application
 version, `DEBUG=false` and `DATABASE_URL` pointing to the restored database.
@@ -181,9 +186,8 @@ group whose count or greatest identifier changed. Matching these figures can sti
 edits to individual rows, so also perform the file and history checks below.
 
 For a separately managed backup with writes paused, save the JSON with
-`python manage.py verify_backup_records > source-records.json` on the source. For a
-manually exported snapshot, run the following query inside the exporting transaction.
-For older backups, compare any saved SQL figures with this query on the restored copy.
+`python manage.py verify_backup_records > source-records.json` on the source. For older backups, compare any
+saved SQL figures with this query on the restored copy.
 An older paired backup with only a dump and file inventory still supports the file
 comparison. Comparing historical counts requires figures saved from the original snapshot.
 
@@ -206,8 +210,8 @@ union all select 'issued_invoices', count(*), max(id)::text from commercial_issu
    the trigger definition and its directly called function. A match means the restored definitions and
    modes agree with the source, including any protection already disabled there. The
    rehearsal separately exercises history protections on disposable records.
-   For a separately managed backup, run `python manage.py verify_history_triggers > source-triggers.json`
-   on the source while its schema is stable through the dump. Older backups can still use
+   For a separately managed dump, capture `source-triggers.json` with the shared
+   snapshot procedure above. Older backups can still use
    the file and record comparisons for which they have references. A trigger comparison
    needs an inventory captured from the source at backup time.
 4. Run `python manage.py verify_stored_files` on the restored database. This read-only check

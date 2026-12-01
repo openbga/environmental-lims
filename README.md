@@ -250,7 +250,8 @@ Add `--jobs 4` to dump tables in parallel to a directory archive. With either ar
 the file inventory, record counts and history trigger inventory match the snapshot used for the dump. After restoring, run `python manage.py verify_backup_records --compare /private/backups/new-directory/source-records.json`
 to check audit and custody events, result revisions, report versions and files, and issued invoices.
 Run `python manage.py verify_history_triggers --compare /private/backups/new-directory/source-triggers.json`
-to identify history triggers that differ from the source.
+to identify history triggers that differ from the source. If you run `pg_dump` separately,
+pass the same exported snapshot ID to `pg_dump` and all three verification commands with `--snapshot`.
 See [Taking a backup with a matching file inventory](docs/operations.md#take-a-backup-with-a-matching-file-inventory).
 
 After installing, and after each upgrade, run

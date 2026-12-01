@@ -1,13 +1,33 @@
+from contextlib import contextmanager
 from datetime import timedelta
 from decimal import Decimal
 
 import pytest
 from django.contrib.auth.models import Group
+from django.db import connection
 from django.utils import timezone
 
 from accounts.models import User
 from catalog.models import Analyte, Method, TestDefinition
 from receipt.models import Client, Project
+
+
+@pytest.fixture
+def export_snapshot():
+    @contextmanager
+    def export():
+        exporter = connection.copy()
+        try:
+            exporter.set_autocommit(False)
+            with exporter.cursor() as cursor:
+                cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+                cursor.execute("SELECT pg_catalog.pg_export_snapshot()")
+                (snapshot,) = cursor.fetchone()
+            yield snapshot
+        finally:
+            exporter.close()
+
+    return export
 
 
 @pytest.fixture

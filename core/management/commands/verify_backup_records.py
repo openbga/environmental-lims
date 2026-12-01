@@ -6,8 +6,10 @@ from django.core.exceptions import ImproperlyConfigured
 from django.core.management.base import BaseCommand, CommandError
 from django.db import Error as DatabaseError
 from django.db import connection
+from psycopg import Error as PsycopgError
 
 from core.management.commands._stored_file_manifest import _unique_keys
+from core.management.commands._verification_snapshot import add_snapshot_argument, imported_snapshot
 
 # One statement gives the six aggregates the same snapshot even in autocommit mode.
 _SUMMARY_SQL = """
@@ -78,6 +80,7 @@ class Command(BaseCommand):
     requires_system_checks = []
 
     def add_arguments(self, parser):
+        add_snapshot_argument(parser)
         parser.add_argument("--compare", metavar="PATH", help="Compare a saved version 1 summary.")
 
     def handle(self, *args, **options):
@@ -86,10 +89,10 @@ class Command(BaseCommand):
         if connection.vendor != "postgresql":
             raise CommandError("The recovery record summary requires PostgreSQL.")
         try:
-            with connection.cursor() as cursor:
+            with imported_snapshot(options["snapshot"]), connection.cursor() as cursor:
                 cursor.execute(_SUMMARY_SQL)
                 records = {group: {"count": n, "max_id": key} for group, n, key in cursor}
-        except DatabaseError, ImproperlyConfigured:
+        except DatabaseError, ImproperlyConfigured, PsycopgError:
             raise CommandError("Could not read the recovery records from PostgreSQL.") from None
 
         if expected is None:

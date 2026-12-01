@@ -18,6 +18,14 @@ The same list is shown in the application under What's new.
 
   > Add `--jobs 4` to `backup_with_inventory` for a four-worker directory archive. Keep the entire `database.dump` directory with the three JSON inventories. The default still writes a single custom-format file.
 
+- **Added:** Capture all three recovery inventories with a separately managed backup (2026-12-01)
+
+  Deployers running their own PostgreSQL dump can save the file inventory, record counts and history trigger fingerprints as seen by that backup while staff continue entering records. The saved inventories can be compared after a restore.
+
+  Technical notes:
+
+  > `verify_backup_records` and `verify_history_triggers` now accept `--snapshot ID`, as `verify_stored_files` already does. Keep the exporting transaction open through capture and the schema stable throughout the backup. All three commands retain their version 1 inventory formats.
+
 - **Added:** Check history protections after restoring a backup (2026-12-01, Backup and recovery)
 
   Deployers can check whether a restored database has the same history triggers as the source. The comparison identifies missing and additional triggers, changes to their definitions or functions, and changes to when they fire.

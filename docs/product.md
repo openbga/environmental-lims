@@ -235,10 +235,11 @@ that protect history on application tables.
 A deployer can compare their firing modes and the definitions of the triggers and their
 directly called functions after restoring. The check must name missing, added and changed
 triggers and leave laboratory records untouched.
-For separately managed dumps,
-the source inventory can also read an exported PostgreSQL snapshot. Files
-committed after that snapshot are excluded from both. An unavailable snapshot must cause
-the check to fail before it produces an inventory.
+For a separately managed dump, the deployer can supply the same exported PostgreSQL
+snapshot to the file, recovery record and history trigger checks. With the schema stable,
+all three produce the same inventory formats as a paired backup. Files and records
+committed later are excluded. Each check must reject an unavailable snapshot before
+it produces an inventory.
 Publishing the first tagged release and its maintainer-reviewed notes remains on
 the roadmap.
 
