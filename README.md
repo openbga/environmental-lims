@@ -44,8 +44,9 @@ records; it does not certify compliance or accreditation.
   transcription and retain the earlier version.
   Each result revision with a linked calibration verification shows the recovery assessment
   recorded when the QC observation was entered and whether a later observation superseded it.
-  From a calibration record, staff can filter for revisions that still cite a superseded observation
-  and open each one in its result history.
+  From a calibration record, staff can find revisions whose verification failed its original
+  recovery assessment or whose observation was later corrected. Each link opens the exact
+  revision in its result history.
   Analysts can open returned results from the dashboard, oldest return first, and see why each needs correction.
 - **Reporting:** explicit release authorization, versioned immutable PDF reports that print the
   laboratory's address, logo and certificate numbers, amendments and a client portal where each

@@ -19,6 +19,7 @@ from django.db.models import (
     Value,
     When,
 )
+from django.db.models.functions import Cast
 from django.utils import timezone
 
 from core.models import AuditEvent
@@ -286,14 +287,30 @@ def attach_latest(results):
     return results
 
 
+def _verification_entry_events():
+    return AuditEvent.objects.filter(
+        object_type=QCMeasurement._meta.label_lower,
+        action__in=("qc.measured", "qc.measurement_corrected"),
+    )
+
+
+def with_failed_verification_recovery(revisions):
+    """Filter revisions by the assessment recorded for their exact linked observation."""
+    failures = _verification_entry_events().filter(
+        object_id=Cast(OuterRef("calibration_verification_id"), output_field=CharField()),
+        after__evaluation__measures__contains=[{"measure": QCMeasure.RECOVERY, "status": FAIL}],
+    )
+    return revisions.filter(Exists(failures))
+
+
 def recorded_verification_recoveries(revisions):
     """Recovery evaluated at each explicitly linked observation's entry, including corrections."""
     ids = {str(r.calibration_verification_id) for r in revisions if r.calibration_verification_id}
-    events = AuditEvent.objects.filter(
-        object_type=QCMeasurement._meta.label_lower,
-        object_id__in=ids,
-        action__in=("qc.measured", "qc.measurement_corrected"),
-    ).values_list("object_id", "after__evaluation__measures")
+    events = (
+        _verification_entry_events()
+        .filter(object_id__in=ids)
+        .values_list("object_id", "after__evaluation__measures")
+    )
     recoveries = {}
     for observation_id, measures in events:
         for measure in measures or ():
