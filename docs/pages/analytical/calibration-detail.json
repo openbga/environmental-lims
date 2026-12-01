@@ -5,7 +5,7 @@
   ],
   "title": "Calibration evidence",
   "purpose": "Inspect the recorded instrument model, compare temporary calibration fits, and trace the result revisions that use this evidence.",
-  "summary": "Inspect recorded calibration evidence and linked result revisions. Calculate a linear or quadratic fit or the average calibration factor. Compare standards’ back-calculated errors with limits from your method or SOP.",
+  "summary": "Inspect recorded calibration evidence and linked result revisions. Calculate a linear or quadratic fit or the average calibration factor. Find result revisions that cite a superseded verification.",
   "tasks": [
     {
       "title": "Check the curve’s source and points",
@@ -33,10 +33,10 @@
       ]
     },
     {
-      "title": "Inspect a result that uses this curve",
+      "title": "Find results affected by a verification correction",
       "steps": [
-        "In [[Result revisions using this calibration]], select a sample ID.",
-        "Read that revision’s calibration and verification snapshot beside its result."
+        "In [[Result revisions using this calibration]], select [[Superseded observations only]].",
+        "Select the sample ID to open that revision and inspect its original verification and recovery assessment."
       ]
     },
     {
@@ -227,7 +227,7 @@
       "items": [
         {
           "label": "Sample",
-          "description": "Lab ID opens the complete result revision history, including the linked revision."
+          "description": "Select the lab ID to go directly to the numbered revision in its result history."
         },
         {
           "label": "Analyte",
@@ -239,11 +239,15 @@
         },
         {
           "label": "Calibration verification",
-          "description": "Frozen selected QC label and observation ID, or Not linked. A link never bypasses configured batch QC gates."
+          "description": "The label and observation ID identify the verification originally selected for the revision. Current observation means that observation is still current. Superseded observation means staff have since corrected it. Not linked means the revision cites this calibration without selecting a verification."
+        },
+        {
+          "label": "Superseded observations only / Show all result revisions / Clear filters",
+          "description": "The table starts with every revision that cites this curve. Select Superseded observations only to find revisions whose selected verification has been corrected. An older revision can appear even if a newer revision selects current evidence. Show all result revisions restores the full list. If no revisions match or the filter in a saved link is invalid, select Clear filters. Filtering or clearing starts on page one and keeps your fit settings and rows per page."
         },
         {
           "label": "Rows per page / Page links",
-          "description": "Newest entries first. Choose 25, 50 or 100 rows; First, Previous, Next and Last navigate the complete related history. No linked result revisions means no result has explicitly selected this record."
+          "description": "Newest entries first. Choose 25, 50 or 100 rows; First, Previous, Next and Last navigate the revisions matching the current selection. No linked result revisions means no result has explicitly selected this record."
         }
       ]
     },
@@ -265,6 +269,7 @@
     "analytical/tests/test_calibration_fit.py",
     "analytical/tests/test_calibration_views.py",
     "analytical/templates/analytical/calibration_detail.html",
-    "e2e/test_calibration_fit.py"
+    "e2e/test_calibration_fit.py",
+    "e2e/test_calibration_evidence.py"
   ]
 }

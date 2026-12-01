@@ -29,6 +29,9 @@
         {% field field=fit_form.weighting %}
         {% field field=fit_form.max_error %}
         {% field field=fit_form.lowest_max_error %}
+        {% if verification %}<input type="hidden" name="verification" value="{{ verification }}">{% endif %}
+        {% if request.GET.per_page %}<input type="hidden" name="per_page" value="{{ request.GET.per_page }}">{% endif %}
+        {% if request.GET.page %}<input type="hidden" name="page" value="{{ request.GET.page }}">{% endif %}
         {% form_actions submit_label="Calculate fit" %}{% endform_actions %}
       </form>
       {% if fit_errors %}
@@ -166,11 +169,42 @@
         {% endfor %}</tbody>
       </table></div>
     {% endpanel %}
-    {% panel title="Result revisions using this calibration" heading_id="results-heading" count=page_obj.paginator.count table=True class="mb-3" %}
-      {% list_results items=page_obj noun="result revisions" empty_title="No linked result revisions" empty_body="Analysts can explicitly select this evidence in the single-result Enter result or Correct result form." %}
+    {% panel title="Result revisions using this calibration" heading_id="results-heading" id="result-revisions" table=True class="mb-3" %}
+      {% fill count %}{{ page_obj.paginator.count }}{% if superseded_only %} · Superseded observations only{% endif %}{% endfill %}
+      {% fill actions %}
+        {% if not verification %}
+          <a class="btn btn-sm btn-outline-secondary" href="{{ verification_filter_url }}">Superseded observations only</a>
+        {% elif superseded_only and page_obj %}
+          <a class="btn btn-sm btn-outline-secondary" href="{{ verification_filter_url }}">Show all result revisions</a>
+        {% endif %}
+      {% endfill %}
+      {% list_results items=page_obj noun="result revisions" filtered=superseded_only invalid=invalid_verification_filter clear_url=verification_filter_url no_results_title="No revisions with superseded observations" no_results_body="Clear the filter to see all result revisions using this calibration." error_body="Clear the filter to see all result revisions using this calibration." empty_title="No linked result revisions" empty_body="Analysts can explicitly select this evidence in the single-result Enter result or Correct result form." %}
       <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="results-heading">
         <thead><tr><th scope="col">Sample</th><th scope="col">Analyte</th><th scope="col">Revision</th><th scope="col">Status</th><th scope="col">Calibration verification</th></tr></thead>
-        <tbody>{% for rev in page_obj %}<tr><th scope="row"><a class="vr-row-link vr-id" href="{% url 'analytical:result-detail' rev.result_id %}">{{ rev.result.requested_test.sample.lab_id }}</a></th><td>{{ rev.analyte_name }}</td><td>{{ rev.number }}</td><td>{{ rev.get_status_display }}</td><td>{% if rev.calibration_evidence.verification %}{{ rev.calibration_evidence.verification.label }} · observation {{ rev.calibration_evidence.verification.id }}{% else %}<span class="vr-muted">Not linked</span>{% endif %}</td></tr>{% endfor %}</tbody>
+        <tbody>
+          {% for rev in page_obj %}
+          <tr>
+            <th scope="row"><a class="vr-row-link vr-id" href="{% url 'analytical:result-detail' rev.result_id %}#revision-{{ rev.number }}" aria-label="{{ rev.result.requested_test.sample.lab_id }}, revision {{ rev.number }}">{{ rev.result.requested_test.sample.lab_id }}</a></th>
+            <td>{{ rev.analyte_name }}</td>
+            <td>{{ rev.number }}</td>
+            <td>{{ rev.get_status_display }}</td>
+            <td>
+              {% with check=rev.calibration_evidence.verification %}
+                {% if check %}
+                  {{ check.label }} · observation {{ check.id }}<br>
+                  {% if rev.verification_is_current %}
+                    <span class="vr-muted">Current observation</span>
+                  {% else %}
+                    {% status label="Superseded observation" tone="warning" plain=True %}
+                  {% endif %}
+                {% else %}
+                  <span class="vr-muted">Not linked</span>
+                {% endif %}
+              {% endwith %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
       </table></div>
       {% endlist_results %}
     {% endpanel %}

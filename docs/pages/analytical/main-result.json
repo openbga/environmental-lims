@@ -88,7 +88,7 @@
       "items": [
         {
           "label": "Revision",
-          "description": "Sequential revision number, newest first, and its recorded status. No result entered yet means this requested test has no observations."
+          "description": "Sequential revision number, newest first, and its recorded status. A sample link from a calibration’s result table takes you directly to the revision that used that curve. No result entered yet means this requested test has no observations."
         },
         {
           "label": "Result as supplied",
