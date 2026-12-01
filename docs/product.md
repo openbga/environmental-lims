@@ -94,7 +94,7 @@ Rules that follow:
 
 - The analytical matrix stays water, wastewater or soil because tests, limits and holding rules are defined per matrix. The sample source is a descriptor inside it and must belong to it.
 - Field QC designation describes what the client sent. Laboratory QC samples stay in analytical batches.
-- Pick-lists for observations and containers are starter vocabularies with an "Other" entry, stored as text. They are not method requirements, and values recorded before a list existed stay valid. A lab-managed bottle catalog is a later option, not built.
+- Pick-lists for observations and containers are starter vocabularies with an "Other" entry, stored as text. They are not method requirements, and values recorded before a list existed stay valid. A lab-managed bottle catalog is not built; it is the first step of bottle kits and pickups under Next below.
 - Informational fields (payment terms, PO required, report instructions, delivery method) trigger no automatic invoicing, emailing or blocking.
 - New reports print the client mailing address and, when recorded, the sample source, field designation and coolant. Issued reports never change. New reports also print the laboratory's address, contact details, logo and marked certificates from the laboratory profile (see Laboratory identity on reports above).
 - Not recorded as structured data yet: field measurements, soil depth, field-filtered flag, QC deliverable level, quote link on the chain of custody.
@@ -115,7 +115,7 @@ Rules that follow:
 | 3. Quality system and operations | Standards, reagents and inventory with expiry, instrument calibration and maintenance, analyst training and demonstrations of capability, nonconformance and corrective action, sample storage and disposal, retention policies, laboratory announcements for staff, client users and the sign-in page | Lab can show equipment and personnel records beside sample data |
 | 4. Programs and breadth | Program certification or accreditation scope register and marking (drinking water first), more deliverable formats (federal and state), permit-reporting exports, additional disciplines such as microbiology, multi-lab | Chosen later by the project |
 
-Status, 2026-11-15: milestones 1 to 3 are implemented, with the limits in [Workflow rules and limits](workflows.md). What comes after them is the public [roadmap](../website/about/roadmap/index.html), published at <https://openbga.github.io/environmental-lims/roadmap/>. It carries no dates and sorts the remaining work into Next (what a laboratory needs for daily use: a stable release, instrument data, invoicing, notifications and deliverables), Later (quality system records, management view and milestone 4's programs and disciplines) and Exploring. From its first Next area these are implemented (2026-11-12): the laboratory's address, logo and certificate numbers on reports; import of clients, projects, methods, tests, limits and rules from spreadsheets saved as CSV; starter files for common methods, each rule naming its public source; and acceptance scripts a laboratory runs on its own installation, which record what passed on synthetic data and make no validation claim. Holding-time limits per analyte, added to that area when the starter files showed the gap, are implemented (2026-11-14): a rule may name one analyte of its method, and the starter files give EPA 300.0 and EPA 365.1 their Table II limits per analyte. Versioned releases remain. From the second Next area, calculated results at the bench, these are implemented (2026-11-14): versioned calculations whose readings, version and rounding are kept with each result so the reported value can be worked out again; rounding rules set by the laboratory per test; a dilution factor applied to the result and the reporting limit; and a worksheet for solids by weight. A second increment the same day added preparation factors applied to results and reporting limits (by volume and by weight), percent solids and percent moisture by weight, and a dry-weight correction for soil that keeps the percent solids on the worksheet. A third increment (2026-11-15) added alkalinity titrations (pH 4.5 and the low-alkalinity two-endpoint equation) and total hardness by EDTA, with burette readings and actual titrant normality retained. A fourth increment (2026-11-15) added BOD bottle worksheets: initial and final dissolved oxygen, actual sample and bottle volumes, entered seed correction with its source, and explicit bottle selection. The reported value is the equally weighted mean of selected bottle concentrations, multiplied by the common preliminary dilution and rounded once. Seed-control calculations, automatic bottle eligibility, CBOD-specific records and other titrations are outside the implemented set. The roadmap is the one list of planned work: change it in the same increment when an area ships or the order changes, and keep this document for the requirements and domain rules of work being built. Its order rests on the public rules cited here and on its own page, on public laboratory system requirements and on the gaps recorded in these documents, reviewed on that date.
+Status, 2026-11-15: milestones 1 to 3 are implemented, with the limits in [Workflow rules and limits](workflows.md). What comes after them is the public [roadmap](../website/about/roadmap/index.html), published at <https://openbga.github.io/environmental-lims/roadmap/>. It carries no dates and sorts the remaining work into Next (since 2026-12-01 first a field chain of custody, bottle kits and pickups with OpenBGA Lab Ops, and equipment calibration and use checks, described under Next below; then what a laboratory needs for daily use: a stable release, instrument data, invoicing, notifications and deliverables), Later (quality system records, management view, sampling plans and locations, and milestone 4's programs and disciplines) and Exploring. From its first Next area these are implemented (2026-11-12): the laboratory's address, logo and certificate numbers on reports; import of clients, projects, methods, tests, limits and rules from spreadsheets saved as CSV; starter files for common methods, each rule naming its public source; and acceptance scripts a laboratory runs on its own installation, which record what passed on synthetic data and make no validation claim. Holding-time limits per analyte, added to that area when the starter files showed the gap, are implemented (2026-11-14): a rule may name one analyte of its method, and the starter files give EPA 300.0 and EPA 365.1 their Table II limits per analyte. Versioned releases remain. From the second Next area, calculated results at the bench, these are implemented (2026-11-14): versioned calculations whose readings, version and rounding are kept with each result so the reported value can be worked out again; rounding rules set by the laboratory per test; a dilution factor applied to the result and the reporting limit; and a worksheet for solids by weight. A second increment the same day added preparation factors applied to results and reporting limits (by volume and by weight), percent solids and percent moisture by weight, and a dry-weight correction for soil that keeps the percent solids on the worksheet. A third increment (2026-11-15) added alkalinity titrations (pH 4.5 and the low-alkalinity two-endpoint equation) and total hardness by EDTA, with burette readings and actual titrant normality retained. A fourth increment (2026-11-15) added BOD bottle worksheets: initial and final dissolved oxygen, actual sample and bottle volumes, entered seed correction with its source, and explicit bottle selection. The reported value is the equally weighted mean of selected bottle concentrations, multiplied by the common preliminary dilution and rounded once. Seed-control calculations, automatic bottle eligibility, CBOD-specific records and other titrations are outside the implemented set. The roadmap is the one list of planned work: change it in the same increment when an area ships or the order changes, and keep this document for the requirements and domain rules of work being built. Its order rests on the public rules cited here and on its own page, on public laboratory system requirements and on the gaps recorded in these documents, reviewed on that date.
 
 For the first stable release, CI rehearses the upgrade of a synthetic installation from
 `main` (added 2026-11-18). As of 2026-11-23 the rehearsal restores a logical PostgreSQL
@@ -669,6 +669,167 @@ Deliverable and reporting targets for milestones 2 to 4. All are exploratory. A 
 | Discharge monitoring reports | Electronic since 2016-12-21 under 40 CFR Part 127, submitted by the permittee through the state or EPA system | The lab supplies results, usually not the filing |
 | Water Quality Exchange | EPA XML or template upload | Mostly for monitoring programs, not routine lab work |
 
+## Next: field custody, kits and equipment checks
+
+Added 2026-12-01 at the owner's request, in this order: a mobile, offline chain of custody that
+feeds sample receipt; its link to OpenBGA Lab Ops bottle orders and pickups; and equipment
+calibration and use checks following OpenBGA QM LIMS. The [roadmap](../website/about/roadmap/index.html)
+lists the increments and open decisions. This section holds the rules they must keep. Nothing
+here is built yet.
+
+### Field chain of custody
+
+Delivery: an installable web app served by this application at its own path, sharing its
+accounts, roles, audit trail and deployment. It is the one place where the application works
+offline (see Architecture); the server stays the system of record. Not chosen: native iOS and
+Android apps or a cross-platform wrapper (React Native, Flutter, Capacitor). They add code bases
+or a JavaScript build toolchain the project does not have, a store account and review for each
+release, and app store usage terms that the FSF held in 2010 to conflict with the GPL family,
+including the AGPL, so every contributor's consent would be needed for an added permission.
+Current store terms were not reviewed.
+
+What the platform allows, read 2026-12-01:
+
+| Fact | Consequence | Source |
+|---|---|---|
+| Safari deletes script-writable storage of a site not used for 7 days of browser use. Home-screen web apps keep their own count and are not meant to lose first-party data | Samplers install the app to the home screen; the app asks for persistent storage and sends records at the first chance | [WebKit, 2020](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/); [WebKit storage policy, Safari 17](https://webkit.org/blog/14403/updates-to-storage-policy/) |
+| Safari and iOS Safari do not support Background Sync | The app sends when it is open and connected and shows what is waiting; no record depends on background sending | [MDN browser compat data](https://raw.githubusercontent.com/mdn/browser-compat-data/main/api/ServiceWorkerRegistration.json) |
+| The Barcode Detection API is available in Chrome for Android but only behind a flag in Safari | Scanning uses the built-in detector where present and a bundled open-source decoder otherwise, with typed entry as the fallback | [MDN browser compat data](https://raw.githubusercontent.com/mdn/browser-compat-data/main/api/BarcodeDetector.json) |
+| Camera and geolocation need a secure context and the person's permission; position accuracy is reported in metres | The field app's pages, and only they, allow camera and geolocation in Permissions-Policy, images from device storage (`blob:`) and the WebAssembly decoder in the content security policy (`core/security_headers.py` denies all of these today) | [MDN getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia); [MDN accuracy](https://developer.mozilla.org/en-US/docs/Web/API/GeolocationCoordinates/accuracy) |
+| `Clear-Site-Data` is supported on current Safari and Chrome for Android | Revoking a device clears its stored data at its next contact; a device that never reconnects keeps what it held | [MDN browser compat data](https://raw.githubusercontent.com/mdn/browser-compat-data/main/http/headers/Clear-Site-Data.json) |
+
+Rules:
+
+- **Who and how long.** A sampler signs in online with the normal sign-in, including two-factor
+  where the laboratory requires it, and registers a named device staff can see and revoke. Staff
+  need a new field sampler role; client users act only for their own client's projects, under the
+  ownership checks client submissions already use. A device works offline for a period the
+  laboratory sets (default 7 days). A client sampler can continue a draft portal submission of the
+  same client instead of starting another; a submitted one is never reopened. After it, the app keeps its records and refuses new ones until
+  the sampler signs in again; it never discards an unsent record because time ran out.
+- **On the device.** Unsent and recently sent custody records, and for the offline period the
+  sampler's projects, tests and container and preservative lists. No results, reports, invoices or
+  other clients' records. The application relies on the device's own encryption and screen lock
+  and says so in the operator help.
+- **Sending.** Each record and event has an identifier made on the device. The server stores a
+  record whole or not at all, in one transaction with its audit events. The same identifier with
+  the same content returns the stored record; with different content it is refused and kept for
+  staff. Nothing sent from the field overwrites a laboratory record. A submitted field record is
+  frozen; a later change is a correction with a reason. Photos follow the record one at a time,
+  each with a SHA-256 the device computed, and count only when the stored file matches it.
+- **Time.** Collection time and time zone are declared by the sampler; footnote 4 of Table II
+  starts the holding-time clock there (end of collection for a composite). Each entry also keeps
+  the device time and offset, the server receipt time and the device clock offset measured at that
+  connection. Past a laboratory limit (default 5 minutes) the custodian must confirm the
+  collection time at receipt. The clock cannot be checked offline; position timestamps come from
+  the same clock.
+- **Becoming a pre-logged sample group.** The server creates a client submission in Submitted
+  status with its samples, containers and frozen snapshot, marked as sent from the field app with
+  the device and sampler, and a field custody log of collection and hand-over events. It creates no
+  laboratory sample, laboratory ID, receipt or laboratory custody event. Staff accept it (which
+  creates the empty order) and receive each sample on the prefilled receipt form, as for a portal
+  submission (`commercial/submissions.py`). The relinquishing party on the receipt custody event
+  is prefilled from the last field hand-over.
+- **What the custodian confirms.** Never taken from the device: time received, cooler temperature
+  as read with thermometer and coolant, seal condition compared with declared seal numbers, each
+  container's presence (by scan from the labels increment) and condition, preservation checks at
+  receipt, discrepancies with dispositions, and the tests to run. Field values arrive marked as
+  declared; a change needs a reason and leaves the field record unchanged. This follows SW-846
+  Chapter Nine 9.2.2.7 (reconcile labels and seals against the custody record) and EPA
+  815-R-05-004 Chapter IV 6.2 and 6.4 (record arrival temperature; verify paperwork,
+  preservatives, containers and holding times or reject).
+- **Field readings and preservation.** pH, temperature, residual chlorine, dissolved oxygen and
+  conductivity are readings with unit, time and instrument, kept exactly as entered. Field
+  filtration and preservative addition keep their times; Table II footnotes 2, 7 and 24 put those
+  steps within 15 minutes of collection, and pH, temperature, residual chlorine and dissolved oxygen
+  by probe are to be analyzed within 15 minutes. The app warns; it does not refuse a late entry. Readings print as the
+  sampler's field data, not as laboratory results, and are not reviewed as results.
+- **Signatures.** A hand-over is the signed-in person's attributed action stating who relinquished
+  or received which containers, when and in what condition. A drawn signature is offered only for a
+  person without an account and is kept as an image with the typed name, not as an identity check.
+  A common carrier does not sign; carrier and tracking are recorded (EPA Region 4 FSBPROC-005-R6,
+  2.5.1.5). CROMERR (40 CFR 3.1(a)) applies to documents submitted to EPA or an authorized program,
+  such as a discharge monitoring report; a chain of custody a laboratory keeps is not such a
+  submission. Programs that require original signatures, such as EPA's Contract Laboratory
+  Program (Sampler's Guide 2020, section 4.3), get a printed copy to sign. The product makes no
+  claim that a drawn or attributed signature satisfies any program.
+- **Labels.** A record made offline has no planned labels, because planned labels are printed
+  from a submission that exists on the server (`commercial/labels.py`). The laboratory prints sheets
+  of unique container codes in advance; the app ties a scanned code to a container, and the server
+  refuses a code already tied to another container. Kits (below) print labels tied to the kit's
+  expected containers instead.
+- **Location.** Latitude, longitude and the accuracy the device reports, with collection method
+  "device position". EPA's Latitude/Longitude Data Standard (2006) names collection method and
+  datum as mandatory for data exchange; it does not bind laboratory field records, and exports
+  that need it state the datum the device reports.
+- **Sending the record to the client.** After sending, the server renders the custody record as a
+  stored PDF the client downloads in the portal. Offline, the app shows a read-only summary the
+  sampler can print or share from the device; the server PDF is the record. Email follows the
+  notifications work.
+
+### Bottle kits and pickups with OpenBGA Lab Ops
+
+Lab Ops (checked 2026-12-01 at its default branch) records supply orders and one-time pickups as
+ticket forms. A supply order lists catalog items by code, name, unit and quantity, with needed-by,
+ship date and tracking; a pickup has ready time, container count, handling, site contact,
+courier and picked-up time. Its catalog items carry no container, preservative or test as data.
+It has no API yet. Its roadmap (read 2026-12-01, while being revised) plans an inbound API: part 1
+system tokens with scopes and idempotency keys, part 2 ticket links and look-up of tickets by a
+linked record, part 3 reading a client's supply orders and pickups with an orders scope, by account
+code and ticket number or the caller's own reference, or changed since a time. Opening orders or
+pickups from another product is under its Exploring. Lab Ops owns that API's definition.
+
+- **Who holds what.** This product holds the bottle catalog, kit templates, packed kits, their
+  labels and the custody record, because containers and preservatives follow method rules
+  (Table II). Lab Ops holds order and pickup tickets; clients keep requesting kits and pickups there.
+  Only identifiers, counts and times cross: ticket numbers, kit and custody record identifiers,
+  client account code, site, ready time, container count, ship and pickup times, tracking, courier,
+  item codes and quantities. No results, client sample IDs or analytes.
+- **Direction.** Environmental LIMS reads from Lab Ops and writes links to it with a Lab Ops system
+  token held in deployment settings. It never opens or changes a Lab Ops ticket, and Lab Ops never
+  calls Environmental LIMS. Clients match on the account code both products keep (unique when
+  present in each); a missing or unmatched code refuses the step.
+- **Steps.** Packing a kit against an order requires a supply order of the same client and records
+  a link to the kit. Matching a custody record to a pickup offers the client's open pickups and
+  refuses another client's; the field app links to the Lab Ops portal form when none is open.
+  Receipt shows ready time, container count, courier and pickup time, and prefills the courier as
+  the relinquishing party.
+- **Alone or unreachable.** Without Lab Ops every kit and custody function works and order and
+  pickup numbers are typed references. When Lab Ops is unreachable nothing waits on it: the last
+  values read are shown with their time, and failed link calls are listed for staff to retry with
+  the same idempotency key. The application has no background jobs, so retries are explicit.
+
+### Equipment calibration and use checks
+
+Compared 2026-12-01 with QM LIMS at its default branch. Built here: `laboratory.Equipment` and
+`EquipmentEvent` (calibration and maintenance, stored certificate, external performer, correction
+chain, laboratory-set next due date, retired status), a due-state queue, `Batch.equipment` as
+information, and run calibration curves in `analytical` that QM LIMS does not have. QM LIMS adds
+database triggers on equipment evidence, calibration that counts only after independent signed
+acceptance, a use check that records its evidence, and impact assessments after a failure.
+
+- **Decision: port the design.** Extend the existing tables and services; copy code from QM LIMS
+  with a note of its source commit (same AGPL-3.0-only licence and copyright notice, BGASoft Inc.
+  and OpenBGA contributors). Existing
+  rows, their audit events and the restore checks that name them (`verify_stored_files`,
+  history-trigger inventories) stay valid. Open alternative: a shared package once both designs
+  settle; today both products use the labels `laboratory`, `accounts` and `core`, so a package
+  needs relabelled apps and new migrations in both. Not chosen: reading a QM LIMS deployment over
+  an API, because a batch would reference a record outside this database and its restore checks,
+  and a released result must not depend on another system being reachable.
+- **Rules.** Equipment events are append-only in PostgreSQL. A use check, when the laboratory
+  turns it on, refuses equipment that is out of service, retired, without any calibration, failed at
+  its latest calibration or past its due date, and keeps the evidence with the batch; a calibration
+  without a due date passes, with the missing date kept in the evidence. A passing calibration counts after
+  acceptance by someone other than its recorder; a failed one takes effect at once. Calibrations
+  recorded before acceptance existed count as accepted, with an audit entry saying so. A review
+  after a failure lists batches that used the equipment between its last accepted passing
+  calibration before the failure and the failure, with their result revisions and issued reports,
+  taken from use evidence where checks are on and otherwise from `Batch.equipment` (one item per
+  batch, so other equipment on a batch is not found), and needs a decision on each before
+  the equipment returns to service. TNI 2016 EL-V1M2 5.5.5, 5.5.7 and 5.5.8 (clause numbers only,
+  via the NY ELAP checklist) are the basis. PIN signatures are not adopted.
+
 ## Quality bar for implementers
 
 The project wants clean, reusable code, standard libraries and components, a professional interface, and no overengineering. For this domain that means:
@@ -697,6 +858,9 @@ The project wants clean, reusable code, standard libraries and components, a pro
 | 5 | First electronic deliverable: PDF in milestone 1, one exploratory EDD in milestone 2 | Working default | Choosing a real recipient early pulls batch, QC and qualifier detail into the first data model |
 | 6 | Accreditation posture: support the records NELAP and ISO/IEC 17025 labs need, no compliance claim, state rules added on request | Working default | State and accreditor change report content, retention and scope marking |
 | 7 | Review independence: nobody approves a result they entered or submitted. Recording a batch's QC measurements does not by itself bar that person from approving the batch's sample results; only accepting a QC failure is refused to whoever measured it | Working default | Whether QC measurements count as a reviewer's own work is laboratory policy. Decide before real use; a stricter rule changes who can review |
+| 8 | Field chain of custody: installable web app served by this application; offline period 7 days; staff field samplers and client users; clock offset limit 5 minutes; drawn signature only for a person without an account; field readings never reported as results | Working default, owner to confirm | Sets who carries laboratory data offline and for how long, and what a custody signature means |
+| 9 | Lab Ops link: clients matched by account code; client samplers may match a pickup from the field app; Environmental LIMS only reads Lab Ops tickets and writes links; Lab Ops address and token are deployment settings | Working default; the API is Lab Ops' to define | Opening pickups from the field app would need Lab Ops to accept new pickups through its API |
+| 10 | Equipment checks: port the QM LIMS design into the existing tables rather than share a package or read over an API; earlier calibrations count as accepted; use checks off until turned on; a calibration without a due date passes the use check | Working default; shared package stays open | A shared package later would relabel apps and add migrations in both products |
 
 ## Evidence and limits
 
@@ -734,5 +898,7 @@ BOD arithmetic and seed-correction meaning were researched on 2026-11-15 from Wa
 | Amended reports | [European Accreditation interpretation of ISO/IEC 17025 7.8.8](https://european-accreditation.org/sp_accordion_faqs/45-2-question-on-amendments-to-test-reports-iso-iec-17025-clause-7-8-8-1/) |
 | NELAP and TNI recognition | [TNI 2023 status report](https://nelac-institute.org/docs/comm/advocacy/Correspondence/State%20of%20National%20Accreditation%20%282023%29.pdf) |
 | Chain of custody and receipt | [CLP Sampler's Guide 2020](https://www.epa.gov/sites/default/files/2021-03/documents/samplers_guide_clp_guidance_for_field_samplers_november_2020.pdf), [Region 4 sample management](https://www.epa.gov/sites/default/files/2015-06/documents/Sample-and-Evidence-Management.pdf), [MARLAP ch. 11](https://www.epa.gov/sites/default/files/2015-05/documents/402-b-04-001b-11-final.pdf) |
+| Field custody records, receipt checks and signatures (read 2026-12-01; program guidance, scope noted per source) | [SW-846 Chapter Nine (waste sampling), Rev. 0, 1986, 9.2.2.7](https://www.epa.gov/sites/default/files/2015-10/documents/chap9_0.pdf), [EPA 815-R-05-004 (drinking water certification manual, 2005), Ch. IV 6.2–6.6 and Appendix A](https://nepis.epa.gov/Exe/ZyPDF.cgi?Dockey=30006MXP.txt), [EPA Region 4 field procedure FSBPROC-005-R6 (2024), 2.5.1](https://www.epa.gov/sites/default/files/2015-06/documents/Sample-and-Evidence-Management.pdf), [40 CFR Part 3 (CROMERR), 3.1 and 3.3](https://www.ecfr.gov/current/title-40/part-3), [EPA Latitude/Longitude Data Standard, 2006](https://www.epa.gov/sites/default/files/2015-06/documents/latlongstandard-v2a_10022014.pdf), TNI 2016 EL-V1M2 5.5 and 5.8 clause numbers via the [NY ELAP checklist, 2023-11-22](https://www.wadsworth.org/sites/default/files/WebDoc/NYSELAP_QSChecklist_Final_11222023.pdf) (standard text not read) |
+| App store licence terms | [FSF, More about the App Store GPL enforcement, 2010](https://www.fsf.org/blogs/licensing/more-about-the-app-store-gpl-enforcement) |
 | Laboratory identity and certificate numbers on reports | [NY ELAP quality systems checklist, 2023-11-22](https://www.wadsworth.org/sites/default/files/WebDoc/NYSELAP_QSChecklist_Final_11222023.pdf), [NY ELAP Certification Manual Item 132, 2024-02-12](https://www.wadsworth.org/sites/default/files/2024-02/Item_132-07.pdf), [TCEQ laboratory accreditation, modified 2026-09-18](https://www.tceq.texas.gov/agency/qa/env_lab_accreditation.html), [25 Pa. Code 252.705](https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/025/chapter252/s252.705.html) |
 | EDD formats | [EarthSoft EQuIS lab guide, Oct 2024](https://earthsoft.com/wp-content/uploads/2024/10/EQuIS-EDD-Quick-Reference-Guide-for-Laboratories-2024.pdf), [NYSDEC EDD v5, May 2024](https://dec.ny.gov/sites/default/files/2024-05/eddmanualnewv2024.pdf), [EPA SEDD](https://www.epa.gov/clp/staged-electronic-data-deliverable-sedd), [CA GeoTracker EDF 1.2i](https://geotracker.waterboards.ca.gov/regulators/library/5878544449/LAB_EDF_FormatSpecs_rev11_2023-08-11.pdf), [EPA WQX](https://www.epa.gov/waterdata/water-quality-data-upload-wqx) |

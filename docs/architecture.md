@@ -2,7 +2,9 @@
 
 Baseline: 2026-11-08. Product policy: `docs/product.md`; installed versions: manifests/lockfiles.
 Confirmed: commercial US water/wastewater and soil lab, one lab organization per deployment.
-Modest volume and online operation are assumptions. No shared tenancy or offline sync.
+Modest volume and online operation are assumptions. No shared tenancy. The one planned offline
+part is the field chain of custody app (`docs/product.md`, Next): an installable web app served by
+this application that sends append-only records; the server stays the system of record.
 
 ## Stack
 
