@@ -116,11 +116,7 @@ jobs:
           pg_restore --single-transaction --exit-on-error --no-owner --no-privileges \
             --dbname=roots_paired_restore "$backup_dir/database.dump"
           DATABASE_URL=postgresql://roots:roots@127.0.0.1:5432/roots_paired_restore \
-            .venv/bin/python manage.py verify_stored_files --compare-manifest "$backup_dir/source-files.json"
-          DATABASE_URL=postgresql://roots:roots@127.0.0.1:5432/roots_paired_restore \
-            .venv/bin/python manage.py verify_backup_records --compare "$backup_dir/source-records.json"
-          DATABASE_URL=postgresql://roots:roots@127.0.0.1:5432/roots_paired_restore \
-            .venv/bin/python manage.py verify_history_triggers --compare "$backup_dir/source-triggers.json"
+            .venv/bin/python manage.py verify_paired_restore --inventory-dir "$backup_dir"
 
       - name: Publish notes for the rehearsed upgrade
         run: |

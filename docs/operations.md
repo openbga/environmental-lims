@@ -100,9 +100,7 @@ and set `TARGET_URL` to its connection string. Run the source application agains
 ```sh
 pg_restore --dbname="${TARGET_URL:?Set TARGET_URL to the empty restore database}" \
   --single-transaction --exit-on-error --no-owner --no-privileges "$backup_dir/database.dump" &&
-  DATABASE_URL="$TARGET_URL" python manage.py verify_stored_files --compare-manifest "$backup_dir/source-files.json" &&
-  DATABASE_URL="$TARGET_URL" python manage.py verify_backup_records --compare "$backup_dir/source-records.json" &&
-  DATABASE_URL="$TARGET_URL" python manage.py verify_history_triggers --compare "$backup_dir/source-triggers.json"
+  DATABASE_URL="$TARGET_URL" python manage.py verify_paired_restore --inventory-dir "$backup_dir"
 ```
 
 #### Parallel directory-format dumps
@@ -143,7 +141,7 @@ Check the exit status of the command chain. Keep the exporting session open unti
 commands finish, then enter `ROLLBACK;` there. If any command fails, start again with a
 fresh snapshot and directory. Shell redirection can leave empty or incomplete files.
 Encrypt and retain the successful dump and its three inventories together. After
-restoring `database.dump`, use the three comparison commands above on the restored copy.
+restoring `database.dump`, run `verify_paired_restore` against the restored copy.
 
 PostgreSQL makes an exported snapshot available for import while its transaction is open.
 Each reader sees the same committed records, even when another session adds a file
@@ -179,11 +177,18 @@ pause is necessary to compare a separately captured inventory or summary. The re
 database can also be checked on its own. Run the restore checks with the source application
 version, `DEBUG=false` and `DATABASE_URL` pointing to the restored database.
 
-Backups made with the current `backup_with_inventory` command include this summary in
-`source-records.json`. Compare it on the restored database with `verify_backup_records --compare`
-as shown above. A nonzero exit indicates a difference or an error. The comparison names any
-group whose count or greatest identifier changed. Matching these figures can still miss
-edits to individual rows, so also perform the file and history checks below.
+Use `verify_paired_restore --inventory-dir PATH` when the directory contains all three
+source inventories. It checks stored file integrity, recovery record counts and history
+triggers in one read-only PostgreSQL snapshot. Keep the inventories and schema unchanged
+during the comparison. The command prints the three summaries only after all checks pass.
+On the first failure it exits with an error. A comparison error names the source inventory
+and gives the underlying diagnostic. The directory can contain just the inventories once
+the archive has been restored.
+
+If an older backup contains only some of the inventories, run the individual comparisons for
+the references available. For example, `verify_backup_records --compare PATH/source-records.json`
+names groups whose count or greatest identifier changed. Matching these figures can still
+miss edits to individual rows.
 
 For a separately managed backup with writes paused, save the JSON with
 `python manage.py verify_backup_records > source-records.json` on the source. For older backups, compare any

@@ -23,8 +23,8 @@ def imported_snapshot(snapshot):
 
 
 @contextmanager
-def verification_snapshot(snapshot):
-    """Read at repeatable read, or reuse the caller's transaction when no ID was supplied."""
+def verification_snapshot(snapshot, *, require_fresh=False):
+    """Read at repeatable read, or reuse the caller's transaction when permitted."""
     # PostgreSQL 17 exports two hexadecimal fields and a decimal counter.
     if snapshot is not None and (
         not isinstance(snapshot, str)
@@ -37,7 +37,7 @@ def verification_snapshot(snapshot):
     except DjangoDatabaseError:
         raise CommandError("Could not connect to PostgreSQL for snapshot verification.") from None
     if not autocommit or connection.connection.info.transaction_status != TransactionStatus.IDLE:
-        if snapshot is not None:
+        if require_fresh or snapshot is not None:
             raise CommandError("Snapshot verification requires a fresh PostgreSQL transaction.")
         yield
         return
