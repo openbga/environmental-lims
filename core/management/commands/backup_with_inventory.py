@@ -16,14 +16,13 @@ from psycopg import Connection as PsycopgConnection
 from psycopg import Error as PsycopgError
 from psycopg.pq import TransactionStatus
 
+from core.management.commands import _backup_inventories as inventories
+
 _DUMP = "database.dump"
-_INVENTORY = "source-files.json"
-_RECORDS = "source-records.json"
-_TRIGGERS = "source-triggers.json"
 _DUMP_PARTIAL = ".database.dump.partial"
-_INVENTORY_PARTIAL = ".source-files.json.partial"
-_RECORDS_PARTIAL = ".source-records.json.partial"
-_TRIGGERS_PARTIAL = ".source-triggers.json.partial"
+_INVENTORY_PARTIAL = f".{inventories.FILES}.partial"
+_RECORDS_PARTIAL = f".{inventories.RECORDS}.partial"
+_TRIGGERS_PARTIAL = f".{inventories.TRIGGERS}.partial"
 _DIRECTORY_ARCHIVE = f"{_DUMP_PARTIAL}/{_DUMP}"
 _CONNECTION_PATHS = {b"passfile", b"sslcert", b"sslkey", b"sslrootcert", b"sslcrl", b"sslcrldir"}
 # pg_dump uses the maximum C int for its POSIX worker limit.
@@ -331,9 +330,9 @@ class Command(BaseCommand):
 
                 # Hard links keep an existing destination intact. The manifest appears last.
                 files = [
-                    (_RECORDS_PARTIAL, _RECORDS),
-                    (_TRIGGERS_PARTIAL, _TRIGGERS),
-                    (_INVENTORY_PARTIAL, _INVENTORY),
+                    (_RECORDS_PARTIAL, inventories.RECORDS),
+                    (_TRIGGERS_PARTIAL, inventories.TRIGGERS),
+                    (_INVENTORY_PARTIAL, inventories.FILES),
                 ]
                 if jobs > 1:
                     # Reserve the destination exclusively before renaming the staged archive.

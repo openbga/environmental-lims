@@ -240,6 +240,10 @@ snapshot to the file, recovery record and history trigger checks. With the schem
 all three produce the same inventory formats as a paired backup. Files and records
 committed later are excluded. Each check must reject an unavailable snapshot before
 it produces an inventory.
+After a restore, deployers can compare all three saved inventories in one command. It
+must read the restored database at a single point in time and report success only after
+stored file verification and all three comparisons pass. A failed comparison must identify
+the reference and preserve the details needed to investigate.
 Publishing the first tagged release and its maintainer-reviewed notes remains on
 the roadmap.
 

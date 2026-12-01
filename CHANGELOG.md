@@ -26,6 +26,14 @@ The same list is shown in the application under What's new.
 
   > `verify_backup_records` and `verify_history_triggers` now accept `--snapshot ID`, as `verify_stored_files` already does. Keep the exporting transaction open through capture and the schema stable throughout the backup. All three commands retain their version 1 inventory formats.
 
+- **Added:** Check all three backup inventories after a restore (2026-12-01)
+
+  Deployers can verify stored files, recovery record counts and history triggers together after restoring a database. A failed comparison identifies the inventory and the difference to investigate.
+
+  Technical notes:
+
+  > Point DATABASE_URL at the restored copy and run `python manage.py verify_paired_restore --inventory-dir PATH` with the three source inventory files. The comparisons share one read-only PostgreSQL snapshot. For an older backup with fewer inventories, use the individual comparison commands.
+
 - **Added:** Check history protections after restoring a backup (2026-12-01, Backup and recovery)
 
   Deployers can check whether a restored database has the same history triggers as the source. The comparison identifies missing and additional triggers, changes to their definitions or functions, and changes to when they fire.

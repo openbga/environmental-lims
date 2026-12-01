@@ -247,10 +247,11 @@ digests and reports when a file failed verification. Only a match exits successf
 On a backup host with the source application and PostgreSQL 17 client tools installed, run
 `python manage.py backup_with_inventory --output /private/backups/new-directory`.
 Add `--jobs 4` to dump tables in parallel to a directory archive. With either archive format,
-the file inventory, record counts and history trigger inventory match the snapshot used for the dump. After restoring, run `python manage.py verify_backup_records --compare /private/backups/new-directory/source-records.json`
-to check audit and custody events, result revisions, report versions and files, and issued invoices.
-Run `python manage.py verify_history_triggers --compare /private/backups/new-directory/source-triggers.json`
-to identify history triggers that differ from the source. If you run `pg_dump` separately,
+the file inventory, record counts and history trigger inventory match the snapshot used for the dump.
+After restoring, point `DATABASE_URL` at the restored copy and run
+`python manage.py verify_paired_restore --inventory-dir /private/backups/new-directory`.
+It verifies the stored files and compares all three inventories in one read-only transaction.
+If you run `pg_dump` separately,
 pass the same exported snapshot ID to `pg_dump` and all three verification commands with `--snapshot`.
 See [Taking a backup with a matching file inventory](docs/operations.md#take-a-backup-with-a-matching-file-inventory).
 
