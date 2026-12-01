@@ -18,9 +18,11 @@ from psycopg.pq import TransactionStatus
 _DUMP = "database.dump"
 _INVENTORY = "source-files.json"
 _RECORDS = "source-records.json"
+_TRIGGERS = "source-triggers.json"
 _DUMP_PARTIAL = ".database.dump.partial"
 _INVENTORY_PARTIAL = ".source-files.json.partial"
 _RECORDS_PARTIAL = ".source-records.json.partial"
+_TRIGGERS_PARTIAL = ".source-triggers.json.partial"
 
 
 @contextmanager
@@ -178,9 +180,7 @@ def _create_file(name, mode, directory):
 
 
 class Command(BaseCommand):
-    help = (
-        "Save a PostgreSQL dump, stored-file inventory and record summary from the same snapshot."
-    )
+    help = "Save a PostgreSQL dump with matching file, record and history trigger inventories."
     requires_system_checks = []
 
     def add_arguments(self, parser):
@@ -193,10 +193,11 @@ class Command(BaseCommand):
             created = []
             try:
                 with _exported_snapshot() as snapshot:
-                    # Both commands read the same transaction that supplies pg_dump's snapshot.
+                    # All three checks use the transaction that supplies the dump snapshot.
                     for partial, command in (
                         (_INVENTORY_PARTIAL, ("verify_stored_files", "--format", "manifest")),
                         (_RECORDS_PARTIAL, ("verify_backup_records",)),
+                        (_TRIGGERS_PARTIAL, ("verify_history_triggers",)),
                     ):
                         with _create_file(partial, "w", directory) as output:
                             created.append(partial)
@@ -212,6 +213,7 @@ class Command(BaseCommand):
                 for partial, final in (
                     (_DUMP_PARTIAL, _DUMP),
                     (_RECORDS_PARTIAL, _RECORDS),
+                    (_TRIGGERS_PARTIAL, _TRIGGERS),
                     (_INVENTORY_PARTIAL, _INVENTORY),
                 ):
                     os.link(partial, final, src_dir_fd=directory, dst_dir_fd=directory)

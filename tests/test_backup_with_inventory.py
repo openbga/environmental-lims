@@ -154,6 +154,7 @@ def test_backup_pairs_dump_and_inventory_at_export_time(staff, tmp_path, monkeyp
         "database.dump",
         "source-files.json",
         "source-records.json",
+        "source-triggers.json",
     }
     assert all(stat.S_IMODE(path.stat().st_mode) == 0o600 for path in output.iterdir())
     inventory = json.loads((output / "source-files.json").read_text(encoding="utf-8"))
@@ -163,6 +164,8 @@ def test_backup_pairs_dump_and_inventory_at_export_time(staff, tmp_path, monkeyp
     assert json.loads(records.read_text()) == records_before
     with pytest.raises(CommandError, match="audit"):
         call_command("verify_backup_records", "--compare", str(records))
+
+    call_command("verify_history_triggers", "--compare", str(output / "source-triggers.json"))
 
     dump = output / "database.dump"
     with dump.open("rb") as archive:
@@ -225,7 +228,12 @@ def test_backup_resolves_parent_after_following_symlink(tmp_path, monkeypatch):
 
     physical_output = physical_parent / "backup"
     output_files = {path.name for path in physical_output.iterdir()}
-    assert output_files == {"database.dump", "source-files.json", "source-records.json"}
+    assert output_files == {
+        "database.dump",
+        "source-files.json",
+        "source-records.json",
+        "source-triggers.json",
+    }
     assert list(lexical_output.iterdir()) == [original]
     assert original.read_bytes() == b"existing synthetic archive"
 
@@ -264,16 +272,17 @@ def test_backup_removes_partial_dump_without_exposing_diagnostics(tmp_path, monk
 
 
 @pytest.mark.django_db(transaction=True)
-def test_record_summary_failure_discards_both_partial_summaries(tmp_path, monkeypatch):
-    def fail_record_summary(name, *args, **kwargs):
-        if name == "verify_backup_records":
-            kwargs["stdout"].write("partial record summary")
-            raise CommandError("Could not read the recovery records")
+@pytest.mark.parametrize("failing_command", ["verify_backup_records", "verify_history_triggers"])
+def test_summary_failure_discards_partial_files(tmp_path, monkeypatch, failing_command):
+    def fail_summary(name, *args, **kwargs):
+        if name == failing_command:
+            kwargs["stdout"].write("partial summary")
+            raise CommandError("Could not read the inventory")
         return call_command(name, *args, **kwargs)
 
-    monkeypatch.setattr(backup_with_inventory, "call_command", fail_record_summary)
+    monkeypatch.setattr(backup_with_inventory, "call_command", fail_summary)
     output = tmp_path / "backup"
-    with pytest.raises(CommandError, match="recovery records"):
+    with pytest.raises(CommandError, match="Could not read the inventory"):
         call_command("backup_with_inventory", output=str(output))
 
     assert list(output.iterdir()) == []
