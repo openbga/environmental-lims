@@ -26,6 +26,10 @@ The same list is shown in the application under What's new.
 
   > New paired backups include source-triggers.json. Before upgrading the restored database, run python manage.py verify_history_triggers --compare /path/to/backup/source-triggers.json. A difference causes the command to exit unsuccessfully.
 
+- **Added:** Find result revisions that cite a superseded verification (2026-12-01, Batches & QC)
+
+  On a calibration record, staff can filter the linked result revisions to see which ones used a verification that was later corrected. Select a sample ID to open the exact revision and inspect its original evidence.
+
 ## November 2026 (2026-11-11 to 2026-11-27)
 
 ### High impact

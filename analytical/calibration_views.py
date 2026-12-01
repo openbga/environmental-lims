@@ -3,6 +3,7 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.db.models import F
 from django.http import Http404, HttpResponseNotAllowed
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
@@ -67,10 +68,26 @@ def calibration_detail(request, pk):
     if request.method not in ("GET", "HEAD"):
         return HttpResponseNotAllowed(["GET", "HEAD"])
     curve = get_object_or_404(RunCalibration.objects.select_related("batch", "created_by"), pk=pk)
-    revisions = curve.revisions.select_related("result__requested_test__sample").order_by(
-        "-entered_at", "-pk"
+    revisions = (
+        curve.revisions.select_related("result__requested_test__sample")
+        .annotate(verification_is_current=F("calibration_verification__is_current"))
+        .order_by("-entered_at", "-pk")
     )
+    verification = request.GET.get("verification", "")
+    superseded_only = verification == "superseded"
+    invalid_verification_filter = bool(verification and not superseded_only)
+    if superseded_only:
+        revisions = revisions.filter(verification_is_current=False)
+    elif invalid_verification_filter:
+        revisions = revisions.none()
     page = _paginate(_grid(request), revisions)
+    filter_params = request.GET.copy()
+    filter_params.pop("page", None)
+    if verification:
+        filter_params.pop("verification")
+    else:
+        filter_params["verification"] = "superseded"
+    filter_query = "?" + filter_params.urlencode() if filter_params else ""
     events = AuditEvent.objects.filter(
         object_type="analytical.runcalibration", object_id=str(curve.pk)
     ).select_related("actor")
@@ -113,6 +130,10 @@ def calibration_detail(request, pk):
             "show_error_limits": fit is not None and fit_form.cleaned_data["max_error"] is not None,
             "points": fit["rows"] if fit else curve.points,
             "page_obj": page,
+            "verification": verification,
+            "superseded_only": superseded_only,
+            "invalid_verification_filter": invalid_verification_filter,
+            "verification_filter_url": f"{request.path}{filter_query}#result-revisions",
             "events": events,
         },
     )

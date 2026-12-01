@@ -2,6 +2,8 @@
 
 from datetime import timedelta
 from decimal import Decimal
+from html import escape
+from urllib.parse import urlencode
 
 import pytest
 from django.urls import reverse
@@ -75,6 +77,14 @@ def standard_points_html(response):
     ]
 
 
+def result_revisions_html(response):
+    return (
+        response.content.decode()
+        .split('aria-labelledby="results-heading">', 1)[1]
+        .split("</table>", 1)[0]
+    )
+
+
 def test_record_and_read_frozen_evidence(lab, analyst, reviewer, client):
     batch, _ = setup_run(lab, analyst)
     client.force_login(analyst)
@@ -117,6 +127,8 @@ def test_clients_cannot_read_or_record(lab, analyst, client):
     assert client.get(url, {"model": "quadratic", "weighting": "equal"}).status_code == 403
     assert client.get(url, {"model": "average_factor"}).status_code == 403
     assert client.get(url, {"model": "linear_origin"}).status_code == 403
+    assert client.get(url, {"verification": "superseded"}).status_code == 403
+    assert client.head(url, {"verification": "superseded"}).status_code == 403
     limits = {"model": "linear", "weighting": "equal", "max_error": "20", "lowest_max_error": "50"}
     assert client.get(url, limits).status_code == 403
     assert client.head(url, limits).status_code == 403
@@ -914,6 +926,100 @@ def test_batch_calibration_pagination_is_independent(lab, analyst, client):
     assert len(response.context["calibration_page"]) == 1
     assert b"cal_page=1" in response.content
     assert b"SYNTHETIC-CURVE-00" in response.content
+
+
+def test_verification_followup_filters_all_revisions_using_this_curve(
+    lab, analyst, reviewer, client
+):
+    batch, first = setup_run(lab, analyst)
+    second_test = RequestedTest.objects.get(
+        sample=lab["samples"][1], definition=lab["defs"]["Lead"]
+    )
+    services.add_tests_to_batch(
+        actor=analyst, batch_id=batch.pk, requested_test_ids=[second_test.pk]
+    )
+    second = Result.objects.get(requested_test=second_test)
+    curve = record(lab, analyst, batch)
+    other_curve = record(lab, analyst, batch, reference="SYNTHETIC-OTHER-CURVE")
+
+    sample = services.add_qc_sample(
+        actor=analyst, batch_id=batch.pk, qc_type="calibration_verification", label="SYN-ORIGINAL"
+    )
+    observation = {
+        "actor": analyst,
+        "qc_sample_id": sample.pk,
+        "definition_id": lab["defs"]["Lead"].pk,
+        "reporting_limit_applied": "0.005",
+        "spike_value": "10",
+        "analysis_started_at": timezone.now() - timedelta(hours=2),
+    }
+    check = services.record_qc_measurement(observed_text="10.0100", **observation)
+
+    def enter(result, check_id=None, *, calibration_id=curve.pk):
+        return services.enter_result(
+            actor=analyst,
+            result_id=result.pk,
+            supplied_text="0.0200",
+            reporting_limit_applied="0.005",
+            dilution_factor="1",
+            analysis_started_at=timezone.now() - timedelta(hours=1),
+            calibration_id=calibration_id,
+            calibration_verification_id=check_id,
+        )
+
+    first_stale = enter(first, check.pk)
+    second_stale = enter(second, check.pk)
+    enter(second, check.pk, calibration_id=other_curve.pk)
+    sample.label = "SYN-CORRECTED"
+    sample.save(update_fields=["label"])
+    corrected = services.record_qc_measurement(
+        observed_text="10.0200", reason="Synthetic transcription correction", **observation
+    )
+    unlinked = enter(first)
+    for _ in range(24):
+        current = enter(first, corrected.pk)
+
+    client.force_login(reviewer)
+    url = reverse("analytical:calibration-detail", args=[curve.pk])
+    audit_count = AuditEvent.objects.count()
+    unfiltered = client.get(url)
+    page_obj = unfiltered.context["page_obj"]
+    assert page_obj.paginator.count == 27
+    assert first_stale not in page_obj.object_list and second_stale not in page_obj.object_list
+    all_html = result_revisions_html(unfiltered)
+    assert f"SYN-CORRECTED · observation {corrected.pk}" in all_html
+    assert "Current observation" in all_html and "Not linked" in all_html
+    result_url = reverse("analytical:result-detail", args=[first.pk])
+    for revision in (current, unlinked):
+        assert f'href="{result_url}#revision-{revision.number}"' in all_html
+
+    params = {"weighting": "equal", "per_page": "25", "verification": "superseded"}
+    filtered = client.get(url, params)
+    page_obj = filtered.context["page_obj"]
+    assert list(page_obj) == [second_stale, first_stale]
+    assert page_obj.paginator.count == 2
+    filtered_table = result_revisions_html(filtered)
+    assert f"SYN-ORIGINAL · observation {check.pk}" in filtered_table
+    assert "Superseded observation</" in filtered_table
+    assert "Current observation" not in filtered_table and "SYN-CORRECTED" not in filtered_table
+    assert f'href="{result_url}#revision-{first_stale.number}"' in filtered_table
+    second_url = reverse("analytical:result-detail", args=[second.pk])
+    assert f'href="{second_url}#revision-{second_stale.number}"' in filtered_table
+    filtered_html = filtered.content.decode()
+    assert 'type="hidden" name="verification" value="superseded"' in filtered_html
+    assert filtered.context["fit_form"]["weighting"].value() == "equal"
+
+    clear_query = escape(urlencode({"weighting": "equal", "per_page": "25"}))
+    clear_href = f'href="{url}?{clear_query}#result-revisions"'
+    assert clear_href in filtered_html
+    invalid = client.get(url, {**params, "verification": "unknown", "page": 2})
+    assert invalid.context["page_obj"].paginator.count == 0
+    invalid_html = invalid.content.decode()
+    assert "These filters cannot be applied" in invalid_html and clear_href in invalid_html
+    assert AuditEvent.objects.count() == audit_count
+    first_stale.refresh_from_db()
+    assert first_stale.calibration_verification_id == check.pk
+    assert first_stale.calibration_evidence["verification"]["label"] == "SYN-ORIGINAL"
 
 
 def test_bottle_form_does_not_offer_calibration_evidence(lab, analyst, client):

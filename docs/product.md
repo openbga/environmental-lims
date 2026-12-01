@@ -438,7 +438,11 @@ acceptance criteria.
 For each result revision that cites a calibration verification, staff can inspect the recovery
 assessment recorded when the QC observation was entered. The result shows the recorded outcome,
 recovery percentage and limits when available, along with whether a later correction superseded
-that observation. The original outcome remains visible after limits change. If a historical
+that observation. From a calibration record, staff can find every result revision that cites
+a superseded verification. A correction to a shared QC observation can affect several
+samples. Each link opens the specific revision so staff can inspect the evidence it cited,
+including when a newer result revision already exists. The original outcome remains visible
+after limits change. If a historical
 observation has no recorded assessment, staff see that the evidence is missing. The batch QC
 and approval records remain the sources for subsequent evaluations and dispositions.
 

@@ -17,7 +17,7 @@
       {% for rev in revisions %}
       {% panel_section rule=forloop.first|yesno:",True" %}
         <div class="d-flex justify-content-between align-items-baseline">
-          <h3 class="vr-section-title mb-0">Revision {{ rev.number }}</h3>
+          <h3 id="revision-{{ rev.number }}" class="vr-section-title mb-0" tabindex="-1">Revision {{ rev.number }}</h3>
           {% status label=rev.get_status_display tone=rev.tone plain=True %}
         </div>
         <dl class="vr-facts">
