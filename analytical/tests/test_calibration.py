@@ -400,6 +400,12 @@ def test_linked_verification_without_recorded_assessment(
     assert "Current observation" in html
     assert "No recorded recovery assessment." in html
     assert "Recovery 100%" not in html
+    curve_url = reverse("analytical:calibration-detail", args=[record.pk])
+    curve_html = client.get(curve_url).content.decode()
+    assert "No recorded assessment</span>" in curve_html
+    filtered = client.get(curve_url, {"recovery": "fail"})
+    assert filtered.context["page_obj"].paginator.count == 0
+    assert b"No revisions with failed recovery" in filtered.content
 
 
 def report(config, batch, analyst, reviewer):

@@ -10,10 +10,11 @@ from django.urls import reverse
 
 from core.models import AuditEvent
 
-from . import calibration, calibration_fit, services
+from . import calibration, calibration_fit, selectors, services
 from .calibration_forms import CalibrationFitForm, CalibrationForm
 from .forms import add_service_errors
 from .models import Batch, RunCalibration
+from .qc import FAIL
 from .views import _grid, _paginate, _render, _staff
 
 
@@ -62,6 +63,18 @@ def calibration_create(request, pk):
     )
 
 
+def _revision_filter_url(request, **filters):
+    params = request.GET.copy()
+    params.pop("page", None)
+    for key, value in filters.items():
+        if value:
+            params[key] = value
+        else:
+            params.pop(key, None)
+    query = f"?{params.urlencode()}" if params else ""
+    return f"{request.path}{query}#result-revisions"
+
+
 @login_required
 def calibration_detail(request, pk):
     _staff(request)
@@ -74,20 +87,29 @@ def calibration_detail(request, pk):
         .order_by("-entered_at", "-pk")
     )
     verification = request.GET.get("verification", "")
+    recovery = request.GET.get("recovery", "")
     superseded_only = verification == "superseded"
-    invalid_verification_filter = bool(verification and not superseded_only)
-    if superseded_only:
-        revisions = revisions.filter(verification_is_current=False)
-    elif invalid_verification_filter:
+    failed_recovery_only = recovery == FAIL
+    invalid_revision_filter = verification not in ("", "superseded") or recovery not in ("", FAIL)
+    if invalid_revision_filter:
         revisions = revisions.none()
-    page = _paginate(_grid(request), revisions)
-    filter_params = request.GET.copy()
-    filter_params.pop("page", None)
-    if verification:
-        filter_params.pop("verification")
     else:
-        filter_params["verification"] = "superseded"
-    filter_query = "?" + filter_params.urlencode() if filter_params else ""
+        if superseded_only:
+            revisions = revisions.filter(verification_is_current=False)
+        if failed_recovery_only:
+            revisions = selectors.with_failed_verification_recovery(revisions)
+
+    page = _paginate(_grid(request), revisions)
+    recoveries = selectors.recorded_verification_recoveries(page)
+    for revision in page:
+        revision.recorded_recovery = recoveries.get(revision.calibration_verification_id)
+
+    no_results_title = None
+    if superseded_only and not failed_recovery_only:
+        no_results_title = "No revisions with superseded observations"
+    elif failed_recovery_only and not superseded_only:
+        no_results_title = "No revisions with failed recovery"
+
     events = AuditEvent.objects.filter(
         object_type="analytical.runcalibration", object_id=str(curve.pk)
     ).select_related("actor")
@@ -131,9 +153,21 @@ def calibration_detail(request, pk):
             "points": fit["rows"] if fit else curve.points,
             "page_obj": page,
             "verification": verification,
+            "recovery": recovery,
             "superseded_only": superseded_only,
-            "invalid_verification_filter": invalid_verification_filter,
-            "verification_filter_url": f"{request.path}{filter_query}#result-revisions",
+            "failed_recovery_only": failed_recovery_only,
+            "revision_filters_active": superseded_only or failed_recovery_only,
+            "invalid_revision_filter": invalid_revision_filter,
+            "no_results_title": no_results_title,
+            "verification_filter_url": _revision_filter_url(
+                request, verification=None if superseded_only else "superseded"
+            ),
+            "recovery_filter_url": _revision_filter_url(
+                request, recovery=None if failed_recovery_only else FAIL
+            ),
+            "clear_revision_filters_url": _revision_filter_url(
+                request, verification=None, recovery=None
+            ),
             "events": events,
         },
     )

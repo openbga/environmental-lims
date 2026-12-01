@@ -30,6 +30,7 @@
         {% field field=fit_form.max_error %}
         {% field field=fit_form.lowest_max_error %}
         {% if verification %}<input type="hidden" name="verification" value="{{ verification }}">{% endif %}
+        {% if recovery %}<input type="hidden" name="recovery" value="{{ recovery }}">{% endif %}
         {% if request.GET.per_page %}<input type="hidden" name="per_page" value="{{ request.GET.per_page }}">{% endif %}
         {% if request.GET.page %}<input type="hidden" name="page" value="{{ request.GET.page }}">{% endif %}
         {% form_actions submit_label="Calculate fit" %}{% endform_actions %}
@@ -170,17 +171,24 @@
       </table></div>
     {% endpanel %}
     {% panel title="Result revisions using this calibration" heading_id="results-heading" id="result-revisions" table=True class="mb-3" %}
-      {% fill count %}{{ page_obj.paginator.count }}{% if superseded_only %} · Superseded observations only{% endif %}{% endfill %}
+      {% fill count %}{{ page_obj.paginator.count }}{% if superseded_only %} · Superseded observations only{% endif %}{% if failed_recovery_only %} · Failed recovery only{% endif %}{% endfill %}
       {% fill actions %}
-        {% if not verification %}
-          <a class="btn btn-sm btn-outline-secondary" href="{{ verification_filter_url }}">Superseded observations only</a>
-        {% elif superseded_only and page_obj %}
-          <a class="btn btn-sm btn-outline-secondary" href="{{ verification_filter_url }}">Show all result revisions</a>
+        {% if page_obj or superseded_only and failed_recovery_only %}
+          {% if not superseded_only %}
+            <a class="btn btn-sm btn-outline-secondary" href="{{ verification_filter_url }}">Superseded observations only</a>
+          {% else %}
+            <a class="btn btn-sm btn-outline-secondary" href="{{ verification_filter_url }}">{% if failed_recovery_only %}Clear superseded filter{% else %}Show all result revisions{% endif %}</a>
+          {% endif %}
+          {% if not failed_recovery_only %}
+            <a class="btn btn-sm btn-outline-secondary" href="{{ recovery_filter_url }}">Failed recovery only</a>
+          {% else %}
+            <a class="btn btn-sm btn-outline-secondary" href="{{ recovery_filter_url }}">Include all recovery assessments</a>
+          {% endif %}
         {% endif %}
       {% endfill %}
-      {% list_results items=page_obj noun="result revisions" filtered=superseded_only invalid=invalid_verification_filter clear_url=verification_filter_url no_results_title="No revisions with superseded observations" no_results_body="Clear the filter to see all result revisions using this calibration." error_body="Clear the filter to see all result revisions using this calibration." empty_title="No linked result revisions" empty_body="Analysts can explicitly select this evidence in the single-result Enter result or Correct result form." %}
-      <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="results-heading">
-        <thead><tr><th scope="col">Sample</th><th scope="col">Analyte</th><th scope="col">Revision</th><th scope="col">Status</th><th scope="col">Calibration verification</th></tr></thead>
+      {% list_results items=page_obj noun="result revisions" filtered=revision_filters_active invalid=invalid_revision_filter clear_url=clear_revision_filters_url no_results_title=no_results_title no_results_body="Clear the filters to see all result revisions using this calibration." error_body="Clear the filters to see all result revisions using this calibration." empty_title="No linked result revisions" empty_body="Analysts can explicitly select this evidence in the single-result Enter result or Correct result form." %}
+      <div class="vr-table-wrap" role="region" aria-label="Scrollable result revisions" tabindex="0"><table class="table vr-table" aria-labelledby="results-heading">
+        <thead><tr><th scope="col">Sample</th><th scope="col">Analyte</th><th scope="col">Revision</th><th scope="col">Status</th><th scope="col">Calibration verification</th><th scope="col">Recovery at observation entry</th></tr></thead>
         <tbody>
           {% for rev in page_obj %}
           <tr>
@@ -201,6 +209,15 @@
                   <span class="vr-muted">Not linked</span>
                 {% endif %}
               {% endwith %}
+            </td>
+            <td>
+              {% if rev.recorded_recovery %}
+                {% include "analytical/_qc_status.html" with status=rev.recorded_recovery.status only %}
+              {% elif rev.calibration_verification_id %}
+                <span class="vr-muted">No recorded assessment</span>
+              {% else %}
+                <span class="vr-muted">Not linked</span>
+              {% endif %}
             </td>
           </tr>
           {% endfor %}

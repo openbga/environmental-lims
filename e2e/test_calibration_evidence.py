@@ -37,15 +37,15 @@ def test_record_curve_link_verification_and_review(page, demo):
         qc_type="calibration_verification",
         label="SYNTHETIC-CHECK-LOT-1",
     )
-    check = services.record_qc_measurement(
-        actor=analyst,
-        qc_sample_id=qc.pk,
-        definition_id=original.definition_id,
-        observed_text="10.0000",
-        spike_value="10.0000",
-        reporting_limit_applied="1.0",
-        analysis_started_at=timezone.now() - timedelta(minutes=5),
-    )
+    measurement = {
+        "actor": analyst,
+        "qc_sample_id": qc.pk,
+        "definition_id": original.definition_id,
+        "spike_value": "10.0000",
+        "reporting_limit_applied": "1.0",
+        "analysis_started_at": timezone.now() - timedelta(minutes=5),
+    }
+    check = services.record_qc_measurement(observed_text="10.0000", **measurement)
     sign_in(page, "demo_analyst", demo.password)
     page.goto(f"/analytical/batches/{batch.pk}/")
     page.get_by_role("link", name="Record calibration", exact=True).click()
@@ -118,6 +118,9 @@ def test_record_curve_link_verification_and_review(page, demo):
     expect(evidence.get_by_role("table")).to_have_count(0)
     evidence.get_by_role("link", name="Clear filters").press("Enter")
     expect(evidence.get_by_role("table")).to_contain_text("Current observation")
+    evidence.get_by_role("link", name="Failed recovery only", exact=True).press("Enter")
+    expect(evidence).to_contain_text("No revisions with failed recovery")
+    evidence.get_by_role("link", name="Clear filters").press("Enter")
 
     revision_link_name = f"{sample.lab_id}, revision {revision.number}"
     evidence.get_by_role("link", name=revision_link_name, exact=True).click()
@@ -136,26 +139,35 @@ def test_record_curve_link_verification_and_review(page, demo):
     revision.refresh_from_db()
     assert revision.status == "approved" and revision.reviewed_by_id == reviewer.pk
 
+    failed_check = services.record_qc_measurement(
+        observed_text="8.5000",
+        reason="Synthetic verification outside the configured recovery limits",
+        **measurement,
+    )
+    result_correction = {
+        "actor": analyst,
+        "result_id": original.result_id,
+        "reporting_limit_applied": "1.0",
+        "dilution_factor": "1",
+        "analysis_started_at": revision.analysis_started_at,
+        "calibration_id": curve.pk,
+    }
+    failed_revision = services.enter_result(
+        supplied_text="5.2500",
+        calibration_verification_id=failed_check.pk,
+        reason="Synthetic result with failing verification",
+        **result_correction,
+    )
     corrected_check = services.record_qc_measurement(
-        actor=analyst,
-        qc_sample_id=qc.pk,
-        definition_id=original.definition_id,
         observed_text="10.0100",
-        spike_value="10.0000",
-        reporting_limit_applied="1.0",
-        analysis_started_at=check.analysis_started_at,
         reason="Synthetic verification transcription correction",
+        **measurement,
     )
     latest = services.enter_result(
-        actor=analyst,
-        result_id=original.result_id,
         supplied_text="5.3000",
-        reporting_limit_applied="1.0",
-        dilution_factor="1",
-        analysis_started_at=revision.analysis_started_at,
-        calibration_id=curve.pk,
         calibration_verification_id=corrected_check.pk,
         reason="Synthetic result correction with current verification",
+        **result_correction,
     )
     page.goto(f"/analytical/calibrations/{curve.pk}/")
     pick(field(page, "Weighting"), value="equal")
@@ -170,10 +182,30 @@ def test_record_curve_link_verification_and_review(page, demo):
         evidence.get_by_role("link", name=f"{sample.lab_id}, revision {latest.number}")
     ).to_have_count(0)
     expect(points.get_by_role("columnheader", name="Predicted response (counts)")).to_be_visible()
+    table = evidence.get_by_role("table")
+    expect(table.get_by_role("columnheader", name="Recovery at observation entry")).to_be_visible()
+    failed_link_name = f"{sample.lab_id}, revision {failed_revision.number}"
+    failed_row = table.get_by_role("row").filter(
+        has=page.get_by_role("link", name=failed_link_name, exact=True)
+    )
+    expect(failed_row).to_contain_text("Fail")
+    evidence.get_by_role("link", name="Failed recovery only", exact=True).press("Enter")
+    expect(page).to_have_url(re.compile(r"recovery=fail(?:&|#)"))
+    expect(table.get_by_role("row")).to_have_count(2)
+    expect(failed_row).to_contain_text("Superseded observation")
+    failed_row.get_by_role("link", name=failed_link_name, exact=True).press("Enter")
+    expect(revisions.locator(":target")).to_have_text(f"Revision {failed_revision.number}")
+    expect(revisions.locator(":target")).to_be_focused()
+    expect(revisions).to_contain_text("Fail · Recovery 85% · Lower limit 90% · Upper limit 110%")
+    page.go_back()
+    evidence.get_by_role("link", name="Include all recovery assessments", exact=True).press("Enter")
+    expect(table.get_by_role("row")).to_have_count(3)
+    expect(points.get_by_role("columnheader", name="Predicted response (counts)")).to_be_visible()
     page.get_by_role("button", name="Help", exact=True).press("Enter")
     drawer = page.locator("#vr-documentation")
     expect(drawer).to_be_visible()
     expect(drawer).to_contain_text("Superseded observations only")
+    expect(drawer).to_contain_text("Failed recovery only")
     drawer.get_by_role("button", name="Close documentation", exact=True).press("Enter")
     expect(drawer).to_be_hidden()
 

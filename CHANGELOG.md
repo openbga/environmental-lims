@@ -30,6 +30,10 @@ The same list is shown in the application under What's new.
 
   On a calibration record, staff can filter the linked result revisions to see which ones used a verification that was later corrected. Select a sample ID to open the exact revision and inspect its original evidence.
 
+- **Added:** Find results linked to a failed verification recovery (2026-12-01, Batches & QC)
+
+  On a calibration record, staff can see the recovery assessment recorded for each result revision’s selected verification. Filter for failures and select a sample ID to inspect the original evidence, including an observation that was later corrected.
+
 ## November 2026 (2026-11-11 to 2026-11-27)
 
 ### High impact

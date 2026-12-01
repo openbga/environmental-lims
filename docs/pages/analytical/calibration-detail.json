@@ -5,7 +5,7 @@
   ],
   "title": "Calibration evidence",
   "purpose": "Inspect the recorded instrument model, compare temporary calibration fits, and trace the result revisions that use this evidence.",
-  "summary": "Inspect recorded calibration evidence and linked result revisions. Calculate a linear or quadratic fit or the average calibration factor. Find result revisions that cite a superseded verification.",
+  "summary": "Inspect a calibration’s recorded standards and compare worksheet fits. Find result revisions that used a verification with a failed recovery assessment or one that staff later corrected.",
   "tasks": [
     {
       "title": "Check the curve’s source and points",
@@ -33,10 +33,11 @@
       ]
     },
     {
-      "title": "Find results affected by a verification correction",
+      "title": "Trace results affected by a verification",
       "steps": [
-        "In [[Result revisions using this calibration]], select [[Superseded observations only]].",
-        "Select the sample ID to open that revision and inspect its original verification and recovery assessment."
+        "In [[Result revisions using this calibration]], select [[Failed recovery only]] to find revisions whose verification failed its recovery assessment at entry.",
+        "To narrow the list to observations that staff later corrected, select [[Superseded observations only]]. You can also use either filter on its own.",
+        "Select a sample ID to open the exact revision and inspect the observation, recovery percentage and limits recorded for it."
       ]
     },
     {
@@ -242,8 +243,20 @@
           "description": "The label and observation ID identify the verification originally selected for the revision. Current observation means that observation is still current. Superseded observation means staff have since corrected it. Not linked means the revision cites this calibration without selecting a verification."
         },
         {
-          "label": "Superseded observations only / Show all result revisions / Clear filters",
-          "description": "The table starts with every revision that cites this curve. Select Superseded observations only to find revisions whose selected verification has been corrected. An older revision can appear even if a newer revision selects current evidence. Show all result revisions restores the full list. If no revisions match or the filter in a saved link is invalid, select Clear filters. Filtering or clearing starts on page one and keeps your fit settings and rows per page."
+          "label": "Recovery at observation entry",
+          "description": "Pass or Fail is the recovery outcome recorded when staff entered the linked QC observation. Not evaluated means the entry recorded no comparison with limits. No recorded assessment means the entry has no recovery outcome available. Not linked means the revision cites this curve without selecting a verification. Open the revision for the recorded percentage and limits when available."
+        },
+        {
+          "label": "Failed recovery only / Include all recovery assessments",
+          "description": "Find revisions that cite a verification with a recorded Fail, including earlier revisions and observations that have since been corrected. Include all recovery assessments removes this filter. A change to the current limits does not recalculate the original assessment."
+        },
+        {
+          "label": "Superseded observations only / Show all result revisions / Clear superseded filter",
+          "description": "Find revisions whose selected observation has since been corrected. Use this with Failed recovery only to see where both conditions apply. Clear superseded filter keeps the recovery filter. Show all result revisions restores the full list when only the superseded filter is active."
+        },
+        {
+          "label": "Clear filters",
+          "description": "If no revisions match or a filter in a saved link is invalid, Clear filters restores the full list. Filtering and clearing start on page one and keep the worksheet settings and rows per page."
         },
         {
           "label": "Rows per page / Page links",
@@ -264,6 +277,7 @@
     "analytical/calibration_forms.py",
     "analytical/calibration_views.py",
     "analytical/models.py",
+    "analytical/selectors.py",
     "analytical/services.py",
     "analytical/tests/test_calibration.py",
     "analytical/tests/test_calibration_fit.py",

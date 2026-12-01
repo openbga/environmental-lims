@@ -12,7 +12,7 @@ from django.utils import timezone
 from accounts.models import User
 from analytical import calibration, services
 from analytical.calibration_forms import CalibrationForm
-from analytical.models import Result, RunCalibration
+from analytical.models import QCLimit, Result, RunCalibration
 from core.models import AuditEvent
 from receipt.models import RequestedTest
 
@@ -129,6 +129,8 @@ def test_clients_cannot_read_or_record(lab, analyst, client):
     assert client.get(url, {"model": "linear_origin"}).status_code == 403
     assert client.get(url, {"verification": "superseded"}).status_code == 403
     assert client.head(url, {"verification": "superseded"}).status_code == 403
+    assert client.get(url, {"recovery": "fail"}).status_code == 403
+    assert client.head(url, {"recovery": "fail"}).status_code == 403
     limits = {"model": "linear", "weighting": "equal", "max_error": "20", "lowest_max_error": "50"}
     assert client.get(url, limits).status_code == 403
     assert client.head(url, limits).status_code == 403
@@ -892,6 +894,22 @@ def test_verification_is_visible_and_evidence_contributors_cannot_review(
     html = client.get(url).content.decode()
     assert "SYN-CCV" in html and "10.0100" in html and "true value" in html
     assert "Not evaluated</span>" in html and "No recovery limit is configured." in html
+    curve_url = reverse("analytical:calibration-detail", args=[curve.pk])
+    assert "Not evaluated</span>" in result_revisions_html(client.get(curve_url))
+    empty = client.get(curve_url, {"recovery": "fail"}).content.decode()
+    assert "No revisions with failed recovery" in empty
+    assert "Superseded observations only</a>" not in empty
+    combined = client.get(
+        curve_url, {"recovery": "fail", "verification": "superseded"}
+    ).content.decode()
+    assert "No result revisions match these filters" in combined
+    assert f'href="{curve_url}?recovery=fail#result-revisions">Clear superseded filter</a>' in (
+        combined
+    )
+    assert (
+        f'href="{curve_url}?verification=superseded#result-revisions">'
+        "Include all recovery assessments</a>" in combined
+    )
     # Freeze the identifying text even when the mutable QC sample label changes.
     sample.label = "SYN-RENAMED"
     sample.save(update_fields=["label"])
@@ -941,6 +959,12 @@ def test_verification_followup_filters_all_revisions_using_this_curve(
     second = Result.objects.get(requested_test=second_test)
     curve = record(lab, analyst, batch)
     other_curve = record(lab, analyst, batch, reference="SYNTHETIC-OTHER-CURVE")
+    limit = QCLimit.objects.create(
+        definition=lab["defs"]["Lead"],
+        qc_type="calibration_verification",
+        measure="recovery",
+        upper=Decimal("100"),
+    )
 
     sample = services.add_qc_sample(
         actor=analyst, batch_id=batch.pk, qc_type="calibration_verification", label="SYN-ORIGINAL"
@@ -953,7 +977,8 @@ def test_verification_followup_filters_all_revisions_using_this_curve(
         "spike_value": "10",
         "analysis_started_at": timezone.now() - timedelta(hours=2),
     }
-    check = services.record_qc_measurement(observed_text="10.0100", **observation)
+    # The event's displayed recovery rounds to 100%, but its recorded assessment is Fail.
+    check = services.record_qc_measurement(observed_text="10.00000001", **observation)
 
     def enter(result, check_id=None, *, calibration_id=curve.pk):
         return services.enter_result(
@@ -973,22 +998,38 @@ def test_verification_followup_filters_all_revisions_using_this_curve(
     sample.label = "SYN-CORRECTED"
     sample.save(update_fields=["label"])
     corrected = services.record_qc_measurement(
-        observed_text="10.0200", reason="Synthetic transcription correction", **observation
+        observed_text="10.0000", reason="Synthetic transcription correction", **observation
     )
+    fail_sample = services.add_qc_sample(
+        actor=analyst,
+        batch_id=batch.pk,
+        qc_type="calibration_verification",
+        label="SYN-CURRENT-FAIL",
+    )
+    fail_observation = {**observation, "qc_sample_id": fail_sample.pk}
+    services.record_qc_measurement(observed_text="10.0000", **fail_observation)
+    failing_correction = services.record_qc_measurement(
+        observed_text="11.0000", reason="Synthetic transcription correction", **fail_observation
+    )
+    current_failures = [enter(second, failing_correction.pk) for _ in range(24)]
     unlinked = enter(first)
     for _ in range(24):
         current = enter(first, corrected.pk)
+    limit.upper = Decimal("90")
+    limit.save()
 
     client.force_login(reviewer)
     url = reverse("analytical:calibration-detail", args=[curve.pk])
     audit_count = AuditEvent.objects.count()
     unfiltered = client.get(url)
     page_obj = unfiltered.context["page_obj"]
-    assert page_obj.paginator.count == 27
+    assert page_obj.paginator.count == 51
     assert first_stale not in page_obj.object_list and second_stale not in page_obj.object_list
     all_html = result_revisions_html(unfiltered)
     assert f"SYN-CORRECTED · observation {corrected.pk}" in all_html
     assert "Current observation" in all_html and "Not linked" in all_html
+    assert "Recovery at observation entry" in all_html
+    assert "Pass</span>" in all_html and "Fail</span>" not in all_html
     result_url = reverse("analytical:result-detail", args=[first.pk])
     for revision in (current, unlinked):
         assert f'href="{result_url}#revision-{revision.number}"' in all_html
@@ -1001,6 +1042,7 @@ def test_verification_followup_filters_all_revisions_using_this_curve(
     filtered_table = result_revisions_html(filtered)
     assert f"SYN-ORIGINAL · observation {check.pk}" in filtered_table
     assert "Superseded observation</" in filtered_table
+    assert "Fail</span>" in filtered_table
     assert "Current observation" not in filtered_table and "SYN-CORRECTED" not in filtered_table
     assert f'href="{result_url}#revision-{first_stale.number}"' in filtered_table
     second_url = reverse("analytical:result-detail", args=[second.pk])
@@ -1016,10 +1058,92 @@ def test_verification_followup_filters_all_revisions_using_this_curve(
     assert invalid.context["page_obj"].paginator.count == 0
     invalid_html = invalid.content.decode()
     assert "These filters cannot be applied" in invalid_html and clear_href in invalid_html
+
+    recovery_params = {"weighting": "equal", "per_page": "25", "recovery": "fail"}
+    failures = client.get(url, recovery_params)
+    failure_page = failures.context["page_obj"]
+    assert failure_page.paginator.count == 26
+    assert list(failure_page) == [*reversed(current_failures), second_stale]
+    failure_table = result_revisions_html(failures)
+    assert failure_table.count("Fail</span>") == 25
+    assert "Current observation" in failure_table and "Superseded observation" in failure_table
+    assert 'type="hidden" name="recovery" value="fail"' in worksheet_html(failures)
+    next_query = escape(urlencode({**recovery_params, "page": 2}))
+    assert f'href="?{next_query}" rel="next"' in failures.content.decode()
+    next_page = client.get(url, {**recovery_params, "page": 2})
+    assert list(next_page.context["page_obj"]) == [first_stale]
+    assert f'href="{result_url}#revision-{first_stale.number}"' in result_revisions_html(next_page)
+    assert clear_href in next_page.content.decode()
+
+    combined_params = {**recovery_params, "verification": "superseded"}
+    combined = client.get(url, combined_params)
+    assert list(combined.context["page_obj"]) == [second_stale, first_stale]
+    combined_html = combined.content.decode()
+    assert "Clear superseded filter</a>" in combined_html
+    assert "Include all recovery assessments</a>" in combined_html
+    invalid = client.get(url, {**combined_params, "recovery": "pass", "page": 2})
+    assert invalid.context["page_obj"].paginator.count == 0
+    assert "These filters cannot be applied" in invalid.content.decode()
+    assert clear_href in invalid.content.decode()
+
     assert AuditEvent.objects.count() == audit_count
     first_stale.refresh_from_db()
     assert first_stale.calibration_verification_id == check.pk
     assert first_stale.calibration_evidence["verification"]["label"] == "SYN-ORIGINAL"
+
+
+def test_recovery_filter_uses_the_exact_measure_and_entry_event(
+    lab, analyst, reviewer, client, monkeypatch
+):
+    batch, result = setup_run(lab, analyst)
+    curve = record(lab, analyst, batch)
+    sample = services.add_qc_sample(
+        actor=analyst, batch_id=batch.pk, qc_type="calibration_verification", label="SYN-CCV"
+    )
+    QCLimit.objects.create(
+        definition=lab["defs"]["Lead"],
+        qc_type="calibration_verification",
+        measure="recovery",
+        upper=Decimal("100"),
+    )
+    record_event = services.record_event
+
+    def record_composite_evaluation(**kwargs):
+        if kwargs["action"] == "qc.measured":
+            evaluation = kwargs["after"]["evaluation"]
+            evaluation["status"] = "fail"
+            evaluation["measures"].append({"measure": "rpd", "status": "fail"})
+        return record_event(**kwargs)
+
+    monkeypatch.setattr(services, "record_event", record_composite_evaluation)
+    check = services.record_qc_measurement(
+        actor=analyst,
+        qc_sample_id=sample.pk,
+        definition_id=lab["defs"]["Lead"].pk,
+        observed_text="10",
+        reporting_limit_applied="0.005",
+        spike_value="10",
+        analysis_started_at=timezone.now() - timedelta(hours=2),
+    )
+    record_event(
+        actor=analyst,
+        action="qc.other_event",
+        obj=check,
+        after={"evaluation": {"measures": [{"measure": "recovery", "status": "fail"}]}},
+    )
+    client.force_login(analyst)
+    response = client.post(
+        reverse("analytical:result-detail", args=[result.pk]),
+        entry(calibration_id=curve.pk, calibration_verification_id=check.pk),
+    )
+    assert response.status_code == 302
+
+    client.force_login(reviewer)
+    url = reverse("analytical:calibration-detail", args=[curve.pk])
+    assert "Pass</span>" in result_revisions_html(client.get(url))
+    response = client.get(url, {"recovery": "fail"})
+    assert response.context["page_obj"].paginator.count == 0
+    assert b"No revisions with failed recovery" in response.content
 
 
 def test_bottle_form_does_not_offer_calibration_evidence(lab, analyst, client):
