@@ -163,8 +163,8 @@ The notes identify both checkout commits, the candidate’s forward migration
 plan on the populated database, changes to package versions between revisions of `uv.lock`, and new or
 revised technical notes from the candidate’s changelog entries.
 
-CI also runs the candidate’s `backup_with_inventory` against that migrated synthetic
-database, restores its archive into a third empty database and compares the saved file
+CI also runs the candidate’s `backup_with_inventory --jobs 2` against that migrated synthetic
+database, restores the directory archive into a third empty database and compares the saved file
 inventory with the restored files. It also compares the six recovery record groups against
 the summary captured with the archive and compares the history trigger definitions and firing modes
 with their saved inventory. Local tests for the archive use PostgreSQL 17

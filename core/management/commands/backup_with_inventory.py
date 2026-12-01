@@ -2,6 +2,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from contextlib import contextmanager, suppress
 from pathlib import Path
@@ -23,6 +24,21 @@ _DUMP_PARTIAL = ".database.dump.partial"
 _INVENTORY_PARTIAL = ".source-files.json.partial"
 _RECORDS_PARTIAL = ".source-records.json.partial"
 _TRIGGERS_PARTIAL = ".source-triggers.json.partial"
+_DIRECTORY_ARCHIVE = f"{_DUMP_PARTIAL}/{_DUMP}"
+_CONNECTION_PATHS = {b"passfile", b"sslcert", b"sslkey", b"sslrootcert", b"sslcrl", b"sslcrldir"}
+# pg_dump uses the maximum C int for its POSIX worker limit.
+_MAX_JOBS = 2**31 - 1
+
+# macOS does not support traversing /dev/fd/<fd> as a directory path.
+_EXEC_IN_DIRECTORY = """\
+import os
+import sys
+
+directory = int(sys.argv[1])
+os.fchdir(directory)
+os.close(directory)
+os.execv(sys.argv[2], sys.argv[2:])
+"""
 
 
 @contextmanager
@@ -72,10 +88,12 @@ def _matching_pg_dump(server_version):
     return executable
 
 
-def _dump_service_file(raw_connection, service_file):
+def _dump_service_file(raw_connection, service_file, *, service_path=None, working_directory=None):
     env = os.environb.copy()
     env.pop(b"DATABASE_URL", None)
-    env[b"PGSERVICEFILE"] = os.fsencode(f"/dev/fd/{service_file.fileno()}")
+    if service_path is None:
+        service_path = f"/dev/fd/{service_file.fileno()}"
+    env[b"PGSERVICEFILE"] = os.fsencode(service_path)
     service_file.write(b"[openbga_backup]\n")
     pgconn = raw_connection.pgconn
     options = pgconn.info
@@ -87,6 +105,23 @@ def _dump_service_file(raw_connection, service_file):
     # pg_dump supplies its own fallback name, which takes precedence over a service file.
     # Use the configured fallback as the application name when no explicit name was given.
     names = {option.keyword: option.val for option in options}
+    if working_directory and names.get(b"sslrootcert") == b"system":
+        # OpenSSL reads these overrides directly when libpq uses the system trust store.
+        cert_file = env.get(b"SSL_CERT_FILE")
+        if cert_file:
+            env[b"SSL_CERT_FILE"] = os.path.join(working_directory, cert_file)
+        cert_dirs = env.get(b"SSL_CERT_DIR")
+        if cert_dirs:
+            paths = cert_dirs.split(b":")
+            if b":" in working_directory and any(
+                path and not os.path.isabs(path) for path in paths
+            ):
+                raise CommandError(
+                    "Use absolute SSL_CERT_DIR paths when the working directory contains a colon."
+                )
+            env[b"SSL_CERT_DIR"] = b":".join(
+                os.path.join(working_directory, path) if path else path for path in paths
+            )
     if not names.get(b"application_name") and names.get(b"fallback_application_name"):
         resolved[b"application_name"] = names[b"fallback_application_name"]
     for option in options:
@@ -97,6 +132,11 @@ def _dump_service_file(raw_connection, service_file):
         value = resolved.get(option.keyword, option.val)
         if value is None:
             continue
+        if working_directory and value and option.keyword in _CONNECTION_PATHS:
+            if not (option.keyword == b"sslrootcert" and value == b"system") and not (
+                option.keyword == b"sslkey" and b":" in value
+            ):
+                value = os.path.join(working_directory, value)
         line = option.keyword + b"=" + value
         # libpq service files have a line length limit and strip trailing whitespace.
         if len(line) >= 1022 or b"\n" in value or value != value.rstrip():
@@ -112,12 +152,11 @@ def _dump_service_file(raw_connection, service_file):
     return env
 
 
-def _dump_database(snapshot, dump_file):
+def _dump_database(snapshot, dump_file=subprocess.DEVNULL, *, jobs=1, directory=None):
     raw_connection = connection.connection
     executable = _matching_pg_dump(raw_connection.info.server_version)
     args = [
         executable,
-        "--format=custom",
         "--no-password",
         "--dbname=service=openbga_backup",
         f"--snapshot={snapshot}",
@@ -128,25 +167,88 @@ def _dump_database(snapshot, dump_file):
         if current_user != session_user:
             args.append(f"--role={current_user}")
 
-    with tempfile.TemporaryFile() as service_file:
-        env = _dump_service_file(raw_connection, service_file)
+    parallel = jobs > 1
+    if parallel:
+        if not os.path.isabs(executable):
+            args[0] = os.path.join(os.getcwd(), executable)
+        args.extend(
+            ["--format=directory", f"--jobs={jobs}", f"--file={_DIRECTORY_ARCHIVE}", "--no-sync"]
+        )
+        args = [sys.executable, "-I", "-S", "-c", _EXEC_IN_DIRECTORY, str(directory), *args]
+    else:
+        args.append("--format=custom")
+
+    # Parallel workers must read the service independently. Linux /dev/fd opens get their
+    # own offsets. On macOS they share an offset, so parallel runs need a mode-0600 named
+    # file outside the backup. The context removes it, except after forced process termination.
+    named_service = parallel and sys.platform != "linux"
+    service = (
+        tempfile.NamedTemporaryFile(prefix="openbga-backup-service-")
+        if named_service
+        else tempfile.TemporaryFile()
+    )
+    with service as service_file:
+        env = _dump_service_file(
+            raw_connection,
+            service_file,
+            service_path=service_file.name if named_service else None,
+            # Relative certificate and passfile paths must survive the child changing directory.
+            working_directory=os.getcwdb() if parallel else None,
+        )
+        pass_fds = [] if named_service else [service_file.fileno()]
+        if parallel:
+            pass_fds.append(directory)
         try:
             subprocess.run(
                 args,
                 check=True,
                 env=env,
-                pass_fds=(service_file.fileno(),),
+                pass_fds=pass_fds,
                 stdin=subprocess.DEVNULL,
                 stdout=dump_file,
                 stderr=subprocess.DEVNULL,
+                umask=0o077,
             )
         except OSError, subprocess.CalledProcessError:
             raise CommandError(
                 "pg_dump failed. Check the PostgreSQL client, connection and backup permissions."
             ) from None
-    dump_file.seek(0)
-    if dump_file.read(5) != b"PGDMP":
-        raise CommandError("pg_dump did not produce a PostgreSQL custom-format archive.")
+    if parallel:
+        _sync_directory_archive(directory)
+    else:
+        dump_file.seek(0)
+        if dump_file.read(5) != b"PGDMP":
+            raise CommandError("pg_dump did not produce a PostgreSQL custom-format archive.")
+
+
+def _sync_directory_archive(directory):
+    invalid_archive = "pg_dump did not produce a PostgreSQL directory-format archive."
+    try:
+        archive = os.open(
+            _DIRECTORY_ARCHIVE, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory
+        )
+    except FileNotFoundError:
+        raise CommandError(invalid_archive) from None
+    try:
+        valid_toc = False
+        # pg_dump's default sync reports file sync errors without failing. Require every
+        # archive member and the archive directory to sync before publishing the backup.
+        with os.scandir(archive) as entries:
+            for entry in entries:
+                if not entry.is_file(follow_symlinks=False):
+                    raise CommandError(invalid_archive)
+                fd = os.open(entry.name, os.O_RDWR | os.O_NOFOLLOW, dir_fd=archive)
+                try:
+                    if entry.name == "toc.dat":
+                        valid_toc = os.read(fd, 5) == b"PGDMP"
+                    os.fsync(fd)
+                finally:
+                    os.close(fd)
+        if not valid_toc:
+            raise CommandError(invalid_archive)
+        os.fsync(archive)
+    finally:
+        os.close(archive)
 
 
 @contextmanager
@@ -185,8 +287,21 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--output", required=True, metavar="PATH", help="New backup directory.")
+        parser.add_argument(
+            "--jobs",
+            type=int,
+            default=1,
+            metavar="N",
+            help="Number of pg_dump jobs. The default of 1 writes a custom-format file. "
+            "More than 1 writes a directory-format archive.",
+        )
 
     def handle(self, *args, **options):
+        jobs = options["jobs"]
+        if type(jobs) is not int or jobs < 1:
+            raise CommandError("--jobs must be a positive integer.")
+        if jobs > _MAX_JOBS:
+            raise CommandError(f"--jobs cannot exceed {_MAX_JOBS}.")
         if os.name != "posix" or not Path("/dev/fd").is_dir():
             raise CommandError("Run the paired backup on a Linux or macOS backup host.")
         with _output_directory(Path(options["output"])) as directory:
@@ -204,18 +319,32 @@ class Command(BaseCommand):
                             call_command(*command, stdout=output, stderr=self.stderr)
                             output.flush()
                             os.fsync(output.fileno())
-                    with _create_file(_DUMP_PARTIAL, "w+b", directory) as dump:
+                    if jobs > 1:
+                        os.mkdir(_DUMP_PARTIAL, 0o700, dir_fd=directory)
                         created.append(_DUMP_PARTIAL)
-                        _dump_database(snapshot, dump)
-                        os.fsync(dump.fileno())
+                        _dump_database(snapshot, jobs=jobs, directory=directory)
+                    else:
+                        with _create_file(_DUMP_PARTIAL, "w+b", directory) as dump:
+                            created.append(_DUMP_PARTIAL)
+                            _dump_database(snapshot, dump)
+                            os.fsync(dump.fileno())
 
                 # Hard links keep an existing destination intact. The manifest appears last.
-                for partial, final in (
-                    (_DUMP_PARTIAL, _DUMP),
+                files = [
                     (_RECORDS_PARTIAL, _RECORDS),
                     (_TRIGGERS_PARTIAL, _TRIGGERS),
                     (_INVENTORY_PARTIAL, _INVENTORY),
-                ):
+                ]
+                if jobs > 1:
+                    # Reserve the destination exclusively before renaming the staged archive.
+                    os.mkdir(_DUMP, 0o700, dir_fd=directory)
+                    created.append(_DUMP)
+                    os.rename(_DIRECTORY_ARCHIVE, _DUMP, src_dir_fd=directory, dst_dir_fd=directory)
+                    os.rmdir(_DUMP_PARTIAL, dir_fd=directory)
+                    created.remove(_DUMP_PARTIAL)
+                else:
+                    files.insert(0, (_DUMP_PARTIAL, _DUMP))
+                for partial, final in files:
                     os.link(partial, final, src_dir_fd=directory, dst_dir_fd=directory)
                     created.append(final)
                     os.unlink(partial, dir_fd=directory)
@@ -224,5 +353,8 @@ class Command(BaseCommand):
             except BaseException:
                 for filename in reversed(created):
                     with suppress(OSError):
-                        os.unlink(filename, dir_fd=directory)
+                        if jobs > 1 and filename in {_DUMP, _DUMP_PARTIAL}:
+                            shutil.rmtree(filename, dir_fd=directory)
+                        else:
+                            os.unlink(filename, dir_fd=directory)
                 raise

@@ -103,7 +103,7 @@ jobs:
           .venv/bin/python manage.py verify_stored_files --format json > "$RUNNER_TEMP/stored-file-counts.json"
           UPGRADE_EVIDENCE_MODE=verify .venv/bin/python manage.py shell --no-imports < scripts/ci/upgrade_evidence.py
 
-      - name: Restore a paired backup and compare files, record counts and history triggers
+      - name: Restore a parallel paired backup and compare files, record counts and history triggers
         env:
           DATABASE_URL: postgresql://roots:roots@127.0.0.1:5432/roots_upgrade
           PGHOST: 127.0.0.1
@@ -111,7 +111,7 @@ jobs:
           PGPASSWORD: roots
         run: |
           backup_dir="$RUNNER_TEMP/paired-backup"
-          .venv/bin/python manage.py backup_with_inventory --output "$backup_dir"
+          .venv/bin/python manage.py backup_with_inventory --jobs 2 --output "$backup_dir"
           createdb roots_paired_restore
           pg_restore --single-transaction --exit-on-error --no-owner --no-privileges \
             --dbname=roots_paired_restore "$backup_dir/database.dump"
