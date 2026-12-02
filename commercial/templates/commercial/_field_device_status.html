@@ -1,0 +1,5 @@
+{% load ui %}
+{% if not device %}{% status label="Not registered" tone="neutral" plain=plain %}
+{% elif device.revoked_at %}{% status label="Revoked" tone="danger" plain=plain %}
+{% else %}{% status label="Active" tone="success" plain=plain %}
+{% endif %}

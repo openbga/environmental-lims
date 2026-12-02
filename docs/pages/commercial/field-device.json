@@ -1,0 +1,34 @@
+{
+  "id": "field-device",
+  "routes": ["field:device"],
+  "title": "Field device",
+  "purpose": "Register the browser you use for field work and check its status for your client account.",
+  "summary": "Give your field browser a name the intake team will recognize. Return here from the same browser to check whether the laboratory still lists it as active.",
+  "tasks": [
+    {"title": "Register the browser you take into the field", "steps": [
+      "While online, sign in with your client account. Open [[Submissions]] and select [[Field device]].",
+      "Enter a recognizable [[Device name]], such as North crew tablet, then select [[Register this browser]]."
+    ]},
+    {"title": "Check a registration", "steps": [
+      "On the same browser profile, open [[Field device]] from [[Submissions]].",
+      "If the registration shows Revoked, contact the laboratory about using a field browser again."
+    ]}
+  ],
+  "good_to_know": [
+    "Each account on a shared browser has a separate registration. Use your own sign-in.",
+    "Clearing or losing the browser cookie, using a different profile, or letting the cookie expire makes this appear to be a new browser. The laboratory can still find the earlier registration.",
+    "Register while connected. The browser keeps an identifier for this registration. Use the device’s screen lock and encryption to protect locally stored information."
+  ],
+  "sections": [
+    {"title": "Registration", "items": [
+      {"label": "Device name", "description": "Required, up to 80 characters. Choose a name that helps staff recognize the browser if you report a lost or retired device. A saved registration keeps its original name."},
+      {"label": "Register this browser", "description": "Creates a registration for this browser profile, your signed-in account and its current client. Staff can see your account, client, device name and registration time. Repeating the same request keeps one record."},
+      {"label": "Cookies and sign-in", "description": "Allow this site to store cookies and open the page before registering. If the browser cookie is unavailable, enable cookies, reload and try again. The browser identifier expires one year after it is issued. A normal sign-in is required to view or register a device."}
+    ]},
+    {"title": "Registration status", "paragraphs": [
+      "When this browser has a registration, the page shows its name and the date and time it was registered. A revoked registration shows when the laboratory revoked it. Reopening or resubmitting the page cannot reactivate that registration.",
+      "Only your current account’s registration for its current client appears here. Intake staff keep the original client on the record if your account moves. Laboratory staff handle revocation from the staff register."
+    ]}
+  ],
+  "sources": ["commercial/field_urls.py", "commercial/field_device_views.py", "commercial/field_device_forms.py", "commercial/field_devices.py", "commercial/models.py", "commercial/permissions.py", "commercial/templates/commercial/portal/field_device.html", "commercial/tests/test_field_device_views.py", "commercial/tests/test_field_devices.py"]
+}

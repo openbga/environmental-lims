@@ -26,6 +26,12 @@
         "Type a submission number, COC reference, client, project or client sample ID in [[Search]], or pick a [[Client]].",
         "Select [[Apply]]."
       ]
+    },
+    {
+      "title": "Find a sampler’s field browser",
+      "steps": [
+        "Select [[Field devices]] to find a registration by device name, client or account."
+      ]
     }
   ],
   "good_to_know": [
@@ -131,6 +137,15 @@
       "paragraphs": [
         "An empty queue means no eligible declarations have been sent. Clients create and submit declarations through their portal; staff do not create them from this list."
       ]
+    },
+    {
+      "title": "Actions",
+      "items": [
+        {
+          "label": "Field devices",
+          "description": "Open the registry of browsers that client samplers have named. Intake staff can inspect a registration and revoke it with a reason."
+        }
+      ]
     }
   ],
   "sources": [
@@ -148,6 +163,7 @@
     "templates/includes/grid_columns_dialog.html",
     "static/js/grid.js",
     "commercial/submissions.py",
-    "commercial/templates/commercial/submission_list.html"
+    "commercial/templates/commercial/submission_list.html",
+    "commercial/field_device_views.py"
   ]
 }

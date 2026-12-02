@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import custody_views, invoice_views, views
+from . import custody_views, field_device_views, invoice_views, views
 
 app_name = "commercial"
 urlpatterns = [
@@ -34,6 +34,17 @@ urlpatterns = [
     path("quotes/<int:pk>/issue/", views.quote_issue, name="quote-issue"),
     path("quotes/<int:pk>/revise/", views.quote_revise, name="quote-revise"),
     path("quotes/<int:pk>/withdraw/", views.quote_withdraw, name="quote-withdraw"),
+    path("field-devices/", field_device_views.field_device_list, name="field-device-list"),
+    path(
+        "field-devices/<int:pk>/",
+        field_device_views.field_device_detail,
+        name="field-device-detail",
+    ),
+    path(
+        "field-devices/<int:pk>/revoke/",
+        field_device_views.field_device_revoke,
+        name="field-device-revoke",
+    ),
     path("submissions/", views.submission_list, name="submission-list"),
     path("submissions/<int:pk>/", views.submission_detail, name="submission-detail"),
     path(

@@ -86,7 +86,13 @@ STAFF_NAV = (
         "Client submissions",
         "commercial:submission-list",
         "inbox",
-        ("commercial:submission-detail", "commercial:submission-receive"),
+        (
+            "commercial:submission-detail",
+            "commercial:submission-receive",
+            "commercial:field-device-list",
+            "commercial:field-device-detail",
+            "commercial:field-device-revoke",
+        ),
     ),
     # Intake
     NavItem(
@@ -398,6 +404,7 @@ PORTAL_NAV = (
             "client_commercial:submission-edit",
             "client_commercial:sample-create",
             "client_commercial:sample-edit",
+            "field:device",
         ),
     ),
     NavItem("portal-samples", "Samples", "portal:sample-list"),

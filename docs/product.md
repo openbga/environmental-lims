@@ -695,6 +695,14 @@ or location. Staff can read the original and received values against the accepte
 submission history. Completing an undeclared collection detail requires no explanation. Physical
 inspection and disposition follow the existing receipt workflow.
 
+Implemented 2026-12-02: while online, a client sampler can name the browser they use for field
+work. Its registration belongs to the signed-in account and the client at registration. Custodians,
+project managers and laboratory administrators can find a registration and revoke it with a reason.
+The server keeps who registered and revoked it and when. The sampler sees the revoked status on
+their next visit from that browser. Clearing the browser cookie, letting it expire or using another
+browser profile requires a separate registration. Staff can still find and revoke the old one.
+Offline records, offline expiry and enrollment for staff samplers are planned.
+
 Delivery: an installable web app served by this application at its own path, sharing its
 accounts, roles, audit trail and deployment. It is the one place where the application works
 offline (see Architecture); the server stays the system of record. Not chosen: native iOS and

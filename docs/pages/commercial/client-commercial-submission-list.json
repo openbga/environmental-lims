@@ -26,6 +26,12 @@
       "steps": [
         "Type a submission number, COC reference or project name in [[Search]] and select [[Apply]]."
       ]
+    },
+    {
+      "title": "Register a browser for field work",
+      "steps": [
+        "On the browser you take into the field, select [[Field device]]."
+      ]
     }
   ],
   "good_to_know": [
@@ -123,6 +129,10 @@
         {
           "label": "New submission",
           "description": "Start a draft header, then add samples, intended tests and containers. The empty state offers this action. This declaration does not replace the signed chain of custody that travels with the samples."
+        },
+        {
+          "label": "Field device",
+          "description": "View or register this browser for your own account and client. Each sampler on a shared browser sees their own registration."
         }
       ]
     }
@@ -142,6 +152,7 @@
     "templates/includes/grid_columns_dialog.html",
     "static/js/grid.js",
     "commercial/submissions.py",
-    "commercial/templates/commercial/portal/submission_list.html"
+    "commercial/templates/commercial/portal/submission_list.html",
+    "commercial/field_device_views.py"
   ]
 }

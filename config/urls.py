@@ -88,4 +88,5 @@ urlpatterns = [
     path("setup/import/", include("dataimport.urls")),
     path("portal/", include("reporting.portal_urls")),
     path("portal/", include("commercial.portal_urls")),
+    path("field/", include("commercial.field_urls")),
 ]

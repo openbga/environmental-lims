@@ -19,6 +19,43 @@ MISSING_TITLE = "Title not recorded"
 MISSING_CLIENT = "Client not recorded"
 
 
+class FieldDevice(models.Model):
+    """A browser registration tied to the account and client at enrollment."""
+
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="field_devices"
+    )
+    client = models.ForeignKey(Client, on_delete=models.PROTECT, related_name="field_devices")
+    browser_id = models.UUIDField(editable=False)
+    name = models.CharField(max_length=80)
+    registered_at = models.DateTimeField(auto_now_add=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    revocation_reason = models.TextField(blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["owner", "client", "browser_id"], name="field_device_enrollment_unique"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    revoked_at__isnull=True, revoked_by__isnull=True, revocation_reason=""
+                )
+                | (
+                    models.Q(revoked_at__isnull=False, revoked_by__isnull=False)
+                    & ~models.Q(revocation_reason="")
+                ),
+                name="field_device_revocation_attributed",
+            ),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
 class PriceList(models.Model):
     name = models.CharField(max_length=120, unique=True)
     description = models.TextField(blank=True)
