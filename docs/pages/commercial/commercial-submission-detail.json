@@ -24,7 +24,8 @@
     {
       "title": "Receive a sample that arrived",
       "steps": [
-        "Under Receive samples, select [[Receive]] on that sample and record the actual receipt."
+        "Under Receive samples, select [[Receive]] on that sample and record the actual receipt.",
+        "In History, check any changed collection details alongside the received values and the reason."
       ]
     },
     {
@@ -45,7 +46,7 @@
   ],
   "good_to_know": [
     "Acceptance records no physical receipt. Samples stay expected until each is received.",
-    "Receiving records what actually arrived. The client's original declaration is never changed.",
+    "If a received collection detail differs from the accepted declaration, History shows what changed and why. The original submission stays on file.",
     "Planned bottle labels say PLANNED and carry no lab ID. Printing them records nothing.",
     "A linked quote does not prove it covers every test or sample declared.",
     "If the client resubmitted after you opened the page, your decision is refused. Reload and review the latest version."
@@ -220,7 +221,8 @@
     {
       "title": "History",
       "paragraphs": [
-        "Shows recorded events in oldest-first order. Each event identifies action, time, actor and any reason. Changes and their audit event save together. The timeline does not display every stored before-and-after value."
+        "Shows recorded events in oldest-first order. Each event identifies action, time, actor and any reason. Changes and their audit event save together. The timeline does not display every stored before-and-after value.",
+        "When intake changes a declared collection detail, the receipt entry identifies the lab sample ID and accepted version. Each changed field shows its declared and received values. The reason, receiving staff member and time are recorded together. Earlier receipts have only the history recorded at the time."
       ]
     }
   ],
@@ -245,6 +247,7 @@
     "static/js/form-dialog.js",
     "receipt/models.py",
     "commercial/custody_views.py",
-    "commercial/custody_pdf.py"
+    "commercial/custody_pdf.py",
+    "templates/includes/history_item.html"
   ]
 }

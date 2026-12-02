@@ -8,7 +8,7 @@ custody. Another client sees none of it.
 """
 
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 from urllib.parse import urlparse
 
 import pytest
@@ -45,6 +45,21 @@ def commercial(demo: Lab):
 
     call_command("seed_commercial_demo", verbosity=0)
     return demo
+
+
+def inspect_shipment(page):
+    """Record the arrival observations for both bottles in these synthetic shipments."""
+    field(page, "Received at").fill(local_input(timedelta(minutes=-20)))
+    field(page, "Relinquished by").fill("Example Courier")
+    field(page, "Cooler temperature").fill("3.900")
+    pick(field(page, "Coolant on arrival"), label="Wet ice")
+    choose(field(page, "Custody seal"), "Intact")
+    choose(field(page, "Preservation check"), "Checked on receipt")
+    field(page, "Storage location").fill("Receipt bench")
+    pick(field(page, "Disposition"), label="Proceed")
+    for number in (1, 2):
+        bottle = page.get_by_role("group", name=f"Container {number}", exact=True)
+        choose(field(bottle, "Condition at receipt"), "Intact")
 
 
 def test_planned_quote_and_coc_become_an_actual_receipt_schedule_and_labels(
@@ -149,22 +164,29 @@ def test_planned_quote_and_coc_become_an_actual_receipt_schedule_and_labels(
     page.get_by_role("button", name="Receive sample").click()
     expect(page.locator("#id_collected_at")).to_have_attribute("aria-invalid", "true")
     field(page, "Collected / composite ended at").fill(local_input(timedelta(hours=-5)))
-    field(page, "Received at").fill(local_input(timedelta(minutes=-20)))
-    field(page, "Relinquished by").fill("Example Courier")
-    field(page, "Cooler temperature").fill("3.900")
-    pick(field(page, "Coolant on arrival"), label="Wet ice")
-    choose(field(page, "Custody seal"), "Intact")
-    choose(field(page, "Preservation check"), "Checked on receipt")
-    field(page, "Storage location").fill("Receipt bench")
-    pick(field(page, "Disposition"), label="Proceed")
-    for number in (1, 2):  # two declared bottles, each inspected at the bench
+    for number in (1, 2):
         bottle = page.get_by_role("group", name=f"Container {number}", exact=True)
         expect_chosen(field(bottle, "Container type"), "500 mL HDPE bottle")
-        choose(field(bottle, "Condition at receipt"), "Intact")
+    inspect_shipment(page)
+    changed_location = "Synthetic Test Creek outfall 002"
+    field(page, "Collection location").fill(changed_location)
+    page.get_by_role("button", name="Receive sample").click()
+    reason = field(page, "Reason for changing declared details")
+    expect(reason).to_have_attribute("aria-invalid", "true")
+    expect(field(page, "Collection location")).to_have_value(changed_location)
+    reason.fill("The signed custody sheet identifies outfall 002.")
     page.get_by_role("button", name="Receive sample").click()
     expect(page.get_by_text(re.compile(r"Received VR-\d+"))).to_be_visible()
     lab_id = re.search(r"VR-\d+", page.get_by_text(re.compile(r"Received VR-\d+")).inner_text())[0]
     expect(page.get_by_role("link", name=re.compile(f"Received as {lab_id}"))).to_be_visible()
+
+    history = page.locator(".vr-history-item").filter(
+        has_text="The signed custody sheet identifies outfall 002."
+    )
+    expect(history.locator("del")).to_have_text("Synthetic Test Creek outfall 001")
+    expect(history).to_contain_text(changed_location)
+    expect(history).to_contain_text(lab_id)
+    expect(history).to_contain_text("Received against submitted version 1")
 
     # ---- staff: delivery target needs a reason and is kept in history
     page.goto(order_path)
@@ -221,3 +243,44 @@ def test_planned_quote_and_coc_become_an_actual_receipt_schedule_and_labels(
     assert page.goto(f"{order_path}labels/").status == 403  # staff only
     page.goto("/portal/submissions/")
     expect(page.get_by_text(COC)).to_have_count(0)
+
+
+def test_expected_receipt_keeps_both_instants_during_a_repeated_hour(page: Page, commercial: Lab):
+    from django.urls import reverse
+    from django.utils import timezone
+
+    from accounts.models import User
+    from commercial import submissions
+    from commercial.models import Submission
+
+    sub = Submission.objects.get(coc_reference="TC-COC-2026-0303")
+    expected = sub.samples.get(client_sample_id="TC-OF001-B")
+    start = datetime.fromisoformat("2024-11-03T01:02:17.123456-04:00")
+    end = datetime.fromisoformat("2024-11-03T01:02:17.654321-05:00")
+    expected.collection_started_at, expected.collected_at = start, end
+    expected.save(update_fields=["collection_started_at", "collected_at"])
+    submissions.submit_submission(
+        actor=sub.created_by, submission_id=sub.pk, expected_revision=sub.revision
+    )
+    submissions.accept_submission(
+        actor=User.objects.get(username="demo_custodian"), submission_id=sub.pk, snapshot_number=1
+    )
+    sign_in(page, "demo_custodian", commercial.password)
+    page.goto(reverse("commercial:submission-receive", args=[sub.pk, expected.pk]))
+    for label, original in (
+        ("Composite started at", start),
+        ("Collected / composite ended at", end),
+    ):
+        control = field(page, label)
+        wall_time = timezone.localtime(original).strftime("%Y-%m-%dT%H:%M:%S")
+        expect(native_select(control)).to_have_value(wall_time)
+        expect(control).to_have_value(wall_time.replace("T", " "))
+        expect(
+            page.get_by_text(timezone.localtime(original).isoformat(sep=" "), exact=False).first
+        ).to_be_visible()
+    inspect_shipment(page)
+    page.get_by_role("button", name="Receive sample").click()
+    expect(page.get_by_text(re.compile(r"Received VR-\d+"))).to_be_visible()
+    expected.refresh_from_db()
+    assert expected.sample.collection_started_at == start
+    assert expected.sample.collected_at == end

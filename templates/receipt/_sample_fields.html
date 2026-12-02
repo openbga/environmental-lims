@@ -4,7 +4,7 @@ continuation form (order_sample_form.html). Each placed field is guarded, so eit
 it; any visible field not listed in `placed` renders at the end of "Receipt inspection", so a new
 form field is never silently dropped. Parameter: form.
 {% endcomment %}
-{% with placed="|project|coc_reference|relinquished_by|client_sample_id|sample_type|matrix|source_type|collection_type|collection_started_at|collected_at|collection_location|collector_name|remarks|received_at|cooler_temperature|temperature_instrument|coolant|seal_condition|preservation_check|container_description|container_condition|current_location|tests|discrepancy|disposition|disposition_note|" %}
+{% with placed="|project|coc_reference|relinquished_by|client_sample_id|sample_type|matrix|source_type|collection_type|collection_started_at|collected_at|collection_location|collector_name|remarks|declaration_change_reason|received_at|cooler_temperature|temperature_instrument|coolant|seal_condition|preservation_check|container_description|container_condition|current_location|tests|discrepancy|disposition|disposition_note|" %}
 <fieldset class="vr-form-section">
   <legend>Sample and collection</legend>
   <div class="row g-3">
@@ -18,6 +18,7 @@ form field is never silently dropped. Parameter: form.
     {% if form.collected_at %}<div class="col-md-6">{{ form.collected_at.as_field_group }}</div>{% endif %}
     {% if form.collection_location %}<div class="col-md-6">{{ form.collection_location.as_field_group }}</div>{% endif %}
     {% if form.remarks %}<div class="col-md-6">{{ form.remarks.as_field_group }}</div>{% endif %}
+    {% if form.declaration_change_reason %}<div class="col-12">{{ form.declaration_change_reason.as_field_group }}</div>{% endif %}
   </div>
 </fieldset>
 

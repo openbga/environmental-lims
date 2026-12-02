@@ -689,6 +689,12 @@ containers. The sampler can complete collection details and sign handovers on pa
 leaves the electronic declaration, receipt and custody history unchanged. Offline capture and
 delivery of a signed electronic field record remain planned.
 
+For accepted portal submissions, the custodian records a reason when receipt changes a supplied
+sample ID, matrix, sample source or type, collection type, collection start or end time, collector
+or location. Staff can read the original and received values against the accepted version in the
+submission history. Completing an undeclared collection detail requires no explanation. Physical
+inspection and disposition follow the existing receipt workflow.
+
 Delivery: an installable web app served by this application at its own path, sharing its
 accounts, roles, audit trail and deployment. It is the one place where the application works
 offline (see Architecture); the server stays the system of record. Not chosen: native iOS and

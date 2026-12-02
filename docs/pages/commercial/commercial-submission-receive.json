@@ -11,6 +11,7 @@
       "title": "Receive the sample",
       "steps": [
         "Check every prefilled value against the bottle labels and the chain of custody.",
+        "If a declared collection detail differs, enter the actual value and explain the difference in [[Reason for changing declared details]].",
         "Enter the actual [[Collected / composite ended at]] time, [[Received at]], [[Cooler temperature]] and the inspection fields.",
         "Confirm the [[Tests]] and each container's [[Condition at receipt]], then select [[Receive sample]]."
       ]
@@ -48,7 +49,8 @@
       "paragraphs": [
         "Requires an Accepted submission with a linked intake order. An already received sample redirects to its actual sample page. The header identifies the chain of custody, client/project, a Rush marker when the order is Rush, and count already received. Any project standing instructions and the order’s special instructions (carried over from the submission’s instructions when it was accepted) are shown above the form.",
         "Client sample ID, sample type, matrix, sample source, collection type/times, collector, location, Sample remarks (from the client’s field notes), active matching intended tests and container type/preservative are prefilled from the current declaration. Quantities expand into individual container rows, up to 20. Retired or mismatched tests are omitted from prefill. Check every value against labels and paperwork. The field notes are also shown in the note above the form.",
-        "Actual collection time is required even when the client left it blank while planning bottles. Receipt time, cooler temperature, seals, condition, preservation check and custody must be recorded from the actual shipment. Times use the laboratory time zone. No receipt observations are supplied from client claims."
+        "Actual collection time is required even when the client left it blank while planning bottles. Receipt time, cooler temperature, seals, condition, preservation check and custody must be recorded from the actual shipment. Times use the laboratory time zone. The collection time fields show the declared instant with its UTC offset. Keeping the displayed time preserves its original precision. No receipt observations are supplied from client claims.",
+        "The submission link above the form opens the accepted declaration in a new tab so you can check the original values while entering receipt."
       ]
     },
     {
@@ -93,6 +95,10 @@
         {
           "label": "Sample remarks",
           "description": "Optional multi-line text, prefilled from the client’s field notes. Edit it to what is noted on the chain of custody."
+        },
+        {
+          "label": "Reason for changing declared details",
+          "description": "Explain any change to a supplied client sample ID, matrix, sample source or type, collection type, composite start, collection end, collector or location. Staff see both values and the reason in the submission history. Completing a blank detail needs no reason. If you enter a reason anyway, staff can read it with the receipt. Confirm tests and containers separately and use Discrepancy and Disposition for problems found on arrival."
         }
       ]
     },

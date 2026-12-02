@@ -22,7 +22,7 @@ from .forms import (
 from .lists import grid_response
 from .models import Quote, Submission
 from .permissions import client_required
-from .selectors import history, quotes_with_latest, submissions_with_counts
+from .selectors import quotes_with_latest, submissions_with_counts
 
 CLIENT_QUOTE_STATUSES = (
     Quote.Status.ISSUED,
@@ -285,7 +285,6 @@ def submission_detail(request, pk):
             "returned": returned,
             "editable": submission.status in submissions.EDITABLE,
             "submit_form": SubmissionActionForm(initial={"expected_revision": submission.revision}),
-            "history": history(submission),
         },
     )
 

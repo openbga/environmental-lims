@@ -2,8 +2,7 @@
 {% load ui %}
 {% comment %}
 Client submission. Context: submission, samples (prefetched), snapshots, returned (latest returned snapshot),
-editable, submit_form, history. Draft and returned submissions are editable; once sent they are read-only.
-Clients see no history on this page (policy); `history` is passed but not shown.
+editable, submit_form. Clients can edit draft and returned submissions.
 {% endcomment %}
 {% block breadcrumbs %}{% url 'client_commercial:submission-list' as list_url %}{% breadcrumbs section="Submissions" section_url=list_url current=submission.number %}{% endblock %}
 {% block page_heading %}<span class="vr-id">{{ submission.number }}</span>{% endblock %}
