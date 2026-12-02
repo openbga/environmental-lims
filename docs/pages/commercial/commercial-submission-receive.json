@@ -10,7 +10,7 @@
     {
       "title": "Receive the sample",
       "steps": [
-        "Check every prefilled value against the bottle labels and the chain of custody.",
+        "Compare the bottle labels, paperwork and physical seals with the client’s declaration.",
         "If a declared collection detail differs, enter the actual value and explain the difference in [[Reason for changing declared details]].",
         "Enter the actual [[Collected / composite ended at]] time, [[Received at]], [[Cooler temperature]] and the inspection fields.",
         "Confirm the [[Tests]] and each container's [[Condition at receipt]], then select [[Receive sample]]."
@@ -19,7 +19,7 @@
     {
       "title": "Record a problem found at receipt",
       "steps": [
-        "Describe it in [[Discrepancy]].",
+        "Record a seal mismatch or another problem you find in [[Discrepancy]].",
         "Choose the [[Disposition]] and explain it in [[Disposition note]]."
       ]
     },
@@ -124,6 +124,10 @@
         {
           "label": "Coolant on arrival",
           "description": "Required list: Select…, Wet ice, Ice packs, Dry ice or None. Not taken from the client’s declaration."
+        },
+        {
+          "label": "Declared custody seal numbers",
+          "description": "Read-only shipment seal numbers from the accepted submission. Compare them with the physical seals, then record their condition under Custody seal. “Not stated” means the client supplied no numbers in that version. Record any mismatch under Discrepancy."
         },
         {
           "label": "Custody seal",

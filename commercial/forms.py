@@ -385,6 +385,17 @@ class SubmissionForm(GroupedForm, StyledForm, forms.ModelForm):
         label="Accepted quote",
         help_text="Optional. Link the quote these samples are covered by.",
     )
+    # The model checks length after newline normalization. A textarea maxlength would count
+    # UTF-16 code units instead of characters.
+    declared_seal_numbers = forms.CharField(
+        required=False,
+        label="Declared custody seal numbers",
+        help_text=(
+            "Enter the numbers printed on the cooler or package seals, one per line or "
+            "separated by commas."
+        ),
+        widget=forms.Textarea(attrs={"rows": 2}),
+    )
 
     class Meta:
         model = Submission
@@ -395,6 +406,7 @@ class SubmissionForm(GroupedForm, StyledForm, forms.ModelForm):
             "expected_arrival",
             "carrier",
             "cooler_count",
+            "declared_seal_numbers",
             "contact_name",
             "contact_phone",
             "special_instructions",
@@ -412,7 +424,7 @@ class SubmissionForm(GroupedForm, StyledForm, forms.ModelForm):
 
     groups = (
         ("Project", ["project", "quote", "coc_reference"]),
-        ("Shipment", ["expected_arrival", "carrier", "cooler_count"]),
+        ("Shipment", ["expected_arrival", "carrier", "cooler_count", "declared_seal_numbers"]),
         ("Contact and notes", ["contact_name", "contact_phone", "special_instructions"]),
     )
 
@@ -428,6 +440,9 @@ class SubmissionForm(GroupedForm, StyledForm, forms.ModelForm):
             self.initial.setdefault("expected_revision", self.instance.revision)
         else:
             self.initial.setdefault("token", uuid.uuid4())
+
+    def clean_declared_seal_numbers(self):
+        return self.cleaned_data["declared_seal_numbers"].replace("\r\n", "\n").replace("\r", "\n")
 
     def service_data(self):
         data = {

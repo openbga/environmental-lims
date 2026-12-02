@@ -31,7 +31,7 @@ from .forms import (
 )
 from .labels import planned_labels
 from .lists import grid_response
-from .models import PriceList, Quote, Submission, SubmissionSample
+from .models import PriceList, Quote, Submission, SubmissionSample, SubmissionSnapshot
 from .permissions import INTAKE_ROLES, PRICING_ROLES, QUOTE_ROLES, staff_role_required
 from .selectors import (
     history,
@@ -506,6 +506,11 @@ def submission_receive(request, pk, sample_pk):
             else:
                 messages.success(request, f"Received {sample.lab_id}.")
                 return redirect("commercial:submission-detail", pk=pk)
+    declared_seal_numbers = (
+        submission.snapshots.filter(outcome=SubmissionSnapshot.Outcome.ACCEPTED)
+        .values_list("data__declared_seal_numbers", flat=True)
+        .last()
+    )
     return render(
         request,
         "commercial/receive_sample.html",
@@ -516,6 +521,7 @@ def submission_receive(request, pk, sample_pk):
             "container_formset": containers,
             "submission": submission,
             "expected": expected,
+            "declared_seal_numbers": declared_seal_numbers or "",
             "now": timezone.now(),
             "cancel_url": reverse("commercial:submission-detail", args=[submission.pk]),
         },

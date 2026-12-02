@@ -1,8 +1,8 @@
 {% extends "receipt/order_sample_form.html" %}
 {% load ui %}
 {% comment %}
-Receipt form for one expected sample. Same form and service as any receipt; only the client's declared
-collection details are prefilled. Context adds: submission, expected.
+Receipt form for one expected sample. The accepted version's seal numbers appear beside the
+separate physical seal inspection control. Context adds: submission, expected, declared_seal_numbers.
 {% endcomment %}
 {% block breadcrumbs %}{% url 'commercial:submission-list' as list_url %}{% url 'commercial:submission-detail' submission.pk as record_url %}{% breadcrumbs section="Client submissions" section_url=list_url record=submission.number record_url=record_url current=page_title %}{% endblock %}
 {% block content %}

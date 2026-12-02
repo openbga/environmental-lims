@@ -465,6 +465,7 @@ class Submission(models.Model):
     expected_arrival = models.DateField(null=True, blank=True)
     carrier = models.CharField(max_length=160, blank=True, verbose_name="Carrier / tracking")
     cooler_count = models.PositiveSmallIntegerField(null=True, blank=True)
+    declared_seal_numbers = models.CharField(max_length=500, blank=True, default="", db_default="")
     contact_name = models.CharField(max_length=160, blank=True)
     contact_phone = models.CharField(max_length=40, blank=True)
     special_instructions = models.TextField(blank=True)

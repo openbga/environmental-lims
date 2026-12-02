@@ -13,6 +13,7 @@
       "steps": [
         "Choose the [[Project]] and enter the [[Chain of custody reference]] printed on your field paperwork.",
         "Add the expected arrival, carrier and contact if you know them.",
+        "If the shipment has numbered seals, enter their identifiers in [[Declared custody seal numbers]].",
         "Select [[Create submission]]. It is saved as a Draft; nothing is sent yet."
       ]
     },
@@ -79,6 +80,10 @@
         {
           "label": "Number of coolers / packages",
           "description": "Optional non-negative whole-number package count. Describes the shipment, not sample containers; accepted up to 32,767."
+        },
+        {
+          "label": "Declared custody seal numbers",
+          "description": "Optional shipment seal identifiers, up to 500 characters in total. Enter the numbers from the cooler or package seals, one per line or separated by commas. Include letters, punctuation and leading zeros as printed."
         }
       ]
     },

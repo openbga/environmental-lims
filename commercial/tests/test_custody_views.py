@@ -74,7 +74,8 @@ def test_only_intake_staff_and_owning_client_can_download(client, lab, render_sh
 
 
 def test_download_targets_exact_frozen_version_and_keeps_history(client, lab, render_sheet):
-    sub = draft(lab)
+    first_seals, second_seals = "0007-a / 00Bb#08", "0008-c / 00Dd#09"
+    sub = draft(lab, declared_seal_numbers=first_seals)
     add_sample(lab, sub)
     sub = submit(lab, sub)
     first = sub.snapshots.get(number=1)
@@ -82,20 +83,35 @@ def test_download_targets_exact_frozen_version_and_keeps_history(client, lab, re
         actor=lab["custodian"], submission_id=sub.pk, snapshot_number=1, reason="Update reference"
     )
     sub.refresh_from_db()
-    sub = submissions.update_submission(
-        actor=lab["a"]["user"],
-        submission_id=sub.pk,
-        expected_revision=sub.revision,
-        project=lab["a"]["project"],
-        coc_reference="COC-UPDATED",
-    )
-
     client.force_login(lab["a"]["user"])
+    edit_url = reverse("client_commercial:submission-edit", args=[sub.pk])
+    assert client.get(edit_url).context["form"]["declared_seal_numbers"].value() == first_seals
+    edit_fields = {
+        "expected_revision": sub.revision,
+        "project": sub.project_id,
+        "coc_reference": "COC-UPDATED",
+    }
+    invalid = client.post(edit_url, {**edit_fields, "declared_seal_numbers": "0" * 501})
+    assert invalid.status_code == 200 and "declared_seal_numbers" in invalid.context["form"].errors
+    assert not AuditEvent.objects.filter(action="submission.updated").exists()
+    assert (
+        client.post(edit_url, {**edit_fields, "declared_seal_numbers": second_seals}).status_code
+        == 302
+    )
+    sub.refresh_from_db()
+    assert sub.declared_seal_numbers == second_seals
+    edited = AuditEvent.objects.get(action="submission.updated")
+    assert edited.before["declared_seal_numbers"] == first_seals
+    assert edited.after["declared_seal_numbers"] == second_seals
+    detail = reverse("client_commercial:submission-detail", args=[sub.pk])
+    assert second_seals.encode() in client.get(detail).content
+
     portal_v1 = reverse("client_commercial:submission-custody-sheet", args=[sub.pk, 1])
     events = AuditEvent.objects.count()
     assert client.get(portal_v1).status_code == 200
     returned = render_sheet.call_args.args[0]
     assert returned.pk == first.pk and returned.data["coc_reference"] == "COC-2026-0412"
+    assert returned.data["declared_seal_numbers"] == first_seals
     assert sub.status == "returned"
     initial_revision = sub.revision
     sub.refresh_from_db()
@@ -106,13 +122,15 @@ def test_download_targets_exact_frozen_version_and_keeps_history(client, lab, re
     sub = submit(lab, sub)
     second = sub.snapshots.get(number=2)
     portal_v2 = reverse("client_commercial:submission-custody-sheet", args=[sub.pk, 2])
-    portal_detail = client.get(reverse("client_commercial:submission-detail", args=[sub.pk]))
+    portal_detail = client.get(detail)
     assert portal_v1.encode() in portal_detail.content
     assert portal_v2.encode() in portal_detail.content
     assert client.get(portal_v1).status_code == 200
-    assert render_sheet.call_args.args[0].pk == first.pk
+    rendered = render_sheet.call_args.args[0]
+    assert rendered.pk == first.pk and rendered.data["declared_seal_numbers"] == first_seals
     assert client.get(portal_v2).status_code == 200
-    assert render_sheet.call_args.args[0].pk == second.pk
+    rendered = render_sheet.call_args.args[0]
+    assert rendered.pk == second.pk and rendered.data["declared_seal_numbers"] == second_seals
     no_version = reverse("client_commercial:submission-custody-sheet", args=[sub.pk, 3])
     assert client.get(no_version).status_code == 404
 
@@ -120,8 +138,11 @@ def test_download_targets_exact_frozen_version_and_keeps_history(client, lab, re
     staff_v1 = reverse("commercial:submission-custody-sheet", args=[sub.pk, 1])
     staff_v2 = reverse("commercial:submission-custody-sheet", args=[sub.pk, 2])
     staff_detail = reverse("commercial:submission-detail", args=[sub.pk])
-    assert staff_v1.encode() in client.get(staff_detail, {"s": 1}).content
-    assert staff_v2.encode() in client.get(staff_detail).content
+    page_v1 = client.get(staff_detail, {"s": 1}).content
+    page_v2 = client.get(staff_detail).content
+    assert staff_v1.encode() in page_v1 and staff_v2.encode() in page_v2
+    assert first_seals.encode() in page_v1 and second_seals.encode() not in page_v1
+    assert second_seals.encode() in page_v2 and first_seals.encode() not in page_v2
     assert client.get(staff_v1).status_code == 200
     assert render_sheet.call_args.args[0].pk == first.pk
 

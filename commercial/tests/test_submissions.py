@@ -4,6 +4,7 @@ from decimal import Decimal
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.urls import reverse
 from django.utils import timezone
 
 from commercial import submissions
@@ -16,7 +17,7 @@ from .conftest import CONTAINERS, sample_data
 pytestmark = pytest.mark.django_db
 
 
-def draft(lab, key="a"):
+def draft(lab, key="a", *, declared_seal_numbers=""):
     return submissions.create_submission(
         actor=lab[key]["user"],
         token=uuid.uuid4(),
@@ -24,6 +25,7 @@ def draft(lab, key="a"):
         coc_reference="COC-2026-0412",
         carrier="Courier 1Z-TEST",
         cooler_count=2,
+        declared_seal_numbers=declared_seal_numbers,
     )
 
 
@@ -213,6 +215,26 @@ def accepted(lab):
     submissions.accept_submission(actor=lab["pm"], submission_id=sub.pk, snapshot_number=1)
     sub.refresh_from_db()
     return sub
+
+
+def test_receipt_does_not_invent_seal_numbers_for_legacy_declaration(client, lab, monkeypatch):
+    snapshot_data = submissions._snapshot_data
+
+    def legacy_data(submission):
+        data = snapshot_data(submission)
+        del data["declared_seal_numbers"]
+        return data
+
+    monkeypatch.setattr(submissions, "_snapshot_data", legacy_data)
+    sub = accepted(lab)
+    Submission.objects.filter(pk=sub.pk).update(declared_seal_numbers="LIVE-ONLY-SEAL")
+    client.force_login(lab["custodian"])
+    url = reverse("commercial:submission-receive", args=[sub.pk, sub.samples.get().pk])
+    response = client.get(url)
+
+    assert response.status_code == 200
+    assert response.context["declared_seal_numbers"] == ""
+    assert b"LIVE-ONLY-SEAL" not in response.content
 
 
 def test_physical_receipt_uses_receiver_entries_and_links_once(lab):

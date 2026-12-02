@@ -109,6 +109,10 @@
           "description": "Declared shipment package count; not verified at receipt. A dash is shown when blank or zero."
         },
         {
+          "label": "Declared custody seal numbers",
+          "description": "The shipment seal numbers in your current draft or returned submission. After you submit, this shows the numbers from the latest submitted version. Use the paper custody sheet for the numbers on an earlier version."
+        },
+        {
           "label": "Contact",
           "description": "Declared name and phone for shipment questions."
         },
@@ -178,7 +182,7 @@
         },
         {
           "label": "Download paper custody sheet",
-          "description": "Download the PDF for that row. The sheet uses the declaration frozen when that version was sent. You can print it after a return, resubmission, acceptance or cancellation. Use the paper spaces for collection details, the containers transferred and signatures. Printing creates no electronic receipt or custody event. If the sheet is too large to print, contact the laboratory to arrange a paper chain of custody. For a temporary download error, try again."
+          "description": "Download the PDF for that row. The sheet uses the declaration frozen when that version was sent, including any shipment seal numbers. You can print it after a return, resubmission, acceptance or cancellation. Use the paper spaces for collection details, the containers transferred and signatures. Printing creates no electronic receipt or custody event. If the sheet is too large to print, contact the laboratory to arrange a paper chain of custody. For a temporary download error, try again."
         }
       ]
     },
@@ -231,6 +235,7 @@
     "commercial/tests/test_cancellation.py",
     "receipt/models.py",
     "commercial/custody_views.py",
-    "commercial/custody_pdf.py"
+    "commercial/custody_pdf.py",
+    "commercial/templates/commercial/pdf/custody_sheet.html"
   ]
 }

@@ -8,6 +8,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from commercial.models import PriceList, Quote, Submission
+from core.models import AuditEvent
 from receipt.models import Sample
 
 from .conftest import PASSWORD
@@ -47,6 +48,36 @@ def formset(prefix, rows, initial=0):
     for index, row in enumerate(rows):
         data.update({f"{prefix}-{index}-{name}": value for name, value in row.items()})
     return data
+
+
+@pytest.mark.parametrize(
+    ("newline", "headers", "redirect_status"),
+    [("\r\n", {}, 302), ("\n", {"X-VR-Form": "1"}, 204)],
+    ids=["native-form", "dialog-form"],
+)
+def test_declared_seal_number_length_after_newline_normalization(
+    client, lab, newline, headers, redirect_status
+):
+    client.force_login(lab["a"]["user"])
+    url = reverse("client_commercial:submission-create")
+    seal_numbers = "0007-a  /\n" + "\U00020000" * 490
+    data = {
+        "project": lab["a"]["project"].pk,
+        "coc_reference": "COC-2026-0412",
+        "declared_seal_numbers": seal_numbers.replace("\n", newline),
+    }
+
+    invalid = client.post(
+        url, {**data, "declared_seal_numbers": data["declared_seal_numbers"] + "a"}, headers=headers
+    )
+    assert invalid.status_code == 200
+    field = invalid.context["form"]["declared_seal_numbers"]
+    assert field.errors.as_data()[0].code == "max_length"
+    assert "maxlength" not in field.field.widget.attrs
+
+    created = client.post(url, data, headers=headers)
+    assert created.status_code == redirect_status, problems(created)
+    assert Submission.objects.get().declared_seal_numbers == seal_numbers
 
 
 def test_quote_to_submission_to_physical_receipt(client, lab):
@@ -127,6 +158,7 @@ def test_quote_to_submission_to_physical_receipt(client, lab):
     assert quote.client_reference == "PO-1001"
 
     # Client builds and submits a chain of custody.
+    seal_numbers = "0007-a / 00Bb#08"
     response = cl.post(
         reverse("client_commercial:submission-create"),
         {
@@ -136,11 +168,15 @@ def test_quote_to_submission_to_physical_receipt(client, lab):
             "coc_reference": "COC-2026-0412",
             "carrier": "Courier 1Z-TEST",
             "cooler_count": "1",
+            "declared_seal_numbers": seal_numbers,
             "contact_name": "J. Sampler",
         },
     )
     submission = Submission.objects.get()
     assert response.status_code == 302 and submission.quote == quote
+    assert submission.declared_seal_numbers == seal_numbers
+    created = AuditEvent.objects.get(action="submission.created")
+    assert created.after["declared_seal_numbers"] == seal_numbers
     add = reverse("client_commercial:sample-create", args=[submission.pk])
     assert cl.get(add).status_code == 200
     # The later occurrence of a repeated local time, with subsecond precision.
@@ -165,13 +201,15 @@ def test_quote_to_submission_to_physical_receipt(client, lab):
     assert response.status_code == 302, problems(response)
     submission.refresh_from_db()
     detail_url = reverse("client_commercial:submission-detail", args=[submission.pk])
-    assert b"OF001-0001" in cl.get(detail_url).content
+    draft_page = cl.get(detail_url).content
+    assert b"OF001-0001" in draft_page and seal_numbers.encode() in draft_page
     assert cl.get(reverse("client_commercial:submission-list")).status_code == 200
     submit = {"expected_revision": submission.revision}
     cl.post(reverse("client_commercial:submission-submit", args=[submission.pk]), submit)
     cl.post(reverse("client_commercial:submission-submit", args=[submission.pk]), submit)
     submission.refresh_from_db()
     assert submission.status == "submitted" and submission.snapshots.count() == 1
+    assert submission.snapshots.get().data["declared_seal_numbers"] == seal_numbers
 
     # Staff accept into intake: an order exists, nothing is received.
     cu = login(client, lab["custodian"])
@@ -185,8 +223,13 @@ def test_quote_to_submission_to_physical_receipt(client, lab):
     # The custodian records the actual receipt from the prefilled form.
     expected = submission.samples.get()
     receive = reverse("commercial:submission-receive", args=[submission.pk, expected.pk])
-    page = cu.get(receive).content.decode()
+    # Intake reads the accepted declaration even if the live shipment header differs.
+    Submission.objects.filter(pk=submission.pk).update(declared_seal_numbers="LIVE-HEADER")
+    receipt_page = cu.get(receive)
+    page = receipt_page.content.decode()
     assert "OF001-0001" in page and "Declared by the client" in page
+    assert seal_numbers in page and "LIVE-HEADER" not in page
+    assert "seal_condition" not in receipt_page.context["form"].initial
     order = submission.order
     received = timezone.now() - timedelta(minutes=10)
     received_time = timezone.localtime(collected).strftime("%Y-%m-%dT%H:%M:%S")
@@ -221,6 +264,8 @@ def test_quote_to_submission_to_physical_receipt(client, lab):
     assert refused.status_code == 200
     assert "declaration_change_reason" in refused.context["form"].errors
     assert refused.context["form"]["collector_name"].value() == "Example Collector"
+    assert seal_numbers.encode() in refused.content
+    assert refused.context["form"]["seal_condition"].value() == "Intact"
     assert not Sample.objects.exists()
     reason = "Signed field sheet identifies the collector."
     response = cu.post(receive, {**arrival, "declaration_change_reason": reason})
@@ -229,6 +274,7 @@ def test_quote_to_submission_to_physical_receipt(client, lab):
     sample = Sample.objects.get()
     assert expected.sample == sample and sample.received_by == lab["custodian"]
     assert sample.cooler_temperature == Decimal("5.4") and sample.containers.count() == 2
+    assert sample.seal_condition == "Intact" and sample.discrepancy == ""
     assert sample.collected_at == collected
     staff_page = cu.get(review).content.decode()
     assert "Received against submitted version 1" in staff_page
@@ -239,6 +285,7 @@ def test_quote_to_submission_to_physical_receipt(client, lab):
     assert cu.get(receive).status_code == 302
     portal_page = login(client, lab["a"]["user"]).get(detail_url).content.decode()
     assert reason not in portal_page and "Example Collector" not in portal_page
+    assert seal_numbers in portal_page and "LIVE-HEADER" not in portal_page
 
 
 def test_isolation_between_clients_and_roles(client, lab, price_list):
@@ -319,7 +366,6 @@ def test_planned_label_pdf_is_staff_only_and_changes_nothing(client, lab):
 
 def test_stale_sample_forms_cannot_overwrite_newer_details(client, lab):
     from commercial.models import SubmissionSample
-    from core.models import AuditEvent
 
     from .test_submissions import add_sample, draft
 
@@ -419,7 +465,9 @@ def test_bottles_can_be_planned_before_collection_but_receipt_needs_real_facts(c
     )
     submission.refresh_from_db()
     assert submission.status == "submitted"
-    snapshot = submission.snapshots.get().data["samples"][0]
+    declaration = submission.snapshots.get().data
+    assert declaration["declared_seal_numbers"] == ""
+    snapshot = declaration["samples"][0]
     assert snapshot["collected_at"] is None and snapshot["planned_collection_on"] == planned
 
     # Labels are usable now and say so; nothing implies collection or receipt.

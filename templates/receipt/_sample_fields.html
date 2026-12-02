@@ -2,8 +2,10 @@
 Sample sections shared by the single-sample receive form (sample_form.html) and the order
 continuation form (order_sample_form.html). Each placed field is guarded, so either form may omit
 it; any visible field not listed in `placed` renders at the end of "Receipt inspection", so a new
-form field is never silently dropped. Parameter: form.
+form field is never silently dropped. Parameters: form, declared_seal_numbers (for an expected
+sample only, from the accepted submission version).
 {% endcomment %}
+{% load ui %}
 {% with placed="|project|coc_reference|relinquished_by|client_sample_id|sample_type|matrix|source_type|collection_type|collection_started_at|collected_at|collection_location|collector_name|remarks|declaration_change_reason|received_at|cooler_temperature|temperature_instrument|coolant|seal_condition|preservation_check|container_description|container_condition|current_location|tests|discrepancy|disposition|disposition_note|" %}
 <fieldset class="vr-form-section">
   <legend>Sample and collection</legend>
@@ -30,6 +32,11 @@ form field is never silently dropped. Parameter: form.
     {% if form.cooler_temperature %}<div class="col-md-4">{{ form.cooler_temperature.as_field_group }}</div>{% endif %}
     {% if form.temperature_instrument %}<div class="col-md-4">{{ form.temperature_instrument.as_field_group }}</div>{% endif %}
     {% if form.coolant %}<div class="col-md-4">{{ form.coolant.as_field_group }}</div>{% endif %}
+    {% if declared_seal_numbers != None %}
+      <div class="col-12"><dl class="vr-facts">
+        {% fact label="Declared custody seal numbers" wide=True class="vr-preserve-space" value=declared_seal_numbers|default:"Not stated" %}
+      </dl></div>
+    {% endif %}
     {% if form.seal_condition %}<div class="col-md-6">{{ form.seal_condition.as_field_group }}</div>{% endif %}
     {% if form.preservation_check %}<div class="col-md-6">{{ form.preservation_check.as_field_group }}</div>{% endif %}
     {% if form.container_description %}<div class="col-md-6">{{ form.container_description.as_field_group }}</div>{% endif %}
