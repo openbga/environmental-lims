@@ -9,7 +9,6 @@ from django.db.models import Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.utils import timezone
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_safe
 
@@ -222,20 +221,19 @@ def collect_sample(request, submission_id, sample_id):
             request, "This sample was removed from the shipment. Check the original submission."
         )
         return redirect("field:planned-samples")
-    with timezone.override(form.time_zone):
-        return render(
-            request,
-            "commercial/portal/field_collect_sample.html",
-            {
-                "page_title": "Record collection",
-                "sample": sample,
-                "form": form,
-                "requested_tests": sorted(
-                    test_label(test) for test in sample.tests.select_related("method", "analyte")
-                ),
-                "containers": sample.containers.order_by("pk"),
-            },
-        )
+    return render(
+        request,
+        "commercial/portal/field_collect_sample.html",
+        {
+            "page_title": "Record collection",
+            "sample": sample,
+            "form": form,
+            "requested_tests": sorted(
+                test_label(test) for test in sample.tests.select_related("method", "analyte")
+            ),
+            "containers": sample.containers.order_by("pk"),
+        },
+    )
 
 
 def _intake_devices():

@@ -93,8 +93,10 @@ where practical. Separate migration credentials. Application append-only records
 prove resistance to database administrators; stronger tamper evidence is a future policy choice.
 
 Release checks operate on a consistent revision of results, required QC and permissions.
-Use deployment `TIME_ZONE` for new forms/CSV and report snapshots; `Lab.timezone` is a recorded
-setup copy only. Freeze the chosen zone/offsets in issued snapshots; never reinterpret old records.
+Use deployment `TIME_ZONE` for forms, CSV and report snapshots by default. An online field
+collection uses the sampler’s selected zone and records it in the collection audit event.
+`Lab.timezone` is a recorded setup copy only. Freeze the chosen zone and offsets in issued
+snapshots so older records always retain their original interpretation.
 Capture an immutable report snapshot and render its PDF; before committing release, lock and
 recheck that the underlying revision is unchanged. Store snapshot, PDF bytes/hash, version,
 actor and amendment linkage atomically. A render failure leaves no released report. Downloads

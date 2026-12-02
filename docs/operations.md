@@ -451,6 +451,13 @@ links each retry identifier from a registered field browser to its original audi
 Reversing the migration refuses once it contains a delivery. Older code can record new
 collections but cannot confirm a resend of a saved form. Resume retries on a compatible release.
 
+Before rolling back to a version that accepts field collections only in laboratory time,
+pause field entry and confirm outstanding saves while the site-zone version is available.
+An older server can read a time from an open form as laboratory time even if the sampler
+selected another zone. For new entries after rollback, reopen the form and use laboratory
+time. If a save is still awaiting confirmation, keep its form open and retry only after a
+version that understands the selected zone has been restored.
+
 **Data loss or corruption.** Recover into a new database; never overwrite or discard the
 current one.
 

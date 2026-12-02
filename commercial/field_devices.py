@@ -1,13 +1,16 @@
 """Register client browsers, revoke registrations and record field collections."""
 
+import re
 from datetime import UTC, datetime
+from functools import cache
 from uuid import UUID
+from zoneinfo import available_timezones
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import ProhibitNullCharactersValidator
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Q
 from django.utils import timezone
 
 from core.audit import record_event
@@ -18,6 +21,24 @@ from .models import FieldCollectionDelivery, FieldDevice, Submission, Submission
 from .permissions import INTAKE_ROLES, require_client_user, require_role
 
 COLLECTION_DELIVERY_CONFLICT = "submission.collection_delivery_conflict"
+
+
+@cache
+def collection_time_zones():
+    """Return the installed IANA keys accepted for field collection."""
+    return frozenset(available_timezones())
+
+
+def historical_zone_key(label):
+    """Recover a zone key when an older receipt saved Django's fixed-offset abbreviation."""
+    if not isinstance(label, str):
+        return ""
+    if re.fullmatch(r"[+-][0-9]{2}", label):
+        hours = int(label)
+        key = f"Etc/GMT{-hours:+d}" if hours else "UTC"
+        if key in collection_time_zones():
+            return key
+    return label
 
 
 def current_device(user, browser_id):
@@ -166,6 +187,7 @@ def _retry_collection(
     collected_at,
     collector_name,
     collection_location,
+    time_zone,
 ):
     # A retry describes the original submission revision. The sample may have been edited,
     # removed, or submitted since then, so normalize the posted values against the audit event.
@@ -186,8 +208,22 @@ def _retry_collection(
     original = {
         field: event.after[field] for field in attempt.keys() - {"submission_id", "revision"}
     }
-    original.update(submission_id=event.object_id, revision=event.before["revision"])
-    if attempt == original:
+    original_zone = event.after.get("time_zone")
+    original_zone_key = historical_zone_key(original_zone) or original_zone
+    original.update(
+        submission_id=event.object_id, revision=event.before["revision"], time_zone=original_zone
+    )
+    same_target = (
+        attempt["submission_id"] == original["submission_id"]
+        and attempt["sample_id"] == original["sample_id"]
+    )
+    attempt["time_zone"] = time_zone
+    if time_zone is None:
+        # An older form uses the original zone only when retrying its own sample.
+        attempt["time_zone"] = (
+            original_zone_key if same_target else timezone.get_default_timezone().key
+        )
+    if attempt == {**original, "time_zone": original_zone_key}:
         return "replayed"
 
     reference = {
@@ -196,12 +232,20 @@ def _retry_collection(
         "original_event_id": str(event.pk),
     }
     after = {**attempt, **reference}
+    matching_conflict = Q(after__contains=after)
+    if time_zone is None or (same_target and time_zone == original_zone_key):
+        # Older conflicts lack a zone. Match them for legacy retries and explicit repeats on
+        # the original sample in its original zone.
+        matching_conflict |= Q(
+            after__time_zone__isnull=True,
+            after__contains={key: value for key, value in after.items() if key != "time_zone"},
+        )
     # The device lock serializes the existence check and append across repeated conflicts.
     if not AuditEvent.objects.filter(
+        matching_conflict,
         action=COLLECTION_DELIVERY_CONFLICT,
         object_type=submission._meta.label_lower,
         object_id=str(submission.pk),
-        after__contains=after,
     ).exists():
         record_event(
             actor=actor,
@@ -244,6 +288,7 @@ def record_collection(
     collector_name,
     collection_location,
     delivery_id=None,
+    time_zone=None,
 ):
     """Record actual collection details, with a delivery outcome when a key is supplied."""
     actor = _lock_client_actor(actor)
@@ -289,6 +334,10 @@ def record_collection(
         ):
             raise
         sample = None
+    if time_zone is not None and (
+        not isinstance(time_zone, str) or time_zone not in collection_time_zones()
+    ):
+        raise ValidationError({"time_zone": "Choose a valid collection time zone."})
     if delivery is not None:
         return _retry_collection(
             delivery=delivery,
@@ -300,6 +349,7 @@ def record_collection(
             collected_at=collected_at,
             collector_name=collector_name,
             collection_location=collection_location,
+            time_zone=time_zone,
         )
 
     sample.submission = submission
@@ -340,12 +390,12 @@ def record_collection(
     submission.revision += 1
     submission.save(update_fields=["revision"])
     after = _collection_state(sample, device, submission.revision)
+    after["time_zone"] = time_zone or timezone.get_default_timezone().key
     if delivery_id is not None:
         after.update(
             delivery_id=str(delivery_id),
             collection_type=sample.collection_type,
             submission_number=submission.number,
-            time_zone=timezone.get_default_timezone_name(),
         )
     event = record_event(
         actor=actor,

@@ -11,6 +11,7 @@ from django.utils import timezone
 from accounts.models import User
 from commercial import field_devices, submissions
 from commercial.models import FieldCollectionDelivery, Submission, SubmissionSample
+from core.audit import record_event
 from core.models import AuditEvent
 from receipt.models import Sample
 
@@ -221,6 +222,11 @@ def test_portal_edit_keeps_both_exact_collected_times_across_the_repeated_hour(p
         ("grab", "collector_name", "x" * 161),
         ("grab", "collection_location", ""),
         ("grab", "collection_location", "Port\x00"),
+        ("grab", "time_zone", ""),
+        ("grab", "time_zone", "America/Unknown"),
+        ("grab", "time_zone", "/etc/localtime"),
+        ("grab", "time_zone", "posixrules"),
+        ("grab", "time_zone", UTC),
     ],
 )
 def test_collection_rejects_invalid_actual_details(planned, collection_type, field, value):
@@ -360,14 +366,19 @@ def test_collection_rolls_back_if_the_audit_write_fails(planned, monkeypatch):
     assert not collection_events().exists()
 
 
-def test_delivery_replays_normalized_values_after_the_draft_changes_and_is_submitted(planned, lab):
+def test_delivery_replays_normalized_values_after_the_draft_changes_and_is_submitted(
+    planned, lab, settings
+):
+    settings.TIME_ZONE = "America/Los_Angeles"
     _, device, submission, sample = planned
     sample.collection_type = "composite"
     sample.save(update_fields=["collection_type"])
     start = datetime.fromisoformat("2020-11-01T01:53:11.123456-04:00")
     end = datetime.fromisoformat("2020-11-01T01:02:00.654321-05:00")
     delivery_id = uuid4()
-    values = collection_values(planned, collection_started_at=start, collected_at=end)
+    values = collection_values(
+        planned, collection_started_at=start, collected_at=end, time_zone="America/New_York"
+    )
 
     assert field_devices.deliver_collection(delivery_id=delivery_id, **values) == "recorded"
     event = collection_events().get()
@@ -375,6 +386,7 @@ def test_delivery_replays_normalized_values_after_the_draft_changes_and_is_submi
     assert receipt.event == event
     assert event.after["delivery_id"] == str(delivery_id)
     assert event.after["collection_type"] == "composite"
+    assert event.after["time_zone"] == "America/New_York"
     submissions.save_sample(
         actor=lab["a"]["user"],
         submission_id=submission.pk,
@@ -400,6 +412,10 @@ def test_delivery_replays_normalized_values_after_the_draft_changes_and_is_submi
         )
         == "replayed"
     )
+    assert (
+        field_devices.deliver_collection(delivery_id=delivery_id, **{**values, "time_zone": None})
+        == "replayed"
+    )
     sample.refresh_from_db()
     assert sample.collection_started_at is None
     assert sample.collected_at == end.astimezone(UTC)
@@ -415,11 +431,15 @@ def test_delivery_replays_normalized_values_after_the_draft_changes_and_is_submi
     assert not delivery_conflicts().exists()
 
 
-def test_unkeyed_delivery_uses_the_legacy_path_without_a_receipt(planned):
-    values = collection_values(planned)
+@pytest.mark.parametrize("time_zone", [None, "America/Los_Angeles"])
+def test_unkeyed_delivery_records_the_zone_without_a_receipt(planned, time_zone, settings):
+    settings.TIME_ZONE = "Etc/GMT+5"
+    values = collection_values(planned, time_zone=time_zone)
 
     assert field_devices.deliver_collection(**values) == "recorded"
-    assert "delivery_id" not in collection_events().get().after
+    audit = collection_events().get().after
+    assert "delivery_id" not in audit
+    assert audit["time_zone"] == (time_zone or "Etc/GMT+5")
     assert not FieldCollectionDelivery.objects.exists()
 
 
@@ -463,14 +483,17 @@ def test_delivery_keeps_the_original_outcome_after_its_sample_is_removed(planned
         field_devices.deliver_collection(**values)
 
 
-@pytest.mark.parametrize("field", ["collector_name", "expected_revision", "collected_at"])
+@pytest.mark.parametrize(
+    "field", ["collector_name", "expected_revision", "collected_at", "time_zone"]
+)
 def test_delivery_keeps_original_and_attempt_for_a_conflict(planned, field):
     actor, device, submission, sample = planned
-    values = collection_values(planned, delivery_id=uuid4())
+    values = collection_values(planned, delivery_id=uuid4(), time_zone="America/New_York")
     replacement = {
         "collector_name": "Different sampler",
         "expected_revision": values["expected_revision"] + 1,
         "collected_at": values["collected_at"] - timedelta(seconds=1),
+        "time_zone": "America/Detroit",
     }[field]
 
     assert field_devices.deliver_collection(**values) == "recorded"
@@ -491,6 +514,8 @@ def test_delivery_keeps_original_and_attempt_for_a_conflict(planned, field):
     attempted_value = replacement.isoformat() if isinstance(replacement, datetime) else replacement
     assert conflict.before[field] == original_value
     assert conflict.after[field] == attempted_value
+    if field == "time_zone":
+        assert conflict.before["collected_at"] == conflict.after["collected_at"]
     sample.refresh_from_db()
     assert sample.collector_name == "Actual sampler"
     assert sample.collected_at == values["collected_at"]
@@ -499,13 +524,109 @@ def test_delivery_keeps_original_and_attempt_for_a_conflict(planned, field):
     assert field_devices.deliver_collection(**values) == "replayed"
 
 
+def test_delivery_replays_the_key_for_a_historical_fixed_offset_zone(planned, monkeypatch):
+    values = collection_values(planned, delivery_id=uuid4())
+
+    def record_historical_zone(**event):
+        event["after"]["time_zone"] = "-05"
+        return record_event(**event)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(field_devices, "record_event", record_historical_zone)
+        assert field_devices.deliver_collection(**values) == "recorded"
+
+    zone_key = "Etc/GMT+5"
+    assert field_devices.deliver_collection(**values) == "replayed"
+    assert field_devices.deliver_collection(**values, time_zone=zone_key) == "replayed"
+    assert not delivery_conflicts().exists()
+
+    retry = {**values, "collector_name": "Different sampler"}
+    assert field_devices.deliver_collection(**retry) == "conflict"
+    assert field_devices.deliver_collection(**retry, time_zone=zone_key) == "conflict"
+    conflict = delivery_conflicts().get()
+    assert conflict.before["time_zone"] == collection_events().get().after["time_zone"] == "-05"
+    assert conflict.after["time_zone"] == zone_key
+
+
+@pytest.mark.parametrize("same_target", [True, False])
+def test_delivery_keeps_a_conflict_from_before_time_zone_selection_idempotent(
+    planned, lab, settings, same_target
+):
+    settings.TIME_ZONE = "America/New_York"
+    actor, device, submission, sample = planned
+    values = collection_values(planned, delivery_id=uuid4())
+    assert field_devices.deliver_collection(**values) == "recorded"
+    event = collection_events().get()
+    target = submission if same_target else draft(lab)
+    target_sample = sample if same_target else add_sample(lab, target, client_sample_id="OTHER")
+    target_revision = values["expected_revision"] if same_target else current(target)
+    # Legacy conflicts recorded the details of the attempt but omitted the zone on both sides.
+    original = {
+        field: event.after[field]
+        for field in (
+            "sample_id",
+            "client_sample_id",
+            "submission_number",
+            "collection_started_at",
+            "collected_at",
+            "collector_name",
+            "collection_location",
+        )
+    }
+    original.update(
+        revision=event.before["revision"],
+        submission_id=str(submission.pk),
+        delivery_id=str(values["delivery_id"]),
+        field_device_id=device.pk,
+        original_event_id=str(event.pk),
+    )
+    refused = dict(
+        original,
+        submission_id=str(target.pk),
+        submission_number=target.number,
+        sample_id=target_sample.pk,
+        client_sample_id=target_sample.client_sample_id,
+        revision=target_revision,
+        collector_name="Different sampler",
+    )
+    record_event(
+        actor=actor,
+        action=field_devices.COLLECTION_DELIVERY_CONFLICT,
+        obj=target,
+        before=original,
+        after=refused,
+    )
+
+    retry = dict(
+        values,
+        submission_id=target.pk,
+        sample_id=target_sample.pk,
+        expected_revision=target_revision,
+        collector_name=refused["collector_name"],
+    )
+    assert field_devices.deliver_collection(**retry) == "conflict"
+    assert delivery_conflicts().count() == 1
+    if same_target:
+        assert field_devices.deliver_collection(**retry, time_zone=settings.TIME_ZONE) == "conflict"
+        assert delivery_conflicts().count() == 1
+    # The old cross-target evidence cannot establish that an explicit zone was the same.
+    declared_zone = "America/Detroit" if same_target else settings.TIME_ZONE
+    assert field_devices.deliver_collection(**retry, time_zone=declared_zone) == "conflict"
+    assert delivery_conflicts().count() == 2
+    conflict = delivery_conflicts().get(after__time_zone=declared_zone)
+    assert conflict.before["time_zone"] == event.after["time_zone"]
+
+
 @pytest.mark.parametrize("same_submission", [True, False])
-def test_delivery_key_cannot_collect_a_different_owned_target(planned, lab, same_submission):
+def test_delivery_key_cannot_collect_a_different_owned_target(
+    planned, lab, settings, same_submission
+):
+    settings.TIME_ZONE = "America/New_York"
     _, _, submission, sample = planned
     other_submission = submission if same_submission else draft(lab)
     other = add_sample(lab, other_submission, client_sample_id="OTHER-PLAN", collected_at=None)
     values = collection_values(planned, delivery_id=uuid4())
-    assert field_devices.deliver_collection(**values) == "recorded"
+    assert field_devices.deliver_collection(**values, time_zone="America/Los_Angeles") == "recorded"
     revision = current(other_submission)
 
     assert (
@@ -524,9 +645,11 @@ def test_delivery_key_cannot_collect_a_different_owned_target(planned, lab, same
     assert conflict.before["submission_id"] == str(submission.pk)
     assert conflict.before["sample_id"] == sample.pk
     assert conflict.before["client_sample_id"] == sample.client_sample_id
+    assert conflict.before["time_zone"] == "America/Los_Angeles"
     assert conflict.after["submission_id"] == str(other_submission.pk)
     assert conflict.after["sample_id"] == other.pk
     assert conflict.after["client_sample_id"] == other.client_sample_id
+    assert conflict.after["time_zone"] == "America/New_York"
     other.refresh_from_db()
     assert other.collected_at is None
     assert current(other_submission) == revision

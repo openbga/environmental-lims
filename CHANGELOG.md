@@ -40,6 +40,14 @@ The same list is shown in the application under What's new.
 
   > Migration commercial.0014 adds a device-scoped delivery identifier linked to the original collection audit event. Keep the table during code rollback. Migration reversal refuses once a delivery exists.
 
+- **Changed:** Record collections in the sampling site’s time zone (2026-12-02, Client submissions)
+
+  On a registered field browser, samplers can select the site’s time zone and enter the local time for a grab or composite sample. After the shipment is submitted, intake staff can see the recorded zone in its history and compare it with a refused retry.
+
+  Technical notes:
+
+  > Before a code rollback to laboratory-time-only field collection, pause field entry and confirm outstanding saves. Use newly opened forms for new collections after rollback. Keep an unconfirmed form open for retry on a release that understands its selected zone. See the rollback instructions in docs/operations.md.
+
 - **Added:** Register and revoke a client sampler’s field browser (2026-12-02, Client submissions)
 
   From Submissions, client samplers can give their field browser a name and check its registration while online. Intake staff can find a registration under Client submissions and revoke it with a reason when a device is lost or retired.

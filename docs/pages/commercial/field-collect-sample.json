@@ -3,11 +3,11 @@
   "routes": ["field:collect-sample"],
   "title": "Record collection",
   "purpose": "Enter the actual collection details on an existing sample in your client’s draft shipment.",
-  "summary": "Check the planned tests and bottles for this sample. Record who collected it, where and when. For a composite, enter both the start and end in the laboratory time zone.",
+  "summary": "Check the planned tests and bottles for this sample. Record who collected it, where and when. Choose the time zone at the sampling site. For a composite, record both the start and end.",
   "tasks": [
     {"title": "Record a grab sample", "steps": [
       "Check the sample ID, project and chain of custody reference, then review the tests, bottles and any field notes in [[Collection plan]].",
-      "Enter the actual time in [[Collected at]]. Check [[Collector]] and [[Collection location]] against what happened in the field.",
+      "Choose the site’s [[Collection time zone]] and enter its local time in [[Collected at]]. Check [[Collector]] and [[Collection location]] against what happened in the field.",
       "Select [[Record collection]]. Once the save succeeds, the sample leaves Planned samples."
     ]},
     {"title": "Recover a missing confirmation", "steps": [
@@ -15,7 +15,7 @@
       "Collection already recorded means the first save succeeded. If you changed an entry after the first save, the laboratory keeps both versions for review."
     ]},
     {"title": "Record a composite sample", "steps": [
-      "Enter the actual start in [[Collection started at]] and the actual end in [[Collected at]], both in the laboratory time zone.",
+      "Enter the actual start in [[Collection started at]] and the actual end in [[Collected at]], using the same site time zone for both.",
       "Confirm the collector and collection location, then select [[Record collection]]."
     ]}
   ],
@@ -33,17 +33,18 @@
     ]},
     {"title": "Collection details", "items": [
       {"label": "Sample and shipment", "description": "Check the client sample ID, project, COC reference and SUB number before entering times. Select the submission number to review the original shipment."},
+      {"label": "Collection time zone", "description": "The form starts with the laboratory time zone. If the site is in a different zone, choose its city or region and enter the time shown on its clock. In the searchable control, type part of the name to narrow the choices. Changing the zone keeps the clock times you typed. Both ends of a composite use the selected zone, which the collection history retains."},
       {"label": "Collection started at", "description": "Required for composites. Enter the beginning of the collection period. The start can equal the end. Grab samples take one collection time."},
-      {"label": "Collected at", "description": "Required. Enter the time a grab sample was collected or a composite collection ended. Use the named laboratory time zone. The picker also shows the offset currently in effect. Choose the occurrence for the collection date when prompted. A future time or a start after the end is refused."},
-      {"label": "Collection start occurrence / Collected time occurrence", "description": "If the laboratory clock showed the entered time twice, choose the first or second occurrence using its time zone abbreviation and UTC offset, then save again. Choose separately for the start and end of a composite. A time skipped by a clock change must be corrected."},
+      {"label": "Collected at", "description": "Required. Enter the time a grab sample was collected or a composite collection ended. The picker shows the current offset for the selected zone. If your browser cannot read that zone, enter the time directly. Choose the occurrence for the collection date when prompted. A future time or a start after the end is refused."},
+      {"label": "Collection start occurrence / Collected time occurrence", "description": "If the clock at the collection site showed the entered time twice, choose the first or second occurrence using its time zone abbreviation and UTC offset, then save again. Choose separately for the start and end of a composite. A time skipped by a clock change must be corrected."},
       {"label": "Collector / Collection location", "description": "Both are required. The plan supplies their starting values. Confirm or change them to the person and place of the actual collection. Enter up to 160 characters for the collector and 200 for the location."}
     ]},
     {"title": "Save or leave", "items": [
       {"label": "Record collection", "description": "Saves the actual details on the same draft sample and records the account, browser registration and change in the audit history. On success, the planned samples list opens."},
       {"label": "Changes while the form is open", "description": "If this draft changed, reopen the form and check its current details before saving. A sample that has already been collected or left Draft is no longer available here. A revoked registration takes you back to Field device."},
-      {"label": "Retry after a lost confirmation", "description": "Use the same open form on the same active registered browser. An identical retry confirms the original save, even if someone later removes the sample or sends the shipment. The shipment must still exist in your client account. A retry with different details leaves the original collection in place. Intake staff can compare the entries after the shipment is sent. Closing the form ends this retry workflow."},
+      {"label": "Retry after a lost confirmation", "description": "Use the same open form on the same active registered browser. An identical retry confirms the original save, even if someone later removes the sample or sends the shipment. The shipment must still exist in your client account. Keep the same time zone when retrying. A different named zone, even for the same instant, counts as a changed entry and leaves the original collection in place. Intake staff can compare the entries after the shipment is sent. Closing the form ends this retry workflow."},
       {"label": "Cancel / Close form", "description": "Leave without recording a collection. Cancel on the full page returns to Planned samples. In the dialog, Cancel returns to the page you opened it from."}
     ]}
   ],
-  "sources": ["commercial/field_urls.py", "commercial/field_device_views.py", "commercial/field_device_forms.py", "commercial/field_devices.py", "commercial/submissions.py", "commercial/pricing.py", "commercial/portal_views.py", "commercial/models.py", "core/form_surfaces.py", "commercial/templates/commercial/portal/field_collect_sample.html", "commercial/tests/test_field_collection.py", "commercial/tests/test_field_device_views.py"]
+  "sources": ["commercial/field_urls.py", "commercial/field_device_views.py", "commercial/field_device_forms.py", "commercial/field_devices.py", "commercial/submissions.py", "commercial/pricing.py", "commercial/portal_views.py", "commercial/models.py", "core/form_surfaces.py", "static/js/controls.js", "commercial/templates/commercial/portal/field_collect_sample.html", "commercial/tests/test_field_collection.py", "commercial/tests/test_field_device_views.py"]
 }

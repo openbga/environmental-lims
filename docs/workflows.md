@@ -8,9 +8,11 @@ Synthetic catalog values in the demo seed are demonstration data, not approved m
 
 ## Time zones
 
-All collection and receipt times are interpreted in the configured lab time zone and stored with
-time zone support. Naive form and CSV timestamps use the deployment `TIME_ZONE`; explicit UTC
-offsets retain their instant. `Lab.timezone` is a recorded setup copy, not a parsing override.
+Collection and receipt times use the configured lab time zone by default. On a registered field
+browser, a sampler can choose the site’s time zone for collection. The application stores the
+resulting instant and records the named zone in the collection history. Other form and CSV
+timestamps without an offset use the deployment `TIME_ZONE`. Explicit offsets retain their
+instant. `Lab.timezone` is a recorded setup copy, not a parsing override.
 New reports freeze the chosen zone and timestamp offsets; issued reports retain their original
 presentation even if deployment settings later change.
 

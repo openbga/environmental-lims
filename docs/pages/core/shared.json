@@ -56,7 +56,7 @@
         },
         {
           "label": "Laboratory time",
-          "description": "Enter dates and times in the laboratory time zone. The time picker shows the UTC offset currently in effect. A collection on another date may have a different offset."
+          "description": "Time fields normally use the laboratory time zone and show its current UTC offset. The offset on another date can differ. On Record collection, use the local time in the collection time zone you select."
         },
         {
           "label": "Forms",
@@ -137,6 +137,7 @@
     "static/js/app.js",
     "static/js/form-dialog.js",
     "static/js/controls.js",
+    "commercial/field_device_forms.py",
     "templates/includes/pagination.html",
     "static/css/app.css",
     "e2e/test_keyboard_focus.py",

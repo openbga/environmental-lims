@@ -24,7 +24,7 @@
       {"label": "Who can use this list", "description": "Your signed-in client account and this browser need an active field registration. Losing the registration takes you back to Field device. Samples must belong to your client, be on a draft and still await collection and laboratory receipt."},
       {"label": "Search / Apply / Clear all", "description": "Search up to 200 characters across the full list by sample ID, project name, submission number or COC reference. Apply runs the search. Clear all removes it. If a filter is invalid, correct it before looking for a sample."},
       {"label": "No planned samples / No matches", "description": "With no outstanding samples, Submissions opens the portal directory. If a search finds no matches, clear the search or try a different identifier."},
-      {"label": "Collection confirmation", "description": "Collection already recorded confirms the laboratory received the first entry from the same form. If a retry contains different details, the original collection stays in place and the laboratory keeps the conflicting entry for review."},
+      {"label": "Collection confirmation", "description": "Collection already recorded confirms the laboratory received the first entry from the same form. If a retry changes the collection time zone or another detail, the original collection stays in place and the laboratory keeps the conflicting entry for review."},
       {"label": "Field device", "description": "Return to your browser registration to check its name and status."}
     ]},
     {"title": "Read the list", "items": [

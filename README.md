@@ -72,9 +72,9 @@ records; it does not certify compliance or accreditation.
   Samplers can take the sheet into the field to record collection details and sign container handovers.
   From Submissions, a signed-in client can register a field browser by name. Intake staff can
   find that registration and revoke it with a reason when a device is lost or taken out of use.
-  While online, a registered sampler can open Planned samples and record the actual collection
-  time, collector and location on a sample already listed in their client’s draft. The collection
-  form shows that sample’s requested tests, field notes, bottle quantities and declared preservation.
+  While online, a registered sampler can open Planned samples and record the collector, location
+  and local collection time on a sample in their client’s draft. They choose the site’s time zone
+  and can review the requested tests, field notes, bottle quantities and declared preservation.
   If confirmation is lost, the sampler can resend the open form. The server recognizes the
   original collection and keeps conflicting entries for staff to compare after submission.
   Internal draft invoices take received tests and an explicitly selected price list or matching
