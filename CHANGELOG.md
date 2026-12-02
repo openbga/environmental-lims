@@ -8,6 +8,16 @@ The same list is shown in the application under What's new.
 
 ## December 2026 (2026-12-01)
 
+### High impact
+
+- **Added:** Print a field custody sheet for a submitted shipment (2026-12-01, Client submissions)
+
+  Clients and intake staff can select a submitted version and download its paper custody sheet. It lists the samples and containers declared in that version and leaves room for collection details and signed handovers in the field.
+
+  Technical notes:
+
+  > The PDF renders on request. Each sheet supports up to 1 MiB of frozen declaration data and 3,000 test and container entries combined. Shipment instructions and field notes share a limit of 64 KiB and 2,000 line breaks. A download that exceeds these limits or the 10 MiB PDF limit returns a message to arrange a paper copy with the laboratory.
+
 ### Medium impact
 
 - **Added:** Back up tables in parallel (2026-12-01, Backup and restore)

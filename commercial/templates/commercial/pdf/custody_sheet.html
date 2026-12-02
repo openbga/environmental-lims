@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Paper chain of custody | {{ declaration.number }} v{{ version }}</title>
+</head>
+<body>
+  <header class="masthead">
+    <p class="submission-id">Submission {{ declaration.number }} | Declaration v{{ version }}</p>
+    <h1>Paper chain of custody</h1>
+    <p class="coc-reference">Chain of custody reference <strong>{{ declaration.coc_reference }}</strong></p>
+    <p>Record actual collection and transfers by hand as they occur. Laboratory receipt is recorded separately.</p>
+  </header>
+
+  <main>
+    <section aria-labelledby="declaration-title">
+      <h2 id="declaration-title">Client declaration</h2>
+      <dl class="facts">
+        <dt>Client</dt><dd>{{ declaration.client }}</dd>
+        <dt>Project</dt><dd>{{ declaration.project.name }}</dd>
+        <dt>Submitted (UTC)</dt><dd>{{ submitted_at }}</dd>
+        {% if declaration.quote %}<dt>Quote</dt><dd>{{ declaration.quote }}</dd>{% endif %}
+        {% if declaration.expected_arrival %}<dt>Expected arrival</dt><dd>{{ declaration.expected_arrival }}</dd>{% endif %}
+        {% if declaration.carrier %}<dt>Declared carrier / tracking</dt><dd>{{ declaration.carrier }}</dd>{% endif %}
+        {% if declaration.cooler_count != None %}<dt>Declared coolers / packages</dt><dd>{{ declaration.cooler_count }}</dd>{% endif %}
+        {% if declaration.contact_name %}<dt>Shipment contact</dt><dd>{{ declaration.contact_name }}</dd>{% endif %}
+        {% if declaration.contact_phone %}<dt>Contact phone</dt><dd>{{ declaration.contact_phone }}</dd>{% endif %}
+      </dl>
+      {% if declaration.special_instructions %}
+        <h3>Special instructions</h3>
+        <p class="notes">{{ declaration.special_instructions }}</p>
+      {% endif %}
+    </section>
+
+    <section aria-labelledby="samples-title">
+      <h2 id="samples-title">Declared samples</h2>
+      {% for sample in samples %}
+        <article class="sample">
+          <h3><span class="sample-number">Sample {{ forloop.counter }}</span> | {{ sample.client_sample_id }}</h3>
+          <dl class="facts">
+            <dt>Matrix / source</dt>
+            <dd>{{ sample.matrix_label|default:sample.matrix|capfirst }}{% if sample.source_label %} / {{ sample.source_label }}{% endif %}</dd>
+            <dt>Collection type</dt>
+            <dd>{{ sample.collection_type|capfirst }}{% if sample.sample_type_label %} / {{ sample.sample_type_label }}{% endif %}</dd>
+            {% if sample.collection_started_at %}<dt>Declared composite start</dt><dd>{{ sample.collection_started_at }}</dd>{% endif %}
+            {% if sample.collected_at %}
+              <dt>{% if sample.collection_type == 'composite' %}Declared composite end{% else %}Declared collection time{% endif %}</dt>
+              <dd>{{ sample.collected_at }}</dd>
+            {% else %}
+              <dt>Collection</dt><dd>No collection time declared</dd>
+              {% if sample.planned_collection_on %}<dt>Planned collection date</dt><dd>{{ sample.planned_collection_on }}</dd>{% endif %}
+            {% endif %}
+            <dt>Declared location</dt><dd>{{ sample.collection_location }}</dd>
+            <dt>Declared collector</dt><dd>{{ sample.collector_name }}</dd>
+          </dl>
+          {% if sample.field_notes %}
+            <h4>Declared field notes</h4>
+            <p class="notes">{{ sample.field_notes }}</p>
+          {% endif %}
+          <h4>Intended tests</h4>
+          <ul class="tests">
+            {% for label in sample.test_labels %}<li>{{ label }}</li>{% endfor %}
+          </ul>
+          <h4>Declared containers and preservatives</h4>
+          <ul class="containers">
+            {% for container in sample.containers %}
+              <li>{{ container.quantity }} × {{ container.description }} · {{ container.preservation|default:"Preservative not stated" }}</li>
+            {% endfor %}
+          </ul>
+
+          <section class="collection" aria-label="Collection record for {{ sample.client_sample_id }}">
+            <h4>{% if sample.collected_at %}Sign for collection{% else %}Actual collection{% endif %} | {{ sample.client_sample_id }}</h4>
+            {% if not sample.collected_at %}
+              {% if sample.collection_type == 'composite' %}
+                <div class="time-fields">
+                  <p class="write-line">Start date and local time</p><p class="write-line">Start time zone / UTC offset</p>
+                </div>
+              {% endif %}
+              <div class="time-fields">
+                <p class="write-line">{% if sample.collection_type == 'composite' %}End date{% else %}Collection date{% endif %} and local time</p>
+                <p class="write-line">{% if sample.collection_type == 'composite' %}End time zone{% else %}Time zone{% endif %} / UTC offset</p>
+              </div>
+              <p class="write-line">Actual collection location</p>
+            {% endif %}
+            <div class="paired-fields">
+              <p class="write-line">Collector name</p><p class="write-line">Collector signature</p>
+            </div>
+          </section>
+        </article>
+      {% endfor %}
+    </section>
+
+    <section class="transfer-log" aria-labelledby="transfers-title">
+      <div class="transfer-intro">
+        <h2 id="transfers-title">Custody transfers</h2>
+        <p class="transfer-reference">Chain of custody reference <strong>{{ declaration.coc_reference }}</strong></p>
+        <p>Use client sample IDs and any container IDs or counts. For a common carrier, enter the carrier and tracking number and leave the recipient signature blank.</p>
+      </div>
+      {% for transfer in transfers %}
+        <section class="transfer" aria-labelledby="transfer-{{ transfer }}">
+          <h3 id="transfer-{{ transfer }}">Transfer {{ transfer }}</h3>
+          <div class="paired-fields">
+            <p class="write-line">Relinquished by (print name and organization)</p>
+            <p class="write-line">Received by (print name and organization)</p>
+          </div>
+          <div class="paired-fields">
+            <p class="write-line">Relinquishing signature</p><p class="write-line">Recipient signature</p>
+          </div>
+          <div class="paired-fields">
+            <p class="write-line">Relinquished date and local time</p><p class="write-line">Received date and local time</p>
+          </div>
+          <div class="paired-fields">
+            <p class="write-line">Relinquished time zone / UTC offset</p><p class="write-line">Received time zone / UTC offset</p>
+          </div>
+          <p class="write-line write-notes">Samples / containers transferred</p>
+          <p class="write-line write-notes">Condition and seal numbers</p>
+          <div class="paired-fields">
+            <p class="write-line">Carrier</p><p class="write-line">Tracking number</p>
+          </div>
+        </section>
+      {% endfor %}
+    </section>
+  </main>
+</body>
+</html>

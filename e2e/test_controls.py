@@ -6,7 +6,7 @@ dialog), a decimal field and a file chooser. Each submission goes to the server 
 
 import io
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -137,7 +137,7 @@ def test_date_picker_typed_entry_keyboard_shortcut_and_validation_in_a_dialog(
     # Shortcut: Now uses the laboratory's clock.
     dialog.locator(".vr-date-input:has(input[name=starts_at]) .vr-date-icon").click()
     calendar.get_by_role("button", name="Now", exact=True).click()
-    lab_today = datetime.now(LAB_TZ).strftime("%Y-%m-%d")
+    lab_today = datetime.now(LAB_TZ).date()
     expect(starts_value).to_have_value(re.compile(rf"^{lab_today}T\d\d:\d\d$"))
 
     # An impossible date is refused beside the field and nothing is submitted.
@@ -147,11 +147,12 @@ def test_date_picker_typed_entry_keyboard_shortcut_and_validation_in_a_dialog(
     expect(until).to_have_attribute("aria-invalid", "true")
     assert not Announcement.objects.filter(title="E2E controls notice").exists()
 
-    until.fill("2026-12-01 18:00")
+    valid_end = f"{lab_today + timedelta(days=1)} 18:00"
+    until.fill(valid_end)
     dialog.get_by_role("button", name=re.compile("^(Post|Save|Publish)")).click()
     expect(dialog).to_be_hidden()
     saved = Announcement.objects.get(title="E2E controls notice")
-    assert saved.ends_at.astimezone(LAB_TZ).strftime("%Y-%m-%d %H:%M") == "2026-12-01 18:00"
+    assert saved.ends_at.astimezone(LAB_TZ).strftime("%Y-%m-%d %H:%M") == valid_end
 
 
 def test_decimal_field_keeps_the_typed_string(page: Page, sign_in_as):

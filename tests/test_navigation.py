@@ -88,6 +88,8 @@ NON_PAGE_ROUTES = {
     "client_commercial:submission-discard",
     "client_commercial:sample-delete",
     "commercial:submission-labels",
+    "commercial:submission-custody-sheet",
+    "client_commercial:submission-custody-sheet",
     "health",
     "lookup",
     "preference",

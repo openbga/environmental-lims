@@ -78,7 +78,7 @@ Clients see no history on this page (policy); `history` is passed but not shown.
   <div class="vr-table-wrap">
     <table class="table vr-table">
       <caption class="visually-hidden">Versions of {{ submission.number }} you submitted</caption>
-      <thead><tr><th scope="col">Version</th><th scope="col">Submitted</th><th scope="col">Outcome</th><th scope="col">Note</th></tr></thead>
+      <thead><tr><th scope="col">Version</th><th scope="col">Submitted</th><th scope="col">Outcome</th><th scope="col">Note</th><th scope="col" class="text-end"><span class="visually-hidden">Actions</span></th></tr></thead>
       <tbody>
         {% for s in snapshots %}
         <tr>
@@ -86,6 +86,7 @@ Clients see no history on this page (policy); `history` is passed but not shown.
           <td class="vr-nowrap"><time datetime="{{ s.submitted_at|date:'c' }}">{{ s.submitted_at|date:"Y-m-d H:i" }}</time></td>
           <td>{% if s.outcome %}{{ s.get_outcome_display }}{% else %}Awaiting review{% endif %}</td>
           <td>{{ s.decision_note|default:"—" }}</td>
+          <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{% url 'client_commercial:submission-custody-sheet' submission.pk s.number %}">Download paper custody sheet<span class="visually-hidden"> for version {{ s.number }}</span></a></td>
         </tr>
         {% endfor %}
       </tbody>

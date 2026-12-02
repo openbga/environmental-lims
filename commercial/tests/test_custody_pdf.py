@@ -1,0 +1,190 @@
+from datetime import UTC, datetime
+from types import SimpleNamespace
+
+import pytest
+from django.utils import timezone
+
+from catalog.models import Analyte
+from commercial import custody_pdf
+from commercial.models import SubmissionSnapshot
+from receipt.models import Project
+
+from .test_submissions import add_sample, draft, submit
+
+
+def snapshot(*samples, **overrides):
+    return SubmissionSnapshot(
+        number=2,
+        submitted_at=datetime(2026, 11, 1, 7, tzinfo=UTC),
+        data={
+            "number": "SUB-012345",
+            "coc_reference": "EXAMPLE-COC-12345",
+            "client": "Example Utilities",
+            "project": {"name": "Outfall 001 monthly monitoring"},
+            "samples": list(samples),
+            **overrides,
+        },
+    )
+
+
+def sample(**overrides):
+    return {
+        "client_sample_id": "EXAMPLE-001",
+        "matrix": "water",
+        "matrix_label": "Water",
+        "source_label": "Surface water",
+        "sample_type_label": "Field duplicate",
+        "collection_type": "composite",
+        "collection_started_at": {"iso": "2026-11-01T01:20:00-04:00", "display": "01:20 EDT"},
+        "collected_at": {"iso": "2026-11-01T01:30:00-05:00", "display": "01:30 EST"},
+        "collector_name": "Casey Example",
+        "collection_location": "Outfall 001 sampling port",
+        "tests": [{"id": 1, "label": "Lead · SYN-M (1) · Water · µg/L"}],
+        "containers": [{"quantity": 2, "description": "250 mL HDPE", "preservation": "pH < 2"}],
+        **overrides,
+    }
+
+
+def page_text(page):
+    return " ".join(box.text for box in page._page_box.descendants() if hasattr(box, "text"))
+
+
+def test_render_uses_frozen_names_and_no_live_data(lab, django_assert_num_queries):
+    submission = draft(lab)
+    add_sample(lab, submission, field_notes="Declared text <strong>with angle brackets</strong>")
+    snapshot = submit(lab, submission).snapshots.get()
+    definition = lab["tests"]["lead"]
+    Analyte.objects.filter(pk=definition.analyte_id).update(name="Renamed analyte")
+    Project.objects.filter(pk=submission.project_id).update(name="Renamed project")
+    submission.samples.update(client_sample_id="RENAMED-SAMPLE", collector_name="Renamed collector")
+
+    with django_assert_num_queries(0):
+        document = custody_pdf.render_document(snapshot)
+    text = " ".join(map(page_text, document.pages))
+    for evidence in (
+        "Example Utilities Outfall 001",
+        "COC-2026-0412",
+        "OF001-0001",
+        "Lead · SYN-M (1) · Water · µg/L",
+        "250 mL HDPE",
+        "HNO3 to pH < 2",
+        "Declared text <strong>with angle brackets</strong>",
+    ):
+        assert evidence in text
+    assert "RENAMED" not in text and "Renamed" not in text
+
+
+def test_declared_times_and_blank_collection_and_transfer_fields():
+    planned = sample(
+        client_sample_id="PLANNED-002",
+        collection_started_at=None,
+        collected_at=None,
+        planned_collection_on="2026-12-03",
+    )
+    data = snapshot(sample(), planned)
+    with timezone.override("America/Los_Angeles"):
+        document = custody_pdf.render_document(data)
+    text = " ".join(map(page_text, document.pages))
+    for evidence in (
+        "2026-11-01 01:20:00-04:00",
+        "2026-11-01 01:30:00-05:00",
+        "No collection time declared",
+        "Planned collection date 2026-12-03",
+        "Start date and local time",
+        "Start time zone / UTC offset",
+        "End date and local time",
+        "End time zone / UTC offset",
+        "Actual collection location",
+        "Sign for collection",
+        "Relinquished date and local time",
+        "Received date and local time",
+        "Relinquished time zone / UTC offset",
+        "Received time zone / UTC offset",
+        "Samples / containers transferred",
+        "Condition and seal numbers",
+        "Tracking number",
+        "Laboratory receipt is recorded separately.",
+    ):
+        assert evidence in text
+    assert text.count("Collector signature") == 2
+    assert text.count("Relinquishing signature") == 2
+    assert text.count("Recipient signature") == 2
+    assert all((page.width, page.height) == (816, 1056) for page in document.pages)
+    assert custody_pdf.render_custody_sheet(data).startswith(b"%PDF-")
+
+
+def test_legacy_declaration_uses_only_its_recorded_labels_and_time():
+    legacy = sample(
+        collected_at={"display": "2026-11-01 01:30 EST"},
+        collection_started_at="2026-11-01 01:20 EDT",
+        tests=[17, {"id": 23}, "SYN-T (2)"],
+    )
+    for optional in ("matrix_label", "source_label", "sample_type_label"):
+        legacy.pop(optional)
+    text = " ".join(map(page_text, custody_pdf.render_document(snapshot(legacy)).pages))
+    assert "Matrix / source Water" in text
+    assert "2026-11-01 01:20 EDT" in text and "2026-11-01 01:30 EST" in text
+    assert all(label in text for label in ("Test ID 17", "Test ID 23", "SYN-T (2)"))
+
+
+def test_long_manifest_repeats_page_identity_and_preserves_all_evidence():
+    long_id = "W" * 115 + "-LAST"
+    long_ref = "W" * 106 + "-COC-LAST"
+    data = snapshot(
+        sample(
+            client_sample_id=long_id,
+            field_notes="\n".join(f"Observation {n:03d}." for n in range(130)),
+            tests=[{"id": n, "label": f"Frozen intended test {n:02d}"} for n in range(25)],
+            containers=[
+                {
+                    "quantity": 1,
+                    "description": f"Container {n:02d} " + "W" * 135,
+                    "preservation": f"Preservative {n:02d} " + "M" * 180,
+                }
+                for n in range(20)
+            ],
+        ),
+        coc_reference=long_ref,
+    )
+    pages = list(map(page_text, custody_pdf.render_document(data).pages))
+    assert len(pages) >= 4
+    assert all("SUB-012345 | Declaration v2" in text for text in pages)
+    assert all(f"Page {n} of {len(pages)}" in text for n, text in enumerate(pages, 1))
+    for n in range(130):
+        assert sum(f"Observation {n:03d}." in text for text in pages) == 1
+    for n in range(25):
+        assert sum(f"Frozen intended test {n:02d}" in text for text in pages) == 1
+    for n in range(20):
+        content_page = next(text for text in pages if f"Container {n:02d}" in text)
+        assert "Sample 1" in content_page and f"Preservative {n:02d}" in content_page
+    # Repeat the precise ID for the collector to sign, even when the signature is on a later page.
+    assert sum("".join(text.split()).count(long_id) for text in pages) == 2
+    assert "Transfer 1" in pages[-1] and "Transfer 2" in pages[-1]
+
+
+@pytest.mark.parametrize(
+    ("limit", "maximum"),
+    [
+        ("MAX_SOURCE_BYTES", 10),
+        ("MAX_MANIFEST_ITEMS", 1),
+        ("MAX_NOTE_BYTES", 5),
+        ("MAX_NOTE_BREAKS", 1),
+    ],
+)
+def test_oversized_source_fails_before_layout(monkeypatch, limit, maximum):
+    def unexpected(*_args, **_kwargs):
+        pytest.fail("Oversized input reached the template renderer")
+
+    monkeypatch.setattr(custody_pdf, limit, maximum)
+    monkeypatch.setattr(custody_pdf, "render_to_string", unexpected)
+    with pytest.raises(custody_pdf.CustodySheetTooLarge, match="Contact the laboratory"):
+        custody_pdf.render_custody_sheet(snapshot(sample(field_notes="First\nSecond\nThird")))
+
+
+def test_oversized_pdf_fails_in_full(monkeypatch):
+    monkeypatch.setattr(custody_pdf, "MAX_PDF_BYTES", 10)
+    monkeypatch.setattr(
+        custody_pdf, "render_document", lambda _: SimpleNamespace(write_pdf=lambda: b"%PDF-" * 3)
+    )
+    with pytest.raises(custody_pdf.CustodySheetTooLarge, match="Contact the laboratory"):
+        custody_pdf.render_custody_sheet(snapshot(sample()))

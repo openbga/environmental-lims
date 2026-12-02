@@ -3,7 +3,8 @@
 A client accepts an issued quote and declares a shipment of bottles that are not collected yet.
 Staff accept it into intake (an empty order: nothing is received), then record the physical
 receipt, which cannot be completed without the real collection time. The delivery target, the
-schedule and the real label PDF follow. Another client sees none of it.
+schedule and the real label PDF follow. Both roles can print the frozen submission for paper
+custody. Another client sees none of it.
 """
 
 import re
@@ -25,6 +26,7 @@ from helpers import (
     pdf_pages,
     pdf_text,
     pick,
+    save_download,
     sign_in,
     sign_out,
 )
@@ -83,6 +85,8 @@ def test_planned_quote_and_coc_become_an_actual_receipt_schedule_and_labels(
     field(page, "Number of coolers / packages").fill("1")
     page.get_by_role("button", name="Create submission").click()
     expect(page.get_by_text("Draft created.")).to_be_visible()
+    draft_downloads = page.get_by_role("link", name=re.compile("^Download paper custody sheet"))
+    expect(draft_downloads).to_have_count(0)
 
     page.get_by_role("link", name=re.compile("^Add sample")).first.click()
     field(page, "Your sample ID").fill(CLIENT_SAMPLE)
@@ -101,12 +105,23 @@ def test_planned_quote_and_coc_become_an_actual_receipt_schedule_and_labels(
     page.get_by_role("button", name="Submit to laboratory").click()
     expect(page.get_by_text("Submitted. The laboratory will review it")).to_be_visible()
     submission_id = urlparse(page.url).path.strip("/").split("/")[-1]
+    portal_download = page.get_by_role("link", name="Download paper custody sheet for version 1")
+    portal_paper_path = portal_download.get_attribute("href")
+    portal_pdf = tmp_path / "portal-custody-sheet.pdf"
+    assert save_download(page, portal_download.click, portal_pdf).startswith(b"%PDF-")
+    paper_text = pdf_text(portal_pdf)
+    assert COC in paper_text and CLIENT_SAMPLE in paper_text
+    assert "Custody transfers" in paper_text and "Actual collection" in paper_text
     sign_out(page, "^demo_client")
 
     # ---- staff: acceptance opens an EMPTY order; planned labels are not lab accessions
     sign_in(page, "demo_custodian", commercial.password)
     page.get_by_role("link", name="Client submissions", exact=True).click()
     page.goto(f"/commercial/submissions/{submission_id}/")
+    staff_download = page.get_by_role("link", name="Download paper custody sheet", exact=True)
+    staff_pdf = tmp_path / "staff-custody-sheet.pdf"
+    assert save_download(page, staff_download.click, staff_pdf).startswith(b"%PDF-")
+    assert COC in pdf_text(staff_pdf)
     page.get_by_role("button", name="Accept into intake").click()
     expect(page.get_by_text("Accepted into intake.")).to_be_visible()
     expect(page.get_by_text(re.compile(r"Received as VR-"))).to_have_count(0)
@@ -202,6 +217,7 @@ def test_planned_quote_and_coc_become_an_actual_receipt_schedule_and_labels(
     sign_in(page, "other_client", commercial.password)
     assert page.goto(f"/portal/submissions/{submission_id}/").status == 404
     assert page.goto(f"/portal/submissions/{submission_id}/edit/").status == 404
+    assert page.request.get(portal_paper_path).status == 404
     assert page.goto(f"{order_path}labels/").status == 403  # staff only
     page.goto("/portal/submissions/")
     expect(page.get_by_text(COC)).to_have_count(0)

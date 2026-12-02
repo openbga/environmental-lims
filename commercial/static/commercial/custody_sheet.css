@@ -1,0 +1,112 @@
+/* Private print layout. Dimensions are for handwriting and US Letter stock. */
+@page {
+  size: Letter;
+  margin: 0.58in 0.55in;
+
+  @top-left {
+    content: "Paper chain of custody";
+    font: 8.5pt sans-serif;
+  }
+  @top-right {
+    content: string(sample-number, start);
+    font: 8.5pt sans-serif;
+  }
+  @bottom-left {
+    content: string(submission-id);
+    font: 8.5pt sans-serif;
+  }
+  @bottom-right {
+    content: "Page " counter(page) " of " counter(pages);
+    font: 8.5pt sans-serif;
+  }
+}
+
+@page :first {
+  @top-left { content: none; }
+  @top-right { content: none; }
+}
+
+:root {
+  --ink: #171717;
+  --line: #676767;
+  --subtle: #a0a0a0;
+}
+
+body {
+  margin: 0;
+  color: var(--ink);
+  font: 9.5pt/1.28 sans-serif;
+  overflow-wrap: anywhere;
+}
+
+p, ul, dl, dd { margin: 0; }
+h1, h2, h3, h4 { break-after: avoid; margin: 0; }
+h1 { font-size: 25pt; line-height: 1.14; margin: 2pt 0 4pt; }
+h2 { font-size: 13pt; line-height: 1.2; margin-bottom: 4pt; }
+h3 { font-size: 10.5pt; margin-bottom: 4pt; }
+h4 { font-size: 9.5pt; margin-bottom: 2pt; }
+
+.masthead {
+  border-bottom: 1pt solid var(--ink);
+  margin-bottom: 10pt;
+  padding-bottom: 7pt;
+  break-inside: avoid;
+}
+
+.submission-id { font-weight: bold; string-set: submission-id content(); }
+.coc-reference, .transfer-reference { margin-bottom: 3pt; }
+
+main > section + section { margin-top: 9pt; }
+.facts {
+  display: grid;
+  grid-template-columns: 2.12in 1fr;
+  gap: 0.5pt 6pt;
+  break-inside: avoid;
+  margin-bottom: 4pt;
+}
+dt { font-weight: bold; }
+.notes { white-space: pre-line; margin-bottom: 5pt; orphans: 2; widows: 2; }
+
+.sample {
+  border-top: 0.6pt solid var(--line);
+  padding-top: 5pt;
+  margin-bottom: 7pt;
+}
+.sample-number { string-set: sample-number content(); }
+.tests, .containers { padding-left: 15pt; margin-bottom: 4pt; }
+.tests li, .containers li { break-inside: avoid; }
+
+.collection {
+  break-inside: avoid;
+  border: 0.5pt solid var(--line);
+  padding: 5pt 7pt;
+  margin-top: 5pt;
+}
+.paired-fields, .time-fields { display: grid; gap: 10pt; }
+.paired-fields { grid-template-columns: 1fr 1fr; }
+.time-fields { grid-template-columns: 2fr 1fr; }
+.write-line {
+  border-bottom: 0.5pt solid var(--line);
+  padding-bottom: 15pt;
+  margin-bottom: 4pt;
+  font-size: 8pt;
+}
+.write-notes { padding-bottom: 29pt; }
+.write-notes::after {
+  content: "";
+  display: block;
+  border-bottom: 0.5pt solid var(--subtle);
+  height: 14pt;
+  margin-bottom: -14pt;
+}
+
+.transfer-log { break-inside: avoid; }
+.transfer-log h2 { string-set: sample-number ""; }
+.transfer-intro { break-inside: avoid; break-after: avoid; margin-bottom: 5pt; }
+.transfer {
+  break-inside: avoid;
+  border: 0.5pt solid var(--line);
+  padding: 5pt 7pt 2pt;
+  margin-bottom: 6pt;
+}
+.transfer h3 { margin-bottom: 2pt; }
