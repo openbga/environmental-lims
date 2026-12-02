@@ -3,10 +3,10 @@
   "routes": ["field:collect-sample"],
   "title": "Record collection",
   "purpose": "Enter the actual collection details on an existing sample in your client’s draft shipment.",
-  "summary": "Confirm the collector and location, then enter the time the sample was collected. For a composite, enter both the start and end of collection in the laboratory time zone.",
+  "summary": "Check the planned tests and bottles for this sample. Record who collected it, where and when. For a composite, enter both the start and end in the laboratory time zone.",
   "tasks": [
     {"title": "Record a grab sample", "steps": [
-      "Check the sample ID, project and chain of custody reference. The submission number opens the original shipment.",
+      "Check the sample ID, project and chain of custody reference, then review the tests, bottles and any field notes in [[Collection plan]].",
       "Enter the actual time in [[Collected at]]. Check [[Collector]] and [[Collection location]] against what happened in the field.",
       "Select [[Record collection]]. Once the save succeeds, the sample leaves Planned samples."
     ]},
@@ -21,6 +21,12 @@
     "The shipment remains a draft. Send it to the laboratory separately from its submission page."
   ],
   "sections": [
+    {"title": "Collection plan", "items": [
+      {"label": "Requested tests", "description": "Each test requested for this sample lists its analyte, method code and version, matrix and unit."},
+      {"label": "Field notes", "description": "Shows the notes entered on the draft sample when present."},
+      {"label": "Declared containers", "description": "Each row gives the container description, quantity and declared preservation. Preservative not stated means the draft leaves preservation blank. No containers declared means the draft has no bottle descriptions. A missing container declaration alone allows field collection. Staff check the actual containers at receipt."},
+      {"label": "No tests requested / Edit sample", "description": "Recording collection requires a requested test. Edit sample opens this sample in its draft shipment. Add the test and, if the containers are also missing, describe at least one container. Save the draft sample, then open it again from Planned samples."}
+    ]},
     {"title": "Collection details", "items": [
       {"label": "Sample and shipment", "description": "Check the client sample ID, project, COC reference and SUB number before entering times. Select the submission number to review the original shipment."},
       {"label": "Collection started at", "description": "Required for composites. Enter the beginning of the collection period. The start can equal the end. Grab samples take one collection time."},
@@ -31,8 +37,8 @@
     {"title": "Save or leave", "items": [
       {"label": "Record collection", "description": "Saves the actual details on the same draft sample and records the account, browser registration and change in the audit history. On success, the planned samples list opens. Check your connection and the list before retrying an interrupted save."},
       {"label": "Changes while the form is open", "description": "If this draft changed, reopen the form and check its current details before saving. A sample that has already been collected or left Draft is no longer available here. A revoked registration takes you back to Field device."},
-      {"label": "Cancel / Close form", "description": "Leave without recording a collection. Cancel on the full page returns to Planned samples."}
+      {"label": "Cancel / Close form", "description": "Leave without recording a collection. Cancel on the full page returns to Planned samples. In the dialog, Cancel returns to the page you opened it from."}
     ]}
   ],
-  "sources": ["commercial/field_urls.py", "commercial/field_device_views.py", "commercial/field_device_forms.py", "commercial/field_devices.py", "commercial/submissions.py", "commercial/models.py", "core/form_surfaces.py", "commercial/templates/commercial/portal/field_collect_sample.html", "commercial/tests/test_field_collection.py", "commercial/tests/test_field_device_views.py"]
+  "sources": ["commercial/field_urls.py", "commercial/field_device_views.py", "commercial/field_device_forms.py", "commercial/field_devices.py", "commercial/submissions.py", "commercial/pricing.py", "commercial/portal_views.py", "commercial/models.py", "core/form_surfaces.py", "commercial/templates/commercial/portal/field_collect_sample.html", "commercial/tests/test_field_collection.py", "commercial/tests/test_field_device_views.py"]
 }

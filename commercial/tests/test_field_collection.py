@@ -118,6 +118,21 @@ def test_collector_can_continue_another_users_draft_and_preserves_sample_identit
     assert frozen["collection_location"] == sample.collection_location
 
 
+def test_collection_requires_a_requested_test_before_changing_the_draft(planned):
+    _, _, submission, sample = planned
+    values = collection_values(planned)
+    sample.tests.clear()
+
+    with pytest.raises(ValidationError, match="Add a requested test"):
+        field_devices.record_collection(**values)
+
+    sample.refresh_from_db()
+    assert sample.collected_at is None
+    assert sample.planned_collection_on is not None
+    assert current(submission) == values["expected_revision"]
+    assert not collection_events().exists()
+
+
 def test_composite_collection_keeps_both_times_without_a_planned_date(planned):
     actor, _, _, sample = planned
     sample.collection_type = "composite"

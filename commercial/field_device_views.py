@@ -24,6 +24,7 @@ from .forms import FilterForm, apply_errors
 from .lists import grid_response
 from .models import FieldDevice, Submission, SubmissionSample
 from .permissions import INTAKE_ROLES, client_required, staff_role_required
+from .pricing import test_label
 
 BROWSER_COOKIE = "field_browser"
 BROWSER_COOKIE_MAX_AGE = 365 * 24 * 60 * 60
@@ -171,7 +172,15 @@ def collect_sample(request, submission_id, sample_id):
         return render(
             request,
             "commercial/portal/field_collect_sample.html",
-            {"page_title": "Record collection", "sample": sample, "form": form},
+            {
+                "page_title": "Record collection",
+                "sample": sample,
+                "form": form,
+                "requested_tests": sorted(
+                    test_label(test) for test in sample.tests.select_related("method", "analyte")
+                ),
+                "containers": sample.containers.order_by("pk"),
+            },
         )
 
 

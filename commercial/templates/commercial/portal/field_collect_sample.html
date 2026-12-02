@@ -9,7 +9,41 @@
 {% endpage_meta %}{% endblock %}
 {% block content %}
 {% url 'field:planned-samples' as cancel_url %}
-{% form_page form=form cancel_url=cancel_url submit_label="Record collection" %}
-  {% fill note %}Laboratory time zone: {{ form.time_zone }}.{% endfill %}
-{% endform_page %}
+{% if not requested_tests %}
+  {% notice tone="warning" label="No tests requested" blocking=True %}
+    Add a requested test before recording collection. <a href="{% url 'client_commercial:sample-edit' sample.submission_id sample.pk %}">Edit sample</a>
+  {% endnotice %}
+{% endif %}
+{% panel title="Collection plan" class="mb-3" %}
+  <dl class="vr-facts">
+    {% fact label="Requested tests" wide=True %}
+      {% if requested_tests %}
+        <ul class="list-unstyled mb-0">{% for test in requested_tests %}<li>{{ test }}</li>{% endfor %}</ul>
+      {% else %}None requested{% endif %}
+    {% endfact %}
+    {% if sample.field_notes %}{% fact label="Field notes" wide=True %}{{ sample.field_notes|linebreaksbr }}{% endfact %}{% endif %}
+  </dl>
+  {% if containers %}
+    <div class="vr-table-wrap">
+      <table class="table vr-table">
+        <caption class="caption-top">Declared containers</caption>
+        <thead><tr><th scope="col">Container</th><th scope="col" class="text-end">Quantity</th><th scope="col">Preservation</th></tr></thead>
+        <tbody>{% for container in containers %}
+          <tr>
+            <th scope="row" class="text-wrap text-break">{{ container.description }}</th>
+            <td class="text-end">{{ container.quantity }}</td>
+            <td class="text-wrap text-break">{{ container.preservation|default:"Preservative not stated" }}</td>
+          </tr>
+        {% endfor %}</tbody>
+      </table>
+    </div>
+  {% else %}<p class="vr-muted">No containers declared.</p>{% endif %}
+{% endpanel %}
+{% if requested_tests or form.is_bound %}
+  {% form_page form=form cancel_url=cancel_url submit_label="Record collection" no_submit=requested_tests|yesno:",True" %}
+    {% fill note %}Laboratory time zone: {{ form.time_zone }}.{% endfill %}
+  {% endform_page %}
+{% else %}
+  {% form_actions cancel_url=cancel_url no_submit=True %}{% endform_actions %}
+{% endif %}
 {% endblock %}

@@ -40,6 +40,10 @@ The same list is shown in the application under What's new.
 
   > Apply the additive commercial migration 0012_client_field_devices. Registrations are scoped to the browser, the signed-in account and its client at enrollment.
 
+- **Changed:** See requested tests and bottles when recording field collection (2026-12-02, Submissions)
+
+  Samplers can check a draft sample’s requested tests, field notes, bottle quantities and declared preservation on the Record collection form. If the sample has no requested test, the form links to the draft so the sampler can add one before recording collection.
+
 - **Added:** Back up tables in parallel (2026-12-01, Backup and restore)
 
   Deployers can choose how many tables to back up at once. After restoring the archive, they can check the files, record counts and history triggers against the same snapshot.

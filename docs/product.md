@@ -711,7 +711,11 @@ drafts by choosing a sample that has yet to be collected. They confirm who colle
 and when, including the start and end of a composite. Samplers enter times in the laboratory
 time zone and choose the applicable UTC offset if the clock showed a time twice.
 The actual time replaces the optional
-planned date on the same sample. Its intended tests and declared containers stay linked. The
+planned date on the same sample. Before recording collection, the sampler can read the sample’s
+requested tests with their method versions and units, field notes, and declared container quantities
+and preservation. A missing preservation entry is shown as unspecified. Recording collection
+requires at least one requested test. If it is missing, the sampler can edit the draft sample
+and return to collection. Its intended tests and declared containers stay linked. The
 change history identifies the sampler and device. A changed draft needs a fresh review before
 saving. Sending the declaration to the laboratory remains a separate portal action.
 Offline records, offline expiry and enrollment for staff samplers are planned.

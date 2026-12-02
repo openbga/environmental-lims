@@ -73,7 +73,8 @@ records; it does not certify compliance or accreditation.
   From Submissions, a signed-in client can register a field browser by name. Intake staff can
   find that registration and revoke it with a reason when a device is lost or taken out of use.
   While online, a registered sampler can open Planned samples and record the actual collection
-  time, collector and location on a sample already listed in their client’s draft.
+  time, collector and location on a sample already listed in their client’s draft. The collection
+  form shows that sample’s requested tests, field notes, bottle quantities and declared preservation.
   Internal draft invoices take received tests and an explicitly selected price list or matching
   accepted quote, preserve billing details and source identities, and keep reasoned edits and
   cancellations. Accepted quotes also carry their fees and discounts into the draft once, with
