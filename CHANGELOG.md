@@ -32,6 +32,14 @@ The same list is shown in the application under What's new.
 
   > Apply commercial migration 0013 to add the optional shipment seal field. Earlier submitted versions keep their original declarations. If you roll back the application, resume submission of drafts containing seal numbers after restoring a version that includes this field.
 
+- **Changed:** Confirm a field collection after a lost response (2026-12-02, Planned samples)
+
+  If a confirmation does not arrive, a registered sampler can send the same open collection form again. The sampler gets confirmation of the original save. If the entries differ, the laboratory keeps the original collection and staff can compare the two entries after the shipment is submitted.
+
+  Technical notes:
+
+  > Migration commercial.0014 adds a device-scoped delivery identifier linked to the original collection audit event. Keep the table during code rollback. Migration reversal refuses once a delivery exists.
+
 - **Added:** Register and revoke a client sampler’s field browser (2026-12-02, Client submissions)
 
   From Submissions, client samplers can give their field browser a name and check its registration while online. Intake staff can find a registration under Client submissions and revoke it with a reason when a device is lost or retired.

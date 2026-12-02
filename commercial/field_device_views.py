@@ -22,7 +22,7 @@ from .field_device_forms import (
 )
 from .forms import FilterForm, apply_errors
 from .lists import grid_response
-from .models import FieldDevice, Submission, SubmissionSample
+from .models import FieldCollectionDelivery, FieldDevice, Submission, SubmissionSample
 from .permissions import INTAKE_ROLES, client_required, staff_role_required
 from .pricing import test_label
 
@@ -129,6 +129,19 @@ def planned_samples(request):
     )
 
 
+def _previous_collection(request, device):
+    try:
+        delivery_id = UUID(request.POST.get("delivery_id", ""))
+    except ValueError:
+        return None
+    receipt = (
+        FieldCollectionDelivery.objects.select_related("event")
+        .filter(device=device, delivery_id=delivery_id)
+        .first()
+    )
+    return receipt.event if receipt else None
+
+
 @never_cache
 @client_required
 @require_http_methods(["GET", "HEAD", "POST"])
@@ -136,23 +149,47 @@ def collect_sample(request, submission_id, sample_id):
     device = _active_device(request)
     if device is None:
         return _registration_required(request)
-    sample = get_object_or_404(
-        field_devices.client_collection_samples(request.user).select_related("submission__project"),
-        submission_id=submission_id,
-        pk=sample_id,
+    sample = (
+        field_devices.client_collection_samples(request.user)
+        .select_related("submission__project")
+        .filter(submission_id=submission_id, pk=sample_id)
+        .first()
     )
-    if not field_devices.collection_is_eligible(sample):
+    previous_event = _previous_collection(request, device) if request.method == "POST" else None
+    same_target = (
+        previous_event is not None
+        and previous_event.object_id == str(submission_id)
+        and previous_event.after["sample_id"] == sample_id
+    )
+    if sample is None:
+        if not same_target:
+            raise Http404
+        # The sampler can confirm an earlier save after another user removed the sample.
+        # The shipment must still belong to the active account's current client.
+        submission = get_object_or_404(
+            Submission,
+            pk=submission_id,
+            client__users=request.user,
+            client_id=device.client_id,
+            client__users__is_active=True,
+        )
+    else:
+        submission = sample.submission
+    if previous_event is None and not field_devices.collection_is_eligible(sample):
         messages.error(
             request, "This sample is no longer awaiting collection on a draft submission."
         )
         return redirect("field:planned-samples")
 
     form = FieldSampleCollectionForm(
-        request.POST if request.method == "POST" else None, sample=sample
+        request.POST if request.method == "POST" else None,
+        sample=sample,
+        submission=submission,
+        original=previous_event.after if same_target else None,
     )
     if request.method == "POST" and form.is_valid():
         try:
-            field_devices.record_collection(
+            outcome = field_devices.deliver_collection(
                 actor=request.user,
                 browser_id=device.browser_id,
                 submission_id=submission_id,
@@ -166,8 +203,25 @@ def collect_sample(request, submission_id, sample_id):
         except ValidationError as exc:
             apply_errors(form, exc)
         else:
-            messages.success(request, "Collection recorded.")
+            if outcome == "conflict":
+                messages.error(
+                    request,
+                    "This delivery was already used with different collection details. "
+                    "The laboratory has kept both entries for review.",
+                )
+            else:
+                messages.success(
+                    request,
+                    "Collection already recorded."
+                    if outcome == "replayed"
+                    else "Collection recorded.",
+                )
             return redirect("field:planned-samples")
+    if sample is None:
+        messages.error(
+            request, "This sample was removed from the shipment. Check the original submission."
+        )
+        return redirect("field:planned-samples")
     with timezone.override(form.time_zone):
         return render(
             request,

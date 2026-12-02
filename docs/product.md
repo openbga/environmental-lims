@@ -718,7 +718,11 @@ requires at least one requested test. If it is missing, the sampler can edit the
 and return to collection. Its intended tests and declared containers stay linked. The
 change history identifies the sampler and device. A changed draft needs a fresh review before
 saving. Sending the declaration to the laboratory remains a separate portal action.
-Offline records, offline expiry and enrollment for staff samplers are planned.
+If the online form loses confirmation, the sampler can resend the same entry from the same
+registered browser. The original collection and its draft revision are recorded once. A retry
+with different collection details is refused and retained with the original values for staff
+to compare in the submission history after the draft is sent. A browser that has been revoked
+cannot submit a retry. Offline records, offline expiry and enrollment for staff samplers are planned.
 
 Delivery: an installable web app served by this application at its own path, sharing its
 accounts, roles, audit trail and deployment. It is the one place where the application works

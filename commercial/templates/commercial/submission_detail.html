@@ -114,7 +114,13 @@ Accepting opens an order in intake only. Physical receipt is recorded per sample
 {% endpanel %}
 {% endif %}
 {% history_panel events=history class="mt-3" %}
-  {% for event in history %}{% history_item title=event.action|action_label at=event.occurred_at actor=event.actor reason=event.reason changes=event.changes detail=event.detail %}{% endfor %}
+  {% for event in history %}
+    {% if event.delivery_rows %}
+      {% history_item title="Field collection retry refused" at=event.occurred_at actor=event.actor reason=event.reason extra="commercial/_field_delivery_comparison.html" %}
+    {% else %}
+      {% history_item title=event.action|action_label at=event.occurred_at actor=event.actor reason=event.reason changes=event.changes detail=event.detail %}
+    {% endif %}
+  {% endfor %}
 {% endhistory_panel %}
 {% endblock %}
 {% block record_foot %}{% record_foot identifier=submission.number %}{% endblock %}

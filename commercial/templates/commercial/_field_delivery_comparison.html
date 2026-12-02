@@ -1,0 +1,15 @@
+{% comment %}History of the attempted submission. Only intake-visible original values enter delivery_rows.{% endcomment %}
+{% if not event.original_visible %}<p>The original collection belongs to a submission unavailable to intake staff.</p>{% endif %}
+<div class="vr-table-wrap">
+  <table class="table vr-table">
+    <caption class="visually-hidden">Field collection delivery comparison</caption>
+    <thead><tr><th scope="col">Field</th>{% if event.original_visible %}<th scope="col">Originally recorded</th>{% endif %}<th scope="col">Refused retry</th></tr></thead>
+    <tbody>{% for label, original, attempted in event.delivery_rows %}
+      <tr>
+        <th scope="row">{{ label }}</th>
+        {% if event.original_visible %}<td class="text-wrap text-break">{{ original|default_if_none:"Not entered" }}</td>{% endif %}
+        <td class="text-wrap text-break">{{ attempted|default_if_none:"Not entered" }}</td>
+      </tr>
+    {% endfor %}</tbody>
+  </table>
+</div>

@@ -1147,6 +1147,12 @@
   function init(scope) {
     scope = scope || document;
     each(scope, "form", function (form) { form.noValidate = true; });
+    each(scope, "input[data-vr-new-uuid]", function (input) {
+      if (window.crypto && window.crypto.randomUUID) {
+        input.value = window.crypto.randomUUID();
+      }
+      input.removeAttribute("data-vr-new-uuid");
+    });
     each(scope, "select", initSelect);
     each(scope, "input[data-vr-suggest]", initSuggest);
     each(scope, "input[data-vr-date]", initDate);

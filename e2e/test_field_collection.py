@@ -2,16 +2,19 @@
 
 import re
 from datetime import timedelta
+from urllib.parse import parse_qs
+from uuid import UUID
 
 import pytest
 from conftest import Lab
 from django.core.management import call_command
 from django.urls import reverse
 from helpers import field, local_input, sign_in
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page, Playwright, Route, expect
 
 from commercial import submissions
-from commercial.models import Submission
+from commercial.models import FieldCollectionDelivery, Submission
+from core.models import AuditEvent
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -129,3 +132,142 @@ def test_record_collection_requires_requested_tests(page: Page, demo: Lab):
     sample.refresh_from_db()
     assert sample.collected_at is None
     assert not page.console_errors
+
+
+@pytest.mark.parametrize(
+    ("gateway_timeout", "change_location"),
+    [(False, False), (False, True), (True, False)],
+    ids=["replay-after-disconnect", "conflict-after-disconnect", "replay-after-gateway-timeout"],
+)
+def test_record_collection_after_lost_confirmation(
+    page: Page, playwright: Playwright, demo: Lab, gateway_timeout, change_location
+):
+    call_command("seed_commercial_demo", verbosity=0)
+    submission = Submission.objects.get(coc_reference="TC-COC-2026-0303")
+    sample = submission.samples.get(client_sample_id="TC-OF001-PLAN")
+    original_revision = submission.revision
+    planned_url = reverse("field:planned-samples")
+    collect_url = reverse("field:collect-sample", args=[submission.pk, sample.pk])
+    post_url = re.compile(f"{re.escape(collect_url)}$")
+    browser_delivery_id = "5deb470c-7bdd-4da1-979d-705956de3d64"
+    page.add_init_script(f"crypto.randomUUID = () => '{browser_delivery_id}'")
+
+    open_planned_samples(page, demo)
+    page.get_by_role("link", name=sample.client_sample_id, exact=True).click()
+    dialog = page.get_by_role("dialog", name="Record collection")
+    expect(dialog).to_be_visible()
+    collected_at = f"{local_input(timedelta(days=-1))[:10]}T08:45"
+    location = "Synthetic Test Creek outfall 002"
+    collected_field = field(dialog, "Collected at")
+    location_field = field(dialog, "Collection location")
+    collected_field.fill(collected_at)
+    location_field.fill(location)
+
+    sent = []
+    # Use a separate request context so the lost response cannot set the browser's
+    # success-message cookie.
+    server = playwright.request.new_context(storage_state=page.context.storage_state())
+
+    def lose_confirmation(route: Route):
+        try:
+            response = server.fetch(route.request, max_redirects=0)
+            sent.append((route.request.post_data, response.status, response.headers))
+        finally:
+            server.dispose()
+            if gateway_timeout:
+                route.fulfill(status=504)
+            else:
+                route.abort()
+
+    page.route(post_url, lose_confirmation, times=1)
+    submit = dialog.get_by_role("button", name="Record collection", exact=True)
+    submit.click()
+    expect(dialog).to_contain_text(
+        "Your confirmation did not arrive. "
+        "Check the connection and select Record collection again with the same details."
+    )
+    expect(dialog.get_by_role("button", name="Try again", exact=True)).to_have_count(0)
+    [(first_payload, first_status, first_headers)] = sent
+    assert first_status == 204
+    assert first_headers["hx-redirect"] == planned_url
+    assert parse_qs(first_payload)["delivery_id"] == [browser_delivery_id]
+    sample.refresh_from_db()
+    recorded_at = sample.collected_at
+    assert recorded_at is not None
+    assert sample.collection_location == location
+    expect(collected_field).to_have_value(collected_at.replace("T", " "))
+    expect(location_field).to_have_value(location)
+
+    amended_location = "Synthetic Test Creek outfall 003"
+    if change_location:
+        location_field.fill(amended_location)
+    with page.expect_request(
+        lambda request: request.method == "POST" and post_url.search(request.url)
+    ) as retry:
+        submit.click()
+
+    retry_payload = retry.value.post_data
+    conflicts = AuditEvent.objects.filter(
+        action="submission.collection_delivery_conflict",
+        object_id=str(submission.pk),
+    )
+    expect(dialog).to_be_hidden()
+    expect(page).to_have_url(re.compile(f"{re.escape(planned_url)}$"))
+    expect(page.get_by_text("Collection recorded.", exact=True)).to_have_count(0)
+    if change_location:
+        expected_fields = parse_qs(first_payload)
+        expected_fields["collection_location"] = [amended_location]
+        assert parse_qs(retry_payload) == expected_fields
+        expect(
+            page.get_by_text(
+                "This delivery was already used with different collection details. "
+                "The laboratory has kept both entries for review.",
+                exact=True,
+            )
+        ).to_be_visible()
+        conflict = conflicts.get()
+        assert conflict.before["collection_location"] == location
+        assert conflict.after["collection_location"] == amended_location
+    else:
+        assert retry_payload == first_payload
+        expect(page.get_by_text("Collection already recorded.", exact=True)).to_be_visible()
+        assert not conflicts.exists()
+
+    sample.refresh_from_db()
+    submission.refresh_from_db()
+    assert sample.collected_at == recorded_at
+    assert sample.collection_location == location
+    assert submission.revision == original_revision + 1
+    event = AuditEvent.objects.get(
+        action="submission.sample_collected", object_id=str(submission.pk)
+    )
+    assert FieldCollectionDelivery.objects.get(event=event).delivery_id == UUID(browser_delivery_id)
+
+
+@pytest.mark.browser_context_args(java_script_enabled=False)
+def test_record_collection_with_server_delivery_id(page: Page, demo: Lab):
+    call_command("seed_commercial_demo", verbosity=0)
+    submission = Submission.objects.get(coc_reference="TC-COC-2026-0303")
+    sample = submission.samples.get(client_sample_id="TC-OF001-PLAN")
+    collect_url = reverse("field:collect-sample", args=[submission.pk, sample.pk])
+    planned_url = reverse("field:planned-samples")
+
+    open_planned_samples(page, demo)
+    page.get_by_role("link", name=sample.client_sample_id, exact=True).click()
+    expect(page).to_have_url(re.compile(f"{re.escape(collect_url)}$"))
+    expect(page.get_by_role("heading", name="Record collection", level=1)).to_be_visible()
+    delivery_id = page.locator('input[type="hidden"][name="delivery_id"]').input_value()
+    assert UUID(delivery_id).version == 4
+    field(page, "Collected at").fill(f"{local_input(timedelta(days=-1))[:10]}T08:45")
+
+    with page.expect_request(
+        lambda request: request.method == "POST" and request.url.endswith(collect_url)
+    ) as request:
+        page.get_by_role("button", name="Record collection", exact=True).click()
+
+    assert parse_qs(request.value.post_data)["delivery_id"] == [delivery_id]
+    expect(page).to_have_url(re.compile(f"{re.escape(planned_url)}$"))
+    expect(page.get_by_text("Collection recorded.", exact=True)).to_be_visible()
+    sample.refresh_from_db()
+    assert sample.collected_at is not None
+    assert FieldCollectionDelivery.objects.filter(delivery_id=delivery_id).exists()

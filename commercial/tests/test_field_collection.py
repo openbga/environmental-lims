@@ -10,11 +10,11 @@ from django.utils import timezone
 
 from accounts.models import User
 from commercial import field_devices, submissions
-from commercial.models import Submission, SubmissionSample
+from commercial.models import FieldCollectionDelivery, Submission, SubmissionSample
 from core.models import AuditEvent
 from receipt.models import Sample
 
-from .conftest import CONTAINERS, make_user
+from .conftest import CONTAINERS, make_user, sample_data
 from .test_concurrency import race
 from .test_submissions import add_sample, current, draft, submit
 from .test_workflow import formset, problems
@@ -55,6 +55,10 @@ def collection_values(planned, **overrides):
 
 def collection_events():
     return AuditEvent.objects.filter(action="submission.sample_collected")
+
+
+def delivery_conflicts():
+    return AuditEvent.objects.filter(action=field_devices.COLLECTION_DELIVERY_CONFLICT)
 
 
 def test_collector_can_continue_another_users_draft_and_preserves_sample_identity(planned, lab):
@@ -354,6 +358,261 @@ def test_collection_rolls_back_if_the_audit_write_fails(planned, monkeypatch):
     assert sample.planned_collection_on is not None
     assert current(submission) == values["expected_revision"]
     assert not collection_events().exists()
+
+
+def test_delivery_replays_normalized_values_after_the_draft_changes_and_is_submitted(planned, lab):
+    _, device, submission, sample = planned
+    sample.collection_type = "composite"
+    sample.save(update_fields=["collection_type"])
+    start = datetime.fromisoformat("2020-11-01T01:53:11.123456-04:00")
+    end = datetime.fromisoformat("2020-11-01T01:02:00.654321-05:00")
+    delivery_id = uuid4()
+    values = collection_values(planned, collection_started_at=start, collected_at=end)
+
+    assert field_devices.deliver_collection(delivery_id=delivery_id, **values) == "recorded"
+    event = collection_events().get()
+    receipt = FieldCollectionDelivery.objects.get(device=device, delivery_id=delivery_id)
+    assert receipt.event == event
+    assert event.after["delivery_id"] == str(delivery_id)
+    assert event.after["collection_type"] == "composite"
+    submissions.save_sample(
+        actor=lab["a"]["user"],
+        submission_id=submission.pk,
+        sample_id=sample.pk,
+        expected_revision=current(submission),
+        tests=list(sample.tests.all()),
+        containers=CONTAINERS,
+        **sample_data(lab, collected_at=end.astimezone(UTC), collector_name="Edited sampler"),
+    )
+    frozen = submit(lab, submission).snapshots.get()
+    revision = current(submission)
+
+    assert (
+        field_devices.deliver_collection(
+            delivery_id=delivery_id,
+            **{
+                **values,
+                "collection_started_at": start.astimezone(UTC),
+                "collected_at": end.astimezone(UTC),
+                "collector_name": "Actual sampler",
+                "collection_location": "Actual north port",
+            },
+        )
+        == "replayed"
+    )
+    sample.refresh_from_db()
+    assert sample.collection_started_at is None
+    assert sample.collected_at == end.astimezone(UTC)
+    assert sample.collector_name == "Edited sampler"
+    assert event.after["collection_started_at"] == start.astimezone(UTC).isoformat()
+    assert event.after["collected_at"] == end.astimezone(UTC).isoformat()
+    assert event.after["collector_name"] == "Actual sampler"
+    assert datetime.fromisoformat(
+        frozen.data["samples"][0]["collected_at"]["iso"]
+    ) == end.astimezone(UTC)
+    assert current(submission) == revision
+    assert collection_events().count() == FieldCollectionDelivery.objects.count() == 1
+    assert not delivery_conflicts().exists()
+
+
+def test_unkeyed_delivery_uses_the_legacy_path_without_a_receipt(planned):
+    values = collection_values(planned)
+
+    assert field_devices.deliver_collection(**values) == "recorded"
+    assert "delivery_id" not in collection_events().get().after
+    assert not FieldCollectionDelivery.objects.exists()
+
+
+def test_delivery_keeps_the_original_outcome_after_its_sample_is_removed(planned, lab):
+    actor, _, submission, sample = planned
+    values = collection_values(planned, delivery_id=uuid4())
+    assert field_devices.deliver_collection(**values) == "recorded"
+    original = collection_events().get()
+    submissions.delete_sample(
+        actor=actor,
+        submission_id=submission.pk,
+        sample_id=sample.pk,
+        expected_revision=current(submission),
+    )
+    revision = current(submission)
+
+    assert field_devices.deliver_collection(**values) == "replayed"
+    assert (
+        field_devices.deliver_collection(**{**values, "collection_location": "Different port"})
+        == "conflict"
+    )
+    conflict = delivery_conflicts().get(object_id=str(submission.pk))
+    assert conflict.after["sample_id"] == sample.pk
+    assert conflict.after["client_sample_id"] == sample.client_sample_id
+    assert conflict.after["collection_location"] == "Different port"
+    assert conflict.before["collection_location"] == original.after["collection_location"]
+    assert conflict.before["original_event_id"] == str(original.pk)
+
+    other_submission = draft(lab)
+    with pytest.raises(SubmissionSample.DoesNotExist):
+        field_devices.deliver_collection(**{**values, "submission_id": other_submission.pk})
+    with pytest.raises(SubmissionSample.DoesNotExist):
+        field_devices.deliver_collection(**{**values, "delivery_id": uuid4()})
+    assert not submission.samples.exists()
+    assert current(submission) == revision
+    assert collection_events().count() == FieldCollectionDelivery.objects.count() == 1
+    assert delivery_conflicts().count() == 1
+
+    submissions.discard_draft(actor=actor, submission_id=submission.pk)
+    with pytest.raises(Submission.DoesNotExist):
+        field_devices.deliver_collection(**values)
+
+
+@pytest.mark.parametrize("field", ["collector_name", "expected_revision", "collected_at"])
+def test_delivery_keeps_original_and_attempt_for_a_conflict(planned, field):
+    actor, device, submission, sample = planned
+    values = collection_values(planned, delivery_id=uuid4())
+    replacement = {
+        "collector_name": "Different sampler",
+        "expected_revision": values["expected_revision"] + 1,
+        "collected_at": values["collected_at"] - timedelta(seconds=1),
+    }[field]
+
+    assert field_devices.deliver_collection(**values) == "recorded"
+    for _ in range(2):
+        assert field_devices.deliver_collection(**{**values, field: replacement}) == "conflict"
+
+    original = collection_events().get()
+    conflict = delivery_conflicts().get()
+    assert conflict.actor == actor
+    assert conflict.object_id == str(submission.pk)
+    for state in (conflict.before, conflict.after):
+        assert state["original_event_id"] == str(original.pk)
+        assert state["delivery_id"] == str(values["delivery_id"])
+        assert state["field_device_id"] == device.pk
+        assert state["sample_id"] == sample.pk
+    field = "revision" if field == "expected_revision" else field
+    original_value = original.before[field] if field == "revision" else original.after[field]
+    attempted_value = replacement.isoformat() if isinstance(replacement, datetime) else replacement
+    assert conflict.before[field] == original_value
+    assert conflict.after[field] == attempted_value
+    sample.refresh_from_db()
+    assert sample.collector_name == "Actual sampler"
+    assert sample.collected_at == values["collected_at"]
+    assert current(submission) == values["expected_revision"] + 1
+    assert FieldCollectionDelivery.objects.get().event == original
+    assert field_devices.deliver_collection(**values) == "replayed"
+
+
+@pytest.mark.parametrize("same_submission", [True, False])
+def test_delivery_key_cannot_collect_a_different_owned_target(planned, lab, same_submission):
+    _, _, submission, sample = planned
+    other_submission = submission if same_submission else draft(lab)
+    other = add_sample(lab, other_submission, client_sample_id="OTHER-PLAN", collected_at=None)
+    values = collection_values(planned, delivery_id=uuid4())
+    assert field_devices.deliver_collection(**values) == "recorded"
+    revision = current(other_submission)
+
+    assert (
+        field_devices.deliver_collection(
+            **{
+                **values,
+                "submission_id": other_submission.pk,
+                "sample_id": other.pk,
+                "expected_revision": revision,
+            },
+        )
+        == "conflict"
+    )
+
+    conflict = delivery_conflicts().get(object_id=str(other_submission.pk))
+    assert conflict.before["submission_id"] == str(submission.pk)
+    assert conflict.before["sample_id"] == sample.pk
+    assert conflict.before["client_sample_id"] == sample.client_sample_id
+    assert conflict.after["submission_id"] == str(other_submission.pk)
+    assert conflict.after["sample_id"] == other.pk
+    assert conflict.after["client_sample_id"] == other.client_sample_id
+    other.refresh_from_db()
+    assert other.collected_at is None
+    assert current(other_submission) == revision
+    assert FieldCollectionDelivery.objects.count() == collection_events().count() == 1
+
+
+def test_delivery_checks_account_device_and_sample_ownership_before_comparing(planned, lab):
+    actor, device, submission, sample = planned
+    other_client = lab["b"]["user"]
+    other_device = field_devices.register_device(
+        actor=other_client, browser_id=uuid4(), name="Other tablet"
+    )
+    other_submission = draft(lab, "b")
+    other_sample = add_sample(lab, other_submission, key="b", collected_at=None)
+    values = collection_values(planned, delivery_id=uuid4())
+    assert field_devices.deliver_collection(**values) == "recorded"
+
+    with pytest.raises(PermissionDenied):
+        field_devices.deliver_collection(**{**values, "actor": lab["a"]["user"]})
+    with pytest.raises(Submission.DoesNotExist):
+        field_devices.deliver_collection(
+            **{**values, "actor": other_client, "browser_id": other_device.browser_id}
+        )
+    with pytest.raises(Submission.DoesNotExist):
+        field_devices.deliver_collection(
+            **{**values, "submission_id": other_submission.pk, "sample_id": other_sample.pk}
+        )
+    with pytest.raises(SubmissionSample.DoesNotExist):
+        field_devices.deliver_collection(**{**values, "sample_id": other_sample.pk})
+    field_devices.revoke_device(actor=lab["custodian"], pk=device.pk, reason="Tablet replaced")
+    with pytest.raises(PermissionDenied):
+        field_devices.deliver_collection(**values)
+
+    assert not delivery_conflicts().exists()
+    assert current(submission) == values["expected_revision"] + 1
+    assert (
+        field_devices.deliver_collection(
+            **collection_values(
+                (other_client, other_device, other_submission, other_sample),
+                delivery_id=values["delivery_id"],
+            ),
+        )
+        == "recorded"
+    )
+    assert FieldCollectionDelivery.objects.filter(delivery_id=values["delivery_id"]).count() == 2
+    assert collection_events().get(after__sample_id=sample.pk).actor == actor
+
+
+def test_delivery_receipt_rolls_back_with_collection_and_audit(planned, monkeypatch):
+    _, _, submission, sample = planned
+    values = collection_values(planned, delivery_id=uuid4())
+    create_receipt = FieldCollectionDelivery.objects.create
+
+    def fail_after_receipt_write(**kwargs):
+        create_receipt(**kwargs)
+        raise RuntimeError("receipt write failed")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(FieldCollectionDelivery.objects, "create", fail_after_receipt_write)
+        with pytest.raises(RuntimeError, match="receipt write failed"):
+            field_devices.deliver_collection(**values)
+
+    sample.refresh_from_db()
+    assert sample.collected_at is None
+    assert sample.planned_collection_on is not None
+    assert current(submission) == values["expected_revision"]
+    assert not collection_events().exists()
+    assert not FieldCollectionDelivery.objects.exists()
+    assert field_devices.deliver_collection(**values) == "recorded"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_simultaneous_retries_get_one_collection_and_one_receipt(planned):
+    _, _, submission, sample = planned
+    values = collection_values(planned, delivery_id=uuid4())
+
+    assert sorted(race(*[lambda: field_devices.deliver_collection(**values)] * 2)) == [
+        "recorded",
+        "replayed",
+    ]
+
+    sample.refresh_from_db()
+    assert sample.collected_at == values["collected_at"]
+    assert current(submission) == values["expected_revision"] + 1
+    assert FieldCollectionDelivery.objects.get().event == collection_events().get()
+    assert not delivery_conflicts().exists()
 
 
 @pytest.mark.django_db(transaction=True)
