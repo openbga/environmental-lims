@@ -189,6 +189,9 @@ def record_collection(
     if not collection_is_eligible(sample):
         raise ValidationError("This sample is no longer awaiting collection on a draft submission.")
 
+    if not sample.tests.exists():
+        raise ValidationError("Add a requested test to this sample before recording collection.")
+
     collected_at = _collection_time("collected_at", collected_at)
     if collection_started_at is not None:
         if sample.collection_type == "grab":

@@ -304,11 +304,13 @@ def test_composite_collection_uses_lab_local_times_and_returns_to_list(client, l
     settings.TIME_ZONE = "America/Chicago"
     draft = _submission(lab["a"], "SUB-001", "COC-001")
     planned = _sample(draft, "Composite-1", collection_type="composite")
+    planned.tests.add(lab["tests"]["lead"])
     _register_browser(client, lab["a"]["user"])
     path = _collection_form_path(planned)
     response = client.get(path, headers={"X-VR-Form": "1"})
     assert response.status_code == 200
     assert "no-store" in response["Cache-Control"]
+    assert b"No containers declared." in response.content
     assert b"Laboratory time zone: America/Chicago." in response.content
     assert b'data-vr-time-zone="America/Chicago"' in response.content
     assert response.context["form"]["collection_started_at"].value() is None
@@ -341,6 +343,7 @@ def test_collection_can_record_either_occurrence_of_a_repeated_hour(
     settings.TIME_ZONE = "America/New_York"
     draft = _submission(lab["a"], "SUB-001", "COC-001")
     planned = _sample(draft, "Grab-1")
+    planned.tests.add(lab["tests"]["lead"])
     _register_browser(client, lab["a"]["user"])
     path = _collection_form_path(planned)
     assert b'name="collected_at_occurrence"' not in client.get(path).content
@@ -375,6 +378,7 @@ def test_composite_collection_compares_the_two_chosen_instants(client, lab, sett
     settings.TIME_ZONE = "America/New_York"
     draft = _submission(lab["a"], "SUB-001", "COC-001")
     planned = _sample(draft, "Composite-1", collection_type="composite")
+    planned.tests.add(lab["tests"]["lead"])
     _register_browser(client, lab["a"]["user"])
     path = _collection_form_path(planned)
     data = _collection_entries(
@@ -407,6 +411,7 @@ def test_collection_refuses_a_nonexistent_local_time_and_keeps_the_entries(clien
     settings.TIME_ZONE = "America/New_York"
     draft = _submission(lab["a"], "SUB-001", "COC-001")
     planned = _sample(draft, "Composite-1", collection_type="composite")
+    planned.tests.add(lab["tests"]["lead"])
     _register_browser(client, lab["a"]["user"])
     path = _collection_form_path(planned)
     data = _collection_entries(
@@ -429,6 +434,7 @@ def test_collection_refuses_a_nonexistent_local_time_and_keeps_the_entries(clien
 def test_collection_keeps_invalid_and_stale_entries_without_overwriting_the_draft(client, lab):
     draft = _submission(lab["a"], "SUB-001", "COC-001")
     planned = _sample(draft, "Grab-1")
+    planned.tests.add(lab["tests"]["lead"])
     _register_browser(client, lab["a"]["user"])
     path = _collection_form_path(planned)
     assert "collection_started_at" not in client.get(path).context["form"].fields
@@ -455,6 +461,30 @@ def test_collection_keeps_invalid_and_stale_entries_without_overwriting_the_draf
     assert planned.collected_at is None
     draft.refresh_from_db()
     assert draft.revision == data["expected_revision"] + 1
+
+
+def test_collection_keeps_entries_if_a_changed_plan_has_no_requested_tests(client, lab):
+    draft = _submission(lab["a"], "SUB-001", "COC-001")
+    sample = _sample(draft, "Grab-1")
+    sample.tests.add(lab["tests"]["lead"])
+    _register_browser(client, lab["a"]["user"])
+    path = _collection_form_path(sample)
+    data = _collection_entries(draft)
+    assert client.get(path).status_code == 200
+
+    sample.tests.clear()
+    draft.revision += 1
+    draft.save(update_fields=["revision"])
+    response = client.post(path, data, headers={"X-VR-Form": "1"})
+
+    assert b"No tests requested" in response.content
+    assert b"This submission changed since you opened this page." in response.content
+    assert f'value="{data["collector_name"]}"'.encode() in response.content
+    assert f'value="{data["collection_location"]}"'.encode() in response.content
+    assert f'value="{data["collected_at"]}"'.encode() in response.content
+    assert b'type="submit"' not in response.content
+    sample.refresh_from_db()
+    assert sample.collected_at is None
 
 
 def test_no_longer_eligible_sample_returns_to_planned_list(client, lab):
@@ -521,6 +551,7 @@ def test_collection_refuses_another_clients_sample_and_revoked_or_unregistered_b
 def test_collection_requires_csrf(lab):
     draft = _submission(lab["a"], "SUB-001", "COC-001")
     planned = _sample(draft, "Grab-1")
+    planned.tests.add(lab["tests"]["lead"])
     client = Client(enforce_csrf_checks=True)
     client.force_login(lab["a"]["user"])
     device_path = reverse("field:device")
