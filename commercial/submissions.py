@@ -54,7 +54,7 @@ def _editable(submission):
         )
 
 
-def _check_revision(submission, expected_revision):
+def check_revision(submission, expected_revision):
     if submission.revision != expected_revision:
         raise ValidationError(
             "This submission changed since you opened this page. Reload it and review the current "
@@ -118,7 +118,7 @@ def _check_quote(actor, quote):
 @transaction.atomic
 def update_submission(*, actor, submission_id, expected_revision, project, quote=None, **header):
     submission = client_submission(actor, submission_id)
-    _check_revision(submission, expected_revision)
+    check_revision(submission, expected_revision)
     _editable(submission)
     _check_project(actor, project)
     _check_quote(actor, quote)
@@ -165,6 +165,23 @@ def _sample_state(sample):
     }
 
 
+def validate_collection_times(*, collection_type, collection_started_at, collected_at):
+    if collected_at is None:
+        if collection_started_at:
+            raise ValidationError(
+                {"collected_at": "Enter the collection end time too, or clear the start time."}
+            )
+        return
+    if collected_at > timezone.now():
+        raise ValidationError({"collected_at": "Collection time cannot be in the future."})
+    if collection_type == "composite" and not collection_started_at:
+        raise ValidationError(
+            {"collection_started_at": "Composite samples need a collection start time."}
+        )
+    if collection_type != "grab" and collection_started_at and collection_started_at > collected_at:
+        raise ValidationError({"collection_started_at": "Start must not be after the end time."})
+
+
 @transaction.atomic
 def save_sample(
     *, actor, submission_id, expected_revision, sample_id=None, tests, containers, **data
@@ -174,7 +191,7 @@ def save_sample(
     form was rendered with must still be current, so a stale form cannot overwrite newer details."""
     submission = client_submission(actor, submission_id)
     _editable(submission)
-    _check_revision(submission, expected_revision)
+    check_revision(submission, expected_revision)
     tests = list(tests)
     containers = [c for c in containers if c.get("description")]
     if not tests:
@@ -194,28 +211,15 @@ def save_sample(
     if sum(c["quantity"] for c in containers) > 20:
         raise ValidationError("A sample may have at most 20 containers.")
     collected = data.get("collected_at")
-    if collected is None:
-        # Not collected yet: bottles are being prepared. No collection facts are invented.
-        if data.get("collection_started_at"):
-            raise ValidationError(
-                {"collected_at": "Enter the collection end time too, or clear the start time."}
-            )
-    else:
+    validate_collection_times(
+        collection_type=data["collection_type"],
+        collection_started_at=data.get("collection_started_at"),
+        collected_at=collected,
+    )
+    if collected is not None:
         data["planned_collection_on"] = None
-        if collected > timezone.now():
-            raise ValidationError({"collected_at": "Collection time cannot be in the future."})
-        if data["collection_type"] == "composite" and not data.get("collection_started_at"):
-            raise ValidationError(
-                {"collection_started_at": "Composite samples need a collection start time."}
-            )
     if data["collection_type"] == "grab":
         data["collection_started_at"] = None
-    if (
-        collected
-        and data.get("collection_started_at")
-        and data["collection_started_at"] > collected
-    ):
-        raise ValidationError({"collection_started_at": "Start must not be after the end time."})
     duplicate = submission.samples.filter(client_sample_id__iexact=data["client_sample_id"])
     if sample_id:
         duplicate = duplicate.exclude(pk=sample_id)
@@ -257,7 +261,7 @@ def delete_sample(*, actor, submission_id, sample_id, expected_revision):
     sample = submission.samples.filter(pk=sample_id).first()
     if sample is None:
         return submission  # already removed: a retried request
-    _check_revision(submission, expected_revision)
+    check_revision(submission, expected_revision)
     before = _sample_state(sample)
     sample.delete()
     for position, other in enumerate(submission.samples.order_by("position", "pk"), 1):
@@ -605,7 +609,7 @@ def receive_expected_sample(
 def _intake_submission(actor, submission_id, expected_revision, status, message):
     require_role(actor, *INTAKE_ROLES)
     submission = Submission.objects.select_for_update().get(pk=submission_id)
-    _check_revision(submission, expected_revision)
+    check_revision(submission, expected_revision)
     if submission.status != status or submission.order_id is None:
         raise ValidationError(message)
     return submission

@@ -706,6 +706,14 @@ project managers and laboratory administrators can find a registration and revok
 The server keeps who registered and revoked it and when. The sampler sees the revoked status on
 their next visit from that browser. Clearing the browser cookie, letting it expire or using another
 browser profile requires a separate registration. Staff can still find and revoke the old one.
+From an active registration, a client sampler working online can continue any of their client’s
+drafts by choosing a sample that has yet to be collected. They confirm who collected it, where,
+and when, including the start and end of a composite. Samplers enter times in the laboratory
+time zone and choose the applicable UTC offset if the clock showed a time twice.
+The actual time replaces the optional
+planned date on the same sample. Its intended tests and declared containers stay linked. The
+change history identifies the sampler and device. A changed draft needs a fresh review before
+saving. Sending the declaration to the laboratory remains a separate portal action.
 Offline records, offline expiry and enrollment for staff samplers are planned.
 
 Delivery: an installable web app served by this application at its own path, sharing its

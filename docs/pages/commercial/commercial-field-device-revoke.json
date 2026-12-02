@@ -22,7 +22,7 @@
     {"title": "Confirm the decision", "items": [
       {"label": "Permanent revocation", "description": "Identifies the registration by device name, username and client. Custodians, project managers and laboratory administrators can revoke active registrations. Opening the form for a registration already revoked returns you to the record."},
       {"label": "Reason", "description": "Required text. Describe why this registration should end, for example because the sampler reported a lost tablet. A blank reason shows a field error."},
-      {"label": "Revoke device", "description": "Saves the first revocation time, staff account, reason and audit event together. The registration stays available for staff to inspect. The sampler sees the revoked status when they open the field page in that browser."},
+      {"label": "Revoke device", "description": "Saves the first revocation time, staff account, reason and audit event together. The registration stays available for staff to inspect. In that browser the sampler sees Revoked on the field page and loses access to planned samples and field collection, including a collection form they already opened."},
       {"label": "Cancel / Close form", "description": "Leave the form without submitting. On the full page, the device name leads back to the registration and Field devices leads to the register."}
     ]}
   ],

@@ -451,6 +451,30 @@ class SubmissionForm(GroupedForm, StyledForm, forms.ModelForm):
         return data
 
 
+COLLECTION_TIME_FIELDS = ("collection_started_at", "collected_at")
+
+
+class DeclaredCollectionTimeField(forms.DateTimeField):
+    """An unchanged local picker value retains the declaration's exact instant and offset."""
+
+    def show_saved_time(self, initial, label):
+        self.initial = initial
+        self.widget.format = "%Y-%m-%dT%H:%M:%S"
+        self.widget.attrs["step"] = "1"
+        if initial is not None:
+            displayed = timezone.localtime(initial).isoformat(sep=" ")
+            self.help_text = f"{self.help_text} {label} {displayed}.".strip()
+
+    def to_python(self, value):
+        if self.initial is not None and isinstance(value, str):
+            local = timezone.localtime(self.initial)
+            displayed = local.strftime("%Y-%m-%dT%H:%M:%S")
+            # A native datetime-local control omits :00 when the seconds are zero.
+            if value == displayed or (local.second == 0 and value == displayed[:-3]):
+                return self.initial
+        return super().to_python(value)
+
+
 class SubmissionSampleForm(StyledForm, forms.ModelForm):
     expected_revision = forms.IntegerField(widget=forms.HiddenInput)
     collection_location = forms.CharField(
@@ -472,6 +496,7 @@ class SubmissionSampleForm(StyledForm, forms.ModelForm):
 
     class Meta:
         model = SubmissionSample
+        field_classes = {name: DeclaredCollectionTimeField for name in COLLECTION_TIME_FIELDS}
         fields = [
             "client_sample_id",
             "sample_type",
@@ -513,6 +538,9 @@ class SubmissionSampleForm(StyledForm, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["sample_type"].required = False
+        if self.instance.pk:
+            for name in COLLECTION_TIME_FIELDS:
+                self.fields[name].show_saved_time(self.initial.get(name), "Saved time")
 
     def clean(self):
         data = super().clean()
@@ -545,19 +573,6 @@ class SubmissionSampleForm(StyledForm, forms.ModelForm):
         return data
 
 
-class DeclaredCollectionTimeField(forms.DateTimeField):
-    """An unchanged local picker value retains the declaration's exact instant and offset."""
-
-    def to_python(self, value):
-        if self.initial is not None and isinstance(value, str):
-            local = timezone.localtime(self.initial)
-            displayed = local.strftime("%Y-%m-%dT%H:%M:%S")
-            # A native datetime-local control omits :00 when the seconds are zero.
-            if value == displayed or (local.second == 0 and value == displayed[:-3]):
-                return self.initial
-        return super().to_python(value)
-
-
 class ExpectedSampleReceiptForm(OrderSampleForm):
     declaration_change_reason = forms.CharField(
         label="Reason for changing declared details",
@@ -572,20 +587,12 @@ class ExpectedSampleReceiptForm(OrderSampleForm):
     )
 
     class Meta(OrderSampleForm.Meta):
-        field_classes = {
-            name: DeclaredCollectionTimeField for name in ("collection_started_at", "collected_at")
-        }
+        field_classes = {name: DeclaredCollectionTimeField for name in COLLECTION_TIME_FIELDS}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        for name in ("collection_started_at", "collected_at"):
-            field = self.fields[name]
-            field.initial = self.initial.get(name)
-            field.widget.format = "%Y-%m-%dT%H:%M:%S"
-            field.widget.attrs["step"] = "1"
-            if field.initial:
-                declared = timezone.localtime(field.initial).isoformat(sep=" ")
-                field.help_text = f"{field.help_text} Declared {declared}.".strip()
+        for name in COLLECTION_TIME_FIELDS:
+            self.fields[name].show_saved_time(self.initial.get(name), "Declared")
 
 
 class SubmissionContainerForm(StyledForm, forms.Form):

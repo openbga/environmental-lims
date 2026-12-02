@@ -1,0 +1,37 @@
+{
+  "id": "field-planned-samples",
+  "routes": ["field:planned-samples"],
+  "title": "Planned samples",
+  "purpose": "Find an uncollected sample on your client’s draft chain of custody and open it to record its collection.",
+  "summary": "Find samples waiting for collection on your client’s draft shipments. Select a sample ID to record the collection or a submission number to open the whole shipment.",
+  "tasks": [
+    {"title": "Find the sample at your collection site", "steps": [
+      "Enter all or part of the sample ID, project name, submission number or chain of custody reference in [[Search]]. Select [[Apply]].",
+      "Match the sample ID to the project and shipment, then select the ID to open [[Record collection]]."
+    ]},
+    {"title": "Check the plan for a shipment", "steps": [
+      "Select its number under [[Submission]] to open the shipment. Select a sample ID there to see its intended tests and declared containers.",
+      "If the list is empty, open [[Submissions]] to check whether the sample is on a draft and still needs a collection time."
+    ]}
+  ],
+  "good_to_know": [
+    "You can collect a sample on a draft prepared by a colleague at the same client.",
+    "Samples can appear without a planned collection date. The actual collection time is what takes a sample off this list.",
+    "Use an active registered browser while connected. Field device shows the registration for the account using this browser."
+  ],
+  "sections": [
+    {"title": "Find a draft sample", "items": [
+      {"label": "Who can use this list", "description": "Your signed-in client account and this browser need an active field registration. Losing the registration takes you back to Field device. Samples must belong to your client, be on a draft and still await collection and laboratory receipt."},
+      {"label": "Search / Apply / Clear all", "description": "Search up to 200 characters across the full list by sample ID, project name, submission number or COC reference. Apply runs the search. Clear all removes it. If a filter is invalid, correct it before looking for a sample."},
+      {"label": "No planned samples / No matches", "description": "With no outstanding samples, Submissions opens the portal directory. If a search finds no matches, clear the search or try a different identifier."},
+      {"label": "Field device", "description": "Return to your browser registration to check its name and status."}
+    ]},
+    {"title": "Read the list", "items": [
+      {"label": "Sample ID / Project", "description": "The sample ID opens Record collection. The project name helps distinguish samples with the same client ID on different shipments."},
+      {"label": "Submission / COC reference", "description": "The SUB number opens the original shipment in the portal. The COC reference is the client’s own chain of custody reference."},
+      {"label": "Planned collection", "description": "The expected collection date, if supplied. The default order places the earliest planned dates first, then samples without a date."},
+      {"label": "Column headings / Columns / Rows per page", "description": "Select a heading to sort the full list. Columns controls which optional columns you see. Choose 25, 50 or 100 rows per page and use the page controls to see the other matches."}
+    ]}
+  ],
+  "sources": ["commercial/field_urls.py", "commercial/field_device_views.py", "commercial/field_devices.py", "commercial/forms.py", "commercial/lists.py", "core/grids.py", "commercial/templates/commercial/portal/field_planned_samples.html", "commercial/tests/test_field_device_views.py"]
+}

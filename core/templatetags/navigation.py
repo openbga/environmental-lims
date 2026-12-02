@@ -405,6 +405,8 @@ PORTAL_NAV = (
             "client_commercial:sample-create",
             "client_commercial:sample-edit",
             "field:device",
+            "field:planned-samples",
+            "field:collect-sample",
         ),
     ),
     NavItem("portal-samples", "Samples", "portal:sample-list"),

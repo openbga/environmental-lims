@@ -1,3 +1,4 @@
+from datetime import UTC, date, datetime
 from time import time
 from unittest.mock import patch
 from uuid import uuid4
@@ -9,7 +10,7 @@ from django.urls import reverse
 
 from commercial import field_devices
 from commercial.field_device_views import BROWSER_COOKIE, BROWSER_COOKIE_MAX_AGE
-from commercial.models import FieldDevice
+from commercial.models import FieldDevice, Submission, SubmissionSample
 
 from .conftest import make_user
 
@@ -212,3 +213,324 @@ def test_both_field_device_mutations_require_csrf(lab):
     assert client.post(revoke, {"reason": "Retired"}).status_code == 403
     device.refresh_from_db()
     assert device.revoked_at is None
+
+
+def _register_browser(client, user):
+    client.force_login(user)
+    path = reverse("field:device")
+    client.get(path)
+    assert client.post(path, {"name": "Field tablet"}).status_code == 302
+    return FieldDevice.objects.get(owner=user)
+
+
+def _submission(account, number, reference, **kwargs):
+    return Submission.objects.create(
+        number=number,
+        coc_reference=reference,
+        client=account["client"],
+        project=account["project"],
+        created_by=account["user"],
+        **kwargs,
+    )
+
+
+def _sample(submission, identifier, **kwargs):
+    return SubmissionSample.objects.create(
+        submission=submission,
+        client_sample_id=identifier,
+        matrix="water",
+        collector_name="Planned collector",
+        collection_location="Planned location",
+        **kwargs,
+    )
+
+
+def _collection_form_path(sample):
+    return reverse("field:collect-sample", args=[sample.submission_id, sample.pk])
+
+
+def _collection_entries(submission, **kwargs):
+    return {
+        "expected_revision": submission.revision,
+        "collected_at": "2025-01-06 09:15",
+        "collector_name": "Jordan Sampler",
+        "collection_location": "Outfall grab point",
+        **kwargs,
+    }
+
+
+def test_registered_browser_lists_and_searches_only_its_clients_planned_samples(
+    client, lab, django_assert_max_num_queries
+):
+    draft = _submission(lab["a"], "SUB-001", "COC-003")
+    samples = [
+        _sample(draft, f"Wetland-{index:02}", planned_collection_on=date(2025, 1, 6))
+        for index in range(25)
+    ]
+    last = _sample(draft, "Wetland-25")
+    _sample(draft, "Already collected", collected_at=datetime(2025, 1, 6, tzinfo=UTC))
+    for status in (Submission.Status.SUBMITTED, Submission.Status.RETURNED):
+        other_state = _submission(lab["a"], f"SUB-{status}", f"COC-{status}", status=status)
+        _sample(other_state, f"Wetland-{status}")
+    other_client = _submission(lab["b"], "SUB-002", "COC-004")
+    _sample(other_client, "Wetland-other")
+    # Registrations are account-scoped, but any active sampler for the client can help its crew.
+    teammate = make_user("field-teammate", client=lab["a"]["client"])
+    _register_browser(client, teammate)
+    path = reverse("field:planned-samples")
+    assert f'href="{path}"'.encode() in client.get(reverse("field:device")).content
+
+    with django_assert_max_num_queries(20):
+        response = client.get(path, {"q": "wetland", "sort": "sample"})
+    assert "no-store" in response["Cache-Control"]
+    assert list(response.context["page_obj"]) == samples
+    assert _collection_form_path(samples[0]).encode() in response.content
+    detail = reverse("client_commercial:submission-detail", args=[draft.pk])
+    assert f'href="{detail}"'.encode() in response.content
+    assert b"2025-01-06" in response.content
+
+    for term in (draft.project.name, draft.number, draft.coc_reference):
+        response = client.get(path, {"q": term, "sort": "sample", "page": 2})
+        assert list(response.context["page_obj"]) == [last]
+    response = client.get(path, {"q": other_client.coc_reference})
+    assert b"No planned samples match these filters" in response.content
+    assert b"Wetland-other" not in response.content
+    response = client.get(path, {"q": "x" * 201})
+    assert "q" in response.context["filter_form"].errors
+    assert b"These filters cannot be applied" in response.content
+
+
+def test_composite_collection_uses_lab_local_times_and_returns_to_list(client, lab, settings):
+    settings.TIME_ZONE = "America/Chicago"
+    draft = _submission(lab["a"], "SUB-001", "COC-001")
+    planned = _sample(draft, "Composite-1", collection_type="composite")
+    _register_browser(client, lab["a"]["user"])
+    path = _collection_form_path(planned)
+    response = client.get(path, headers={"X-VR-Form": "1"})
+    assert response.status_code == 200
+    assert "no-store" in response["Cache-Control"]
+    assert b"Laboratory time zone: America/Chicago." in response.content
+    assert b'data-vr-time-zone="America/Chicago"' in response.content
+    assert response.context["form"]["collection_started_at"].value() is None
+    assert response.context["form"]["collected_at"].value() is None
+    assert response.context["form"]["collector_name"].value() == planned.collector_name
+    assert response.context["form"]["collection_location"].value() == planned.collection_location
+    assert response.context["form"]["expected_revision"].value() == draft.revision
+    detail = reverse("client_commercial:submission-detail", args=[draft.pk])
+    assert f'href="{detail}"'.encode() in response.content
+
+    data = _collection_entries(draft, collection_started_at="2025-01-06 08:15")
+    result = client.post(path, data, headers={"X-VR-Form": "1"})
+    destination = reverse("field:planned-samples")
+    assert result.status_code == 204 and result["HX-Redirect"] == destination
+    planned.refresh_from_db()
+    assert planned.collection_started_at == datetime(2025, 1, 6, 14, 15, tzinfo=UTC)
+    assert planned.collected_at == datetime(2025, 1, 6, 15, 15, tzinfo=UTC)
+    page = client.get(destination)
+    assert b"Collection recorded." in page.content
+    assert b"No planned samples" in page.content
+    portal = client.get(detail)
+    assert data["collector_name"].encode() in portal.content
+    assert data["collection_location"].encode() in portal.content
+
+
+@pytest.mark.parametrize(("choice", "utc_hour"), [(0, 5), (1, 6)])
+def test_collection_can_record_either_occurrence_of_a_repeated_hour(
+    client, lab, settings, choice, utc_hour
+):
+    settings.TIME_ZONE = "America/New_York"
+    draft = _submission(lab["a"], "SUB-001", "COC-001")
+    planned = _sample(draft, "Grab-1")
+    _register_browser(client, lab["a"]["user"])
+    path = _collection_form_path(planned)
+    assert b'name="collected_at_occurrence"' not in client.get(path).content
+    data = _collection_entries(draft, collected_at="2025-11-02T01:30")
+
+    response = client.post(path, data)
+    form = response.context["form"]
+    occurrence = "collected_at_occurrence"
+    assert response.status_code == 200 and occurrence in form.errors
+    assert form["collected_at"].value() == data["collected_at"]
+    assert form["collector_name"].value() == data["collector_name"]
+    assert form["collection_location"].value() == data["collection_location"]
+    assert f'type="radio" name="{occurrence}"'.encode() in response.content
+    choices = form.fields[occurrence].choices
+    assert [label for _, label in choices] == [
+        "First occurrence (EDT, UTC-04:00)",
+        "Second occurrence (EST, UTC-05:00)",
+    ]
+    planned.refresh_from_db()
+    assert planned.collected_at is None
+
+    data[occurrence] = choices[choice][0]
+    wrong_time = client.post(path, {**data, "collected_at": "2025-11-02T01:45"})
+    assert occurrence in wrong_time.context["form"].errors
+    result = client.post(path, data)
+    assert result.status_code == 302 and result.url == reverse("field:planned-samples")
+    planned.refresh_from_db()
+    assert planned.collected_at == datetime(2025, 11, 2, utc_hour, 30, tzinfo=UTC)
+
+
+def test_composite_collection_compares_the_two_chosen_instants(client, lab, settings):
+    settings.TIME_ZONE = "America/New_York"
+    draft = _submission(lab["a"], "SUB-001", "COC-001")
+    planned = _sample(draft, "Composite-1", collection_type="composite")
+    _register_browser(client, lab["a"]["user"])
+    path = _collection_form_path(planned)
+    data = _collection_entries(
+        draft,
+        collection_started_at="2025-11-02T01:50",
+        collected_at="2025-11-02T01:10",
+    )
+    prompt = client.post(path, data)
+    form = prompt.context["form"]
+    assert b"Collection start occurrence" in prompt.content
+    assert b"Collected time occurrence" in prompt.content
+    start = "collection_started_at_occurrence"
+    end = "collected_at_occurrence"
+    assert set(form.errors) == {start, end}
+    start_choices = form.fields[start].choices
+    end_choices = form.fields[end].choices
+
+    reversed_times = client.post(path, {**data, start: start_choices[1][0], end: end_choices[0][0]})
+    assert reversed_times.context["form"].errors
+    assert reversed_times.context["form"][start].value() == start_choices[1][0]
+    assert reversed_times.context["form"][end].value() == end_choices[0][0]
+    result = client.post(path, {**data, start: start_choices[0][0], end: end_choices[1][0]})
+    assert result.status_code == 302 and result.url == reverse("field:planned-samples")
+    planned.refresh_from_db()
+    assert planned.collection_started_at == datetime(2025, 11, 2, 5, 50, tzinfo=UTC)
+    assert planned.collected_at == datetime(2025, 11, 2, 6, 10, tzinfo=UTC)
+
+
+def test_collection_refuses_a_nonexistent_local_time_and_keeps_the_entries(client, lab, settings):
+    settings.TIME_ZONE = "America/New_York"
+    draft = _submission(lab["a"], "SUB-001", "COC-001")
+    planned = _sample(draft, "Composite-1", collection_type="composite")
+    _register_browser(client, lab["a"]["user"])
+    path = _collection_form_path(planned)
+    data = _collection_entries(
+        draft,
+        collection_started_at="2025-03-09T02:15",
+        collected_at="2025-03-09T02:45",
+    )
+    response = client.post(path, data)
+    form = response.context["form"]
+    assert set(form.errors) == {"collection_started_at", "collected_at"}
+    assert b"The clock change skipped this local time." in response.content
+    assert b"First occurrence" not in response.content
+    assert form["collection_started_at"].value() == data["collection_started_at"]
+    assert form["collected_at"].value() == data["collected_at"]
+    assert form["collector_name"].value() == data["collector_name"]
+    planned.refresh_from_db()
+    assert planned.collection_started_at is None and planned.collected_at is None
+
+
+def test_collection_keeps_invalid_and_stale_entries_without_overwriting_the_draft(client, lab):
+    draft = _submission(lab["a"], "SUB-001", "COC-001")
+    planned = _sample(draft, "Grab-1")
+    _register_browser(client, lab["a"]["user"])
+    path = _collection_form_path(planned)
+    assert "collection_started_at" not in client.get(path).context["form"].fields
+
+    data = _collection_entries(draft)
+    invalid = client.post(path, {**data, "collected_at": "2099-01-06 09:15"})
+    assert "collected_at" in invalid.context["form"].errors
+    assert invalid.context["form"]["collector_name"].value() == data["collector_name"]
+    draft.revision += 1
+    draft.save(update_fields=["revision"])
+
+    stale = client.post(path, data)
+    assert b"This submission changed since you opened this page." in stale.content
+    assert stale.context["form"]["collector_name"].value() == data["collector_name"]
+    assert stale.context["form"]["expected_revision"].value() == str(data["expected_revision"])
+
+    planned.collection_type = "composite"
+    planned.save(update_fields=["collection_type"])
+    changed_type = client.post(path, data)
+    assert "collection_started_at" in changed_type.context["form"].errors
+    assert b"This submission changed since you opened this page." in changed_type.content
+    assert changed_type.context["form"]["collected_at"].value() == data["collected_at"]
+    planned.refresh_from_db()
+    assert planned.collected_at is None
+    draft.refresh_from_db()
+    assert draft.revision == data["expected_revision"] + 1
+
+
+def test_no_longer_eligible_sample_returns_to_planned_list(client, lab):
+    draft = _submission(lab["a"], "SUB-001", "COC-001")
+    collected = _sample(draft, "Collected-1", collected_at=datetime(2025, 1, 5, tzinfo=UTC))
+    submitted = _submission(lab["a"], "SUB-002", "COC-002", status=Submission.Status.SUBMITTED)
+    shipped = _sample(submitted, "Shipped-1")
+    _register_browser(client, lab["a"]["user"])
+    for sample in (collected, shipped):
+        path = _collection_form_path(sample)
+        assert client.get(path)["Location"] == reverse("field:planned-samples")
+        result = client.post(path, _collection_entries(sample.submission), follow=True)
+        assert (
+            b"This sample is no longer awaiting collection on a draft submission." in result.content
+        )
+        assert not list(result.context["page_obj"])
+    collected.refresh_from_db()
+    shipped.refresh_from_db()
+    assert collected.collected_at == datetime(2025, 1, 5, tzinfo=UTC)
+    assert shipped.collected_at is None
+
+
+def test_collection_refuses_another_clients_sample_and_revoked_or_unregistered_browser(client, lab):
+    own = _submission(lab["a"], "SUB-001", "COC-001")
+    own_sample = _sample(own, "Own draft")
+    other = _submission(lab["b"], "SUB-002", "COC-002")
+    other_sample = _sample(other, "Other draft")
+    own_path = _collection_form_path(own_sample)
+    list_path = reverse("field:planned-samples")
+    registration = reverse("field:device")
+    assert client.get(list_path).status_code == 302
+
+    client.force_login(lab["a"]["user"])
+    assert client.get(list_path)["Location"] == registration
+    assert client.get(own_path)["Location"] == registration
+    assert client.post(own_path, _collection_entries(own))["Location"] == registration
+    device = _register_browser(client, lab["a"]["user"])
+    for path in (
+        _collection_form_path(other_sample),
+        reverse("field:collect-sample", args=[own.pk, other_sample.pk]),
+    ):
+        assert client.get(path).status_code == 404
+        assert client.post(path, _collection_entries(own)).status_code == 404
+
+    client.force_login(lab["b"]["user"])
+    assert client.get(list_path)["Location"] == registration
+    client.force_login(lab["admin"])
+    assert client.get(list_path).status_code == 403
+    assert client.post(own_path, _collection_entries(own)).status_code == 403
+
+    field_devices.revoke_device(actor=lab["admin"], pk=device.pk, reason="Retired tablet")
+    client.force_login(lab["a"]["user"])
+    response = client.get(list_path, follow=True)
+    assert response.redirect_chain == [(registration, 302)]
+    assert b"Registration revoked" in response.content
+    assert b"Own draft" not in response.content
+    assert list_path.encode() not in response.content
+    assert client.get(own_path)["Location"] == registration
+    assert client.post(own_path, _collection_entries(own))["Location"] == registration
+    own_sample.refresh_from_db()
+    assert own_sample.collected_at is None
+
+
+def test_collection_requires_csrf(lab):
+    draft = _submission(lab["a"], "SUB-001", "COC-001")
+    planned = _sample(draft, "Grab-1")
+    client = Client(enforce_csrf_checks=True)
+    client.force_login(lab["a"]["user"])
+    device_path = reverse("field:device")
+    client.get(device_path)
+    token = client.cookies["csrftoken"].value
+    response = client.post(device_path, {"name": "Field tablet", "csrfmiddlewaretoken": token})
+    assert response.status_code == 302
+
+    path = _collection_form_path(planned)
+    assert client.get(path).status_code == 200
+    assert client.post(path, _collection_entries(draft)).status_code == 403
+    planned.refresh_from_db()
+    assert planned.collected_at is None

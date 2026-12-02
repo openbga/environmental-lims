@@ -1,5 +1,6 @@
-"""Register browsers for client accounts and record revocations by lab intake staff."""
+"""Register client browsers, revoke registrations and record field collections."""
 
+from datetime import UTC, datetime
 from uuid import UUID
 
 from django.contrib.auth import get_user_model
@@ -11,7 +12,8 @@ from django.utils import timezone
 
 from core.audit import record_event
 
-from .models import FieldDevice
+from . import submissions
+from .models import FieldDevice, Submission, SubmissionSample
 from .permissions import INTAKE_ROLES, require_client_user, require_role
 
 
@@ -32,10 +34,47 @@ def current_device(user, browser_id):
     ).first()
 
 
+def client_collection_samples(actor):
+    """Read samples owned by the current active account's client."""
+    require_client_user(actor)
+    return SubmissionSample.objects.filter(
+        submission__client_id=actor.client_id,
+        submission__client__users__pk=actor.pk,
+        submission__client__users__is_active=True,
+    )
+
+
+def collection_candidates(actor):
+    return client_collection_samples(actor).filter(
+        submission__status=Submission.Status.DRAFT,
+        collected_at__isnull=True,
+        sample__isnull=True,
+    )
+
+
+def collection_is_eligible(sample):
+    # A planned collection date is optional on a sample that has not been collected.
+    return (
+        sample.submission.status == Submission.Status.DRAFT
+        and sample.collected_at is None
+        and sample.sample_id is None
+    )
+
+
 def _lock_actor(actor):
     actor = get_user_model().objects.select_for_update(no_key=True).filter(pk=actor.pk).first()
     if actor is None:
         raise PermissionDenied("This action requires an active account.")
+    return actor
+
+
+def _lock_client_actor(actor):
+    require_client_user(actor)
+    requested_client = actor.client_id
+    actor = _lock_actor(actor)
+    require_client_user(actor)
+    if actor.client_id != requested_client:
+        raise PermissionDenied("The client account has changed. Reload the page and try again.")
     return actor
 
 
@@ -52,14 +91,9 @@ def _device_state(device):
 
 @transaction.atomic
 def register_device(*, actor, browser_id, name):
-    require_client_user(actor)
-    requested_client = actor.client_id
     # Hold the account's current client assignment through registration, including the first
     # request for a browser for which there is no device row to lock yet.
-    actor = _lock_actor(actor)
-    require_client_user(actor)
-    if actor.client_id != requested_client:
-        raise PermissionDenied("The client account has changed. Reload the page and try again.")
+    actor = _lock_client_actor(actor)
     try:
         browser_id = UUID(str(browser_id))
     except ValueError as exc:
@@ -82,6 +116,116 @@ def register_device(*, actor, browser_id, name):
     elif device.name != name:
         raise ValidationError({"name": "This browser is already registered with a different name."})
     return device
+
+
+def _collection_time(field, value):
+    if not isinstance(value, datetime) or timezone.is_naive(value):
+        raise ValidationError({field: "Enter a valid collection time with a time zone."})
+    return value.astimezone(UTC)
+
+
+def _collection_text(field, value, sample):
+    value = value.strip() if isinstance(value, str) else ""
+    try:
+        value = SubmissionSample._meta.get_field(field).clean(value, sample)
+        ProhibitNullCharactersValidator()(value)
+    except ValidationError as exc:
+        raise ValidationError({field: exc}) from exc
+    return value
+
+
+def _collection_state(sample, device, revision):
+    return {
+        "sample_id": sample.pk,
+        "client_sample_id": sample.client_sample_id,
+        "field_device_id": device.pk,
+        "revision": revision,
+        "collection_started_at": sample.collection_started_at.isoformat()
+        if sample.collection_started_at
+        else None,
+        "collected_at": sample.collected_at.isoformat() if sample.collected_at else None,
+        "planned_collection_on": sample.planned_collection_on.isoformat()
+        if sample.planned_collection_on
+        else None,
+        "collector_name": sample.collector_name,
+        "collection_location": sample.collection_location,
+    }
+
+
+@transaction.atomic
+def record_collection(
+    *,
+    actor,
+    browser_id,
+    submission_id,
+    sample_id,
+    expected_revision,
+    collection_started_at=None,
+    collected_at,
+    collector_name,
+    collection_location,
+):
+    """Record actual collection details on an existing planned sample."""
+    actor = _lock_client_actor(actor)
+    try:
+        browser_id = UUID(str(browser_id))
+    except ValueError as exc:
+        raise PermissionDenied("An active field device registration is required.") from exc
+    device = (
+        FieldDevice.objects.select_for_update()
+        .filter(owner=actor, client_id=actor.client_id, browser_id=browser_id)
+        .first()
+    )
+    if device is None or device.revoked_at is not None:
+        raise PermissionDenied("An active field device registration is required.")
+
+    # Use the same parent-first lock order as the portal's save and submit paths.
+    submission = Submission.objects.select_for_update().get(
+        pk=submission_id, client_id=actor.client_id
+    )
+    sample = submission.samples.select_for_update().get(pk=sample_id)
+    sample.submission = submission
+    submissions.check_revision(submission, expected_revision)
+    if not collection_is_eligible(sample):
+        raise ValidationError("This sample is no longer awaiting collection on a draft submission.")
+
+    collected_at = _collection_time("collected_at", collected_at)
+    if collection_started_at is not None:
+        if sample.collection_type == "grab":
+            raise ValidationError({"collection_started_at": "A grab sample only needs one time."})
+        collection_started_at = _collection_time("collection_started_at", collection_started_at)
+    submissions.validate_collection_times(
+        collection_type=sample.collection_type,
+        collection_started_at=collection_started_at,
+        collected_at=collected_at,
+    )
+    before = _collection_state(sample, device, submission.revision)
+    sample.collector_name = _collection_text("collector_name", collector_name, sample)
+    sample.collection_location = _collection_text(
+        "collection_location", collection_location, sample
+    )
+    sample.collection_started_at = collection_started_at
+    sample.collected_at = collected_at
+    sample.planned_collection_on = None
+    sample.save(
+        update_fields=[
+            "collector_name",
+            "collection_location",
+            "collection_started_at",
+            "collected_at",
+            "planned_collection_on",
+        ]
+    )
+    submission.revision += 1
+    submission.save(update_fields=["revision"])
+    record_event(
+        actor=actor,
+        action="submission.sample_collected",
+        obj=submission,
+        before=before,
+        after=_collection_state(sample, device, submission.revision),
+    )
+    return sample
 
 
 @transaction.atomic

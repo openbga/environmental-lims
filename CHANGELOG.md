@@ -10,6 +10,10 @@ The same list is shown in the application under What's new.
 
 ### High impact
 
+- **Added:** Record collection on planned samples from a field browser (2026-12-02, Client submissions)
+
+  From Field device, a registered client sampler can open Planned samples and record when, where and by whom a sample was collected. The collector can work online from a draft a colleague prepared, including a composite sample with a start and end time. The same draft keeps its sample ID, intended tests and declared containers.
+
 - **Added:** Print a field custody sheet for a submitted shipment (2026-12-01, Client submissions)
 
   Clients and intake staff can select a submitted version and download its paper custody sheet. It lists the samples and containers declared in that version and leaves room for collection details and signed handovers in the field.

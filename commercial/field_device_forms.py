@@ -1,11 +1,16 @@
 """Forms for client field devices and the intake register."""
 
+from datetime import UTC
+
 from django import forms
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from receipt.forms import StyledForm
 
-from .forms import FilterForm
-from .models import FieldDevice
+from . import submissions
+from .forms import DATETIME, FilterForm, SubmissionActionForm
+from .models import FieldDevice, SubmissionSample
 
 
 class FieldDeviceRegistrationForm(StyledForm, forms.Form):
@@ -28,3 +33,136 @@ class FieldDeviceRevocationForm(StyledForm, forms.Form):
         widget=forms.Textarea(attrs={"rows": 3}),
         help_text="The laboratory keeps this reason with the registration.",
     )
+
+
+class CollectionLocalTimeField(forms.DateTimeField):
+    def to_python(self, value):
+        if value in self.empty_values:
+            return None
+        value = value.strip()
+        try:
+            local_time = parse_datetime(value)
+        except ValueError:
+            local_time = None
+        if local_time is None or ":" not in value:
+            raise forms.ValidationError(self.error_messages["invalid"], code="invalid")
+        if timezone.is_aware(local_time):
+            raise forms.ValidationError("Enter a local date and time without a UTC offset.")
+        return local_time
+
+
+def _local_occurrences(wall_time, zone):
+    """Round-trip through UTC to discard nonexistent times and deduplicate ordinary ones."""
+    occurrences = set()
+    for fold in (0, 1):
+        try:
+            instant = wall_time.replace(tzinfo=zone, fold=fold).astimezone(UTC)
+            returned = instant.astimezone(zone).replace(tzinfo=None)
+        except OverflowError:
+            continue
+        if returned == wall_time:
+            occurrences.add(instant)
+    return sorted(occurrences)
+
+
+def _occurrence_label(position, instant, zone):
+    local = instant.astimezone(zone)
+    offset = local.strftime("%z")
+    offset_parts = [offset[:3], offset[3:5]]
+    if offset[5:]:
+        offset_parts.append(offset[5:])
+    return f"{position} occurrence ({local.tzname()}, UTC{':'.join(offset_parts)})"
+
+
+class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
+    collection_started_at = CollectionLocalTimeField(widget=DATETIME)
+    collected_at = CollectionLocalTimeField(widget=DATETIME)
+    collector_name = forms.CharField(
+        label="Collector",
+        max_length=SubmissionSample._meta.get_field("collector_name").max_length,
+    )
+    collection_location = forms.CharField(
+        max_length=SubmissionSample._meta.get_field("collection_location").max_length,
+    )
+
+    field_order = (
+        "collection_started_at",
+        "collection_started_at_occurrence",
+        "collected_at",
+        "collected_at_occurrence",
+        "collector_name",
+        "collection_location",
+    )
+    _occurrence_labels = {
+        "collection_started_at": "Collection start occurrence",
+        "collected_at": "Collected time occurrence",
+    }
+
+    def __init__(self, *args, sample, **kwargs):
+        self.submission = sample.submission
+        super().__init__(
+            *args,
+            initial={
+                "expected_revision": sample.submission.revision,
+                "collector_name": sample.collector_name,
+                "collection_location": sample.collection_location,
+            },
+            **kwargs,
+        )
+        if sample.collection_type == "composite":
+            self.fields["collected_at"].help_text = "Enter when the composite collection ended."
+        else:
+            del self.fields["collection_started_at"]
+        self.time_zone = timezone.get_default_timezone()
+        self._occurrences = {}
+        if self.is_bound:
+            self._add_occurrence_fields()
+
+    def _add_occurrence_fields(self):
+        for name, label in self._occurrence_labels.items():
+            field = self.fields.get(name)
+            if field is None:
+                continue
+            raw = field.widget.value_from_datadict(self.data, self.files, self.add_prefix(name))
+            try:
+                wall_time = field.to_python(raw)
+            except forms.ValidationError:
+                continue  # The field reports malformed input during cleaning.
+            if wall_time is None:
+                continue
+            occurrences = _local_occurrences(wall_time, self.time_zone)
+            self._occurrences[name] = {instant.isoformat(): instant for instant in occurrences}
+            if len(occurrences) == 2:
+                self.fields[f"{name}_occurrence"] = forms.ChoiceField(
+                    label=label,
+                    choices=[
+                        (instant.isoformat(), _occurrence_label(position, instant, self.time_zone))
+                        for position, instant in zip(("First", "Second"), occurrences, strict=True)
+                    ],
+                    widget=forms.RadioSelect,
+                    help_text="This local time occurs twice. Select the actual occurrence.",
+                    error_messages={
+                        "required": "Choose an occurrence for the time shown.",
+                        "invalid_choice": "Choose an occurrence for the time shown.",
+                    },
+                )
+        self.order_fields(self.field_order)
+
+    def clean(self):
+        data = super().clean()
+        if (revision := data.get("expected_revision")) is not None:
+            try:
+                submissions.check_revision(self.submission, revision)
+            except forms.ValidationError as exc:
+                self.add_error(None, exc)
+        for name, occurrences in self._occurrences.items():
+            if not occurrences:
+                self.add_error(
+                    name,
+                    "The clock change skipped this local time. Enter the actual collection time.",
+                )
+            elif len(occurrences) == 1:
+                data[name] = next(iter(occurrences.values()))
+            elif selected := data.pop(f"{name}_occurrence", None):
+                data[name] = occurrences[selected]
+        return data
