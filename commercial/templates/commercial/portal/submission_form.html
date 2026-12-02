@@ -10,7 +10,7 @@
   <fieldset class="vr-form-section">
     <legend>{{ legend }}</legend>
     <div class="row g-3">
-      {% for field in fields %}<div class="{% if field.name == 'special_instructions' %}col-12{% else %}col-md-6{% endif %}">{{ field.as_field_group }}</div>{% endfor %}
+      {% for field in fields %}<div class="{% if field.name == 'special_instructions' or field.name == 'declared_seal_numbers' %}col-12{% else %}col-md-6{% endif %}">{{ field.as_field_group }}</div>{% endfor %}
     </div>
   </fieldset>
   {% endfor %}

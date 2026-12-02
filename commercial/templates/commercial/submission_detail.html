@@ -37,6 +37,7 @@ Accepting opens an order in intake only. Physical receipt is recorded per sample
       {% fact label="Expected arrival" value=data.expected_arrival|default:"Not stated" %}
       {% fact label="Carrier / tracking" value=data.carrier %}
       {% fact label="Coolers / packages" value=data.cooler_count|default:"—" %}
+      {% fact label="Declared custody seal numbers" wide=True class="vr-preserve-space" value=data.declared_seal_numbers|default:"Not stated" %}
       {% fact label="Client contact" wide=True %}{{ data.contact_name|default:"—" }}{% if data.contact_phone %} · {{ data.contact_phone }}{% endif %}{% endfact %}
       {% if data.quote %}{% fact label="Accepted quote" value=data.quote %}{% endif %}
       {% if submission.order_id %}{% fact label="Chain of custody" %}<a class="vr-id" href="{% url 'receipt:order-detail' submission.order_id %}">{{ submission.order.coc_reference }}</a>{% endfact %}{% endif %}

@@ -66,6 +66,7 @@ main > section + section { margin-top: 9pt; }
 }
 dt { font-weight: bold; }
 .notes { white-space: pre-line; margin-bottom: 5pt; orphans: 2; widows: 2; }
+.seal-numbers { white-space: pre-wrap; }
 
 .sample {
   border-top: 0.6pt solid var(--line);

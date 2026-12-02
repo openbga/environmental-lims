@@ -267,7 +267,12 @@ def submission_detail(request, pk):
         _client_submissions(request.user).select_related("project", "quote", "order"), pk=pk
     )
     snaps = list(submission.snapshots.select_related("decided_by"))
+    editable = submission.status in submissions.EDITABLE
     returned = snaps[-1] if snaps and submission.status == Submission.Status.RETURNED else None
+    if editable:
+        declared_seal_numbers = submission.declared_seal_numbers
+    else:
+        declared_seal_numbers = snaps[-1].data.get("declared_seal_numbers", "") if snaps else ""
     samples = list(
         submission.samples.select_related("sample")
         .prefetch_related("containers", "tests__method", "tests__analyte")
@@ -283,7 +288,8 @@ def submission_detail(request, pk):
             "uncollected": sum(1 for s in samples if not s.collected_at),
             "snapshots": snaps,
             "returned": returned,
-            "editable": submission.status in submissions.EDITABLE,
+            "editable": editable,
+            "declared_seal_numbers": declared_seal_numbers,
             "submit_form": SubmissionActionForm(initial={"expected_revision": submission.revision}),
         },
     )

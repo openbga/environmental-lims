@@ -6,7 +6,7 @@ from django.utils import timezone
 
 from catalog.models import Analyte
 from commercial import custody_pdf
-from commercial.models import SubmissionSnapshot
+from commercial.models import Submission, SubmissionSnapshot
 from receipt.models import Project
 
 from .test_submissions import add_sample, draft, submit
@@ -50,9 +50,11 @@ def page_text(page):
 
 
 def test_render_uses_frozen_names_and_no_live_data(lab, django_assert_num_queries):
-    submission = draft(lab)
+    seal_numbers = "0007-a / 00Bb#08"
+    submission = draft(lab, declared_seal_numbers=seal_numbers)
     add_sample(lab, submission, field_notes="Declared text <strong>with angle brackets</strong>")
     snapshot = submit(lab, submission).snapshots.get()
+    Submission.objects.filter(pk=submission.pk).update(declared_seal_numbers="LIVE-SEALS")
     definition = lab["tests"]["lead"]
     Analyte.objects.filter(pk=definition.analyte_id).update(name="Renamed analyte")
     Project.objects.filter(pk=submission.project_id).update(name="Renamed project")
@@ -64,6 +66,8 @@ def test_render_uses_frozen_names_and_no_live_data(lab, django_assert_num_querie
     for evidence in (
         "Example Utilities Outfall 001",
         "COC-2026-0412",
+        "Declared custody seal numbers",
+        seal_numbers,
         "OF001-0001",
         "Lead · SYN-M (1) · Water · µg/L",
         "250 mL HDPE",
@@ -71,7 +75,7 @@ def test_render_uses_frozen_names_and_no_live_data(lab, django_assert_num_querie
         "Declared text <strong>with angle brackets</strong>",
     ):
         assert evidence in text
-    assert "RENAMED" not in text and "Renamed" not in text
+    assert "RENAMED" not in text and "Renamed" not in text and "LIVE-SEALS" not in text
 
 
 def test_declared_times_and_blank_collection_and_transfer_fields():
@@ -123,8 +127,18 @@ def test_legacy_declaration_uses_only_its_recorded_labels_and_time():
         legacy.pop(optional)
     text = " ".join(map(page_text, custody_pdf.render_document(snapshot(legacy)).pages))
     assert "Matrix / source Water" in text
+    assert "Declared custody seal numbers" not in text
     assert "2026-11-01 01:20 EDT" in text and "2026-11-01 01:30 EST" in text
     assert all(label in text for label in ("Test ID 17", "Test ID 23", "SYN-T (2)"))
+
+
+def test_multiline_seal_declaration_can_span_pages():
+    seals = ["FIRST-0000", *(f"{number:03d}" for number in range(1, 120)), "LAST-0124"]
+    data = snapshot(sample(), declared_seal_numbers="\n".join(seals))
+    pages = list(map(page_text, custody_pdf.render_document(data).pages))
+
+    assert f"Declared custody seal numbers {seals[0]}" in pages[0]
+    assert any(seals[-1] in text for text in pages[1:])
 
 
 def test_long_manifest_repeats_page_identity_and_preserves_all_evidence():

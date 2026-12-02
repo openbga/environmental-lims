@@ -37,6 +37,8 @@ pytestmark = pytest.mark.django_db(transaction=True)
 QUOTE = "Spring sludge and effluent characterization"  # issued, not yet accepted, by the seed
 COC = "E2E-CLIENT-COC-1"
 CLIENT_SAMPLE = "E2E-CL-S1"
+SEAL_LABEL = "Declared custody seal numbers"
+SEAL_NUMBERS = "000041-AB,  000042\nCooler 2 / TAG-000043"
 
 
 @pytest.fixture
@@ -98,8 +100,12 @@ def test_planned_quote_and_coc_become_an_actual_receipt_schedule_and_labels(
     page.locator("#id_coc_reference").fill(COC)
     field(page, "Carrier / tracking").fill("Example Courier")
     field(page, "Number of coolers / packages").fill("1")
+    field(page.get_by_role("group", name="Shipment"), SEAL_LABEL).fill(SEAL_NUMBERS)
     page.get_by_role("button", name="Create submission").click()
     expect(page.get_by_text("Draft created.")).to_be_visible()
+    draft_seals = page.get_by_text(SEAL_LABEL, exact=True).locator("xpath=following-sibling::dd")
+    expect(draft_seals).to_be_visible()
+    assert draft_seals.text_content() == SEAL_NUMBERS
     draft_downloads = page.get_by_role("link", name=re.compile("^Download paper custody sheet"))
     expect(draft_downloads).to_have_count(0)
 
@@ -126,6 +132,8 @@ def test_planned_quote_and_coc_become_an_actual_receipt_schedule_and_labels(
     assert save_download(page, portal_download.click, portal_pdf).startswith(b"%PDF-")
     paper_text = pdf_text(portal_pdf)
     assert COC in paper_text and CLIENT_SAMPLE in paper_text
+    assert SEAL_LABEL in " ".join(paper_text.split()) and "000041-AB, 000042" in paper_text
+    assert "Cooler 2 / TAG-000043" in paper_text
     assert "Custody transfers" in paper_text and "Actual collection" in paper_text
     sign_out(page, "^demo_client")
 
@@ -133,6 +141,11 @@ def test_planned_quote_and_coc_become_an_actual_receipt_schedule_and_labels(
     sign_in(page, "demo_custodian", commercial.password)
     page.get_by_role("link", name="Client submissions", exact=True).click()
     page.goto(f"/commercial/submissions/{submission_id}/")
+    submitted_seals = page.get_by_text(SEAL_LABEL, exact=True).locator(
+        "xpath=following-sibling::dd"
+    )
+    expect(submitted_seals).to_be_visible()
+    assert submitted_seals.text_content() == SEAL_NUMBERS
     staff_download = page.get_by_role("link", name="Download paper custody sheet", exact=True)
     staff_pdf = tmp_path / "staff-custody-sheet.pdf"
     assert save_download(page, staff_download.click, staff_pdf).startswith(b"%PDF-")
@@ -158,11 +171,19 @@ def test_planned_quote_and_coc_become_an_actual_receipt_schedule_and_labels(
     # ---- staff: the physical receipt cannot be recorded without the real collection time
     page.goto(f"/commercial/submissions/{submission_id}/")
     page.get_by_role("link", name=re.compile(rf"^Receive {CLIENT_SAMPLE}")).click()
+    inspection = page.get_by_role("group", name="Receipt inspection")
+    declared_seals = inspection.get_by_text(SEAL_LABEL, exact=True).locator(
+        "xpath=following-sibling::dd"
+    )
+    expect(declared_seals).to_be_visible()
+    assert declared_seals.text_content() == SEAL_NUMBERS
+    expect_chosen(field(inspection, "Custody seal"), "")
     expect(page.get_by_text("The client declared no collection time.")).to_be_visible()
     expect(field(page, "Collected / composite ended at")).to_have_value("")
     expect(field(page, "Client sample ID")).to_have_value(CLIENT_SAMPLE)  # declared, prefilled
     page.get_by_role("button", name="Receive sample").click()
     expect(page.locator("#id_collected_at")).to_have_attribute("aria-invalid", "true")
+    expect(declared_seals).to_contain_text("000041-AB")
     field(page, "Collected / composite ended at").fill(local_input(timedelta(hours=-5)))
     for number in (1, 2):
         bottle = page.get_by_role("group", name=f"Container {number}", exact=True)
@@ -187,6 +208,11 @@ def test_planned_quote_and_coc_become_an_actual_receipt_schedule_and_labels(
     expect(history).to_contain_text(changed_location)
     expect(history).to_contain_text(lab_id)
     expect(history).to_contain_text("Received against submitted version 1")
+    page.get_by_role("link", name=re.compile(f"Received as {lab_id}")).click()
+    observed_seal = page.get_by_text("Custody seal", exact=True).locator(
+        "xpath=following-sibling::dd"
+    )
+    expect(observed_seal).to_have_text("Intact")
 
     # ---- staff: delivery target needs a reason and is kept in history
     page.goto(order_path)
@@ -267,6 +293,9 @@ def test_expected_receipt_keeps_both_instants_during_a_repeated_hour(page: Page,
     )
     sign_in(page, "demo_custodian", commercial.password)
     page.goto(reverse("commercial:submission-receive", args=[sub.pk, expected.pk]))
+    expect(
+        page.get_by_text(SEAL_LABEL, exact=True).locator("xpath=following-sibling::dd")
+    ).to_have_text("Not stated")
     for label, original in (
         ("Composite started at", start),
         ("Collected / composite ended at", end),

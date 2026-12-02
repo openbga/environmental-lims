@@ -20,6 +20,14 @@ The same list is shown in the application under What's new.
 
 ### Medium impact
 
+- **Added:** Compare shipment seal numbers at receipt (2026-12-02, Client submissions)
+
+  Clients can enter custody seal numbers on a shipment and print them on the paper custody sheet for each submitted version. At receipt, staff can compare the accepted numbers with the physical seals and record their condition.
+
+  Technical notes:
+
+  > Apply commercial migration 0013 to add the optional shipment seal field. Earlier submitted versions keep their original declarations. If you roll back the application, resume submission of drafts containing seal numbers after restoring a version that includes this field.
+
 - **Added:** Register and revoke a client sampler’s field browser (2026-12-02, Client submissions)
 
   From Submissions, client samplers can give their field browser a name and check its registration while online. Intake staff can find a registration under Client submissions and revoke it with a reason when a device is lost or retired.

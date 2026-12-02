@@ -695,6 +695,11 @@ or location. Staff can read the original and received values against the accepte
 submission history. Completing an undeclared collection detail requires no explanation. Physical
 inspection and disposition follow the existing receipt workflow.
 
+Clients can declare the custody seal numbers on a shipment in the portal. Each submitted version
+keeps its own seal numbers, including letters and leading zeros, and prints them on its paper
+custody sheet. Intake staff compare the accepted version with the seals on arrival and record
+the observed condition separately. An empty declaration leaves the condition for staff to inspect.
+
 Implemented 2026-12-02: while online, a client sampler can name the browser they use for field
 work. Its registration belongs to the signed-in account and the client at registration. Custodians,
 project managers and laboratory administrators can find a registration and revoke it with a reason.

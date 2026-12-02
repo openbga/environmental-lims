@@ -26,6 +26,10 @@
         {% if declaration.contact_name %}<dt>Shipment contact</dt><dd>{{ declaration.contact_name }}</dd>{% endif %}
         {% if declaration.contact_phone %}<dt>Contact phone</dt><dd>{{ declaration.contact_phone }}</dd>{% endif %}
       </dl>
+      {% if declaration.declared_seal_numbers %}
+        <h3>Declared custody seal numbers</h3>
+        <p class="notes seal-numbers">{{ declaration.declared_seal_numbers }}</p>
+      {% endif %}
       {% if declaration.special_instructions %}
         <h3>Special instructions</h3>
         <p class="notes">{{ declaration.special_instructions }}</p>
