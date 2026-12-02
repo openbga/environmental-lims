@@ -40,6 +40,10 @@ The same list is shown in the application under What's new.
 
   > Migration commercial.0014 adds a device-scoped delivery identifier linked to the original collection audit event. Keep the table during code rollback. Migration reversal refuses once a delivery exists.
 
+- **Changed:** Keep the sampling site’s local time on the custody sheet (2026-12-02, Client submissions)
+
+  Newly submitted declarations and their paper custody sheets show field collection times in the sampler’s recorded time zone. Each end of a composite shows its own UTC offset, so intake staff can distinguish two readings taken when the site clock showed the same time twice.
+
 - **Changed:** Record collections in the sampling site’s time zone (2026-12-02, Client submissions)
 
   On a registered field browser, samplers can select the site’s time zone and enter the local time for a grab or composite sample. After the shipment is submitted, intake staff can see the recorded zone in its history and compare it with a refused retry.

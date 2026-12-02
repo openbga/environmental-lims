@@ -10,7 +10,15 @@ from conftest import Lab
 from django.core.management import call_command
 from django.urls import reverse
 from django.utils import timezone
-from helpers import field, local_input, pick, sign_in
+from helpers import (
+    field,
+    local_input,
+    pdf_text,
+    pick,
+    save_download,
+    sign_in,
+    sign_out,
+)
 from playwright.sync_api import Page, Playwright, Route, expect
 
 from commercial import submissions
@@ -31,7 +39,7 @@ def open_planned_samples(page: Page, demo: Lab):
     expect(page.get_by_role("heading", name="Planned samples", level=1)).to_be_visible()
 
 
-def test_record_collection_on_the_existing_portal_draft(page: Page, demo: Lab):
+def test_record_collection_on_the_existing_portal_draft(page: Page, demo: Lab, tmp_path):
     call_command("seed_commercial_demo", verbosity=0)
     submission = Submission.objects.get(coc_reference="TC-COC-2026-0303")
     sample = submission.samples.get(client_sample_id="TC-OF001-PLAN")
@@ -87,8 +95,8 @@ def test_record_collection_on_the_existing_portal_draft(page: Page, demo: Lab):
     expect(plan.get_by_text("1 L amber glass", exact=True)).to_have_count(0)
 
     collection_zone = "America/Los_Angeles"
-    started_at = datetime(2025, 1, 15, 14, 15, tzinfo=UTC)
-    collected_at = datetime(2025, 1, 15, 16, 45, tzinfo=UTC)
+    started_at = datetime(2024, 11, 3, 8, 15, tzinfo=UTC)
+    collected_at = datetime(2024, 11, 3, 9, 45, tzinfo=UTC)
     collector = "Example Field Sampler"
     location = "Synthetic Test Creek outfall 002"
     page.clock.set_fixed_time(datetime(2025, 1, 15, 7, 10, tzinfo=UTC))
@@ -99,11 +107,19 @@ def test_record_collection_on_the_existing_portal_draft(page: Page, demo: Lab):
     calendar = dialog.get_by_role("dialog", name="Choose a date and time")
     calendar.get_by_role("button", name="Now", exact=True).click()
     expect(collected_field).to_have_value("2025-01-14 23:10")
-    field(dialog, "Collection started at").fill("2025-01-15T06:15")
-    collected_field.fill("2025-01-15T08:45")
+    field(dialog, "Collection started at").fill("2024-11-03T01:15")
+    collected_field.fill("2024-11-03T01:45")
     field(dialog, "Collector").fill(collector)
     field(dialog, "Collection location").fill(location)
-    dialog.get_by_role("button", name="Record collection", exact=True).click()
+    record = dialog.get_by_role("button", name="Record collection", exact=True)
+    record.click()
+    dialog.get_by_role("group", name="Collection start occurrence").get_by_role(
+        "radio", name="First occurrence (PDT, UTC-07:00)"
+    ).check()
+    dialog.get_by_role("group", name="Collected time occurrence").get_by_role(
+        "radio", name="Second occurrence (PST, UTC-08:00)"
+    ).check()
+    record.click()
     expect(dialog).to_be_hidden()
     expect(page.get_by_text("Collection recorded.", exact=True)).to_be_visible()
     expect(page).to_have_url(re.compile(f"{re.escape(planned_url)}$"))
@@ -130,6 +146,46 @@ def test_record_collection_on_the_existing_portal_draft(page: Page, demo: Lab):
     assert event.after["time_zone"] == collection_zone
     assert event.after["collection_started_at"] == started_at.isoformat()
     assert event.after["collected_at"] == collected_at.isoformat()
+
+    page.get_by_role("button", name="Submit to laboratory").click()
+    expect(page.get_by_text("Submitted. The laboratory will review it")).to_be_visible()
+    paper_path = tmp_path / "portal-paper-custody.pdf"
+    portal_link = page.get_by_role("link", name="Download paper custody sheet for version 1")
+    assert save_download(page, portal_link.click, paper_path).startswith(b"%PDF-")
+    text = " ".join(pdf_text(paper_path).split())
+    assert collection_zone in text
+    assert "2024-11-03 01:15:00-07:00" in text
+    assert "2024-11-03 01:45:00-08:00" in text
+    sign_out(page, "^demo_client")
+
+    sign_in(page, "demo_custodian", demo.password)
+    page.goto(reverse("commercial:submission-detail", args=[submission.pk]))
+    expect(page.get_by_role("heading", name="Submitted version 1")).to_be_visible()
+    declared = (
+        page.get_by_role("region", name="Declared samples")
+        .get_by_role("row")
+        .filter(has_text=sample.client_sample_id)
+    )
+    expect(declared).to_contain_text(collection_zone)
+    expect(declared).to_contain_text(re.compile(r"2024-11-03 01:15[^→]*-07:00"))
+    expect(declared).to_contain_text(re.compile(r"2024-11-03 01:45.*-08:00"))
+    staff_link = page.get_by_role("link", name="Download paper custody sheet", exact=True)
+    staff_paper_path = tmp_path / "staff-paper-custody.pdf"
+    assert save_download(page, staff_link.click, staff_paper_path).startswith(b"%PDF-")
+    assert " ".join(pdf_text(staff_paper_path).split()) == text
+
+    page.get_by_role("button", name="Accept into intake").click()
+    page.get_by_role("link", name=f"Receive {sample.client_sample_id}", exact=True).click()
+    for label, instant in (
+        ("Composite started at", started_at),
+        ("Collected / composite ended at", collected_at),
+    ):
+        control = field(page, label)
+        lab_time = timezone.localtime(instant)
+        expect(control).to_have_value(lab_time.strftime("%Y-%m-%d %H:%M"))
+        expect(
+            page.get_by_text(f"Declared {lab_time.isoformat(sep=' ')}.", exact=False)
+        ).to_be_visible()
     assert not page.console_errors
 
 

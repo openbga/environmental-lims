@@ -85,11 +85,12 @@ def test_declared_times_and_blank_collection_and_transfer_fields():
         collected_at=None,
         planned_collection_on="2026-12-03",
     )
-    data = snapshot(sample(), planned)
+    data = snapshot(sample(collection_time_zone="America/New_York"), planned)
     with timezone.override("America/Los_Angeles"):
         document = custody_pdf.render_document(data)
     text = " ".join(map(page_text, document.pages))
     for evidence in (
+        "Collection time zone America/New_York",
         "2026-11-01 01:20:00-04:00",
         "2026-11-01 01:30:00-05:00",
         "No collection time declared",
@@ -128,6 +129,7 @@ def test_legacy_declaration_uses_only_its_recorded_labels_and_time():
     text = " ".join(map(page_text, custody_pdf.render_document(snapshot(legacy)).pages))
     assert "Matrix / source Water" in text
     assert "Declared custody seal numbers" not in text
+    assert "Collection time zone" not in text
     assert "2026-11-01 01:20 EDT" in text and "2026-11-01 01:30 EST" in text
     assert all(label in text for label in ("Test ID 17", "Test ID 23", "SYN-T (2)"))
 

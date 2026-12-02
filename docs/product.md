@@ -712,6 +712,13 @@ and when, including the start and end of a composite. The collection form starts
 time zone. Samplers can select the site’s time zone and enter the times they observed there. If the clock showed a time twice, they choose
 the applicable UTC offset for each affected entry. The collection history retains the named
 zone alongside the recorded instants.
+When the client submits a version, the declaration uses the field record’s named time zone
+to freeze the local time and UTC offset for each matching collection instant on that sample.
+Both ends of a composite must match. Intake staff see those values in the selected version,
+and clients and staff see them on its paper custody sheet. Samples entered only in the portal
+and samples whose times have since been edited to different instants use the laboratory time
+zone. Previously submitted versions keep the times originally frozen. Receipt compares the
+underlying instants, so a difference in display zone alone requires no correction reason.
 The actual time replaces the optional planned date on the same sample. Before recording collection, the sampler can read the sample’s
 requested tests with their method versions and units, field notes, and declared container quantities
 and preservation. A missing preservation entry is shown as unspecified. Recording collection
