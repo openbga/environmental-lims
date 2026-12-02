@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% load ui %}
 {% comment %}Client-submitted chains of custody for staff. Context: page_obj (counts), filter_form, q, sort, per_page, active_filters, filtered.{% endcomment %}
+{% block page_actions %}<a class="btn btn-outline-secondary" href="{% url 'commercial:field-device-list' %}">Field devices</a>{% endblock %}
 {% block content %}
 {% panel title="Client submissions" heading_id="subs-heading" table=True hidden_title=True %}
   {% grid_toolbar label="Filter submissions" placeholder="Number, COC reference, client, project or sample ID" grid="commercial.submissions" invalid=filter_form.errors chips=active_filters sort=sort %}

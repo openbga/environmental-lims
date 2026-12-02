@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block content %}
+{% panel title="Field devices" heading_id="field-devices-heading" table=True hidden_title=True %}
+  {% grid_toolbar label="Filter field devices" placeholder="Device name, client or account" grid="commercial.field-devices" invalid=filter_form.errors chips=active_filters sort=sort %}
+  {% list_results items=page_obj noun="field devices" filtered=filtered invalid=filter_form.errors clear_url=request.path error_body="Correct the highlighted filter above." no_results_title="No field devices match these filters" no_results_body="Check the search or clear the filters." empty_title="No field devices yet" empty_body="Browser registrations from the client portal appear here." %}
+  <div class="vr-table-wrap">
+    <table class="table table-hover vr-table" data-vr-grid="commercial.field-devices" data-vr-grid-version="1" aria-labelledby="field-devices-heading">
+      <thead><tr>
+        {% sort_header label="Device" asc="name" desc="-name" col="name" locked=True %}
+        {% sort_header label="Status" asc="status" desc="-status" col="status" %}
+        {% sort_header label="Client" asc="client" desc="-client" col="client" %}
+        {% sort_header label="Registered by" asc="owner" desc="-owner" col="owner" %}
+        {% sort_header label="Registered" asc="registered" desc="-registered" first="desc" col="registered" %}
+        {% sort_header label="Revoked" asc="revoked" desc="-revoked" first="desc" col="revoked" priority="low" %}
+      </tr></thead>
+      <tbody>
+        {% for device in page_obj %}
+        <tr>
+          <th scope="row"><a class="vr-row-link" href="{% url 'commercial:field-device-detail' device.pk %}">{{ device.name }}</a></th>
+          <td>{% include "commercial/_field_device_status.html" with device=device plain=True only %}</td>
+          <td>{{ device.client.name }}</td>
+          <td>{{ device.owner.username }}</td>
+          <td class="vr-nowrap"><time datetime="{{ device.registered_at|date:'c' }}">{{ device.registered_at|date:"Y-m-d H:i" }}</time></td>
+          <td class="vr-nowrap">{% if device.revoked_at %}<time datetime="{{ device.revoked_at|date:'c' }}">{{ device.revoked_at|date:"Y-m-d H:i" }}</time>{% else %}—{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endlist_results %}
+{% endpanel %}
+{% endblock %}

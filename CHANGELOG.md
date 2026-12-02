@@ -6,7 +6,7 @@ What was added or changed in OpenBGA Environmental LIMS, newest first. Changes a
 grouped by the calendar month they were merged in and ranked from high to low impact.
 The same list is shown in the application under What's new.
 
-## December 2026 (2026-12-01)
+## December 2026 (2026-12-01 to 2026-12-02)
 
 ### High impact
 
@@ -19,6 +19,14 @@ The same list is shown in the application under What's new.
   > The PDF renders on request. Each sheet supports up to 1 MiB of frozen declaration data and 3,000 test and container entries combined. Shipment instructions and field notes share a limit of 64 KiB and 2,000 line breaks. A download that exceeds these limits or the 10 MiB PDF limit returns a message to arrange a paper copy with the laboratory.
 
 ### Medium impact
+
+- **Added:** Register and revoke a client sampler’s field browser (2026-12-02, Client submissions)
+
+  From Submissions, client samplers can give their field browser a name and check its registration while online. Intake staff can find a registration under Client submissions and revoke it with a reason when a device is lost or retired.
+
+  Technical notes:
+
+  > Apply the additive commercial migration 0012_client_field_devices. Registrations are scoped to the browser, the signed-in account and its client at enrollment.
 
 - **Added:** Back up tables in parallel (2026-12-01, Backup and restore)
 

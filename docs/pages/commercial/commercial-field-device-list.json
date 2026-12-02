@@ -1,0 +1,37 @@
+{
+  "id": "commercial-field-device-list",
+  "routes": ["commercial:field-device-list"],
+  "title": "Field devices",
+  "purpose": "Find browser registrations made by client samplers and open an individual registration.",
+  "summary": "Look up a client sampler’s field browser by its name, account or client. Open the registration to check its details or revoke it.",
+  "tasks": [
+    {"title": "Find a lost browser", "steps": [
+      "Enter the device name, client name or sampler’s username in [[Search]] and select [[Apply]].",
+      "Open the device name. Check the account and registration time before choosing [[Revoke device]]."
+    ]},
+    {"title": "Find an earlier revocation", "steps": [
+      "Set [[Status]] to Revoked and select [[Apply]].",
+      "Open the registration to see who revoked it, when and why."
+    ]}
+  ],
+  "good_to_know": [
+    "The name comes from the sampler. Two registrations can share a name, even for the same client.",
+    "Each entry identifies one account and browser registration. A single physical tablet may have several entries.",
+    "A revoked registration stays in the list. Its detail page retains the intake decision."
+  ],
+  "sections": [
+    {"title": "Access and search", "items": [
+      {"label": "Who can open the register", "description": "Custodians, project managers and laboratory administrators can view registrations across clients. Client accounts can view their own current browser on Field device."},
+      {"label": "Search / Status / Apply", "description": "Search up to 200 characters across device name, client name and username. A partial match in any of these fields qualifies. All statuses includes active and revoked registrations. Apply combines the search and status across the whole register."},
+      {"label": "Clear all / active filters", "description": "Clear all removes the search and filters. Remove one active filter to keep the others. Invalid filters show errors. An empty register has no enrollments, while an empty filtered list has no matches."}
+    ]},
+    {"title": "Read the list", "items": [
+      {"label": "Device / Status", "description": "Select the sampler’s device name to open the record. Active and Revoked describe the state of that registration."},
+      {"label": "Client / Registered by", "description": "The client at registration and the username of the account that registered the browser. Check both before taking action."},
+      {"label": "Registered / Revoked", "description": "The registration and revocation times. Active registrations have no revocation time."},
+      {"label": "Column headings / Columns", "description": "Newest registrations appear first by default. Select a sortable heading to change order. With enhanced controls, use Columns to show, hide or reorder optional columns."},
+      {"label": "Rows per page / page controls", "description": "Choose 25, 50 or 100 rows and move between pages of the filtered register. The footer shows the number of matches."}
+    ]}
+  ],
+  "sources": ["commercial/urls.py", "commercial/field_device_views.py", "commercial/field_device_forms.py", "commercial/permissions.py", "accounts/roles.py", "commercial/models.py", "commercial/lists.py", "core/grids.py", "commercial/templates/commercial/field_device_list.html", "commercial/tests/test_field_device_views.py"]
+}

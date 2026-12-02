@@ -119,6 +119,7 @@ FORM_SURFACES = {
     "commercial:price-list-create": "xl",
     "commercial:price-list-edit": "xl",
     "commercial:submission-receive": "xl",
+    "commercial:field-device-revoke": "lg",
     "client_commercial:submission-create": "lg",
     "client_commercial:submission-edit": "lg",
     "client_commercial:sample-create": "xl",
@@ -155,6 +156,8 @@ NOT_FORM_PAGES = {
     "Verification and Remove act on the address chosen in the list itself, and Add Email opens "
     "in the dialog from the page (form_page local=)",
     "account_logout": "the sign-out confirmation; the user menu's Sign out posts directly",
+    "field:device": "the browser's registration status page, which sets its path-scoped cookie; "
+    "the registration form is available only when this browser has no registration",
     "analytical:result-detail": "a record; its correction form opens in the dialog from the "
     "page (form_page local=)",
     "receipt:sample-detail": "a record; Record transfer opens in the dialog from the page "

@@ -1,0 +1,38 @@
+{
+  "id": "commercial-field-device-detail",
+  "routes": ["commercial:field-device-detail"],
+  "title": "Field device registration",
+  "purpose": "Identify a specific field browser registration and inspect its registration and revocation details.",
+  "summary": "Check which sampler and client registered a field browser. If it was lost or retired, intake staff can revoke the registration here.",
+  "tasks": [
+    {"title": "Identify the right registration", "steps": [
+      "Compare [[Client]], [[Registered by]] and [[Registered]] with the sampler’s account and the date they enrolled the browser."
+    ]},
+    {"title": "Revoke an active registration", "steps": [
+      "Select [[Revoke device]]. Read the browser and account details in the form.",
+      "Enter the reason and confirm. The record then shows the revocation time, staff account and reason."
+    ]},
+    {"title": "Review a previous decision", "steps": [
+      "On a revoked registration, read [[Revoked by]] and [[Revocation reason]] under [[Registration details]].",
+      "Select [[Field devices]] to return to the register."
+    ]}
+  ],
+  "good_to_know": [
+    "Two samplers can give their browsers the same name. Verify the account and client before revoking.",
+    "Revocation applies to this registration only. It is permanent and the record stays in the register.",
+    "The sampler sees the revoked status and time on their next visit. The reason and the responsible staff account appear on the staff record."
+  ],
+  "sections": [
+    {"title": "Registration details", "items": [
+      {"label": "Device name and status", "description": "The title is the name supplied by the sampler. Active means the registration is available. Revoked means intake has ended it."},
+      {"label": "Client / Registered by", "description": "The enrolled client and the username of the account that registered the browser. The client stays attached to this registration if the account is reassigned."},
+      {"label": "Registered", "description": "Date and time the registration was created, shown in the laboratory time zone."},
+      {"label": "Revoked / Revoked by / Revocation reason", "description": "Shown after revocation. These give the date and time, username and original explanation for the decision. Later attempts to revoke the same registration preserve the first decision."}
+    ]},
+    {"title": "Actions and access", "items": [
+      {"label": "Revoke device", "description": "Opens a confirmation form for an active registration. A revoked registration shows a disabled button with an explanation. Custodians, project managers and laboratory administrators can view and act on the record."},
+      {"label": "Field devices", "description": "Return to the staff directory of registered browsers."}
+    ]}
+  ],
+  "sources": ["commercial/urls.py", "commercial/field_device_views.py", "commercial/field_devices.py", "commercial/models.py", "commercial/permissions.py", "accounts/roles.py", "commercial/templates/commercial/field_device_detail.html", "commercial/templates/commercial/portal/field_device.html", "commercial/tests/test_field_device_views.py"]
+}
