@@ -477,7 +477,8 @@
   // The native input (type=date or datetime-local, rendered by the DateInput/DateTimeInput widget)
   // becomes the hidden submitted value, in the exact format the Django field already parses:
   // YYYY-MM-DD, or YYYY-MM-DDTHH:MM[:SS]. The visible field is typed text in a fixed format, so no
-  // time-zone conversion ever happens here: times are the laboratory's local wall-clock time.
+  // time-zone conversion ever happens here. Use the laboratory clock unless the field follows a
+  // time-zone selector on the same form.
 
   var DATE_FORMAT = "YYYY-MM-DD";
   var ISO_DATE = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/;
@@ -490,23 +491,30 @@
     return String(number).padStart(2, "0");
   }
 
-  function clockParts(zone) {
+  function clockParts(zone, requireZone) {
     var options = { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" };
+    if (requireZone && !zone) {
+      return [];
+    }
     try {
       return new Intl.DateTimeFormat("en-US", Object.assign({ timeZone: zone || undefined }, options)).formatToParts(new Date());
     } catch (error) {
-      return new Intl.DateTimeFormat("en-US", options).formatToParts(new Date());
+      return requireZone ? [] : new Intl.DateTimeFormat("en-US", options).formatToParts(new Date());
     }
   }
 
-  // The laboratory's wall clock now (the time zone Django parses naive input in).
-  function labClock(zone) {
+  // The current wall clock in the time zone Django parses naive input in.
+  function localClock(zone, requireZone) {
     var parts = {};
-    clockParts(zone).forEach(function (part) { parts[part.type] = part.value; });
-    return { date: parts.year + "-" + parts.month + "-" + parts.day, time: parts.hour + ":" + parts.minute, second: parts.second };
+    clockParts(zone, requireZone).forEach(function (part) { parts[part.type] = part.value; });
+    return parts.year ? { date: parts.year + "-" + parts.month + "-" + parts.day, time: parts.hour + ":" + parts.minute, second: parts.second } : null;
   }
 
-  function zoneLabel(zone) {
+  function zoneLabel(zone, collectionSite) {
+    var label = collectionSite ? "Collection site time" : "Laboratory time";
+    if (collectionSite && !zone) {
+      return "Choose a collection time zone.";
+    }
     try {
       var now = new Date();
       var short = new Intl.DateTimeFormat("en-US", { timeZone: zone, timeZoneName: "short" }).formatToParts(now)
@@ -516,9 +524,9 @@
       if (offset === "UTC") {
         offset = "UTC±00:00";
       }
-      return "Laboratory time, currently " + short + (offset.indexOf(short) === -1 ? " (" + offset + ")" : "");
+      return label + ", currently " + short + (offset.indexOf(short) === -1 ? " (" + offset + ")" : "");
     } catch (error) {
-      return "Laboratory time";
+      return collectionSite ? label + " (" + zone + ")" : label;
     }
   }
 
@@ -568,7 +576,9 @@
     var id = native.id || native.name;
     this.datetime = datetime;
     this.seconds = seconds;
-    this.zone = native.getAttribute("data-vr-time-zone") || "";
+    var zoneFieldName = native.getAttribute("data-vr-time-zone-field");
+    this.zoneField = zoneFieldName && native.form ? native.form.elements.namedItem(zoneFieldName) : null;
+    this.zone = this.zoneField ? this.zoneField.value : native.getAttribute("data-vr-time-zone") || "";
     this.min = native.getAttribute("min") || "";
     this.max = native.getAttribute("max") || "";
     this.format = format;
@@ -603,14 +613,26 @@
     button.disabled = native.disabled || native.readOnly;
 
     // Format and keys for assistive technology (the placeholder shows the format); a date-time
-    // field also states, visibly, that it is the laboratory's local time.
+    // field also states the time zone visibly.
     var hint = document.createElement("div");
     hint.className = datetime ? "form-text vr-date-hint" : "visually-hidden";
     hint.id = id + "_format";
     var keys = document.createElement("span");
     keys.className = "visually-hidden";
     keys.textContent = "Format " + format + (datetime ? ", 24-hour. " : ". ") + "Alt+Down opens the calendar. ";
-    hint.append(keys, datetime ? zoneLabel(this.zone) : "");
+    hint.append(keys);
+    if (datetime) {
+      var zoneHint = document.createElement("span");
+      zoneHint.textContent = zoneLabel(this.zone, this.zoneField);
+      hint.append(zoneHint);
+      if (this.zoneField) {
+        this.zoneField.addEventListener("change", function () {
+          self.close(false);
+          self.zone = self.zoneField.value;
+          zoneHint.textContent = zoneLabel(self.zone, true);
+        });
+      }
+    }
     var error = document.createElement("div");
     error.className = "invalid-feedback vr-date-error";
     error.id = id + "_format_error";
@@ -651,6 +673,10 @@
     });
     native.vrDateField = this;
   }
+
+  DateField.prototype.clock = function () {
+    return localClock(this.zone, Boolean(this.zoneField));
+  };
 
   DateField.prototype.isOpen = function () {
     return !!this.popover && !this.popover.hidden;
@@ -767,7 +793,6 @@
       label.textContent = "Time";
       var zone = document.createElement("span");
       zone.className = "vr-tz";
-      zone.textContent = zoneLabel(this.zone);
       row.append(label, time, zone);
       popover.append(row);
       time.addEventListener("keydown", function (event) {
@@ -778,6 +803,7 @@
       });
       time.addEventListener("change", function () { self.applyTime(false); });
       this.time = time;
+      this.popoverZone = zone;
     }
     var shortcuts = document.createElement("div");
     shortcuts.className = "vr-cal-shortcuts";
@@ -788,21 +814,26 @@
       return button;
     }
     if (this.datetime) {
-      shortcut("Now", "secondary", function () {
-        var now = labClock(self.zone);
-        self.set(now.date, now.time + (self.seconds ? ":" + now.second : ""));
-        self.close(true);
+      this.nowShortcut = shortcut("Now", "secondary", function () {
+        var now = self.clock();
+        if (now) {
+          self.set(now.date, now.time + (self.seconds ? ":" + now.second : ""));
+          self.close(true);
+        }
       });
-      shortcut("Today", "secondary", function () {
-        self.pickDate(labClock(self.zone).date, self.parts().time);
+      this.todayShortcut = shortcut("Today", "secondary", function () {
+        var now = self.clock();
+        if (now) {
+          self.pickDate(now.date, self.parts().time);
+        }
       });
     } else {
       shortcut("Today", "secondary", function () {
-        self.set(labClock(self.zone).date);
+        self.set(self.clock().date);
         self.close(true);
       });
       shortcut("Yesterday", "secondary", function () {
-        self.set(shiftDate(labClock(self.zone).date, -1));
+        self.set(shiftDate(self.clock().date, -1));
         self.close(true);
       });
     }
@@ -882,13 +913,15 @@
       this.buildPopover();
     }
     var parts = this.parts();
-    var today = labClock(this.zone).date;
+    var now = this.clock();
+    var today = now ? now.date : localClock("UTC").date;
     var shown = parts.date || today;
     this.pending = parts.date;
     this.calendar = new window.VanillaCalendarPro.Calendar(this.host, {
       firstWeekday: 0, // United States: weeks start on Sunday.
       locale: "en-US",
       dateToday: today,
+      disableToday: !now,
       dateMin: this.min ? this.min.slice(0, 10) : "1900-01-01",
       dateMax: this.max ? this.max.slice(0, 10) : "2099-12-31",
       selectedDates: parts.date ? [parts.date] : [],
@@ -910,6 +943,8 @@
     if (this.time) {
       this.time.value = parts.time;
       this.time.removeAttribute("aria-invalid");
+      this.popoverZone.textContent = zoneLabel(this.zone, this.zoneField);
+      this.nowShortcut.disabled = this.todayShortcut.disabled = !now;
     }
     this.popover.hidden = false;
     this.input.setAttribute("aria-expanded", "true");

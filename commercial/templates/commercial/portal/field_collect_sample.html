@@ -40,9 +40,7 @@
   {% else %}<p class="vr-muted">No containers declared.</p>{% endif %}
 {% endpanel %}
 {% if requested_tests or form.is_bound %}
-  {% form_page form=form cancel_url=cancel_url submit_label="Record collection" no_submit=requested_tests|yesno:",True" %}
-    {% fill note %}Laboratory time zone: {{ form.time_zone }}.{% endfill %}
-  {% endform_page %}
+  {% form_page form=form cancel_url=cancel_url submit_label="Record collection" no_submit=requested_tests|yesno:",True" note="Enter the local date and time at the sampling site." %}{% endform_page %}
 {% else %}
   {% form_actions cancel_url=cancel_url no_submit=True %}{% endform_actions %}
 {% endif %}

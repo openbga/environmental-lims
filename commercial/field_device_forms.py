@@ -10,7 +10,7 @@ from django.utils.dateparse import parse_datetime
 
 from receipt.forms import StyledForm
 
-from . import submissions
+from . import field_devices, submissions
 from .forms import DATETIME, FilterForm, SubmissionActionForm
 from .models import FieldDevice, SubmissionSample
 
@@ -88,6 +88,11 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
             }
         ),
     )
+    time_zone = forms.ChoiceField(
+        label="Collection time zone",
+        help_text="Choose the time zone where you collected the sample. Search by city or region.",
+        error_messages={"invalid_choice": "Choose a time zone from the list."},
+    )
     collection_started_at = CollectionLocalTimeField(widget=DATETIME)
     collected_at = CollectionLocalTimeField(widget=DATETIME)
     collector_name = forms.CharField(
@@ -99,6 +104,7 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
     )
 
     field_order = (
+        "time_zone",
         "collection_started_at",
         "collection_started_at_occurrence",
         "collected_at",
@@ -114,11 +120,19 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
     def __init__(self, *args, sample, submission, original=None, **kwargs):
         self.submission = submission
         self.original = original
+        lab_zone = timezone.get_default_timezone()
+        zones = field_devices.collection_time_zones()
+        default_zone = (
+            field_devices.historical_zone_key(original.get("time_zone"))
+            if original
+            else lab_zone.key
+        )
         super().__init__(
             *args,
             initial={
                 "expected_revision": submission.revision,
                 "delivery_id": uuid4,
+                "time_zone": default_zone,
                 "collector_name": sample.collector_name if sample else original["collector_name"],
                 "collection_location": sample.collection_location
                 if sample
@@ -135,8 +149,27 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
         else:
             # A form opened before deployment can still correct an invalid entry and resubmit.
             del self.fields["delivery_id"]
+        zone_field = self.fields["time_zone"]
+        locations = {name for name in zones if "/" in name and not name.startswith("Etc/")}
+        if default_zone in zones:
+            locations.add(default_zone)
+        other_locations = sorted((locations | {"UTC"}) - {lab_zone.key})
+        zone_field.choices = [
+            ("", "Choose a time zone"),
+            *(
+                (zone, zone.replace("_", " ").replace("/", " / "))
+                for zone in [lab_zone.key, *other_locations]
+            ),
+        ]
+        zone_name = self.add_prefix("time_zone")
+        # Already-open forms have no selector. Retain their earlier default for a delivery retry.
+        self._legacy_zone = self.is_bound and zone_name not in self.data
+        if self._legacy_zone:
+            self.data = self.data.copy()
+            self.data[zone_name] = default_zone
+        selected = self["time_zone"].value()
         self.time_zone = (
-            ZoneInfo(original["time_zone"]) if original else timezone.get_default_timezone()
+            ZoneInfo(selected) if selected and zone_field.valid_value(selected) else None
         )
         collection_type = original["collection_type"] if original else sample.collection_type
         if collection_type == "composite":
@@ -147,8 +180,10 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
             self.fields["collection_started_at"].required = False
         else:
             del self.fields["collection_started_at"]
+        for name in self._occurrence_labels.keys() & self.fields.keys():
+            self.fields[name].widget.attrs["data-vr-time-zone-field"] = zone_name
         self._occurrences = {}
-        if self.is_bound:
+        if self.is_bound and self.time_zone is not None:
             self._add_occurrence_fields()
 
     def _add_occurrence_fields(self):
@@ -164,16 +199,30 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
             if wall_time is None:
                 continue
             occurrences = _local_occurrences(wall_time, self.time_zone)
-            self._occurrences[name] = {instant.isoformat(): instant for instant in occurrences}
+            values = {
+                f"{self.time_zone.key} {instant.isoformat()}": instant for instant in occurrences
+            }
+            self._occurrences[name] = values
             if len(occurrences) == 2:
-                self.fields[f"{name}_occurrence"] = forms.ChoiceField(
+                choice_name = f"{name}_occurrence"
+                if self._legacy_zone:
+                    field_name = self.add_prefix(choice_name)
+                    legacy_value = self.data.get(field_name)
+                    if legacy_value in {instant.isoformat() for instant in occurrences}:
+                        self.data[field_name] = f"{self.time_zone.key} {legacy_value}"
+                self.fields[choice_name] = forms.ChoiceField(
                     label=label,
                     choices=[
-                        (instant.isoformat(), _occurrence_label(position, instant, self.time_zone))
-                        for position, instant in zip(("First", "Second"), occurrences, strict=True)
+                        (value, _occurrence_label(position, instant, self.time_zone))
+                        for position, (value, instant) in zip(
+                            ("First", "Second"), values.items(), strict=True
+                        )
                     ],
                     widget=forms.RadioSelect,
-                    help_text="This local time occurs twice. Select the actual occurrence.",
+                    help_text=(
+                        f"This local time occurs twice in {self.time_zone.key}. "
+                        "Select the actual occurrence."
+                    ),
                     error_messages={
                         "required": "Choose an occurrence for the time shown.",
                         "invalid_choice": "Choose an occurrence for the time shown.",
@@ -204,4 +253,6 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
                 data[name] = next(iter(occurrences.values()))
             elif selected := data.pop(f"{name}_occurrence", None):
                 data[name] = occurrences[selected]
+        if self._legacy_zone:
+            data["time_zone"] = None
         return data

@@ -1,7 +1,7 @@
 """A client records an actual collection on the original portal draft from a field browser."""
 
 import re
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs
 from uuid import UUID
 
@@ -9,7 +9,8 @@ import pytest
 from conftest import Lab
 from django.core.management import call_command
 from django.urls import reverse
-from helpers import field, local_input, sign_in
+from django.utils import timezone
+from helpers import field, local_input, pick, sign_in
 from playwright.sync_api import Page, Playwright, Route, expect
 
 from commercial import submissions
@@ -49,7 +50,7 @@ def test_record_collection_on_the_existing_portal_draft(page: Page, demo: Lab):
         containers=containers,
         client_sample_id=sample.client_sample_id,
         matrix=sample.matrix,
-        collection_type=sample.collection_type,
+        collection_type="composite",
         planned_collection_on=sample.planned_collection_on,
         collector_name=sample.collector_name,
         collection_location=sample.collection_location,
@@ -85,10 +86,21 @@ def test_record_collection_on_the_existing_portal_draft(page: Page, demo: Lab):
     expect(unspecified_preservation).to_contain_text("Preservative not stated")
     expect(plan.get_by_text("1 L amber glass", exact=True)).to_have_count(0)
 
-    collected_at = f"{local_input(timedelta(days=-1))[:10]}T08:45"
+    collection_zone = "America/Los_Angeles"
+    started_at = datetime(2025, 1, 15, 14, 15, tzinfo=UTC)
+    collected_at = datetime(2025, 1, 15, 16, 45, tzinfo=UTC)
     collector = "Example Field Sampler"
     location = "Synthetic Test Creek outfall 002"
-    field(dialog, "Collected at").fill(collected_at)
+    page.clock.set_fixed_time(datetime(2025, 1, 15, 7, 10, tzinfo=UTC))
+    pick(field(dialog, "Collection time zone"), collection_zone)
+    expect(dialog.get_by_text("Collection site time, currently PST", exact=False)).to_have_count(2)
+    collected_field = field(dialog, "Collected at")
+    collected_field.press("Alt+ArrowDown")
+    calendar = dialog.get_by_role("dialog", name="Choose a date and time")
+    calendar.get_by_role("button", name="Now", exact=True).click()
+    expect(collected_field).to_have_value("2025-01-14 23:10")
+    field(dialog, "Collection started at").fill("2025-01-15T06:15")
+    collected_field.fill("2025-01-15T08:45")
     field(dialog, "Collector").fill(collector)
     field(dialog, "Collection location").fill(location)
     dialog.get_by_role("button", name="Record collection", exact=True).click()
@@ -103,13 +115,21 @@ def test_record_collection_on_the_existing_portal_draft(page: Page, demo: Lab):
     expect(row.get_by_role("link", name=sample.client_sample_id, exact=True)).to_have_attribute(
         "href", sample_url
     )
-    expect(row).to_contain_text(collected_at.replace("T", " "))
+    expect(row).to_contain_text(timezone.localtime(collected_at).strftime("%Y-%m-%d %H:%M"))
     expect(row).to_contain_text(collector)
     expect(row).to_contain_text(location)
     assert set(sample.tests.all()) == set(tests)
     assert list(sample.containers.order_by("pk").values(*containers[0])) == containers
-    sample.refresh_from_db(fields=["field_notes"])
+    sample.refresh_from_db(fields=["field_notes", "collection_started_at", "collected_at"])
     assert sample.field_notes == field_notes
+    assert sample.collection_started_at == started_at
+    assert sample.collected_at == collected_at
+    event = AuditEvent.objects.get(
+        action="submission.sample_collected", object_id=str(submission.pk)
+    )
+    assert event.after["time_zone"] == collection_zone
+    assert event.after["collection_started_at"] == started_at.isoformat()
+    assert event.after["collected_at"] == collected_at.isoformat()
     assert not page.console_errors
 
 
@@ -160,6 +180,8 @@ def test_record_collection_after_lost_confirmation(
     location = "Synthetic Test Creek outfall 002"
     collected_field = field(dialog, "Collected at")
     location_field = field(dialog, "Collection location")
+    collection_zone = "America/Los_Angeles"
+    pick(field(dialog, "Collection time zone"), collection_zone)
     collected_field.fill(collected_at)
     location_field.fill(location)
 
@@ -191,6 +213,7 @@ def test_record_collection_after_lost_confirmation(
     assert first_status == 204
     assert first_headers["hx-redirect"] == planned_url
     assert parse_qs(first_payload)["delivery_id"] == [browser_delivery_id]
+    assert parse_qs(first_payload)["time_zone"] == [collection_zone]
     sample.refresh_from_db()
     recorded_at = sample.collected_at
     assert recorded_at is not None
@@ -258,7 +281,9 @@ def test_record_collection_with_server_delivery_id(page: Page, demo: Lab):
     expect(page.get_by_role("heading", name="Record collection", level=1)).to_be_visible()
     delivery_id = page.locator('input[type="hidden"][name="delivery_id"]').input_value()
     assert UUID(delivery_id).version == 4
-    field(page, "Collected at").fill(f"{local_input(timedelta(days=-1))[:10]}T08:45")
+    collection_zone = "America/Phoenix"
+    field(page, "Collection time zone").select_option(collection_zone)
+    field(page, "Collected at").fill("2025-01-15T08:45")
 
     with page.expect_request(
         lambda request: request.method == "POST" and request.url.endswith(collect_url)
@@ -266,8 +291,10 @@ def test_record_collection_with_server_delivery_id(page: Page, demo: Lab):
         page.get_by_role("button", name="Record collection", exact=True).click()
 
     assert parse_qs(request.value.post_data)["delivery_id"] == [delivery_id]
+    assert parse_qs(request.value.post_data)["time_zone"] == [collection_zone]
     expect(page).to_have_url(re.compile(f"{re.escape(planned_url)}$"))
     expect(page.get_by_text("Collection recorded.", exact=True)).to_be_visible()
     sample.refresh_from_db()
-    assert sample.collected_at is not None
-    assert FieldCollectionDelivery.objects.filter(delivery_id=delivery_id).exists()
+    assert sample.collected_at == datetime(2025, 1, 15, 15, 45, tzinfo=UTC)
+    delivery = FieldCollectionDelivery.objects.get(delivery_id=delivery_id)
+    assert delivery.event.after["time_zone"] == collection_zone

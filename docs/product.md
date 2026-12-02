@@ -708,10 +708,11 @@ their next visit from that browser. Clearing the browser cookie, letting it expi
 browser profile requires a separate registration. Staff can still find and revoke the old one.
 From an active registration, a client sampler working online can continue any of their client’s
 drafts by choosing a sample that has yet to be collected. They confirm who collected it, where,
-and when, including the start and end of a composite. Samplers enter times in the laboratory
-time zone and choose the applicable UTC offset if the clock showed a time twice.
-The actual time replaces the optional
-planned date on the same sample. Before recording collection, the sampler can read the sample’s
+and when, including the start and end of a composite. The collection form starts with the laboratory
+time zone. Samplers can select the site’s time zone and enter the times they observed there. If the clock showed a time twice, they choose
+the applicable UTC offset for each affected entry. The collection history retains the named
+zone alongside the recorded instants.
+The actual time replaces the optional planned date on the same sample. Before recording collection, the sampler can read the sample’s
 requested tests with their method versions and units, field notes, and declared container quantities
 and preservation. A missing preservation entry is shown as unspecified. Recording collection
 requires at least one requested test. If it is missing, the sampler can edit the draft sample
@@ -720,9 +721,10 @@ change history identifies the sampler and device. A changed draft needs a fresh 
 saving. Sending the declaration to the laboratory remains a separate portal action.
 If the online form loses confirmation, the sampler can resend the same entry from the same
 registered browser. The original collection and its draft revision are recorded once. A retry
-with different collection details is refused and retained with the original values for staff
-to compare in the submission history after the draft is sent. A browser that has been revoked
-cannot submit a retry. Offline records, offline expiry and enrollment for staff samplers are planned.
+with different details is refused, including a change of named zone that describes the same
+instant. Staff can compare both entries in the submission history after the draft is sent.
+A browser that has been revoked cannot submit a retry. Offline records, offline expiry and
+enrollment for staff samplers are planned.
 
 Delivery: an installable web app served by this application at its own path, sharing its
 accounts, roles, audit trail and deployment. It is the one place where the application works

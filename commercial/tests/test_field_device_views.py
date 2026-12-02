@@ -311,8 +311,10 @@ def test_composite_collection_uses_lab_local_times_and_returns_to_list(client, l
     assert response.status_code == 200
     assert "no-store" in response["Cache-Control"]
     assert b"No containers declared." in response.content
-    assert b"Laboratory time zone: America/Chicago." in response.content
-    assert b'data-vr-time-zone="America/Chicago"' in response.content
+    assert b"Enter the local date and time at the sampling site." in response.content
+    assert b"Collection time zone" in response.content
+    assert b'<option value="America/Chicago" selected' in response.content
+    assert response.content.count(b'data-vr-time-zone-field="time_zone"') == 2
     assert response.context["form"]["collection_started_at"].value() is None
     assert response.context["form"]["collected_at"].value() is None
     assert response.context["form"]["collector_name"].value() == planned.collector_name
@@ -336,6 +338,52 @@ def test_composite_collection_uses_lab_local_times_and_returns_to_list(client, l
     assert data["collection_location"].encode() in portal.content
 
 
+def test_collection_uses_selected_site_time_after_validation_error(client, lab, settings):
+    settings.TIME_ZONE = "America/Chicago"
+    draft = _submission(lab["a"], "SUB-001", "COC-001")
+    planned = _sample(draft, "Grab-1")
+    planned.tests.add(lab["tests"]["lead"])
+    device = _register_browser(client, lab["a"]["user"])
+    path = _collection_form_path(planned)
+    delivery_id = uuid4()
+    data = _collection_entries(
+        draft,
+        delivery_id=str(delivery_id),
+        time_zone="America/Phoenix",
+        collected_at="2025-07-06T09:15",
+    )
+    response = client.post(path, {**data, "collector_name": ""})
+    assert set(response.context["form"].errors) == {"collector_name"}
+    assert b'<option value="America/Phoenix" selected' in response.content
+    assert b'value="2025-07-06T09:15"' in response.content
+    assert not FieldCollectionDelivery.objects.exists()
+
+    # The explicit site choice persists even if the laboratory time zone changes.
+    settings.TIME_ZONE = "America/Denver"
+    assert client.post(path, data).status_code == 302
+    planned.refresh_from_db()
+    assert planned.collected_at == datetime(2025, 7, 6, 16, 15, tzinfo=UTC)
+    delivery = FieldCollectionDelivery.objects.get(device=device, delivery_id=delivery_id)
+    assert delivery.event.after["time_zone"] == "America/Phoenix"
+    assert b"Collection already recorded." in client.post(path, data, follow=True).content
+
+
+def test_collection_rejects_a_missing_selection_or_unknown_site_zone(client, lab):
+    draft = _submission(lab["a"], "SUB-001", "COC-001")
+    planned = _sample(draft, "Grab-1")
+    planned.tests.add(lab["tests"]["lead"])
+    _register_browser(client, lab["a"]["user"])
+    path = _collection_form_path(planned)
+
+    for zone in ("", "America/Invalid"):
+        response = client.post(path, _collection_entries(draft, time_zone=zone))
+        assert set(response.context["form"].errors) == {"time_zone"}
+        assert b'name="collected_at_occurrence"' not in response.content
+        assert b"Jordan Sampler" in response.content
+    planned.refresh_from_db()
+    assert planned.collected_at is None
+
+
 @pytest.mark.parametrize(("choice", "utc_hour"), [(0, 5), (1, 6)])
 def test_collection_can_record_either_occurrence_of_a_repeated_hour(
     client, lab, settings, choice, utc_hour
@@ -347,7 +395,7 @@ def test_collection_can_record_either_occurrence_of_a_repeated_hour(
     _register_browser(client, lab["a"]["user"])
     path = _collection_form_path(planned)
     assert b'name="collected_at_occurrence"' not in client.get(path).content
-    data = _collection_entries(draft, collected_at="2025-11-02T01:30")
+    data = _collection_entries(draft, time_zone="America/New_York", collected_at="2025-11-02T01:30")
 
     response = client.post(path, data)
     form = response.context["form"]
@@ -368,6 +416,9 @@ def test_collection_can_record_either_occurrence_of_a_repeated_hour(
     data[occurrence] = choices[choice][0]
     wrong_time = client.post(path, {**data, "collected_at": "2025-11-02T01:45"})
     assert occurrence in wrong_time.context["form"].errors
+    # Detroit's repeated hour has the same instants. A different zone still needs a new choice.
+    wrong_zone = client.post(path, {**data, "time_zone": "America/Detroit"})
+    assert occurrence in wrong_zone.context["form"].errors
     result = client.post(path, data)
     assert result.status_code == 302 and result.url == reverse("field:planned-samples")
     planned.refresh_from_db()
@@ -375,7 +426,7 @@ def test_collection_can_record_either_occurrence_of_a_repeated_hour(
 
 
 def test_composite_collection_compares_the_two_chosen_instants(client, lab, settings):
-    settings.TIME_ZONE = "America/New_York"
+    settings.TIME_ZONE = "America/Phoenix"
     draft = _submission(lab["a"], "SUB-001", "COC-001")
     planned = _sample(draft, "Composite-1", collection_type="composite")
     planned.tests.add(lab["tests"]["lead"])
@@ -383,6 +434,7 @@ def test_composite_collection_compares_the_two_chosen_instants(client, lab, sett
     path = _collection_form_path(planned)
     data = _collection_entries(
         draft,
+        time_zone="America/New_York",
         collection_started_at="2025-11-02T01:50",
         collected_at="2025-11-02T01:10",
     )
@@ -390,6 +442,7 @@ def test_composite_collection_compares_the_two_chosen_instants(client, lab, sett
     form = prompt.context["form"]
     assert b"Collection start occurrence" in prompt.content
     assert b"Collected time occurrence" in prompt.content
+    assert b"This local time occurs twice in America/New_York." in prompt.content
     start = "collection_started_at_occurrence"
     end = "collected_at_occurrence"
     assert set(form.errors) == {start, end}
@@ -408,7 +461,7 @@ def test_composite_collection_compares_the_two_chosen_instants(client, lab, sett
 
 
 def test_collection_refuses_a_nonexistent_local_time_and_keeps_the_entries(client, lab, settings):
-    settings.TIME_ZONE = "America/New_York"
+    settings.TIME_ZONE = "America/Phoenix"
     draft = _submission(lab["a"], "SUB-001", "COC-001")
     planned = _sample(draft, "Composite-1", collection_type="composite")
     planned.tests.add(lab["tests"]["lead"])
@@ -416,6 +469,7 @@ def test_collection_refuses_a_nonexistent_local_time_and_keeps_the_entries(clien
     path = _collection_form_path(planned)
     data = _collection_entries(
         draft,
+        time_zone="America/New_York",
         collection_started_at="2025-03-09T02:15",
         collected_at="2025-03-09T02:45",
     )
@@ -427,6 +481,7 @@ def test_collection_refuses_a_nonexistent_local_time_and_keeps_the_entries(clien
     assert form["collection_started_at"].value() == data["collection_started_at"]
     assert form["collected_at"].value() == data["collected_at"]
     assert form["collector_name"].value() == data["collector_name"]
+    assert b'<option value="America/New_York" selected' in response.content
     planned.refresh_from_db()
     assert planned.collection_started_at is None and planned.collected_at is None
 
@@ -598,9 +653,75 @@ def test_legacy_collection_form_can_correct_an_error_after_deployment(client, la
     invalid = client.post(path, {**entries, "collection_location": ""})
     assert "collection_location" in invalid.context["form"].errors
     assert b'name="delivery_id"' not in invalid.content
+    assert b'name="time_zone"' in invalid.content
     assert client.post(path, entries).status_code == 302
     sample.refresh_from_db()
     assert sample.collection_location == entries["collection_location"]
+
+
+@pytest.mark.parametrize(
+    ("historical_zone", "replay_confirmed"), [("-05", True), ("Unrecognized", False)]
+)
+def test_legacy_retry_checks_its_original_zone_after_lab_zone_changes(
+    client, lab, settings, historical_zone, replay_confirmed
+):
+    settings.TIME_ZONE = "Etc/GMT+5"
+    submission = _submission(lab["a"], "SUB-001", "COC-001")
+    sample = _sample(submission, "Grab-1")
+    sample.tests.add(lab["tests"]["lead"])
+    device = _register_browser(client, lab["a"]["user"])
+    path = _collection_form_path(sample)
+    delivery_id = uuid4()
+    data = _collection_entries(submission, delivery_id=str(delivery_id))
+    assert b'<option value="Etc/GMT+5" selected' in client.get(path).content
+    record_event = field_devices.record_event
+
+    def save_legacy_zone(**kwargs):
+        # Insert an event with the abbreviation Django wrote before the zone was selectable.
+        kwargs["after"]["time_zone"] = historical_zone
+        return record_event(**kwargs)
+
+    with patch.object(field_devices, "record_event", side_effect=save_legacy_zone):
+        assert client.post(path, data).status_code == 302
+
+    settings.TIME_ZONE = "America/Los_Angeles"
+    response = client.post(path, data, follow=True)
+    if replay_confirmed:
+        assert b"Collection already recorded." in response.content
+        invalid = client.post(path, {**data, "collection_location": ""})
+        assert set(invalid.context["form"].errors) == {"collection_location"}
+        assert b'<option value="Etc/GMT+5" selected' in invalid.content
+        site_zone = invalid.context["form"]["time_zone"].value()
+        corrected = client.post(path, {**data, "time_zone": site_zone}, follow=True)
+        assert b"Collection already recorded." in corrected.content
+    else:
+        assert set(response.context["form"].errors) == {"time_zone"}
+    sample.refresh_from_db()
+    event = FieldCollectionDelivery.objects.get(device=device, delivery_id=delivery_id).event
+    assert sample.collected_at == datetime(2025, 1, 6, 14, 15, tzinfo=UTC)
+    assert event.after["time_zone"] == historical_zone
+
+
+def test_legacy_collection_accepts_an_occurrence_chosen_before_deployment(client, lab, settings):
+    settings.TIME_ZONE = "America/New_York"
+    submission = _submission(lab["a"], "SUB-001", "COC-001")
+    sample = _sample(submission, "Grab-1")
+    sample.tests.add(lab["tests"]["lead"])
+    _register_browser(client, lab["a"]["user"])
+    path = _collection_form_path(sample)
+    data = _collection_entries(
+        submission,
+        delivery_id=str(uuid4()),
+        collected_at="2025-11-02T01:30",
+        collected_at_occurrence="2025-11-02T06:30:00+00:00",
+    )
+    response = client.post(path, {**data, "collection_location": ""})
+    form = response.context["form"]
+    assert set(form.errors) == {"collection_location"}
+    assert form["collected_at_occurrence"].value() == ("America/New_York 2025-11-02T06:30:00+00:00")
+    assert client.post(path, data).status_code == 302
+    sample.refresh_from_db()
+    assert sample.collected_at == datetime(2025, 11, 2, 6, 30, tzinfo=UTC)
 
 
 def test_retry_only_confirms_removed_sample_in_existing_owned_shipment(client, lab):

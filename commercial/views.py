@@ -374,6 +374,7 @@ def _field_delivery_comparisons(events, submission):
         ("submission_number", "Submission"),
         ("client_sample_id", "Client sample ID"),
         ("revision", "Draft revision when opened"),
+        ("time_zone", "Collection time zone"),
         ("collection_started_at", "Collection started at (UTC)"),
         ("collected_at", "Collected at (UTC)"),
         ("collector_name", "Collector"),
@@ -382,12 +383,17 @@ def _field_delivery_comparisons(events, submission):
     for event in conflicts:
         event.original_visible = int(event.before["submission_id"]) in visible
         original = event.before if event.original_visible else {}
+        context = {"client_sample_id"}
+        if event.after.get("time_zone") or original.get("time_zone"):
+            context.update(("time_zone", "collected_at"))
+            if event.after.get("collection_started_at") or original.get("collection_started_at"):
+                context.add("collection_started_at")
         event.delivery_rows = [
-            (label, original.get(key), event.after[key])
+            (label, original.get(key), event.after.get(key))
             for key, label in fields
-            if key == "client_sample_id"
-            or not event.original_visible
-            or original[key] != event.after[key]
+            if key in context
+            or (key != "time_zone" and not event.original_visible)
+            or original.get(key) != event.after.get(key)
         ]
 
 
@@ -405,7 +411,9 @@ def submission_detail(request, pk):
     events = list(history(submission))
     _field_delivery_comparisons(events, submission)
     for event in events:
-        if event.action == "submission.sample_received" and "snapshot" in event.after:
+        if event.action == "submission.sample_collected" and (zone := event.after.get("time_zone")):
+            event.detail = f"{event.after['client_sample_id']} · Collection time zone · {zone}"
+        elif event.action == "submission.sample_received" and "snapshot" in event.after:
             number = event.after["snapshot"]
             event.detail = f"{event.after['lab_id']} · Received against submitted version {number}"
             event.changes = [

@@ -226,8 +226,8 @@
       "title": "History",
       "paragraphs": [
         "Shows recorded events in oldest-first order. Each event identifies action, time, actor and any reason. Changes and their audit event save together. The timeline does not display every stored before-and-after value.",
-        "After a draft is sent, its history includes collection events recorded from a registered field browser. The actor identifies the signed-in account that entered the collection.",
-        "Field collection retry refused identifies a second delivery from a field browser that used the same identifier with different details. Compare Originally recorded with Refused retry for the client sample ID and each difference. Collection times include their UTC offsets. The original collection stays on record. If it belongs to another submission unavailable to intake staff, you see only the refused entry.",
+        "After a draft is sent, its history includes collection events recorded from a registered field browser. The actor identifies the signed-in account that entered the collection. The event shows the collection time zone when it was recorded.",
+        "Field collection retry refused identifies a second delivery from a field browser that used the same identifier with different details. Compare Originally recorded with Refused retry for the client sample ID and each difference. The comparison shows collection instants in UTC. A change of named time zone can explain a refused retry even when the two entries describe the same instant. The original collection stays on record. If it belongs to another submission unavailable to intake staff, you see only the refused entry.",
         "When intake changes a declared collection detail, the receipt entry identifies the lab sample ID and accepted version. Each changed field shows its declared and received values. The reason, receiving staff member and time are recorded together. Earlier receipts have only the history recorded at the time."
       ]
     }
