@@ -9,7 +9,7 @@ from django.utils import timezone
 from catalog.models import TestDefinition
 from core.lookups import RemoteSelect
 from core.widgets import ListOrOtherField
-from receipt.forms import StyledForm
+from receipt.forms import OrderSampleForm, StyledForm
 from receipt.models import Client, Project, Sample
 from receipt.vocabulary import CONTAINER_TYPES, PRESERVATIVES
 from receipt.widgets import RequestedTestsField
@@ -528,6 +528,49 @@ class SubmissionSampleForm(StyledForm, forms.ModelForm):
                     "Remove them or correct the matrix. Your selections were kept.",
                 )
         return data
+
+
+class DeclaredCollectionTimeField(forms.DateTimeField):
+    """An unchanged local picker value retains the declaration's exact instant and offset."""
+
+    def to_python(self, value):
+        if self.initial is not None and isinstance(value, str):
+            local = timezone.localtime(self.initial)
+            displayed = local.strftime("%Y-%m-%dT%H:%M:%S")
+            # A native datetime-local control omits :00 when the seconds are zero.
+            if value == displayed or (local.second == 0 and value == displayed[:-3]):
+                return self.initial
+        return super().to_python(value)
+
+
+class ExpectedSampleReceiptForm(OrderSampleForm):
+    declaration_change_reason = forms.CharField(
+        label="Reason for changing declared details",
+        required=False,
+        max_length=4000,
+        widget=forms.Textarea(attrs={"rows": 2}),
+        help_text=(
+            "Required when you change a client-declared sample ID, matrix, source, sample type, "
+            "collection type, time, collector or location. Staff can read the reason in the "
+            "submission history."
+        ),
+    )
+
+    class Meta(OrderSampleForm.Meta):
+        field_classes = {
+            name: DeclaredCollectionTimeField for name in ("collection_started_at", "collected_at")
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in ("collection_started_at", "collected_at"):
+            field = self.fields[name]
+            field.initial = self.initial.get(name)
+            field.widget.format = "%Y-%m-%dT%H:%M:%S"
+            field.widget.attrs["step"] = "1"
+            if field.initial:
+                declared = timezone.localtime(field.initial).isoformat(sep=" ")
+                field.help_text = f"{field.help_text} Declared {declared}.".strip()
 
 
 class SubmissionContainerForm(StyledForm, forms.Form):

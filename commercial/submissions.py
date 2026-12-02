@@ -4,6 +4,8 @@ A submission is declared intent, frozen as a snapshot at each submit. Accepting 
 in lab intake; it never records receipt. Samples are received by `receive_expected_sample`, which
 runs the normal receipt service with values entered by the receiving user."""
 
+from datetime import UTC, datetime
+
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
@@ -303,9 +305,12 @@ def _snapshot_data(submission):
                 "client_sample_id": sample.client_sample_id,
                 "matrix": sample.matrix,
                 "matrix_label": sample.get_matrix_display(),
+                "source_type": sample.source_type,
                 "source_label": sample.get_source_type_display(),
+                "sample_type": sample.sample_type,
                 "sample_type_label": sample.get_sample_type_display(),
                 "collection_type": sample.collection_type,
+                "collection_type_label": sample.get_collection_type_display(),
                 "collection_started_at": when(sample.collection_started_at),
                 "collected_at": when(sample.collected_at),
                 "planned_collection_on": sample.planned_collection_on.isoformat()
@@ -471,23 +476,112 @@ def accept_submission(*, actor, submission_id, snapshot_number):
     return submission
 
 
+# Collection facts supplied by the sampler. Tests, containers and field notes are reviewed
+# separately from these facts at intake. Order matches the receipt form.
+COLLECTION_FIELDS = {
+    "client_sample_id": "Client sample ID",
+    "sample_type": "Sample type",
+    "matrix": "Matrix",
+    "source_type": "Sample source",
+    "collection_type": "Collection type",
+    "collection_started_at": "Composite started at",
+    "collected_at": "Collected / composite ended at",
+    "collector_name": "Collector name",
+    "collection_location": "Collection location",
+}
+CHOICE_LABELS = {
+    "matrix": "matrix_label",
+    "source_type": "source_label",
+    "sample_type": "sample_type_label",
+    "collection_type": "collection_type_label",
+}
+
+
+def _accepted_sample_declaration(submission, expected):
+    snapshot = submission.snapshots.filter(outcome=SubmissionSnapshot.Outcome.ACCEPTED).last()
+    samples = snapshot.data["samples"] if snapshot else []
+    for row in samples:
+        if row.get("id") == expected.pk:
+            return snapshot, row
+    raise ValidationError("The expected sample could not be matched to its accepted declaration.")
+
+
+def _collection_time_difference(declared, received):
+    if isinstance(declared, dict):
+        declared = declared.get("iso") or declared.get("display")
+    if not declared:
+        return None
+    local = timezone.localtime(received) if received else None
+    if local:
+        try:
+            original = datetime.fromisoformat(declared)
+        except ValueError:
+            # Older versions retained a lab-local display time with its zone abbreviation.
+            if declared == local.strftime("%Y-%m-%d %H:%M %Z"):
+                return None
+        else:
+            if timezone.is_aware(original) and original.astimezone(UTC) == local.astimezone(UTC):
+                return None
+    return declared, local.isoformat() if local else ""
+
+
+def _collection_differences(declaration, sample):
+    changes = []
+    for field, label in COLLECTION_FIELDS.items():
+        original = declaration.get(field)
+        received = getattr(sample, field)
+        if field in ("collection_started_at", "collected_at"):
+            difference = _collection_time_difference(original, received)
+            if difference is None:
+                continue
+            original, received = difference
+        elif field in CHOICE_LABELS:
+            display = getattr(sample, f"get_{field}_display")()
+            frozen_label = declaration.get(CHOICE_LABELS[field])
+            if original is None:  # Existing snapshots only recorded source and sample type labels.
+                original, received = frozen_label, display
+            if not original or original == received:
+                continue
+            choices = dict(Sample._meta.get_field(field).flatchoices)
+            original, received = frozen_label or choices.get(original, original), display
+        elif not original or original == received:
+            continue
+        changes.append({"field": field, "label": label, "declared": original, "received": received})
+    return changes
+
+
 @transaction.atomic
-def receive_expected_sample(*, actor, submission_sample_id, expected_revision, **data):
-    """Receive one expected sample through the normal receipt service. Everything recorded at
-    receipt comes from `data` as entered by the receiving user, never from the client's claims."""
+def receive_expected_sample(
+    *, actor, submission_sample_id, expected_revision, declaration_change_reason="", **data
+):
+    """Receive the custodian's entries and attribute changes to the accepted declaration."""
     require_role(actor, *INTAKE_ROLES)
-    expected = SubmissionSample.objects.select_for_update().get(pk=submission_sample_id)
-    submission = Submission.objects.get(pk=expected.submission_id)
+    submission = Submission.objects.select_for_update(of=("self",)).get(
+        samples__pk=submission_sample_id
+    )
     if submission.status != Submission.Status.ACCEPTED or submission.order_id is None:
         raise ValidationError("This submission has not been accepted into intake.")
+    expected = submission.samples.select_for_update().get(pk=submission_sample_id)
     if expected.sample_id is not None:
         raise ValidationError("This expected sample has already been received.")
+    reason = (declaration_change_reason or "").strip()
+    if len(reason) > 4000:
+        raise ValidationError({"declaration_change_reason": "Enter at most 4,000 characters."})
+    accepted, declaration = _accepted_sample_declaration(submission, expected)
     sample = receipt.receive_order_sample(
         actor=actor,
         order_id=submission.order_id,
         expected_revision=expected_revision,
         **data,
     )
+    # Compare the values actually saved, including receipt defaults and normalized fields.
+    # A missing reason rolls the receipt, custody event and order revision back together.
+    changes = _collection_differences(declaration, sample)
+    if changes and not reason:
+        fields = ", ".join(change["label"] for change in changes)
+        raise ValidationError(
+            {"declaration_change_reason": f"Explain the changes to the declared fields ({fields})."}
+        )
     expected.sample = sample
     expected.save(update_fields=["sample"])
     record_event(
@@ -498,7 +592,10 @@ def receive_expected_sample(*, actor, submission_sample_id, expected_revision, *
             "submission_sample": expected.pk,
             "sample_id": str(sample.pk),
             "lab_id": sample.lab_id,
+            "snapshot": accepted.number,
+            "declaration_changes": changes,
         },
+        reason=reason,
     )
     return sample
 

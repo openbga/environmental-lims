@@ -60,6 +60,10 @@ The same list is shown in the application under What's new.
 
   On a calibration record, staff can see the recovery assessment recorded for each result revision’s selected verification. Filter for failures and select a sample ID to inspect the original evidence, including an observation that was later corrected.
 
+- **Changed:** Record why collection details changed at receipt (2026-12-01, Client submissions)
+
+  When a sample arrives with collection details that differ from the client’s declaration, intake staff record the reason. The submission history shows the declared and received values, the accepted version and who received the sample.
+
 ## November 2026 (2026-11-11 to 2026-11-27)
 
 ### High impact

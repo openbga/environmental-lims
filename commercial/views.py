@@ -10,10 +10,11 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.roles import has_role
-from receipt.forms import ContainerFormSet, OrderSampleForm
+from receipt.forms import ContainerFormSet
 
 from . import pricing, quotes, submissions
 from .forms import (
+    ExpectedSampleReceiptForm,
     PriceListFilter,
     PriceListForm,
     QuoteCreateForm,
@@ -368,6 +369,15 @@ def submission_detail(request, pk):
     is_latest = snap.number == snaps[-1].number
     awaiting = submission.status == Submission.Status.SUBMITTED and is_latest
     expected = list(submission.samples.select_related("sample"))
+    events = list(history(submission))
+    for event in events:
+        if event.action == "submission.sample_received" and "snapshot" in event.after:
+            number = event.after["snapshot"]
+            event.detail = f"{event.after['lab_id']} · Received against submitted version {number}"
+            event.changes = [
+                (change["label"], change["declared"], change["received"])
+                for change in event.after.get("declaration_changes", [])
+            ]
     return render(
         request,
         "commercial/submission_detail.html",
@@ -380,7 +390,7 @@ def submission_detail(request, pk):
             "is_latest": is_latest,
             "awaiting": awaiting,
             "expected": expected,
-            "history": history(submission),
+            "history": events,
             "reason_form": ReasonForm(initial={"expected_revision": submission.revision}),
             "none_received": not any(e.sample_id for e in expected),
             "accept_form": ReviewActionForm(initial={"snapshot_number": snap.number}),
@@ -469,7 +479,7 @@ def submission_receive(request, pk, sample_pk):
         return redirect("receipt:sample-detail", pk=expected.sample_id)
     order = submission.order
     initial, container_rows = submissions.prefill_receipt(expected)
-    form = OrderSampleForm(
+    form = ExpectedSampleReceiptForm(
         request.POST or None, initial={**initial, "expected_revision": order.revision}
     )
     containers = ContainerFormSet(

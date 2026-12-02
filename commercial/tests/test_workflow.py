@@ -1,6 +1,6 @@
 """One server-side journey through the real views, plus the access boundaries between roles."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -143,7 +143,8 @@ def test_quote_to_submission_to_physical_receipt(client, lab):
     assert response.status_code == 302 and submission.quote == quote
     add = reverse("client_commercial:sample-create", args=[submission.pk])
     assert cl.get(add).status_code == 200
-    collected = timezone.now() - timedelta(hours=4)
+    # The later occurrence of a repeated local time, with subsecond precision.
+    collected = datetime.fromisoformat("2024-11-03T01:30:47.123456-05:00")
     response = cl.post(
         add,
         {
@@ -151,7 +152,7 @@ def test_quote_to_submission_to_physical_receipt(client, lab):
             "client_sample_id": "OF001-0001",
             "matrix": "water",
             "collection_type": "grab",
-            "collected_at": local(collected),
+            "collected_at": collected.isoformat(),
             "collector_name": "J. Sampler",
             "collection_location": "Outfall 001 sampling port",
             "tests": [t["lead"].pk],
@@ -188,42 +189,56 @@ def test_quote_to_submission_to_physical_receipt(client, lab):
     assert "OF001-0001" in page and "Declared by the client" in page
     order = submission.order
     received = timezone.now() - timedelta(minutes=10)
-    response = cu.post(
-        receive,
-        {
-            "expected_revision": order.revision,
-            "client_sample_id": "OF001-0001",
-            "matrix": "water",
-            "collection_type": "grab",
-            "collected_at": local(collected),
-            "collector_name": "J. Sampler",
-            "collection_location": "Outfall 001 sampling port",
-            "received_at": local(received),
-            "cooler_temperature": "5.4",
-            "coolant": "wet_ice",
-            "temperature_instrument": "IR-12",
-            "seal_condition": "Intact",
-            "preservation_check": "pH < 2",
-            "disposition": "proceed",
-            "current_location": "Walk-in cooler 1",
-            "tests": [t["lead"].pk],
-            "relinquished_by": "Courier driver",
-            **formset(
-                "containers",
-                [
-                    {"description": "250 mL HDPE", "condition": "Intact"},
-                    {"description": "250 mL HDPE", "condition": "Intact"},
-                ],
-            ),
-        },
-    )
+    received_time = timezone.localtime(collected).strftime("%Y-%m-%dT%H:%M:%S")
+    assert received_time in page
+    arrival = {
+        "expected_revision": order.revision,
+        "client_sample_id": "OF001-0001",
+        "matrix": "water",
+        "collection_type": "grab",
+        "collected_at": received_time,
+        "collector_name": "Example Collector",
+        "collection_location": "Outfall 001 sampling port",
+        "received_at": local(received),
+        "cooler_temperature": "5.4",
+        "coolant": "wet_ice",
+        "temperature_instrument": "IR-12",
+        "seal_condition": "Intact",
+        "preservation_check": "pH < 2",
+        "disposition": "proceed",
+        "current_location": "Walk-in cooler 1",
+        "tests": [t["lead"].pk],
+        "relinquished_by": "Courier driver",
+        **formset(
+            "containers",
+            [
+                {"description": "250 mL HDPE", "condition": "Intact"},
+                {"description": "250 mL HDPE", "condition": "Intact"},
+            ],
+        ),
+    }
+    refused = cu.post(receive, arrival)
+    assert refused.status_code == 200
+    assert "declaration_change_reason" in refused.context["form"].errors
+    assert refused.context["form"]["collector_name"].value() == "Example Collector"
+    assert not Sample.objects.exists()
+    reason = "Signed field sheet identifies the collector."
+    response = cu.post(receive, {**arrival, "declaration_change_reason": reason})
     assert response.status_code == 302, problems(response)
     expected.refresh_from_db()
     sample = Sample.objects.get()
     assert expected.sample == sample and sample.received_by == lab["custodian"]
     assert sample.cooler_temperature == Decimal("5.4") and sample.containers.count() == 2
+    assert sample.collected_at == collected
+    staff_page = cu.get(review).content.decode()
+    assert "Received against submitted version 1" in staff_page
+    assert "J. Sampler</del>" in staff_page and "Example Collector" in staff_page
+    assert reason in staff_page
+
     # A repeated visit goes to the sample, never receives twice.
     assert cu.get(receive).status_code == 302
+    portal_page = login(client, lab["a"]["user"]).get(detail_url).content.decode()
+    assert reason not in portal_page and "Example Collector" not in portal_page
 
 
 def test_isolation_between_clients_and_roles(client, lab, price_list):

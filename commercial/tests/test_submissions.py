@@ -1,5 +1,5 @@
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 import pytest
@@ -9,7 +9,7 @@ from django.utils import timezone
 from commercial import submissions
 from commercial.models import Submission
 from core.models import AuditEvent
-from receipt.models import Order, Sample
+from receipt.models import CustodyEvent, Order, Sample
 
 from .conftest import CONTAINERS, sample_data
 
@@ -187,6 +187,7 @@ def receipt_data(lab, **overrides):
         collection_started_at=None,
         client_sample_id="OF001-0001",
         collector_name="Lab-verified collector",
+        declaration_change_reason="Checked collector and collection time against the signed sheet.",
         collection_location="Outfall 001 sampling port",
         collected_at=timezone.now() - timedelta(hours=3),
         received_at=received,
@@ -246,6 +247,137 @@ def test_physical_receipt_uses_receiver_entries_and_links_once(lab):
             **receipt_data(lab),
         )
     assert Sample.objects.count() == 1
+
+
+@pytest.mark.parametrize("legacy", [False, True])
+def test_changed_collection_facts_require_an_attributed_reason_in_the_receipt_transaction(
+    lab, legacy, monkeypatch
+):
+    sub = draft(lab)
+    declared_end = datetime.fromisoformat("2020-11-01T01:30:00.123456-05:00")
+    expected = add_sample(
+        lab,
+        sub,
+        source_type="groundwater",
+        sample_type="field_duplicate",
+        collection_type="composite",
+        collection_started_at=declared_end.astimezone(UTC) - timedelta(hours=2),
+        collected_at=declared_end,
+    )
+    if legacy:
+        # Recreate the stored representation before source and sample type had stable keys.
+        snapshot_data = submissions._snapshot_data
+
+        def legacy_data(submission):
+            data = snapshot_data(submission)
+            sample = data["samples"][0]
+            del sample["source_type"], sample["sample_type"], sample["collection_type_label"]
+            return data
+
+        monkeypatch.setattr(submissions, "_snapshot_data", legacy_data)
+    submit(lab, sub)
+    submissions.return_submission(
+        actor=lab["pm"], submission_id=sub.pk, snapshot_number=1, reason="Confirm the declaration."
+    )
+    submit(lab, sub)
+    sub = submissions.accept_submission(actor=lab["pm"], submission_id=sub.pk, snapshot_number=2)
+    accepted = sub.snapshots.get(number=2)
+    original = accepted.data
+    data = receipt_data(
+        lab,
+        client_sample_id="REVISED-001",
+        matrix="soil",
+        source_type="",
+        sample_type="sample",
+        collection_type="grab",
+        collection_started_at=None,
+        # The same wall-clock time one hour earlier at the fall DST transition.
+        collected_at=datetime.fromisoformat("2020-11-01T01:30:00.123456-04:00"),
+        collection_location="Synthetic soil plot",
+        tests=[lab["tests"]["soil_lead"]],
+        disposition_note="Shipment inspected.",
+        declaration_change_reason="  ",
+    )
+    receipt = dict(
+        actor=lab["custodian"],
+        submission_sample_id=expected.pk,
+        expected_revision=sub.order.revision,
+    )
+    with pytest.raises(ValidationError) as error:
+        submissions.receive_expected_sample(**receipt, **data)
+    message = error.value.message_dict["declaration_change_reason"][0]
+    assert "Client sample ID" in message and "Sample source" in message
+    assert "Composite started at" in message and "Collected / composite ended at" in message
+    sub.order.refresh_from_db()
+    expected.refresh_from_db()
+    assert sub.order.revision == receipt["expected_revision"] and expected.sample_id is None
+    assert not Sample.objects.exists() and not CustodyEvent.objects.exists()
+    assert not AuditEvent.objects.filter(
+        action__in=("sample.received", "submission.sample_received")
+    ).exists()
+
+    data["declaration_change_reason"] = "  Reconciled with the signed field record.  "
+    sample = submissions.receive_expected_sample(**receipt, **data)
+    event = AuditEvent.objects.get(action="submission.sample_received", object_id=str(sub.pk))
+    assert (
+        event.actor == lab["custodian"]
+        and event.reason == "Reconciled with the signed field record."
+    )
+    assert event.after["sample_id"] == str(sample.pk) and event.after["snapshot"] == 2
+    diffs = {d["field"]: (d["declared"], d["received"]) for d in event.after["declaration_changes"]}
+    assert set(diffs) == {
+        "client_sample_id",
+        "matrix",
+        "source_type",
+        "sample_type",
+        "collection_type",
+        "collection_started_at",
+        "collected_at",
+        "collector_name",
+        "collection_location",
+    }
+    assert diffs["client_sample_id"] == ("OF001-0001", "REVISED-001")
+    assert diffs["source_type"] == ("Groundwater", "")
+    assert diffs["sample_type"] == ("Field duplicate", "Field sample")
+    assert diffs["matrix"] == ("Water", "Soil") and diffs["collection_type"] == (
+        "Composite",
+        "Grab",
+    )
+    assert diffs["collection_started_at"][1] == ""
+    assert datetime.fromisoformat(diffs["collected_at"][0]) == declared_end
+    assert datetime.fromisoformat(diffs["collected_at"][1]) == sample.collected_at
+    accepted.refresh_from_db()
+    assert accepted.data == original
+    assert sample.disposition_note == "Shipment inspected." and sample.discrepancy == ""
+
+
+def test_equivalent_instants_and_completing_missing_facts_allow_receipt(lab):
+    sub = draft(lab)
+    started = datetime.fromisoformat("2020-11-01T01:30:00.123456-04:00")
+    ended = datetime.fromisoformat("2020-11-01T01:30:00.123456-05:00")
+    expected = add_sample(
+        lab, sub, collection_type="composite", collection_started_at=started, collected_at=ended
+    )
+    submit(lab, sub)
+    sub = submissions.accept_submission(actor=lab["pm"], submission_id=sub.pk, snapshot_number=1)
+    sample = submissions.receive_expected_sample(
+        actor=lab["custodian"],
+        submission_sample_id=expected.pk,
+        expected_revision=sub.order.revision,
+        **receipt_data(
+            lab,
+            source_type="surface_water",
+            collection_type="composite",
+            collection_started_at=started.astimezone(UTC),
+            collected_at=ended.astimezone(UTC),
+            collector_name=expected.collector_name,
+            declaration_change_reason="",
+        ),
+    )
+    event = AuditEvent.objects.get(action="submission.sample_received")
+    assert event.after["declaration_changes"] == [] and event.reason == ""
+    assert sample.source_type == "surface_water"
+    assert sample.collected_at == ended and sample.collection_started_at == started
 
 
 def test_receipt_is_refused_before_acceptance_and_on_stale_order(lab):
