@@ -227,6 +227,7 @@
       "paragraphs": [
         "Shows recorded events in oldest-first order. Each event identifies action, time, actor and any reason. Changes and their audit event save together. The timeline does not display every stored before-and-after value.",
         "After a draft is sent, its history includes collection events recorded from a registered field browser. The actor identifies the signed-in account that entered the collection.",
+        "Field collection retry refused identifies a second delivery from a field browser that used the same identifier with different details. Compare Originally recorded with Refused retry for the client sample ID and each difference. Collection times include their UTC offsets. The original collection stays on record. If it belongs to another submission unavailable to intake staff, you see only the refused entry.",
         "When intake changes a declared collection detail, the receipt entry identifies the lab sample ID and accepted version. Each changed field shows its declared and received values. The reason, receiving staff member and time are recorded together. Earlier receipts have only the history recorded at the time."
       ]
     }
@@ -245,6 +246,8 @@
     "receipt/services.py",
     "commercial/templates/commercial/submission_detail.html",
     "commercial/templates/commercial/_snapshot.html",
+    "commercial/templates/commercial/_field_delivery_comparison.html",
+    "commercial/tests/test_field_delivery_history.py",
     "templates/includes/history_panel.html",
     "commercial/tests/test_submissions.py",
     "commercial/tests/test_cancellation.py",

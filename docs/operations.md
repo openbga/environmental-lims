@@ -446,6 +446,11 @@ new evidence or enforce its selected-check and contributor gates. Do not review 
 calibration-linked work on older code. Restore a compatible release to inspect and use it.
 Normal deployment does not reseed the demonstration.
 
+Keep the additive `commercial.0014_field_collection_delivery` table during code rollback. It
+links each retry identifier from a registered field browser to its original audit event.
+Reversing the migration refuses once it contains a delivery. Older code can record new
+collections but cannot confirm a resend of a saved form. Resume retries on a compatible release.
+
 **Data loss or corruption.** Recover into a new database; never overwrite or discard the
 current one.
 

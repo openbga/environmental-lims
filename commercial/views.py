@@ -13,6 +13,7 @@ from accounts.roles import has_role
 from receipt.forms import ContainerFormSet
 
 from . import pricing, quotes, submissions
+from .field_devices import COLLECTION_DELIVERY_CONFLICT
 from .forms import (
     ExpectedSampleReceiptForm,
     PriceListFilter,
@@ -358,6 +359,38 @@ def _staff_submission(pk):
     )
 
 
+def _field_delivery_comparisons(events, submission):
+    conflicts = [event for event in events if event.action == COLLECTION_DELIVERY_CONFLICT]
+    # A device can reuse an identifier across shipments. A conflict on a sent shipment
+    # must not publish collection details belonging to another, still-private draft.
+    original_ids = {int(event.before["submission_id"]) for event in conflicts}
+    visible = {submission.pk}
+    visible.update(
+        Submission.objects.filter(pk__in=original_ids - visible, client_id=submission.client_id)
+        .exclude(status=Submission.Status.DRAFT)
+        .values_list("pk", flat=True)
+    )
+    fields = [
+        ("submission_number", "Submission"),
+        ("client_sample_id", "Client sample ID"),
+        ("revision", "Draft revision when opened"),
+        ("collection_started_at", "Collection started at (UTC)"),
+        ("collected_at", "Collected at (UTC)"),
+        ("collector_name", "Collector"),
+        ("collection_location", "Collection location"),
+    ]
+    for event in conflicts:
+        event.original_visible = int(event.before["submission_id"]) in visible
+        original = event.before if event.original_visible else {}
+        event.delivery_rows = [
+            (label, original.get(key), event.after[key])
+            for key, label in fields
+            if key == "client_sample_id"
+            or not event.original_visible
+            or original[key] != event.after[key]
+        ]
+
+
 @staff_role_required(*INTAKE_ROLES)
 def submission_detail(request, pk):
     submission = _staff_submission(pk)
@@ -370,6 +403,7 @@ def submission_detail(request, pk):
     awaiting = submission.status == Submission.Status.SUBMITTED and is_latest
     expected = list(submission.samples.select_related("sample"))
     events = list(history(submission))
+    _field_delivery_comparisons(events, submission)
     for event in events:
         if event.action == "submission.sample_received" and "snapshot" in event.after:
             number = event.after["snapshot"]

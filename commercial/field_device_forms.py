@@ -1,6 +1,8 @@
 """Forms for client field devices and the intake register."""
 
 from datetime import UTC
+from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from django import forms
 from django.utils import timezone
@@ -75,6 +77,17 @@ def _occurrence_label(position, instant, zone):
 
 
 class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
+    delivery_id = forms.UUIDField(
+        required=False,
+        widget=forms.HiddenInput(
+            attrs={
+                "data-vr-unconfirmed-message": (
+                    "Your confirmation did not arrive. Check the connection and select "
+                    "Record collection again with the same details."
+                )
+            }
+        ),
+    )
     collection_started_at = CollectionLocalTimeField(widget=DATETIME)
     collected_at = CollectionLocalTimeField(widget=DATETIME)
     collector_name = forms.CharField(
@@ -98,22 +111,42 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
         "collected_at": "Collected time occurrence",
     }
 
-    def __init__(self, *args, sample, **kwargs):
-        self.submission = sample.submission
+    def __init__(self, *args, sample, submission, original=None, **kwargs):
+        self.submission = submission
+        self.original = original
         super().__init__(
             *args,
             initial={
-                "expected_revision": sample.submission.revision,
-                "collector_name": sample.collector_name,
-                "collection_location": sample.collection_location,
+                "expected_revision": submission.revision,
+                "delivery_id": uuid4,
+                "collector_name": sample.collector_name if sample else original["collector_name"],
+                "collection_location": sample.collection_location
+                if sample
+                else original["collection_location"],
             },
             **kwargs,
         )
-        if sample.collection_type == "composite":
+        # Keep the initial server UUID for browsers without JS. Validation responses already
+        # carry the submitted identifier, including when the sampler must choose a UTC offset.
+        if not self.is_bound:
+            self.fields["delivery_id"].widget.attrs["data-vr-new-uuid"] = ""
+        elif "delivery_id" in self.data:
+            self.fields["delivery_id"].required = True
+        else:
+            # A form opened before deployment can still correct an invalid entry and resubmit.
+            del self.fields["delivery_id"]
+        self.time_zone = (
+            ZoneInfo(original["time_zone"]) if original else timezone.get_default_timezone()
+        )
+        collection_type = original["collection_type"] if original else sample.collection_type
+        if collection_type == "composite":
+            self.fields["collection_started_at"].required = original is None
             self.fields["collected_at"].help_text = "Enter when the composite collection ended."
+        elif self.is_bound and self.data.get("collection_started_at"):
+            # Keep a supplied start for server validation, even on a grab sample.
+            self.fields["collection_started_at"].required = False
         else:
             del self.fields["collection_started_at"]
-        self.time_zone = timezone.get_default_timezone()
         self._occurrences = {}
         if self.is_bound:
             self._add_occurrence_fields()
@@ -150,7 +183,13 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
 
     def clean(self):
         data = super().clean()
-        if (revision := data.get("expected_revision")) is not None:
+        # Report stale drafts alongside inline errors. Valid entries are checked under the
+        # submission lock, where a concurrent first delivery can also be recognized.
+        if (
+            self.errors
+            and not self.original
+            and (revision := data.get("expected_revision")) is not None
+        ):
             try:
                 submissions.check_revision(self.submission, revision)
             except forms.ValidationError as exc:

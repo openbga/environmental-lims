@@ -56,6 +56,21 @@ class FieldDevice(models.Model):
         return self.name
 
 
+class FieldCollectionDelivery(models.Model):
+    """Link a registered device's delivery identifier to the collection it recorded."""
+
+    device = models.ForeignKey(FieldDevice, on_delete=models.PROTECT)
+    delivery_id = models.UUIDField()
+    event = models.OneToOneField("core.AuditEvent", on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["device", "delivery_id"], name="field_collection_delivery_unique"
+            )
+        ]
+
+
 class PriceList(models.Model):
     name = models.CharField(max_length=120, unique=True)
     description = models.TextField(blank=True)

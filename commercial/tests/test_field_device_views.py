@@ -10,7 +10,7 @@ from django.urls import reverse
 
 from commercial import field_devices
 from commercial.field_device_views import BROWSER_COOKIE, BROWSER_COOKIE_MAX_AGE
-from commercial.models import FieldDevice, Submission, SubmissionSample
+from commercial.models import FieldCollectionDelivery, FieldDevice, Submission, SubmissionSample
 
 from .conftest import make_user
 
@@ -546,6 +546,92 @@ def test_collection_refuses_another_clients_sample_and_revoked_or_unregistered_b
     assert client.post(own_path, _collection_entries(own))["Location"] == registration
     own_sample.refresh_from_db()
     assert own_sample.collected_at is None
+
+
+def test_retry_uses_original_collection_type_time_zone_and_registration(client, lab, settings):
+    settings.TIME_ZONE = "America/New_York"
+    submission = _submission(lab["a"], "SUB-001", "COC-001")
+    sample = _sample(submission, "Field composite", collection_type="composite")
+    sample.tests.add(lab["tests"]["lead"])
+    device = _register_browser(client, lab["a"]["user"])
+    path = _collection_form_path(sample)
+    form = client.get(path).context["form"]
+    delivery_id = form["delivery_id"].value()
+    data = _collection_entries(
+        submission, delivery_id=str(delivery_id), collection_started_at="2025-01-06 08:00"
+    )
+    invalid = client.post(path, {**data, "collection_location": ""}).context["form"]
+    assert "collection_location" in invalid.errors
+    assert invalid["delivery_id"].value() == str(delivery_id)
+    assert "data-vr-new-uuid" not in str(invalid["delivery_id"])
+    assert not FieldCollectionDelivery.objects.exists()
+    assert client.post(path, data).status_code == 302
+    receipt = FieldCollectionDelivery.objects.get(device=device, delivery_id=delivery_id)
+    assert receipt.event.after["collection_started_at"] == "2025-01-06T13:00:00+00:00"
+
+    # An exact retry confirms the first save even after a later edit and a zone change.
+    settings.TIME_ZONE = "America/Chicago"
+    sample.refresh_from_db()
+    sample.collection_type = "grab"
+    sample.collection_started_at = None
+    sample.save(update_fields=["collection_type", "collection_started_at"])
+    response = client.post(path, data, follow=True)
+    assert b"Collection already recorded." in response.content
+    assert FieldCollectionDelivery.objects.count() == 1
+
+    changed = client.post(path, {**data, "collection_started_at": ""}, follow=True)
+    assert b"already used with different collection details" in changed.content
+    sample.refresh_from_db()
+    assert sample.collection_started_at is None
+    assert sample.collected_at == datetime(2025, 1, 6, 14, 15, tzinfo=UTC)
+    field_devices.revoke_device(actor=lab["admin"], pk=device.pk, reason="Returned tablet")
+    assert client.post(path, data)["Location"] == reverse("field:device")
+
+
+def test_legacy_collection_form_can_correct_an_error_after_deployment(client, lab):
+    submission = _submission(lab["a"], "SUB-001", "COC-001")
+    sample = _sample(submission, "Grab-1")
+    sample.tests.add(lab["tests"]["lead"])
+    _register_browser(client, lab["a"]["user"])
+    path = _collection_form_path(sample)
+    entries = _collection_entries(submission)
+    invalid = client.post(path, {**entries, "collection_location": ""})
+    assert "collection_location" in invalid.context["form"].errors
+    assert b'name="delivery_id"' not in invalid.content
+    assert client.post(path, entries).status_code == 302
+    sample.refresh_from_db()
+    assert sample.collection_location == entries["collection_location"]
+
+
+def test_retry_only_confirms_removed_sample_in_existing_owned_shipment(client, lab):
+    submission = _submission(lab["a"], "SUB-001", "COC-001")
+    sample = _sample(submission, "Grab-1")
+    sample.tests.add(lab["tests"]["lead"])
+    _register_browser(client, lab["a"]["user"])
+    path = _collection_form_path(sample)
+    data = _collection_entries(submission, delivery_id=str(uuid4()))
+    assert client.post(path, data).status_code == 302
+    sample.delete()
+    assert b"Collection already recorded." in client.post(path, data, follow=True).content
+    assert client.get(path).status_code == 404
+    assert client.post(path, {**data, "delivery_id": uuid4()}).status_code == 404
+    assert not submission.samples.exists()
+    submission.delete()
+    assert client.post(path, data).status_code == 404
+
+
+def test_invalid_delivery_identifier_does_not_save_or_enable_retry(client, lab):
+    submission = _submission(lab["a"], "SUB-001", "COC-001")
+    sample = _sample(submission, "Grab-1")
+    sample.tests.add(lab["tests"]["lead"])
+    _register_browser(client, lab["a"]["user"])
+    path = _collection_form_path(sample)
+    for value in ("", "unrecognized"):
+        response = client.post(path, _collection_entries(submission, delivery_id=value))
+        assert "delivery_id" in response.context["form"].errors
+    sample.refresh_from_db()
+    assert sample.collected_at is None
+    assert not FieldCollectionDelivery.objects.exists()
 
 
 def test_collection_requires_csrf(lab):

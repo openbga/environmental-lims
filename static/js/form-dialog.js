@@ -669,6 +669,14 @@
     ["htmx:sendError", "htmx:timeout", "htmx:responseError"].forEach(function (name) {
       document.addEventListener(name, function (event) {
         if (isDialogRequest(event)) {
+          var form = event.detail.elt;
+          var uncertain = name !== "htmx:responseError" || event.detail.xhr.status >= 500;
+          var confirmation = uncertain && form && form.matches("form") &&
+            form.querySelector("[data-vr-unconfirmed-message]");
+          if (confirmation) {
+            showError(confirmation.getAttribute("data-vr-unconfirmed-message"), false);
+            return;
+          }
           showError(name === "htmx:responseError" && event.detail.xhr.status === 403 ?
             "You do not have permission for this action. Your input was kept." :
             "The request could not be completed. Your input was kept; check the connection and try again.", Boolean(retryUrl));

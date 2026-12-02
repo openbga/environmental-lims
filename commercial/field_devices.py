@@ -11,10 +11,13 @@ from django.db.models import F
 from django.utils import timezone
 
 from core.audit import record_event
+from core.models import AuditEvent
 
 from . import submissions
-from .models import FieldDevice, Submission, SubmissionSample
+from .models import FieldCollectionDelivery, FieldDevice, Submission, SubmissionSample
 from .permissions import INTAKE_ROLES, require_client_user, require_role
+
+COLLECTION_DELIVERY_CONFLICT = "submission.collection_delivery_conflict"
 
 
 def current_device(user, browser_id):
@@ -152,6 +155,82 @@ def _collection_state(sample, device, revision):
     }
 
 
+def _retry_collection(
+    *,
+    delivery,
+    actor,
+    submission,
+    sample,
+    expected_revision,
+    collection_started_at,
+    collected_at,
+    collector_name,
+    collection_location,
+):
+    # A retry describes the original submission revision. The sample may have been edited,
+    # removed, or submitted since then, so normalize the posted values against the audit event.
+    event = delivery.event
+    attempt = {
+        "sample_id": sample.pk if sample is not None else event.after["sample_id"],
+        "collection_started_at": _collection_time(
+            "collection_started_at", collection_started_at
+        ).isoformat()
+        if collection_started_at is not None
+        else None,
+        "collected_at": _collection_time("collected_at", collected_at).isoformat(),
+        "collector_name": _collection_text("collector_name", collector_name, sample),
+        "collection_location": _collection_text("collection_location", collection_location, sample),
+        "submission_id": str(submission.pk),
+        "revision": expected_revision,
+    }
+    original = {
+        field: event.after[field] for field in attempt.keys() - {"submission_id", "revision"}
+    }
+    original.update(submission_id=event.object_id, revision=event.before["revision"])
+    if attempt == original:
+        return "replayed"
+
+    reference = {
+        "delivery_id": str(delivery.delivery_id),
+        "field_device_id": delivery.device_id,
+        "original_event_id": str(event.pk),
+    }
+    after = {**attempt, **reference}
+    # The device lock serializes the existence check and append across repeated conflicts.
+    if not AuditEvent.objects.filter(
+        action=COLLECTION_DELIVERY_CONFLICT,
+        object_type=submission._meta.label_lower,
+        object_id=str(submission.pk),
+        after__contains=after,
+    ).exists():
+        record_event(
+            actor=actor,
+            action=COLLECTION_DELIVERY_CONFLICT,
+            obj=submission,
+            before={
+                **original,
+                **reference,
+                "client_sample_id": event.after["client_sample_id"],
+                "submission_number": event.after["submission_number"],
+            },
+            after={
+                **after,
+                "client_sample_id": sample.client_sample_id
+                if sample is not None
+                else event.after["client_sample_id"],
+                "submission_number": submission.number,
+            },
+            reason="This delivery identifier was already used with different collection details.",
+        )
+    return "conflict"
+
+
+def deliver_collection(*, delivery_id=None, **collection):
+    """Return recorded, replayed, or conflict, including recorded for an older unkeyed form."""
+    outcome = record_collection(delivery_id=delivery_id, **collection)
+    return "recorded" if delivery_id is None else outcome
+
+
 @transaction.atomic
 def record_collection(
     *,
@@ -164,8 +243,9 @@ def record_collection(
     collected_at,
     collector_name,
     collection_location,
+    delivery_id=None,
 ):
-    """Record actual collection details on an existing planned sample."""
+    """Record actual collection details, with a delivery outcome when a key is supplied."""
     actor = _lock_client_actor(actor)
     try:
         browser_id = UUID(str(browser_id))
@@ -183,7 +263,45 @@ def record_collection(
     submission = Submission.objects.select_for_update().get(
         pk=submission_id, client_id=actor.client_id
     )
-    sample = submission.samples.select_for_update().get(pk=sample_id)
+    delivery = None
+    if delivery_id is not None:
+        try:
+            delivery_id = UUID(str(delivery_id))
+        except ValueError as exc:
+            raise ValidationError(
+                {"delivery_id": "A valid delivery identifier is required."}
+            ) from exc
+        delivery = (
+            FieldCollectionDelivery.objects.select_related("event")
+            .filter(device=device, delivery_id=delivery_id)
+            .first()
+        )
+
+    try:
+        sample = submission.samples.select_for_update().get(pk=sample_id)
+    except SubmissionSample.DoesNotExist:
+        # An owned shipment retains the receipt for its exact sample even after a draft edit
+        # deletes that sample. A delivery key gives no access to other missing targets.
+        if (
+            delivery is None
+            or delivery.event.object_id != str(submission.pk)
+            or str(delivery.event.after["sample_id"]) != str(sample_id)
+        ):
+            raise
+        sample = None
+    if delivery is not None:
+        return _retry_collection(
+            delivery=delivery,
+            actor=actor,
+            submission=submission,
+            sample=sample,
+            expected_revision=expected_revision,
+            collection_started_at=collection_started_at,
+            collected_at=collected_at,
+            collector_name=collector_name,
+            collection_location=collection_location,
+        )
+
     sample.submission = submission
     submissions.check_revision(submission, expected_revision)
     if not collection_is_eligible(sample):
@@ -221,13 +339,24 @@ def record_collection(
     )
     submission.revision += 1
     submission.save(update_fields=["revision"])
-    record_event(
+    after = _collection_state(sample, device, submission.revision)
+    if delivery_id is not None:
+        after.update(
+            delivery_id=str(delivery_id),
+            collection_type=sample.collection_type,
+            submission_number=submission.number,
+            time_zone=timezone.get_default_timezone_name(),
+        )
+    event = record_event(
         actor=actor,
         action="submission.sample_collected",
         obj=submission,
         before=before,
-        after=_collection_state(sample, device, submission.revision),
+        after=after,
     )
+    if delivery_id is not None:
+        FieldCollectionDelivery.objects.create(device=device, delivery_id=delivery_id, event=event)
+        return "recorded"
     return sample
 
 

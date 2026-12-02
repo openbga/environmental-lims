@@ -75,6 +75,8 @@ records; it does not certify compliance or accreditation.
   While online, a registered sampler can open Planned samples and record the actual collection
   time, collector and location on a sample already listed in their client’s draft. The collection
   form shows that sample’s requested tests, field notes, bottle quantities and declared preservation.
+  If confirmation is lost, the sampler can resend the open form. The server recognizes the
+  original collection and keeps conflicting entries for staff to compare after submission.
   Internal draft invoices take received tests and an explicitly selected price list or matching
   accepted quote, preserve billing details and source identities, and keep reasoned edits and
   cancellations. Accepted quotes also carry their fees and discounts into the draft once, with

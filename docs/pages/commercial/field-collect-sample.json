@@ -10,6 +10,10 @@
       "Enter the actual time in [[Collected at]]. Check [[Collector]] and [[Collection location]] against what happened in the field.",
       "Select [[Record collection]]. Once the save succeeds, the sample leaves Planned samples."
     ]},
+    {"title": "Recover a missing confirmation", "steps": [
+      "Keep the collection form open, restore the connection and select [[Record collection]] again with the same entries.",
+      "Collection already recorded means the first save succeeded. If you changed an entry after the first save, the laboratory keeps both versions for review."
+    ]},
     {"title": "Record a composite sample", "steps": [
       "Enter the actual start in [[Collection started at]] and the actual end in [[Collected at]], both in the laboratory time zone.",
       "Confirm the collector and collection location, then select [[Record collection]]."
@@ -35,8 +39,9 @@
       {"label": "Collector / Collection location", "description": "Both are required. The plan supplies their starting values. Confirm or change them to the person and place of the actual collection. Enter up to 160 characters for the collector and 200 for the location."}
     ]},
     {"title": "Save or leave", "items": [
-      {"label": "Record collection", "description": "Saves the actual details on the same draft sample and records the account, browser registration and change in the audit history. On success, the planned samples list opens. Check your connection and the list before retrying an interrupted save."},
+      {"label": "Record collection", "description": "Saves the actual details on the same draft sample and records the account, browser registration and change in the audit history. On success, the planned samples list opens."},
       {"label": "Changes while the form is open", "description": "If this draft changed, reopen the form and check its current details before saving. A sample that has already been collected or left Draft is no longer available here. A revoked registration takes you back to Field device."},
+      {"label": "Retry after a lost confirmation", "description": "Use the same open form on the same active registered browser. An identical retry confirms the original save, even if someone later removes the sample or sends the shipment. The shipment must still exist in your client account. A retry with different details leaves the original collection in place. Intake staff can compare the entries after the shipment is sent. Closing the form ends this retry workflow."},
       {"label": "Cancel / Close form", "description": "Leave without recording a collection. Cancel on the full page returns to Planned samples. In the dialog, Cancel returns to the page you opened it from."}
     ]}
   ],
