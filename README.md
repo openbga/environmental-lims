@@ -75,6 +75,8 @@ records; it does not certify compliance or accreditation.
   While online, a registered sampler can open Planned samples and record the collector, location
   and local collection time on a sample in their client’s draft. They choose the site’s time zone
   and can review the requested tests, field notes, bottle quantities and declared preservation.
+  The submitted declaration and its paper custody sheet show those field times in the site’s
+  zone, with the UTC offset for each end of a composite.
   If confirmation is lost, the sampler can resend the open form. The server recognizes the
   original collection and keeps conflicting entries for staff to compare after submission.
   Internal draft invoices take received tests and an explicitly selected price list or matching

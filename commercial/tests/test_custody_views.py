@@ -1,14 +1,19 @@
+from datetime import UTC, datetime
 from unittest.mock import Mock
+from uuid import uuid4
 
 import pytest
+from django.template.loader import render_to_string
 from django.urls import reverse
+from django.utils import timezone
+from pytest_django.asserts import assertContains, assertInHTML
 
-from commercial import custody_pdf, submissions
+from commercial import custody_pdf, field_devices, submissions
 from core.models import AuditEvent
 from receipt.models import CustodyEvent, Order, Sample
 
 from .conftest import make_user
-from .test_submissions import add_sample, draft, submit
+from .test_submissions import add_sample, current, draft, submit
 
 pytestmark = pytest.mark.django_db
 
@@ -196,3 +201,49 @@ def test_custody_render_failures_explain_how_to_continue(client, lab, render_she
     assert b"synthetic failure" not in failed.content
     assert client.get(url).content == b"%PDF-test"
     assert AuditEvent.objects.count() == events
+
+
+def test_staff_snapshot_shows_frozen_site_times_with_both_offsets(client, lab):
+    sub = draft(lab)
+    sample = add_sample(lab, sub, collection_type="composite", collected_at=None)
+    actor = lab["a"]["user"]
+    device = field_devices.register_device(actor=actor, browser_id=uuid4(), name="Field tablet")
+    field_devices.record_collection(
+        actor=actor,
+        browser_id=device.browser_id,
+        submission_id=sub.pk,
+        sample_id=sample.pk,
+        expected_revision=current(sub),
+        collection_started_at=datetime(2025, 11, 2, 5, 50, tzinfo=UTC),
+        collected_at=datetime(2025, 11, 2, 6, 10, tzinfo=UTC),
+        collector_name="Casey Example",
+        collection_location="Outfall 001",
+        time_zone="America/New_York",
+    )
+    with timezone.override("America/Chicago"):
+        sub = submit(lab, sub)
+
+    client.force_login(lab["custodian"])
+    with timezone.override("America/Los_Angeles"):
+        response = client.get(reverse("commercial:submission-detail", args=[sub.pk]))
+    assertContains(
+        response,
+        """<td class="vr-nowrap">
+          2025-11-02 01:50 UTC-04:00 →<br>
+          2025-11-02 01:10 UTC-05:00
+          <div class="vr-muted small">America/New_York</div>
+        </td>""",
+        html=True,
+    )
+
+
+def test_staff_snapshot_shows_legacy_collection_labels_as_recorded():
+    legacy = {
+        "client_sample_id": "LEGACY-01",
+        "matrix": "water",
+        "collection_type": "composite",
+        "collection_started_at": "2025-11-02 01:50 EDT",
+        "collected_at": {"display": "2025-11-02 01:10 EST"},
+    }
+    html = render_to_string("commercial/_snapshot.html", {"data": {"samples": [legacy]}})
+    assertInHTML('<td class="vr-nowrap">2025-11-02 01:50 EDT →<br>2025-11-02 01:10 EST</td>', html)

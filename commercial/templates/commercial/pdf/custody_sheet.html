@@ -46,6 +46,9 @@
             <dd>{{ sample.matrix_label|default:sample.matrix|capfirst }}{% if sample.source_label %} / {{ sample.source_label }}{% endif %}</dd>
             <dt>Collection type</dt>
             <dd>{{ sample.collection_type|capfirst }}{% if sample.sample_type_label %} / {{ sample.sample_type_label }}{% endif %}</dd>
+            {% if sample.collection_time_zone %}
+              <dt>Collection time zone</dt><dd>{{ sample.collection_time_zone }}</dd>
+            {% endif %}
             {% if sample.collection_started_at %}<dt>Declared composite start</dt><dd>{{ sample.collection_started_at }}</dd>{% endif %}
             {% if sample.collected_at %}
               <dt>{% if sample.collection_type == 'composite' %}Declared composite end{% else %}Declared collection time{% endif %}</dt>

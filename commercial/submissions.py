@@ -5,12 +5,14 @@ in lab intake; it never records receipt. Samples are received by `receive_expect
 runs the normal receipt service with values entered by the receiving user."""
 
 from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
 
 from core.audit import record_event, snapshot
+from core.models import AuditEvent
 from receipt import services as receipt
 from receipt.models import Order, Project, Sample
 
@@ -290,20 +292,79 @@ def discard_draft(*, actor, submission_id):
     submission.delete()
 
 
-def _snapshot_data(submission):
-    tz = timezone.get_current_timezone()
+def _latest_field_collections(submission, samples):
+    sample_ids = [sample.pk for sample in samples if sample.collected_at is not None]
+    # The revision advances under the submission lock, even when audit timestamps are skewed.
+    events = (
+        AuditEvent.objects.filter(
+            action="submission.sample_collected",
+            object_type=submission._meta.label_lower,
+            object_id=str(submission.pk),
+            after__sample_id__in=sample_ids,
+        )
+        .order_by("after__sample_id", "-after__revision", "-occurred_at", "-id")
+        .distinct("after__sample_id")
+        .values_list("after", flat=True)
+    )
+    return {details["sample_id"]: details for details in events}
 
-    def when(value):
+
+def _matches_collection_instant(value, recorded):
+    if value is None:
+        return recorded is None
+    if not isinstance(recorded, str):
+        return False
+    try:
+        instant = datetime.fromisoformat(recorded)
+        return timezone.is_aware(instant) and instant.astimezone(UTC) == value.astimezone(UTC)
+    except ValueError, OverflowError:
+        return False
+
+
+def _field_collection_zone(sample, details):
+    from .field_devices import collection_time_zones
+
+    if details is None:
+        return None
+    if details.get("collection_type", sample.collection_type) != sample.collection_type:
+        return None
+    zone_key = details.get("time_zone")
+    if not isinstance(zone_key, str) or zone_key not in collection_time_zones():
+        return None
+    for name in ("collection_started_at", "collected_at"):
+        if name not in details or not _matches_collection_instant(
+            getattr(sample, name), details[name]
+        ):
+            return None
+    return ZoneInfo(zone_key)
+
+
+def _snapshot_data(submission):
+    lab_zone = timezone.get_current_timezone()
+
+    def when(value, site_zone):
         if value is None:
             return None
-        local = value.astimezone(tz)
-        return {"iso": local.isoformat(), "display": local.strftime("%Y-%m-%d %H:%M %Z")}
+        local = value.astimezone(site_zone or lab_zone)
+        iso = local.isoformat()
+        if site_zone is None:
+            display = local.strftime("%Y-%m-%d %H:%M %Z")
+        else:
+            wall_time = local.replace(tzinfo=None)
+            timespec = "auto" if wall_time.second or wall_time.microsecond else "minutes"
+            offset = iso.removeprefix(wall_time.isoformat())
+            display = f"{wall_time.isoformat(sep=' ', timespec=timespec)} UTC{offset}"
+        return {"iso": iso, "display": display}
 
     samples = []
-    qs = submission.samples.prefetch_related(
-        "containers", "tests__method", "tests__analyte"
-    ).order_by("position", "pk")
-    for sample in qs:
+    declared_samples = list(
+        submission.samples.prefetch_related(
+            "containers", "tests__method", "tests__analyte"
+        ).order_by("position", "pk")
+    )
+    field_collections = _latest_field_collections(submission, declared_samples)
+    for sample in declared_samples:
+        site_zone = _field_collection_zone(sample, field_collections.get(sample.pk))
         samples.append(
             {
                 "id": sample.pk,
@@ -316,8 +377,9 @@ def _snapshot_data(submission):
                 "sample_type_label": sample.get_sample_type_display(),
                 "collection_type": sample.collection_type,
                 "collection_type_label": sample.get_collection_type_display(),
-                "collection_started_at": when(sample.collection_started_at),
-                "collected_at": when(sample.collected_at),
+                "collection_started_at": when(sample.collection_started_at, site_zone),
+                "collected_at": when(sample.collected_at, site_zone),
+                **({"collection_time_zone": site_zone.key} if site_zone else {}),
                 "planned_collection_on": sample.planned_collection_on.isoformat()
                 if sample.planned_collection_on
                 else "",
