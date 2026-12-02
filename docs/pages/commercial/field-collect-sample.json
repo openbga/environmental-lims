@@ -1,0 +1,38 @@
+{
+  "id": "field-collect-sample",
+  "routes": ["field:collect-sample"],
+  "title": "Record collection",
+  "purpose": "Enter the actual collection details on an existing sample in your client’s draft shipment.",
+  "summary": "Confirm the collector and location, then enter the time the sample was collected. For a composite, enter both the start and end of collection in the laboratory time zone.",
+  "tasks": [
+    {"title": "Record a grab sample", "steps": [
+      "Check the sample ID, project and chain of custody reference. The submission number opens the original shipment.",
+      "Enter the actual time in [[Collected at]]. Check [[Collector]] and [[Collection location]] against what happened in the field.",
+      "Select [[Record collection]]. Once the save succeeds, the sample leaves Planned samples."
+    ]},
+    {"title": "Record a composite sample", "steps": [
+      "Enter the actual start in [[Collection started at]] and the actual end in [[Collected at]], both in the laboratory time zone.",
+      "Confirm the collector and collection location, then select [[Record collection]]."
+    ]}
+  ],
+  "good_to_know": [
+    "A colleague can prepare the draft and another sampler from the same client can record collection. Use your own registered browser and sign-in.",
+    "Saving replaces the planned date with the actual collection details. The sample ID, tests, declared containers and field notes stay with the draft.",
+    "The shipment remains a draft. Send it to the laboratory separately from its submission page."
+  ],
+  "sections": [
+    {"title": "Collection details", "items": [
+      {"label": "Sample and shipment", "description": "Check the client sample ID, project, COC reference and SUB number before entering times. Select the submission number to review the original shipment."},
+      {"label": "Collection started at", "description": "Required for composites. Enter the beginning of the collection period. The start can equal the end. Grab samples take one collection time."},
+      {"label": "Collected at", "description": "Required. Enter the time a grab sample was collected or a composite collection ended. Use the named laboratory time zone. The picker also shows the offset currently in effect. Choose the occurrence for the collection date when prompted. A future time or a start after the end is refused."},
+      {"label": "Collection start occurrence / Collected time occurrence", "description": "If the laboratory clock showed the entered time twice, choose the first or second occurrence using its time zone abbreviation and UTC offset, then save again. Choose separately for the start and end of a composite. A time skipped by a clock change must be corrected."},
+      {"label": "Collector / Collection location", "description": "Both are required. The plan supplies their starting values. Confirm or change them to the person and place of the actual collection. Enter up to 160 characters for the collector and 200 for the location."}
+    ]},
+    {"title": "Save or leave", "items": [
+      {"label": "Record collection", "description": "Saves the actual details on the same draft sample and records the account, browser registration and change in the audit history. On success, the planned samples list opens. Check your connection and the list before retrying an interrupted save."},
+      {"label": "Changes while the form is open", "description": "If this draft changed, reopen the form and check its current details before saving. A sample that has already been collected or left Draft is no longer available here. A revoked registration takes you back to Field device."},
+      {"label": "Cancel / Close form", "description": "Leave without recording a collection. Cancel on the full page returns to Planned samples."}
+    ]}
+  ],
+  "sources": ["commercial/field_urls.py", "commercial/field_device_views.py", "commercial/field_device_forms.py", "commercial/field_devices.py", "commercial/submissions.py", "commercial/models.py", "core/form_surfaces.py", "commercial/templates/commercial/portal/field_collect_sample.html", "commercial/tests/test_field_collection.py", "commercial/tests/test_field_device_views.py"]
+}

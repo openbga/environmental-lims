@@ -516,7 +516,7 @@
       if (offset === "UTC") {
         offset = "UTC±00:00";
       }
-      return "Laboratory time, " + short + (offset.indexOf(short) === -1 ? " (" + offset + ")" : "");
+      return "Laboratory time, currently " + short + (offset.indexOf(short) === -1 ? " (" + offset + ")" : "");
     } catch (error) {
       return "Laboratory time";
     }

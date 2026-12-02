@@ -101,7 +101,7 @@ def test_date_picker_typed_entry_keyboard_shortcut_and_validation_in_a_dialog(
     starts_value = dialog.locator("input[name=starts_at]")
     until_value = dialog.locator("input[name=ends_at]")
     expect(starts_value).to_have_attribute("type", "hidden")
-    expect(dialog).to_contain_text(re.compile(r"Laboratory time, E[SD]T"))
+    expect(dialog).to_contain_text(re.compile(r"Laboratory time, currently E[SD]T"))
 
     # Typed entry: a US date and a compact time become the server's own format.
     starts.fill("11/13/2026 0930")

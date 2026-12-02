@@ -89,7 +89,7 @@
         },
         {
           "label": "Not collected yet",
-          "description": "Count of samples without actual collection time. Ask the laboratory for planned bottle labels while preparing; actual collection details are confirmed at receipt."
+          "description": "Count of samples without actual collection time. On a draft, Field device opens browser registration and access to Planned samples. Ask the laboratory for planned bottle labels while preparing. Staff confirm collection details at receipt."
         }
       ]
     },
@@ -138,7 +138,7 @@
         },
         {
           "label": "Collected",
-          "description": "Actual declared collection/end time or Not collected yet with optional planned date. Composite start is retained in the sample form but not displayed in this table."
+          "description": "Shows the actual collection or composite end time. A sample awaiting collection shows Not collected yet and any planned date. A registered field sampler can enter the actual time from Planned samples while this submission is a draft. Open the sample form to see a composite start time."
         },
         {
           "label": "Location · collector",
@@ -234,6 +234,7 @@
     "commercial/tests/test_workflow.py",
     "commercial/tests/test_cancellation.py",
     "receipt/models.py",
+    "commercial/field_devices.py",
     "commercial/custody_views.py",
     "commercial/custody_pdf.py",
     "commercial/templates/commercial/pdf/custody_sheet.html"

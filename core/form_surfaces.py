@@ -120,6 +120,7 @@ FORM_SURFACES = {
     "commercial:price-list-edit": "xl",
     "commercial:submission-receive": "xl",
     "commercial:field-device-revoke": "lg",
+    "field:collect-sample": "lg",
     "client_commercial:submission-create": "lg",
     "client_commercial:submission-edit": "lg",
     "client_commercial:sample-create": "xl",

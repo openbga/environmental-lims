@@ -226,6 +226,7 @@
       "title": "History",
       "paragraphs": [
         "Shows recorded events in oldest-first order. Each event identifies action, time, actor and any reason. Changes and their audit event save together. The timeline does not display every stored before-and-after value.",
+        "After a draft is sent, its history includes collection events recorded from a registered field browser. The actor identifies the signed-in account that entered the collection.",
         "When intake changes a declared collection detail, the receipt entry identifies the lab sample ID and accepted version. Each changed field shows its declared and received values. The reason, receiving staff member and time are recorded together. Earlier receipts have only the history recorded at the time."
       ]
     }
@@ -238,6 +239,7 @@
     "commercial/permissions.py",
     "accounts/roles.py",
     "commercial/submissions.py",
+    "commercial/field_devices.py",
     "commercial/selectors.py",
     "commercial/labels.py",
     "receipt/services.py",

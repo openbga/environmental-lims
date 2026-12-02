@@ -1,0 +1,15 @@
+{% extends "layouts/portal.html" %}
+{% load ui %}
+{% block breadcrumbs %}{% url 'field:planned-samples' as planned_url %}{% breadcrumbs section="Planned samples" section_url=planned_url current=page_title %}{% endblock %}
+{% block page_meta %}{% page_meta %}
+  <li>Sample <span class="vr-id">{{ sample.client_sample_id }}</span></li>
+  <li>{{ sample.submission.project.name }}</li>
+  <li>COC {{ sample.submission.coc_reference }}</li>
+  <li>Submission <a class="vr-id" href="{% url 'client_commercial:submission-detail' sample.submission_id %}">{{ sample.submission.number }}</a></li>
+{% endpage_meta %}{% endblock %}
+{% block content %}
+{% url 'field:planned-samples' as cancel_url %}
+{% form_page form=form cancel_url=cancel_url submit_label="Record collection" %}
+  {% fill note %}Laboratory time zone: {{ form.time_zone }}.{% endfill %}
+{% endform_page %}
+{% endblock %}

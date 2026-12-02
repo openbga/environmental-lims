@@ -27,7 +27,7 @@
       "title": "Prepare bottles before sampling",
       "steps": [
         "Leave [[Collected / composite ended at]] blank and set a [[Planned collection date]] instead.",
-        "Never enter an estimated future time; the actual time is confirmed at receipt."
+        "When collection takes place, use Planned samples from a registered field browser to record it on a draft. Staff confirm the details at receipt."
       ]
     }
   ],
@@ -49,7 +49,7 @@
       "title": "Eligibility and defaults",
       "paragraphs": [
         "The parent submission must be Draft or Returned for changes. Submitted, Accepted and Cancelled declarations cannot be edited. Up to 200 samples are allowed per submission. Edits replace the current declaration; earlier submitted snapshots stay frozen.",
-        "A normal new sample starts with Grab, Field sample and quantity 1. Save and add another opens a new sample copied from the one just saved, including sample type, matrix, sample source, times/planned date, collector, location, field notes, intended tests and container groups, but clears Your sample ID. Every copied value remains editable; check it for the next sample. Editing opens that sample’s current values. Times use laboratory local time."
+        "A normal new sample starts with Grab, Field sample and quantity 1. Save and add another opens a new sample copied from the one just saved, including sample type, matrix, sample source, times/planned date, collector, location, field notes, intended tests and container groups, but clears Your sample ID. Every copied value remains editable; check it for the next sample. Editing opens that sample’s current values. Times use laboratory local time. For a recorded time, the Saved time hint shows the UTC offset and any fractional seconds. Leave the picker as displayed to keep the exact instant, including which occurrence of a repeated hour was recorded."
       ]
     },
     {

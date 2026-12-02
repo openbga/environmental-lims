@@ -378,6 +378,12 @@ def test_staff_menu_respects_account_boundaries(staff, kind):
 
 
 def test_pages_without_arguments_mark_their_declared_item(client, admin_user, client_user):
+    # Field collection pages require the signed-in client's registered browser.
+    client.force_login(client_user)
+    registration = reverse("field:device")
+    client.get(registration)
+    assert client.post(registration, {"name": "Navigation test tablet"}).status_code == 302
+
     rendered = 0
     for name, key in ROUTE_ITEMS.items():
         url = no_argument_url(name) if not name.startswith("admin:") else None
