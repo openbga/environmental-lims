@@ -77,6 +77,7 @@ def _occurrence_label(position, instant, zone):
 
 
 class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
+    field_scope = forms.CharField(required=False, widget=forms.HiddenInput)
     delivery_id = forms.UUIDField(
         required=False,
         widget=forms.HiddenInput(
@@ -117,7 +118,7 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
         "collected_at": "Collected time occurrence",
     }
 
-    def __init__(self, *args, sample, submission, original=None, **kwargs):
+    def __init__(self, *args, sample, submission, original=None, scope=None, **kwargs):
         self.submission = submission
         self.original = original
         lab_zone = timezone.get_default_timezone()
@@ -131,6 +132,7 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
             *args,
             initial={
                 "expected_revision": submission.revision,
+                "field_scope": scope,
                 "delivery_id": uuid4,
                 "time_zone": default_zone,
                 "collector_name": sample.collector_name if sample else original["collector_name"],
@@ -140,6 +142,8 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
             },
             **kwargs,
         )
+        if scope is None or (self.is_bound and "field_scope" not in self.data):
+            del self.fields["field_scope"]
         # Keep the initial server UUID for browsers without JS. Validation responses already
         # carry the submitted identifier, including when the sampler must choose a UTC offset.
         if not self.is_bound:

@@ -3,7 +3,7 @@
   "routes": ["field:device"],
   "title": "Field device",
   "purpose": "Register the browser you use for field work and check its status for your client account.",
-  "summary": "Register your field browser, check its status and open your client’s planned samples to record a collection while online.",
+  "summary": "Register your field browser, open a planned sample before going offline, or recover a collection you saved on this browser.",
   "tasks": [
     {"title": "Register the browser you take into the field", "steps": [
       "While online, sign in with your client account. Open [[Submissions]] and select [[Field device]].",
@@ -16,6 +16,10 @@
     {"title": "Check a registration", "steps": [
       "On the same browser profile, open [[Field device]] from [[Submissions]].",
       "If the registration shows Revoked, contact the laboratory about using a field browser again."
+    ]},
+    {"title": "Recover a collection saved on this browser", "steps": [
+      "Reconnect and sign in to the account you used to save the entry. Open [[Field device]] in the same browser profile.",
+      "Under [[Saved collections]], check the entry’s status. Open it to complete the details and send it when its draft is available."
     ]}
   ],
   "good_to_know": [
@@ -30,12 +34,15 @@
       {"label": "Cookies and sign-in", "description": "Allow this site to store cookies and open the page before registering. If the browser cookie is unavailable, enable cookies, reload and try again. The browser identifier expires one year after it is issued. A normal sign-in is required to view or register a device."}
     ]},
     {"title": "Field work", "items": [
-      {"label": "Planned samples", "description": "An active registration opens your client’s uncollected draft samples. You can continue a draft prepared by a colleague at the same client. An internet connection is required."}
+      {"label": "Planned samples", "description": "An active registration opens your client’s uncollected draft samples. You can continue a draft prepared by a colleague at the same client. Open the form online before collecting without a connection."},
+      {"label": "Saved collections", "description": "Shows this account’s locally saved entries for this client and registration. Reconnect to check the laboratory’s copy and open the entry. If the plan changed, review the saved observations and the current plan. An expired local saving period preserves existing entries. Sign in again to start a new period if the laboratory allows local saving."},
+      {"label": "View saved details", "description": "Expand an entry to read the saved zone, times, collector and location when the laboratory confirms the shipment still belongs to your client. If the draft changed, compare these observations with the current plan before recording collection again."},
+      {"label": "Discard saved collection / Keep saved collection / Discard", "description": "While online, select Discard saved collection to remove an entry from this browser. Check the sample, then select Discard to confirm or Keep saved collection to return. Discarding cannot undo a collection the laboratory already received."}
     ]},
     {"title": "Registration status", "paragraphs": [
       "When this browser has a registration, the page shows its name and the date and time it was registered. A revoked registration shows when the laboratory revoked it. Reopening or resubmitting the page cannot reactivate that registration.",
-      "Only your current account’s registration for its current client appears here. Intake staff keep the original client on the record if your account moves. Laboratory staff handle revocation from the staff register."
+      "Only your current account’s registration for its current client appears here. Intake staff keep the original client on the record if your account moves. When this browser learns its registration was revoked, it deletes the entries saved under that registration. The laboratory has no copy of observations that were never sent."
     ]}
   ],
-  "sources": ["commercial/field_urls.py", "commercial/field_device_views.py", "commercial/field_device_forms.py", "commercial/field_devices.py", "commercial/models.py", "commercial/permissions.py", "commercial/templates/commercial/portal/field_device.html", "commercial/tests/test_field_device_views.py", "commercial/tests/test_field_devices.py"]
+  "sources": ["static/js/field-collections.js", "commercial/field_collection_access.py", "commercial/field_collection_recovery.py", "e2e/test_field_collection.py", "commercial/templates/commercial/portal/_field_saved_collections.html", "commercial/field_urls.py", "commercial/field_device_views.py", "commercial/field_device_forms.py", "commercial/field_devices.py", "commercial/models.py", "commercial/permissions.py", "commercial/templates/commercial/portal/field_device.html", "commercial/tests/test_field_device_views.py", "commercial/tests/test_field_devices.py"]
 }

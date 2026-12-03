@@ -14,17 +14,17 @@
     ]}
   ],
   "good_to_know": [
-    "You need a reason to revoke a registration. It will appear on the staff record.",
+    "When the browser learns of the revocation, it deletes this registration’s locally saved collections. An entry the sampler never sent cannot be recovered from the laboratory.",
     "Revocation applies to the selected registration. Other browsers or people using the same tablet can have their own registrations.",
     "If two people submit a revocation, the first recorded decision supplies the actor, time and reason. Check the record for the outcome."
   ],
   "sections": [
     {"title": "Confirm the decision", "items": [
-      {"label": "Permanent revocation", "description": "Identifies the registration by device name, username and client. Custodians, project managers and laboratory administrators can revoke active registrations. Opening the form for a registration already revoked returns you to the record."},
+      {"label": "Permanent revocation", "description": "Identifies the registration by device name, username and client. Check all three before proceeding. Revocation immediately blocks delivery. When the browser checks its registration again, it clears the collections saved locally under that registration. Custodians, project managers and laboratory administrators can revoke active registrations. Opening the form for a registration already revoked returns you to the record."},
       {"label": "Reason", "description": "Required text. Describe why this registration should end, for example because the sampler reported a lost tablet. A blank reason shows a field error."},
       {"label": "Revoke device", "description": "Saves the first revocation time, staff account, reason and audit event together. The registration stays available for staff to inspect. In that browser the sampler sees Revoked on the field page and loses access to planned samples and field collection, including a collection form they already opened."},
       {"label": "Cancel / Close form", "description": "Leave the form without submitting. On the full page, the device name leads back to the registration and Field devices leads to the register."}
     ]}
   ],
-  "sources": ["commercial/urls.py", "commercial/field_device_views.py", "commercial/field_device_forms.py", "commercial/field_devices.py", "commercial/models.py", "commercial/permissions.py", "core/form_surfaces.py", "commercial/templates/commercial/field_device_revoke.html", "commercial/tests/test_field_devices.py", "commercial/tests/test_field_device_views.py"]
+  "sources": ["static/js/field-collections.js", "commercial/urls.py", "commercial/field_device_views.py", "commercial/field_device_forms.py", "commercial/field_devices.py", "commercial/models.py", "commercial/permissions.py", "core/form_surfaces.py", "commercial/templates/commercial/field_device_revoke.html", "commercial/tests/test_field_devices.py", "commercial/tests/test_field_device_views.py"]
 }

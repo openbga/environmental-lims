@@ -154,6 +154,7 @@
       if (window.vrInitTestPickers) {
         window.vrInitTestPickers(content);
       }
+      content.dispatchEvent(new CustomEvent("vr:form-ready", { bubbles: true }));
       if (needsFocus) {
         needsFocus = false;
         focusForm(); // Enable and focus in this callback, before another edit can begin.
@@ -543,6 +544,11 @@
           dirty = true;
         }
       });
+    });
+    content.addEventListener("vr:form-saved", function (event) {
+      if (active && event.target.matches("form")) {
+        dirty = false;
+      }
     });
     document.addEventListener("submit", function (event) {
       if (!active || !content.contains(event.target)) {

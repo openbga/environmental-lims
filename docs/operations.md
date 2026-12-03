@@ -469,6 +469,10 @@ refuses reversal once it contains a stored custody sheet. Earlier releases gener
 sheets from the frozen submission on each download. To retrieve the saved PDF, use a
 release that reads the stored bytes.
 
+If rolling back to a release without local field collection, ask samplers to send their
+saved entries first when possible. Outstanding entries live in the sampler’s browser
+profile. Keep that profile and its site data until a compatible release can recover them.
+
 **Data loss or corruption.** Recover into a new database; never overwrite or discard the
 current one.
 
@@ -623,6 +627,15 @@ guarantees: a header that a client can set lets anyone choose the address they a
 Limit counters are kept in each worker process's memory. With several Gunicorn workers or
 instances the effective limit is multiplied accordingly; configure a shared Django cache if you
 need exact limits.
+
+## Local field collections
+
+Registered field browsers allow local collection saves for `FIELD_OFFLINE_CAPTURE_DAYS`
+days after sign-in (default 7). Set it to 0 to disable new local saves. An existing
+session from before the upgrade needs a fresh sign-in for this feature. Expiry preserves
+saved entries. A revoked registration clears its saved entries when the browser learns
+of the revocation. Protect field devices with disk encryption and a screen lock. Database
+backups cover only the entries the laboratory has received.
 
 ## Browser security headers
 

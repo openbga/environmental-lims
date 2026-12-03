@@ -5,6 +5,7 @@
 {% endblock %}
 {% block content %}
 {% url 'client_commercial:submission-list' as submissions_url %}
+{% include "commercial/portal/_field_saved_collections.html" with field_scope=field_scope field_collection_check_url=field_collection_check_url csrf_token=csrf_token only %}
 {% panel title="Planned samples" heading_id="planned-samples-heading" table=True hidden_title=True %}
   {% grid_toolbar label="Filter planned samples" placeholder="Sample ID, project, submission or COC reference" grid="field.planned-samples" invalid=filter_form.errors chips=active_filters sort=sort %}
   {% list_results items=page_obj noun="planned samples" filtered=filtered invalid=filter_form.errors clear_url=request.path error_body=filter_form.q.errors|striptags no_results_title="No planned samples match these filters" empty_title="No planned samples" empty_body="Samples awaiting collection on your client's draft submissions appear here." action_url=submissions_url action_label="Submissions" %}

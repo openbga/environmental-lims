@@ -1,5 +1,5 @@
 {% extends "layouts/portal.html" %}
-{% load ui %}
+{% load l10n ui %}
 {% block breadcrumbs %}{% url 'field:planned-samples' as planned_url %}{% breadcrumbs section="Planned samples" section_url=planned_url current=page_title %}{% endblock %}
 {% block page_meta %}{% page_meta %}
   <li>Sample <span class="vr-id">{{ sample.client_sample_id }}</span></li>
@@ -40,7 +40,20 @@
   {% else %}<p class="vr-muted">No containers declared.</p>{% endif %}
 {% endpanel %}
 {% if requested_tests or form.is_bound %}
-  {% form_page form=form cancel_url=cancel_url submit_label="Record collection" no_submit=requested_tests|yesno:",True" note="Enter the local date and time at the sampling site." %}{% endform_page %}
+  <div data-field-collection data-scope="{{ field_scope }}"
+       data-collection-check-url="{{ field_collection_check_url }}"
+       data-submission-id="{{ sample.submission_id|unlocalize }}" data-sample-id="{{ sample.pk|unlocalize }}"
+       data-revision="{{ sample.submission.revision|unlocalize }}" data-bound="{{ form.is_bound|yesno:'true,false' }}"
+       data-server-now="{{ field_server_now|unlocalize }}" data-verified-at="{{ field_verified_at|unlocalize }}"
+       data-offline-until="{{ field_offline_until|unlocalize }}">
+    {% notice tone="info" label="On this device" hook="field-collection-status" hidden=True %}<span data-vr-notice-text></span>{% endnotice %}
+    {% form_page form=form cancel_url=cancel_url submit_label="Record collection" no_submit=requested_tests|yesno:",True" note="Enter the local date and time at the sampling site." %}
+      {% fill actions %}
+        <button type="button" class="btn btn-outline-danger order-first me-auto" data-field-discard hidden>Discard saved collection</button>
+        <button type="button" class="btn btn-outline-secondary" data-field-save hidden>Save on this device</button>
+      {% endfill %}
+    {% endform_page %}
+  </div>
 {% else %}
   {% form_actions cancel_url=cancel_url no_submit=True %}{% endform_actions %}
 {% endif %}
