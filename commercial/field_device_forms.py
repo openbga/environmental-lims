@@ -10,7 +10,7 @@ from django.utils.dateparse import parse_datetime
 
 from receipt.forms import StyledForm
 
-from . import field_devices, submissions
+from . import field_devices
 from .forms import DATETIME, FilterForm, SubmissionActionForm
 from .models import FieldDevice, SubmissionSample
 
@@ -118,8 +118,9 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
         "collected_at": "Collected time occurrence",
     }
 
-    def __init__(self, *args, sample, submission, original=None, scope=None, **kwargs):
-        self.submission = submission
+    def __init__(self, *args, sample, submission, original=None, scope=None, device=None, **kwargs):
+        self.device = device
+        self.sample = sample
         self.original = original
         lab_zone = timezone.get_default_timezone()
         zones = field_devices.collection_time_zones()
@@ -244,7 +245,9 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
             and (revision := data.get("expected_revision")) is not None
         ):
             try:
-                submissions.check_revision(self.submission, revision)
+                field_devices.check_collection_revision(
+                    self.device, self.sample, revision, data.get("delivery_id")
+                )
             except forms.ValidationError as exc:
                 self.add_error(None, exc)
         for name, occurrences in self._occurrences.items():

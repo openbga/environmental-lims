@@ -8,7 +8,7 @@ from django.http import HttpResponse
 from django.test import Client
 from django.urls import reverse
 
-from commercial import field_devices
+from commercial import field_devices, submissions
 from commercial.field_collection_access import RECORDED_HEADER, SCOPE_HEADER, STATE_HEADER
 from commercial.field_device_views import BROWSER_COOKIE, BROWSER_COOKIE_MAX_AGE
 from commercial.models import FieldCollectionDelivery, FieldDevice, Submission, SubmissionSample
@@ -222,7 +222,7 @@ def _register_browser(client, user):
     path = reverse("field:device")
     client.get(path)
     assert client.post(path, {"name": "Field tablet"}).status_code == 302
-    return FieldDevice.objects.get(owner=user)
+    return client.get(path).context["device"]
 
 
 def _submission(account, number, reference, **kwargs):
@@ -413,6 +413,102 @@ def test_saved_status_preserves_identifiers_above_javascript_integer_precision(c
     assert result["state"] == "open" and result["url"] == path
     assert result["submission_id"] == saved["submission_id"]
     assert result["sample_id"] == saved["sample_id"]
+
+
+def test_sibling_collections_keep_the_original_plan_and_delivery_identity(client, lab):
+    shipment = _submission(lab["a"], "SUB-001", "COC-001")
+    samples = [_sample(shipment, f"Outfall {i}") for i in (1, 2, 3)]
+    for sample in samples:
+        sample.tests.add(lab["tests"]["lead"])
+    saved = [_saved_entry(sample, include_fields=True) for sample in samples]
+    device = _register_browser(client, lab["a"]["user"])
+    scope = client.get(_collection_form_path(samples[0])).context["field_scope"]
+    headers = {SCOPE_HEADER: scope}
+    first_revision = shipment.revision
+    for index in (2, 0, 1):
+        entry = saved[index]
+        path = _collection_form_path(samples[index])
+        check = _check_saved(client, scope, *saved).json()["entries"]
+        assert check[index]["state"] == "open" and check[index]["url"] == path
+        # Preserve inline field errors without a false stale warning after a sibling.
+        if index == 1:
+            invalid = client.post(path, {**entry["fields"], "collector_name": ""}, headers=headers)
+            assert "collector_name" in invalid.context["form"].errors
+            assert not invalid.context["form"].non_field_errors()
+        result = client.post(path, entry["fields"], headers=headers)
+        assert result.status_code == 302 and result[RECORDED_HEADER] == entry["delivery_id"]
+
+    assert [r["state"] for r in _check_saved(client, scope, *saved).json()["entries"]] == [
+        "recorded"
+    ] * 3
+    last = saved[1]
+    last_path = _collection_form_path(samples[1])
+    replay = client.post(last_path, last["fields"], headers=headers)
+    assert replay[RECORDED_HEADER] == last["delivery_id"]
+    event = FieldCollectionDelivery.objects.get(
+        device=device, delivery_id=last["delivery_id"]
+    ).event
+    assert event.before["revision"] == first_revision + 2
+    assert event.after["revision"] == first_revision + 3
+    assert event.after["plan_revision"] == first_revision
+    # The actual pre-write revision cannot substitute for the revision of the saved plan.
+    altered = {**last["fields"], "expected_revision": first_revision + 2}
+    assert RECORDED_HEADER not in client.post(last_path, altered, headers=headers)
+    conflict = AuditEvent.objects.get(action=field_devices.COLLECTION_DELIVERY_CONFLICT)
+    assert (conflict.before["revision"], conflict.after["revision"]) == (
+        first_revision,
+        first_revision + 2,
+    )
+    shipment.refresh_from_db()
+    assert shipment.revision == first_revision + 3
+    assert FieldCollectionDelivery.objects.count() == 3
+
+
+@pytest.mark.parametrize("intervening_change", ["portal_edit", "other_registration", "unkeyed"])
+def test_sibling_delivery_refuses_a_gap_in_receipts_from_this_registration(
+    client, lab, intervening_change
+):
+    shipment = _submission(lab["a"], "SUB-001", "COC-001")
+    samples = [_sample(shipment, f"Station {i}") for i in (1, 2, 3)]
+    for sample in samples:
+        sample.tests.add(lab["tests"]["lead"])
+    actor = lab["a"]["user"]
+    _register_browser(client, actor)
+    scope = client.get(_collection_form_path(samples[0])).context["field_scope"]
+    target = _saved_entry(samples[2], include_fields=True)
+
+    if intervening_change == "portal_edit":
+        submissions.update_submission(
+            actor=actor,
+            submission_id=shipment.pk,
+            expected_revision=shipment.revision,
+            project=shipment.project,
+            coc_reference="Revised custody reference",
+        )
+    else:
+        other = Client() if intervening_change == "other_registration" else client
+        if other is not client:
+            _register_browser(other, actor)
+        first = _saved_entry(samples[0], include_fields=True)["fields"]
+        if intervening_change == "unkeyed":
+            del first["delivery_id"]
+        assert other.post(_collection_form_path(samples[0]), first).status_code == 302
+
+    # A later, well-identified sibling delivery cannot bridge the unrelated change.
+    shipment.refresh_from_db()
+    following = _saved_entry(samples[1], include_fields=True, expected_revision=shipment.revision)
+    accepted = client.post(
+        _collection_form_path(samples[1]), following["fields"], headers={SCOPE_HEADER: scope}
+    )
+    assert accepted[RECORDED_HEADER] == following["delivery_id"]
+    assert _check_saved(client, scope, target).json()["entries"][0]["state"] == "stale"
+    rejected = client.post(
+        _collection_form_path(samples[2]), target["fields"], headers={SCOPE_HEADER: scope}
+    )
+    assert b"This submission changed since you opened this page." in rejected.content
+    assert not FieldCollectionDelivery.objects.filter(delivery_id=target["delivery_id"]).exists()
+    samples[2].refresh_from_db()
+    assert samples[2].collected_at is None
 
 
 def test_saved_collection_requires_review_after_a_change_and_blocks_after_submission(client, lab):

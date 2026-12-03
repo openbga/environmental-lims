@@ -90,7 +90,7 @@ def _receipt_matches(receipt, submission, sample_id, expected_revision, fields):
         return False
 
 
-def _entry_status(entry, submission, sample, receipt):
+def _entry_status(entry, submission, sample, receipt, compatible_plans):
     submission_id, sample_id = entry["submission_id"], entry["sample_id"]
     result = {
         "submission_id": str(submission_id),
@@ -114,9 +114,12 @@ def _entry_status(entry, submission, sample, receipt):
     if sample is not None:
         sample.submission = submission
         if sample.has_requested_tests and field_devices.collection_is_eligible(sample):
-            result["state"] = (
-                "open" if submission.revision == entry["expected_revision"] else "stale"
+            revision = entry["expected_revision"]
+            compatible = (
+                submission.revision == revision
+                or (submission_id, sample_id, revision) in compatible_plans
             )
+            result["state"] = "open" if compatible else "stale"
             result["url"] = reverse("field:collect-sample", args=[submission_id, sample_id])
     return result
 
@@ -146,12 +149,21 @@ def collection_statuses(actor, device, entries):
             device=device, delivery_id__in={entry["delivery_id"] for entry in entries}
         )
     }
+    compatible_plans = field_devices.sibling_collection_plans(
+        device,
+        (
+            (submissions[entry["submission_id"]], entry["sample_id"], entry["expected_revision"])
+            for entry in entries
+            if entry["submission_id"] in submissions and entry["delivery_id"] not in receipts
+        ),
+    )
     return [
         _entry_status(
             entry,
             submissions.get(entry["submission_id"]),
             samples.get(entry["sample_id"]),
             receipts.get(entry["delivery_id"]),
+            compatible_plans,
         )
         for entry in entries
     ]

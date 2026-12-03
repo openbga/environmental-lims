@@ -1,6 +1,7 @@
 """Register client browsers, revoke registrations and record field collections."""
 
 import re
+from collections import defaultdict
 from datetime import UTC, datetime
 from functools import cache
 from uuid import UUID
@@ -176,6 +177,63 @@ def _collection_state(sample, device, revision):
     }
 
 
+def sibling_collection_plans(device, plans):
+    """Identify older plans whose every intervening edit collected a sibling on this device."""
+    older = {
+        (submission.pk, sample_id, expected): submission.revision
+        for submission, sample_id, expected in plans
+        if 0 < expected < submission.revision
+    }
+    if not older:
+        return set()
+
+    # A status request can cover multiple samples and shipments. Fetch their revision
+    # windows together, scoped to immutable receipts of this registration.
+    windows = Q()
+    for pk, first, last in {(pk, rev, last) for (pk, _, rev), last in older.items()}:
+        windows |= Q(
+            event__object_id=str(pk),
+            event__before__revision__gte=first,
+            event__after__revision__lte=last,
+        )
+    receipts = FieldCollectionDelivery.objects.filter(
+        windows,
+        device=device,
+        event__object_type=Submission._meta.label_lower,
+        event__action="submission.sample_collected",
+    ).values_list(
+        "event__object_id",
+        "event__before__revision",
+        "event__after__revision",
+        "event__after__sample_id",
+    )
+    steps = defaultdict(dict)
+    for object_id, before, after, collected_id in receipts:
+        steps_for_shipment = steps[int(object_id)]
+        # A missing, duplicate or non-unit step cannot account for a revision.
+        steps_for_shipment[after] = (
+            collected_id if after == before + 1 and after not in steps_for_shipment else None
+        )
+    compatible = set()
+    for (pk, sample_id, expected), current in older.items():
+        if all(
+            steps[pk].get(revision) not in (None, sample_id)
+            for revision in range(expected + 1, current + 1)
+        ):
+            compatible.add((pk, sample_id, expected))
+    return compatible
+
+
+def check_collection_revision(device, sample, expected_revision, delivery_id):
+    if type(expected_revision) is not int:
+        raise ValidationError({"expected_revision": "Enter a whole-number plan revision."})
+    if delivery_id and sibling_collection_plans(
+        device, [(sample.submission, sample.pk, expected_revision)]
+    ):
+        return
+    submissions.check_revision(sample.submission, expected_revision)
+
+
 def _retry_details(
     *,
     delivery,
@@ -211,7 +269,9 @@ def _retry_details(
     original_zone = event.after.get("time_zone")
     original_zone_key = historical_zone_key(original_zone) or original_zone
     original.update(
-        submission_id=event.object_id, revision=event.before["revision"], time_zone=original_zone
+        submission_id=event.object_id,
+        revision=event.after.get("plan_revision", event.before["revision"]),
+        time_zone=original_zone,
     )
     same_target = (
         attempt["submission_id"] == original["submission_id"]
@@ -375,7 +435,7 @@ def record_collection(
         )
 
     sample.submission = submission
-    submissions.check_revision(submission, expected_revision)
+    check_collection_revision(device, sample, expected_revision, delivery_id)
     if not collection_is_eligible(sample):
         raise ValidationError("This sample is no longer awaiting collection on a draft submission.")
 
@@ -414,6 +474,8 @@ def record_collection(
     after = _collection_state(sample, device, submission.revision)
     after["time_zone"] = time_zone or timezone.get_default_timezone().key
     if delivery_id is not None:
+        if expected_revision != before["revision"]:
+            after["plan_revision"] = expected_revision
         after.update(
             delivery_id=str(delivery_id),
             collection_type=sample.collection_type,

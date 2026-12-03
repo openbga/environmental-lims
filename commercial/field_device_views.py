@@ -252,6 +252,7 @@ def collect_sample(request, submission_id, sample_id):
         submission=submission,
         original=previous_event.after if same_target else None,
         scope=collection_scope(device),
+        device=device,
     )
     if request.method == "POST" and form.is_valid():
         values = {key: value for key, value in form.cleaned_data.items() if key != "field_scope"}
