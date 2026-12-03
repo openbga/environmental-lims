@@ -129,7 +129,8 @@ def test_planned_quote_and_coc_become_an_actual_receipt_schedule_and_labels(
     portal_download = page.get_by_role("link", name="Download paper custody sheet for version 1")
     portal_paper_path = portal_download.get_attribute("href")
     portal_pdf = tmp_path / "portal-custody-sheet.pdf"
-    assert save_download(page, portal_download.click, portal_pdf).startswith(b"%PDF-")
+    portal_pdf_bytes = save_download(page, portal_download.click, portal_pdf)
+    assert portal_pdf_bytes.startswith(b"%PDF-")
     paper_text = pdf_text(portal_pdf)
     assert COC in paper_text and CLIENT_SAMPLE in paper_text
     assert SEAL_LABEL in " ".join(paper_text.split()) and "000041-AB, 000042" in paper_text
@@ -148,7 +149,7 @@ def test_planned_quote_and_coc_become_an_actual_receipt_schedule_and_labels(
     assert submitted_seals.text_content() == SEAL_NUMBERS
     staff_download = page.get_by_role("link", name="Download paper custody sheet", exact=True)
     staff_pdf = tmp_path / "staff-custody-sheet.pdf"
-    assert save_download(page, staff_download.click, staff_pdf).startswith(b"%PDF-")
+    assert save_download(page, staff_download.click, staff_pdf) == portal_pdf_bytes
     assert COC in pdf_text(staff_pdf)
     page.get_by_role("button", name="Accept into intake").click()
     expect(page.get_by_text("Accepted into intake.")).to_be_visible()

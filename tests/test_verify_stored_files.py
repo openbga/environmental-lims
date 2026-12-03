@@ -20,7 +20,13 @@ from psycopg import sql
 
 from analytical.models import Batch, ImportSourceFile
 from commercial import invoices
-from commercial.models import InvoiceDraft, IssuedInvoice, PriceList, PriceListItem
+from commercial.models import (
+    CustodySheetFile,
+    InvoiceDraft,
+    IssuedInvoice,
+    PriceList,
+    PriceListItem,
+)
 from core.management.commands.verify_stored_files import Command
 from core.models import AuditEvent, Lab, LabLogo
 from laboratory import equipment, nonconformance, training
@@ -47,6 +53,7 @@ EVIDENCE_NAME = "synthetic private content.pdf"
 CATEGORIES = (
     "Report PDFs",
     "Issued invoice PDFs",
+    "Custody sheet PDFs",
     "Subcontract source PDFs",
     "EDD export ZIPs",
     "Laboratory logos",
@@ -514,6 +521,7 @@ def test_empty_database(output_format):
 
 @pytest.mark.parametrize("output_format", OUTPUT_FORMATS, ids=OUTPUT_FORMAT_IDS)
 def test_intact_documents_and_optional_evidence(
+    custody_sheet,
     document_records,
     nonconformance_note_factory,
     import_source,
@@ -548,15 +556,23 @@ def test_intact_documents_and_optional_evidence(
         version_pk = report_file.version_id
         row = f'["reporting.ReportVersion","{version_pk}",{len(PDF)},"{sha256(PDF).hexdigest()}"]\n'
         assert manifest["categories"]["Report PDFs"]["sha256"] == sha256(row.encode()).hexdigest()
+        row = (
+            f'["commercial.CustodySheetFile","{custody_sheet.pk}",'
+            f'{len(custody_sheet.content)},"{sha256(custody_sheet.content).hexdigest()}"]\n'
+        )
+        assert (
+            manifest["categories"]["Custody sheet PDFs"]["sha256"]
+            == sha256(row.encode()).hexdigest()
+        )
     elif output_format:
         assert json.loads(stdout.getvalue()) == {
             **{category: {"checked": 1, "failures": 0} for category in CATEGORIES},
-            "Total": {"checked": 9, "failures": 0},
+            "Total": {"checked": len(CATEGORIES), "failures": 0},
         }
     else:
         assert stdout.getvalue().splitlines() == [
             *(f"{category}: checked=1 failures=0" for category in CATEGORIES),
-            "Total: checked=9 failures=0",
+            f"Total: checked={len(CATEGORIES)} failures=0",
         ]
     assert stderr.getvalue() == ""
 
@@ -2842,6 +2858,32 @@ def test_compare_manifest_detects_missing_file_even_when_verification_passes(sta
     )
 
 
+def test_compare_manifest_detects_missing_custody_sheet(custody_sheet, tmp_path):
+    reference = _write_reference_manifest(tmp_path)
+
+    with _restore_with_history_defect(CustodySheetFile, "custody_sheet_file_immutable"):
+        custody_sheet.delete()
+
+    _manifest_comparison_failure(
+        reference,
+        *JSON_FORMAT,
+        expected={
+            "version": 1,
+            "status": "different",
+            "checked": 0,
+            "failures": 0,
+            "differences": [
+                {
+                    "reason": "category_count",
+                    "category": "Custody sheet PDFs",
+                    "saved_count": 1,
+                    "restored_count": 0,
+                },
+            ],
+        },
+    )
+
+
 def test_compare_manifest_fails_for_invalid_stored_file(staff, tmp_path):
     logo = _lab_logo(staff("restore-logo-uploader", "admin"))
     logo.save()
@@ -2899,7 +2941,7 @@ def test_compare_manifest_rejects_manifest_output(tmp_path):
 def test_compare_manifest_requires_the_exact_category_set(tmp_path, category_change):
     reference = _write_reference_manifest(tmp_path)
     manifest = json.loads(reference.read_text(encoding="utf-8"))
-    category = "Laboratory logos"
+    category = "Custody sheet PDFs"
     if category_change == "missing":
         del manifest["categories"][category]
         difference = {"reason": "missing_from_saved", "category": category}
@@ -3143,6 +3185,7 @@ def test_snapshot_does_not_reuse_caller_transaction(caller_transaction, export_s
 
 @pytest.mark.parametrize("output_format", OUTPUT_FORMATS, ids=OUTPUT_FORMAT_IDS)
 def test_corrupt_and_missing_rows_report_ids_and_fail(
+    custody_sheet,
     document_records,
     nonconformance_note_factory,
     import_source,
@@ -3180,6 +3223,10 @@ def test_corrupt_and_missing_rows_report_ids_and_fail(
         SubcontractResult.objects.filter(pk=subcontract.pk).update(
             source_size=subcontract.source_size + 1
         )
+    with _restore_with_history_defect(CustodySheetFile, "custody_sheet_file_immutable"):
+        CustodySheetFile.objects.filter(pk=custody_sheet.pk).update(
+            content=custody_sheet.content + b"x"
+        )
     export.data = b""
     logo.sha256 = "1" * 64
     for document in (report_file, invoice, export, logo):
@@ -3204,14 +3251,14 @@ def test_corrupt_and_missing_rows_report_ids_and_fail(
             "Report PDFs": {"checked": 2, "failures": 2},
             "Issued invoice PDFs": {"checked": 3, "failures": 3},
             **{category: {"checked": 1, "failures": 1} for category in CATEGORIES[2:]},
-            "Total": {"checked": 12, "failures": 12},
+            "Total": {"checked": 13, "failures": 13},
         }
     else:
         assert stdout.getvalue().splitlines() == [
             "Report PDFs: checked=2 failures=2",
             "Issued invoice PDFs: checked=3 failures=3",
             *(f"{category}: checked=1 failures=1" for category in CATEGORIES[2:]),
-            "Total: checked=12 failures=12",
+            "Total: checked=13 failures=13",
         ]
     assert stderr.getvalue().splitlines() == [
         f"reporting.ReportVersion pk={version.pk}: SHA-256 mismatch, report content SHA-256 does "
@@ -3222,6 +3269,7 @@ def test_corrupt_and_missing_rows_report_ids_and_fail(
         "SHA-256 mismatch",
         f"commercial.InvoiceDraft pk={missing_issued.pk}: missing IssuedInvoice",
         f"commercial.InvoiceDraft pk={missing_voided.pk}: missing IssuedInvoice",
+        f"commercial.CustodySheetFile pk={custody_sheet.pk}: SHA-256 mismatch",
         f"{_source_entry_problem(subcontract)}, byte length mismatch",
         f"reporting.EddExport pk={export.pk}: empty stored file, SHA-256 mismatch, "
         "byte length mismatch",

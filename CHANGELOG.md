@@ -40,6 +40,14 @@ The same list is shown in the application under What's new.
 
   > Migration commercial.0014 adds a device-scoped delivery identifier linked to the original collection audit event. Keep the table during code rollback. Migration reversal refuses once a delivery exists.
 
+- **Changed:** Keep the same paper custody sheet for each submitted version (2026-12-02, Client submissions)
+
+  The first download saves the paper custody sheet for that submitted version. Clients and intake staff receive the same PDF whenever they download it again, including after a software upgrade.
+
+  Technical notes:
+
+  > Migration commercial.0015 adds an append-only table for custody PDFs and their SHA-256 checksums. Older submitted versions acquire a saved copy on their first download after the upgrade. The file and trigger inventories now include stored custody sheets. Verify pre-upgrade backup inventories with the application version that created them.
+
 - **Changed:** Keep the sampling site’s local time on the custody sheet (2026-12-02, Client submissions)
 
   Newly submitted declarations and their paper custody sheets show field collection times in the sampler’s recorded time zone. Each end of a composite shows its own UTC offset, so intake staff can distinguish two readings taken when the site clock showed the same time twice.

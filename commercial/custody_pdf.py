@@ -1,10 +1,13 @@
 """A paper chain of custody for one frozen client submission version."""
 
+import hashlib
 import json
 from datetime import UTC
 from pathlib import Path
 
 from django.template.loader import render_to_string
+
+from .models import CustodySheetFile
 
 TEMPLATE = "commercial/pdf/custody_sheet.html"
 STYLESHEET = Path(__file__).resolve().parent / "static/commercial/custody_sheet.css"
@@ -21,6 +24,7 @@ TOO_LARGE = (
 RENDER_FAILED = (
     "The paper custody sheet could not be generated. Try again or contact the laboratory."
 )
+INTEGRITY_FAILED = "This paper custody sheet failed its integrity check. Contact the laboratory."
 
 
 class CustodySheetRenderError(Exception):
@@ -28,6 +32,10 @@ class CustodySheetRenderError(Exception):
 
 
 class CustodySheetTooLarge(CustodySheetRenderError):
+    pass
+
+
+class CustodySheetIntegrityError(Exception):
     pass
 
 
@@ -113,3 +121,24 @@ def render_custody_sheet(snapshot) -> bytes:
     if len(pdf) > MAX_PDF_BYTES:
         raise CustodySheetTooLarge(TOO_LARGE)
     return pdf
+
+
+def custody_sheet_bytes(snapshot, *, persist: bool) -> bytes:
+    """Read a saved sheet or render it from the authorized, frozen declaration."""
+    try:
+        stored = CustodySheetFile.objects.get(snapshot=snapshot)
+    except CustodySheetFile.DoesNotExist:
+        pdf = render_custody_sheet(snapshot)
+        if not persist:
+            return pdf
+        # Layout is complete before competing inserts meet at the unique snapshot key.
+        stored, created = CustodySheetFile.objects.get_or_create(
+            snapshot=snapshot, defaults={"content": pdf, "sha256": hashlib.sha256(pdf).hexdigest()}
+        )
+        if created:
+            return pdf
+
+    content = bytes(stored.content)
+    if hashlib.sha256(content).hexdigest() != stored.sha256:
+        raise CustodySheetIntegrityError(INTEGRITY_FAILED)
+    return content

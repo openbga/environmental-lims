@@ -8,9 +8,9 @@ shell or secret manager, never in Git, tickets or logs.
 ## What is protected
 
 All state is in PostgreSQL: results and revisions, custody and audit events, issued report PDFs
-and snapshots, subcontract source PDFs, EDD exports and confirmed result import uploads are
-kept in the same database. Allow up to 1 MiB of source data per confirmed file import when
-sizing the database and its backups, including separate imports of worksheets from one file.
+and snapshots, stored custody sheet PDFs, subcontract source PDFs, EDD exports and confirmed
+result import uploads. Allow up to 1 MiB of source data per confirmed file import when sizing
+the database and its backups, including separate imports of worksheets from one file.
 There is no file storage to back up separately. The container filesystem is disposable.
 
 Treat every dump as sensitive. It holds lab records and account data, including each user's
@@ -24,10 +24,10 @@ and CSRF tokens. It does not make MFA enrolments unusable, because allauth does 
 secrets from it. Keep the same key when recovering unless you intend those effects.
 
 **Immutability protection, exactly.** Row triggers on the history tables (audit and custody
-events, result revisions, issued reports and files, EDD exports, subcontract and external
-results, MDL records, uploaded laboratory logos) raise an error on `UPDATE` or `DELETE`. They
-do not block `INSERT`, so `pg_restore` works. They do not block `TRUNCATE`, `DROP TABLE` or
-schema changes, and the table owner or a superuser can disable them
+events, result revisions, issued reports and files, stored custody sheets, EDD exports,
+subcontract and external results, MDL records, uploaded laboratory logos) raise an error on
+`UPDATE` or `DELETE`. They do not block `INSERT`, so `pg_restore` works. They do not block
+`TRUNCATE`, `DROP TABLE` or schema changes, and the table owner or a superuser can disable them
 (`ALTER TABLE ... DISABLE TRIGGER`, `session_replication_role`). Runtime and migration use
 the same database role today. Do not repair history in place; restore into a new database
 and compare instead. This is not tamper evidence against database administrators.
@@ -231,15 +231,17 @@ union all select 'issued_invoices', count(*), max(id)::text from commercial_issu
    A program that calls the command inside an existing transaction supplies its own isolation
    level. [PostgreSQL 17 transaction isolation](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-REPEATABLE-READ)
 
-   The check
-   covers issued report and invoice PDFs (including amendments and voids), subcontract
-   source PDFs, electronic deliverable exports, laboratory logos, original result import files and files attached to
-   equipment events, training records and nonconformance events. Each issued report version
-   and each issued or voided invoice must have its file. For each original and amended
-   report, the command also recalculates the checksum of the frozen report content used
-   for result downloads. It compares that checksum with the one on the issued version
-   and the copy in its snapshot. If the snapshot names a laboratory logo, its SHA-256,
-   image type, width and height must match the stored logo identified by that checksum.
+   The check covers issued report and invoice PDFs (including amendments and voids), stored
+   custody sheet PDFs, subcontract source PDFs, electronic deliverable exports, laboratory
+   logos, original result import files and files attached to equipment events, training
+   records and nonconformance events. Each issued report version and each issued or voided
+   invoice must have its file. Custody sheet checks validate stored PDFs against their
+   recorded SHA-256. A submission version gets a stored PDF on its first successful download.
+   Compare against the file inventory saved with the backup to detect a missing sheet.
+   For each original and amended report, the command also recalculates the checksum of the
+   frozen report content used for result downloads. It compares that checksum with the one
+   on the issued version and the copy in its snapshot. If the snapshot names a laboratory logo,
+   its SHA-256, image type, width and height must match the stored logo identified by that checksum.
    Use the reported version ID to find the original image in the backup, even if the
    laboratory has since replaced or removed its logo. The separate `Laboratory logos`
    check verifies the stored image bytes. Each version must also have exactly one release or
@@ -319,6 +321,10 @@ union all select 'issued_invoices', count(*), max(id)::text from commercial_issu
    saved inventory includes categories the application does not recognize, check that
    the two application versions match. If stored
    file verification itself fails, use the affected record IDs printed on standard error.
+   Compare backups taken before custody sheet storage with their source release. After
+   migrating those backups, a fresh inventory includes the new `Custody sheet PDFs`
+   category, initially with zero files, and the history trigger inventory includes the
+   new custody sheet trigger.
 
    To save the comparison for a recovery script, run:
 
@@ -457,6 +463,11 @@ An older server can read a time from an open form as laboratory time even if the
 selected another zone. For new entries after rollback, reopen the form and use laboratory
 time. If a save is still awaiting confirmation, keep its form open and retry only after a
 version that understands the selected zone has been restored.
+
+Keep the `commercial.0015_custody_sheet_file` table during code rollback. The migration
+refuses reversal once it contains a stored custody sheet. Earlier releases generate custody
+sheets from the frozen submission on each download. To retrieve the saved PDF, use a
+release that reads the stored bytes.
 
 **Data loss or corruption.** Recover into a new database; never overwrite or discard the
 current one.
