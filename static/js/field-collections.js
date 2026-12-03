@@ -19,6 +19,7 @@
     collector_name: "Collector",
     collection_location: "Collection location",
   };
+  const OPTIONAL_PRINT_FIELDS = ["collection_started_at", "collection_started_at_occurrence", "collected_at_occurrence"];
   const SCOPE_HEADER = "X-Field-Collection-Scope";
   const REVOKED = "registration-revoked";
   const UNVERIFIED = "registration-unverified";
@@ -124,10 +125,10 @@
     });
   }
 
-  async function checkRegistration(root, csrf, entries) {
+  async function checkRegistration(root, csrf, entries, signal) {
     const { scope, collectionCheckUrl } = root.dataset;
     const response = await fetch(collectionCheckUrl, {
-      method: "POST", credentials: "same-origin", redirect: "error", cache: "no-store",
+      method: "POST", credentials: "same-origin", redirect: "error", cache: "no-store", signal,
       headers: { "Content-Type": "application/json", "X-CSRFToken": csrf, [SCOPE_HEADER]: scope },
       body: JSON.stringify({ entries }),
     });
@@ -144,6 +145,11 @@
       throw new Error(RECONNECT);
     }
     return result.entries;
+  }
+
+  function collectionStatus(states, entry) {
+    return states.find((state) => String(state.sample_id) === entry.sample_id &&
+      String(state.submission_id) === entry.submission_id && state.delivery_id === entry.delivery_id);
   }
 
   function values(form) {
@@ -208,14 +214,87 @@
     }
   }
 
-  function rowFor(entryKey, fields, attempted) {
+  function rowFor(entryKey, fields, attempted, identity, optionalFields) {
     const [scope, submission_id, sample_id] = entryKey;
     return {
-      scope, submission_id, sample_id, fields, attempted,
+      scope, submission_id, sample_id, fields, attempted, identity, optionalFields,
       delivery_id: fields.delivery_id,
       expected_revision: fields.expected_revision,
       version: crypto.getRandomValues(new Uint32Array(4)).join("-"),
     };
+  }
+
+  function occurrenceOffset(fields, name) {
+    const choice = fields[name + "_occurrence"];
+    if (!choice) {
+      return "Not selected";
+    }
+    // A choice carries its UTC instant and, on current forms, the site zone it was chosen in.
+    const [value, zonedInstant] = choice.split(" ");
+    const instant = Date.parse(zonedInstant || value);
+    const wallTime = Date.parse((fields[name] || "").replace(" ", "T") + "Z");
+    const review = "Review saved choice (" + choice + ")";
+    const zone = fields.time_zone;
+    if (!zone || (zonedInstant && value !== zone) || !Number.isFinite(instant) || !Number.isFinite(wallTime)) {
+      return review;
+    }
+    try {
+      const formatter = new Intl.DateTimeFormat("en", { timeZone: zone, timeZoneName: "longOffset" });
+      const part = formatter.formatToParts(instant).find(({ type }) => type === "timeZoneName");
+      const offset = part?.value.replace(/^GMT/, "") || "+00:00";
+      const [, sign, hours, minutes, seconds = 0] = /^([+-])(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(offset) || [];
+      const magnitude = Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds);
+      const localTime = instant + (sign === "-" ? -magnitude : magnitude) * 1000;
+      return localTime === wallTime ? "UTC" + offset : review;
+    } catch (error) {
+      // The browser may not recognise the zone saved by the server. Preserve the choice as saved.
+      return review;
+    }
+  }
+
+  function printCollection(root, row, planIdentity, status, restoreFocus) {
+    const stale = row.expected_revision !== root.dataset.revision;
+    // Older rows carry only stable record IDs. Use current labels only for the same revision.
+    const identity = row.identity || (stale ? null : planIdentity);
+    const fields = row.fields;
+    const content = {
+      sample: identity?.sample || "Record " + row.sample_id,
+      submission: identity?.submission || "Record " + row.submission_id,
+      coc: identity?.coc,
+      collector_name: fields.collector_name,
+      collection_location: fields.collection_location,
+      time_zone: fields.time_zone,
+      collection_started_at: fields.collection_started_at?.replace(/^(\d{4}-\d{2}-\d{2})T(?=\d)/, "$1 "),
+      collection_started_at_occurrence: occurrenceOffset(fields, "collection_started_at"),
+      collected_at: fields.collected_at?.replace(/^(\d{4}-\d{2}-\d{2})T(?=\d)/, "$1 "),
+      collected_at_occurrence: occurrenceOffset(fields, "collected_at"),
+    };
+    const sheet = root.querySelector("[data-field-print-template]").content.firstElementChild.cloneNode(true);
+    sheet.querySelector("[data-field-print-stale]").hidden = !stale && status !== "stale";
+    sheet.querySelector("[data-field-print-legacy]").hidden = Boolean(identity);
+    sheet.querySelectorAll("[data-field-print-value]").forEach((target) => {
+      const name = target.dataset.fieldPrintValue;
+      if (OPTIONAL_PRINT_FIELDS.includes(name) && !Object.hasOwn(fields, name) && !row.optionalFields?.includes(name)) {
+        target.closest("dd").parentElement.remove();
+        return;
+      }
+      const value = content[name];
+      target.textContent = value?.trim() ? value : "Not saved";
+    });
+    const cleanup = () => {
+      sheet.remove();
+      restoreFocus();
+    };
+    document.querySelector("body > [data-field-print-sheet]")?.remove();
+    document.body.append(sheet);
+    window.addEventListener("afterprint", cleanup, { once: true });
+    try {
+      window.print();
+    } catch (error) {
+      window.removeEventListener("afterprint", cleanup);
+      cleanup();
+      throw error;
+    }
   }
 
   function confirmDiscard(button, discard) {
@@ -258,6 +337,7 @@
     const form = root.querySelector("form");
     const save = root.querySelector("[data-field-save]");
     const discard = root.querySelector("[data-field-discard]");
+    const print = root.querySelector("[data-field-print]");
     const send = form.querySelector("button[type=submit]");
     const delivery = form.elements.namedItem("delivery_id");
     const unconfirmed = delivery?.dataset.vrUnconfirmedMessage;
@@ -265,6 +345,11 @@
     const text = notice.querySelector("[data-vr-notice-text]");
     const scope = root.dataset.scope;
     const entryKey = [scope, root.dataset.submissionId, root.dataset.sampleId];
+    const planIdentity = {
+      sample: root.dataset.clientSampleId,
+      submission: root.dataset.submissionNumber,
+      coc: root.dataset.cocReference,
+    };
     const serverNow = Number(root.dataset.serverNow);
     const verifiedAt = Number(root.dataset.verifiedAt);
     const offlineUntil = Number(root.dataset.offlineUntil);
@@ -285,6 +370,8 @@
     let resubmitting = false;
     let edited = false;
     let message = "";
+    let printMessage = "";
+    let printBlocked = false;
     let sent;
     let dispatched;
     let leaseExpired = !offlineUntil;
@@ -304,16 +391,20 @@
       const state = revoked ? "This browser registration was revoked. Contact the laboratory." :
         unverified ? "Sign in again with the account that opened this collection, then reopen the form." :
         conflicting ? "The saved collection changed in another tab. Reopen this form to review it." :
+        printMessage ? printMessage :
         stale() ? STALE + " Review the saved details before discarding this copy or recording a new collection." :
         unavailable ? STORAGE_UNAVAILABLE :
         captureExpired ? expiryMessage :
-        message || (offline ? "You are offline. Save this collection on this device and reconnect to send it." : "");
+        message || (offline ? "You are offline. Save this collection on this device and reconnect to send it." :
+          current ? "This collection is saved on this device." : "");
       text.textContent = state;
       notice.hidden = !state;
       save.hidden = !ready || !send;
       save.disabled = busy || revoked || unavailable || conflicting || Boolean(stale()) || captureExpired;
       discard.hidden = !current || revoked;
       discard.disabled = busy || offline || conflicting;
+      print.hidden = !current || revoked || unverified;
+      print.disabled = busy || unavailable || conflicting || printBlocked;
       if (send) {
         send.textContent = current ? "Send saved collection" : "Record collection";
         send.disabled = busy || offline || revoked || conflicting || Boolean(stale());
@@ -332,8 +423,11 @@
     }
 
     async function saveRow(fields, attempted) {
+      // FormData omits unchecked radios, even when the form displayed those choices.
+      const optionalFields = OPTIONAL_PRINT_FIELDS.filter((name) => form.elements.namedItem(name));
       const next = current?.attempted === attempted && sameFields(current.fields, fields) ?
-        current : rowFor(entryKey, fields, attempted);
+        current : rowFor(entryKey, fields, attempted, current?.identity ||
+          (fields.expected_revision === root.dataset.revision ? planIdentity : undefined), optionalFields);
       if (outcome(await replace(entryKey, current, next))) {
         current = next;
         return true;
@@ -374,9 +468,41 @@
       }
     }
 
+    async function verifyForPrint(entry) {
+      if (!navigator.onLine) {
+        return "offline";
+      }
+      const { submission_id, sample_id, expected_revision, delivery_id } = entry;
+      const csrf = form.elements.namedItem("csrfmiddlewaretoken").value;
+      const metadata = { submission_id, sample_id, expected_revision, delivery_id };
+      const signal = window.AbortSignal?.timeout?.(8000);
+      const states = await checkRegistration(root, csrf, [metadata], signal).catch(() => null);
+      if (states === REVOKED) {
+        revokedHere();
+      } else if (states === UNVERIFIED) {
+        unverifiedHere();
+      } else {
+        const status = Array.isArray(states) && collectionStatus(states, entry);
+        if (!status) {
+          printMessage = "Could not verify access to the saved collection. Check your connection and try again.";
+        } else if (status.owned) {
+          return status.state;
+        } else {
+          printBlocked = true;
+          printMessage = "This saved collection is unavailable for printing. Check Saved collections and reopen the form.";
+        }
+      }
+      return null;
+    }
+
     forms.set(form, {
       scope, get sent() { return sent; }, update, verify, revoked: revokedHere, unverified: unverifiedHere,
       dispatch() { dispatched = values(form); },
+      confirm() {
+        current = undefined;
+        busy = true;
+        update();
+      },
     });
     form.addEventListener("input", () => { edited = true; });
     form.addEventListener("change", () => { edited = true; });
@@ -410,6 +536,55 @@
       } finally {
         busy = false;
         update();
+      }
+    });
+
+    print.addEventListener("click", async () => {
+      if (print.hidden || print.disabled) {
+        return;
+      }
+      if (typeof window.print !== "function") {
+        printMessage = "Printing is unavailable here. Open the site in this browser’s full view and try again.";
+        update();
+        return;
+      }
+      const before = current;
+      const wasFocused = document.activeElement === print;
+      const restoreFocus = () => {
+        if (wasFocused && print.isConnected && !print.hidden && !print.disabled &&
+            !print.closest("[inert]") && document.activeElement === document.body) {
+          print.focus({ preventScroll: true });
+        }
+      };
+      busy = true;
+      printMessage = "";
+      update();
+      try {
+        const status = await verifyForPrint(before);
+        if (!status) {
+          return;
+        }
+        // Read the row and its revocation guard together after any online access check.
+        const saved = await lookup(scope, entryKey);
+        if (!root.isConnected || root.closest("[inert]") || !current || revoked || unverified) {
+          return;
+        }
+        if (saved === REVOKED) {
+          revokedHere();
+        } else if (saved?.version !== before.version) {
+          if (!saved) {
+            current = undefined;
+          }
+          conflicting = true;
+        } else {
+          printCollection(root, saved, planIdentity, status, restoreFocus);
+        }
+      } catch (error) {
+        printMessage = "Could not print the saved collection. Check your browser settings and try again.";
+      } finally {
+        busy = false;
+        update();
+        restoreFocus();
       }
     });
 
@@ -656,8 +831,7 @@
             return;
           }
           for (const entry of batch) {
-            const remote = states.find((state) => String(state.sample_id) === entry.sample_id &&
-              String(state.submission_id) === entry.submission_id && state.delivery_id === entry.delivery_id);
+            const remote = collectionStatus(states, entry);
             if (remote?.state === "recorded" && entry.attempted) {
               if (await replace(key(entry), entry, undefined) === "ok") {
                 confirmed = true;
@@ -739,6 +913,7 @@
     if (sent && xhr.status < 300 && redirect &&
         xhr.getResponseHeader("X-Field-Collection-Recorded") === sent.delivery_id) {
       event.preventDefault();
+      state.confirm();
       // HTMX would navigate immediately. Wait for the conditional deletion first;
       // if storage is unavailable, the next online visit can check the receipt.
       replace(key(sent), sent, undefined).catch(() => {}).finally(() => location.assign(redirect));

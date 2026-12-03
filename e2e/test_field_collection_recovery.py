@@ -1,5 +1,6 @@
 """Browser recovery when confirmation, concurrent edits, or site storage intervene."""
 
+import re
 from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlencode
 
@@ -7,7 +8,7 @@ import pytest
 from conftest import Lab
 from django.core.management import call_command
 from django.urls import reverse
-from helpers import field, pick
+from helpers import field, pdf_text, pick
 from playwright.sync_api import Locator, Page, Playwright, Route, expect
 from test_field_collection import (
     open_planned_samples,
@@ -15,7 +16,9 @@ from test_field_collection import (
     wait_for_local_collection_count,
 )
 
-from commercial.models import FieldCollectionDelivery, Submission, SubmissionSample
+from accounts.models import User
+from commercial import field_devices
+from commercial.models import FieldCollectionDelivery, FieldDevice, Submission, SubmissionSample
 from core.models import AuditEvent
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -121,8 +124,11 @@ def test_recovery_confirms_a_saved_copy_of_an_accepted_send(
     )
 
 
-def test_stale_tab_cannot_overwrite_a_newer_saved_collection(
-    page: Page, demo: Lab, planned_sample: SubmissionSample
+@pytest.mark.parametrize(
+    "action", ["Save on this device", "Print saved collection"], ids=["save", "print"]
+)
+def test_stale_tab_cannot_use_an_outdated_saved_collection(
+    page: Page, demo: Lab, planned_sample: SubmissionSample, action: str
 ):
     sample = planned_sample
     open_planned_samples(page, demo)
@@ -143,7 +149,8 @@ def test_stale_tab_cannot_overwrite_a_newer_saved_collection(
 
     competing_location = "Synthetic location entered in the stale tab"
     field(second, "Collection location").fill(competing_location)
-    second.get_by_role("button", name="Save on this device").click()
+    second_tab.evaluate("() => { window.print = () => { window.printInvoked = true; }; }")
+    second.get_by_role("button", name=action, exact=True).click()
     expect(
         second.get_by_text(
             "The saved collection changed in another tab. Reopen this form to review it.",
@@ -153,6 +160,7 @@ def test_stale_tab_cannot_overwrite_a_newer_saved_collection(
     expect(field(second, "Collection location")).to_have_value(competing_location)
     expect(second.get_by_role("button", name="Save on this device")).to_be_disabled()
     expect(second.get_by_role("button", name="Send saved collection")).to_be_disabled()
+    assert not second_tab.evaluate("Boolean(window.printInvoked)")
 
     status_url = reverse("field:collection-status")
     with page.expect_response(lambda response: response.url.endswith(status_url)) as check:
@@ -235,3 +243,158 @@ def test_legacy_collection_can_be_corrected_in_the_browser_after_validation(
     sample.refresh_from_db()
     assert sample.collection_location == location
     assert sample.collected_at == datetime(2025, 1, 15, 15, 45, tzinfo=UTC)
+
+
+def _saved_rows(page: Page):
+    return page.evaluate(
+        """() => new Promise((resolve, reject) => {
+            const opening = indexedDB.open('vr-field-collections');
+            opening.onerror = () => reject(opening.error);
+            opening.onsuccess = () => {
+                const db = opening.result;
+                const read = db.transaction('drafts').objectStore('drafts').getAll();
+                read.onerror = () => reject(read.error);
+                read.onsuccess = () => resolve(read.result);
+                db.close();
+            };
+        })"""
+    )
+
+
+def test_print_saved_collection_offline(
+    page: Page, demo: Lab, planned_sample: SubmissionSample, tmp_path
+):
+    sample = planned_sample
+    sample.collection_type = "composite"
+    sample.save(update_fields=["collection_type"])
+    submission = sample.submission
+    original_revision = submission.revision
+    original_location = sample.collection_location
+    events = AuditEvent.objects.filter(
+        object_id=str(submission.pk), action__startswith="submission."
+    )
+    original_events = set(events.values_list("pk", flat=True))
+    saved_location = "Synthetic <North> gate & culvert"
+    collector = "Example composite sampler"
+
+    # Let the production action prepare its sheet. Chromium's PDF renderer can then
+    # capture the print media without needing to drive the native print dialog.
+    page.add_init_script("window.print = () => { window.printInvoked = true; }")
+    open_planned_samples(page, demo)
+    dialog = open_collection(page, sample)
+    print_button = dialog.get_by_role("button", name="Print saved collection", exact=True)
+    expect(print_button).to_be_hidden()
+
+    pick(field(dialog, "Collection time zone"), "America/Los_Angeles")
+    field(dialog, "Collection started at").fill("2024-11-03T01:15")
+    field(dialog, "Collector").fill(collector)
+    location = field(dialog, "Collection location")
+    location.fill(saved_location)
+    expect(field(dialog, "Collected at")).to_have_value("")
+    dialog.get_by_role("button", name="Record collection", exact=True).click()
+    dialog.get_by_role("group", name="Collection start occurrence").get_by_role(
+        "radio", name="First occurrence (PDT, UTC-07:00)"
+    ).check()
+    page.context.set_offline(True)
+    save_collection_on_device(dialog)
+    [before] = _saved_rows(page)
+
+    unsaved_location = "Unsaved correction to another gate"
+    location.fill(unsaved_location)
+    requests = []
+    page.on("request", lambda request: requests.append(request))
+    print_button.press("Enter")
+    page.wait_for_function("() => window.printInvoked === true")
+    page.emulate_media(media="print")
+    expect(page.get_by_role("heading", name="Saved field collection", exact=True)).to_be_visible()
+    pdf = tmp_path / "saved-field-collection.pdf"
+    page.pdf(path=pdf, format="Letter")
+    # Poppler's raw mode occasionally drops spaces or adds line breaks in Chromium PDFs.
+    printed = re.sub(r"\s+", "", pdf_text(pdf))
+    for value in (
+        "Saved field collection",
+        "Local copy. Delivery to the laboratory is unconfirmed.",
+        sample.client_sample_id,
+        submission.number,
+        submission.coc_reference,
+        collector,
+        saved_location,
+        "America/Los_Angeles",
+        "Collection started at 2024-11-03 01:15",
+        "Collection start occurrence UTC-07:00",
+        "Collected at Not saved",
+    ):
+        assert re.sub(r"\s+", "", value) in printed
+    for value in (
+        unsaved_location,
+        "Collected time occurrence",
+        "Send saved collection",
+        "Planned samples",
+    ):
+        assert re.sub(r"\s+", "", value) not in printed
+
+    page.emulate_media(media="screen")
+    page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+    expect(page.get_by_role("heading", name="Saved field collection", exact=True)).to_be_hidden()
+    expect(location).to_have_value(unsaved_location)
+    expect(print_button).to_be_focused()
+    assert _saved_rows(page) == [before]
+    assert not [
+        request for request in requests if request.resource_type in {"fetch", "xhr", "document"}
+    ]
+
+    page.context.set_offline(False)
+    dialog.get_by_role("button", name="Discard saved collection", exact=True).click()
+    dialog.get_by_role("button", name="Discard", exact=True).click()
+    expect(page.get_by_role("heading", name="Record collection", level=1)).to_be_visible()
+    expect(page.get_by_role("button", name="Print saved collection", exact=True)).to_be_hidden()
+    wait_for_local_collection_count(page, 0)
+
+    sample.refresh_from_db()
+    submission.refresh_from_db()
+    assert sample.collection_started_at is None
+    assert sample.collected_at is None
+    assert sample.collection_location == original_location
+    assert submission.revision == original_revision
+    assert set(events.values_list("pk", flat=True)) == original_events
+    assert not FieldCollectionDelivery.objects.exists()
+
+
+def test_connected_print_checks_revocation(page: Page, demo: Lab, planned_sample: SubmissionSample):
+    sample = planned_sample
+    page.add_init_script("window.printCount = 0; window.print = () => { window.printCount++; }")
+    open_planned_samples(page, demo)
+    dialog = open_collection(page, sample)
+    field(dialog, "Collection location").fill("Synthetic site on a retired field browser")
+    save_collection_on_device(dialog)
+    print_button = dialog.get_by_role("button", name="Print saved collection", exact=True)
+    expect(print_button).to_be_enabled()
+
+    status_url = reverse("field:collection-status")
+    with page.expect_response(lambda response: response.url.endswith(status_url)) as allowed:
+        print_button.click()
+    [entry] = allowed.value.request.post_data_json["entries"]
+    assert set(entry) == {"submission_id", "sample_id", "expected_revision", "delivery_id"}
+    assert allowed.value.ok
+    page.wait_for_function("() => window.printCount === 1")
+    page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+
+    registration = FieldDevice.objects.get(owner=sample.submission.created_by)
+    field_devices.revoke_device(
+        actor=User.objects.get(username="demo_custodian"),
+        pk=registration.pk,
+        reason="Retired tablet.",
+    )
+
+    # The original tab remains open and focused. The click itself must check the
+    # registration before it can deliver any saved observations to the printer.
+    with page.expect_response(lambda response: response.url.endswith(status_url)) as check:
+        print_button.click()
+    assert check.value.status == 403
+    assert check.value.json()["state"] == "registration-revoked"
+    assert check.value.request.post_data_json == {"entries": [entry]}
+    expect(dialog).to_contain_text("This browser registration was revoked.")
+    expect(print_button).to_be_hidden()
+    assert page.evaluate("window.printCount") == 1
+    wait_for_local_collection_count(page, 0)
+    assert not FieldCollectionDelivery.objects.exists()

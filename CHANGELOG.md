@@ -32,6 +32,10 @@ The same list is shown in the application under What's new.
 
 ### Medium impact
 
+- **Added:** Print a saved field collection while offline (2026-12-03, Planned samples)
+
+  From the open collection form, a sampler can print the last observations saved on the registered browser, even without a connection. The sheet identifies the sample, shows its collection time zone and marks delivery to the laboratory as unconfirmed.
+
 - **Added:** Compare shipment seal numbers at receipt (2026-12-02, Client submissions)
 
   Clients can enter custody seal numbers on a shipment and print them on the paper custody sheet for each submitted version. At receipt, staff can compare the accepted numbers with the physical seals and record their condition.

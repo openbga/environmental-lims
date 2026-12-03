@@ -743,7 +743,10 @@ A local save creates no laboratory record. On reconnection, the server checks wh
 already received the same collection and whether the draft is still available at that
 revision. A changed plan needs a fresh review. The laboratory can set the time allowed for
 new local saves after sign-in, with a default of seven days. Expiry preserves existing
-entries. Opening a new sample while disconnected, field handovers and staff sampler
+entries. From the open form, the sampler can print the last saved observations while
+disconnected. The copy identifies the sample and shipment, preserves the entered site times
+and time zone, and marks delivery as unconfirmed. Printing leaves the entry available to send.
+Opening a new sample while disconnected, field handovers and staff sampler
 enrollment are still planned.
 
 Delivery: an installable web app served by this application at its own path, sharing its
