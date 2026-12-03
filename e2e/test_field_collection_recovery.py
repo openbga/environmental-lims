@@ -318,7 +318,7 @@ def test_print_saved_collection_offline(
 
     # Let the production action prepare its sheet. Chromium's PDF renderer can then
     # capture the print media without needing to drive the native print dialog.
-    page.add_init_script("window.print = () => { window.printInvoked = true; }")
+    page.add_init_script("window.print = () => { document.body.dataset.printInvoked = 'yes'; }")
     open_planned_samples(page, demo)
     dialog = open_collection(page, sample)
     print_button = dialog.get_by_role("button", name="Print saved collection", exact=True)
@@ -349,7 +349,7 @@ def test_print_saved_collection_offline(
     requests = []
     page.on("request", lambda request: requests.append(request))
     print_button.press("Enter")
-    page.wait_for_function("() => window.printInvoked === true")
+    expect(page.locator("body")).to_have_attribute("data-print-invoked", "yes")
     page.emulate_media(media="print")
     expect(page.get_by_role("heading", name="Saved field collection", exact=True)).to_be_visible()
     sheet = page.locator("[data-field-print-sheet]")
@@ -433,7 +433,7 @@ def test_legacy_print_retains_only_the_plan_details_originally_saved_after_a_loc
     page: Page, demo: Lab, planned_sample: SubmissionSample, format_saved: str
 ):
     sample = planned_sample
-    page.add_init_script("window.print = () => { window.printInvoked = true; }")
+    page.add_init_script("window.print = () => { document.body.dataset.printInvoked = 'yes'; }")
     open_planned_samples(page, demo)
     dialog = open_collection(page, sample)
     collected_at = "2025-01-15 08:45"
@@ -475,7 +475,7 @@ def test_legacy_print_retains_only_the_plan_details_originally_saved_after_a_loc
     [edited] = _saved_rows(page)
 
     dialog.get_by_role("button", name="Print saved collection", exact=True).click()
-    page.wait_for_function("window.printInvoked")
+    expect(page.locator("body")).to_have_attribute("data-print-invoked", "yes")
     page.emulate_media(media="print")
     sheet = page.locator("[data-field-print-sheet]")
     expect(

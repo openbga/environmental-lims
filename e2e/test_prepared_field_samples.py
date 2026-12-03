@@ -100,7 +100,7 @@ def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: La
     ]
     location = "Synthetic offline location at the access gate"
 
-    page.add_init_script("window.print = () => { window.printInvoked = true; }")
+    page.add_init_script("window.print = () => { document.body.dataset.printInvoked = 'yes'; }")
     open_planned_samples(page, demo)
     prepare = page.get_by_role("button", name=PREPARE, exact=True)
     expect(prepare).to_be_disabled()
@@ -167,7 +167,7 @@ def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: La
 
     print_button = dialog.get_by_role("button", name="Print saved collection", exact=True)
     print_button.press("Enter")
-    page.wait_for_function("() => window.printInvoked === true")
+    expect(page.locator("body")).to_have_attribute("data-print-invoked", "yes")
     page.emulate_media(media="print")
     expect(page.get_by_role("heading", name="Saved field collection", exact=True)).to_be_visible()
     expect(page.get_by_text(location, exact=True).filter(visible=True)).to_be_visible()
@@ -220,7 +220,7 @@ def test_deliver_two_saved_collections_from_the_same_draft(page: Page, demo: Lab
     page.close()
     context.set_offline(False)
     reopened = context.new_page()
-    reopened.add_init_script("window.print = () => { window.printInvoked = true; }")
+    reopened.add_init_script("window.print = () => { document.body.dataset.printInvoked = 'yes'; }")
     reopened.goto(reverse("field:device"))
     saved = reopened.get_by_role("region", name="Saved collections")
     form = reopened.get_by_role("dialog", name="Record collection")
@@ -245,7 +245,7 @@ def test_deliver_two_saved_collections_from_the_same_draft(page: Page, demo: Lab
         )
         if sample == second:
             form.get_by_role("button", name="Print saved collection").click()
-            reopened.wait_for_function("window.printInvoked")
+            expect(reopened.locator("body")).to_have_attribute("data-print-invoked", "yes")
             reopened.emulate_media(media="print")
             sheet = reopened.locator("[data-field-print-sheet]")
             expect(sheet).to_contain_text(sample.client_sample_id)
@@ -413,7 +413,7 @@ def test_prepared_plan_with_a_stale_revision_cannot_deliver_saved_collection(
     submission.refresh_from_db()
     revision = submission.revision
     location = "Synthetic location recorded using the older plan"
-    page.add_init_script("window.print = () => { window.printInvoked = true; }")
+    page.add_init_script("window.print = () => { document.body.dataset.printInvoked = 'yes'; }")
     open_planned_samples(page, demo)
     prepare_samples(page, sample)
     disconnect(page)
@@ -473,7 +473,7 @@ def test_prepared_plan_with_a_stale_revision_cannot_deliver_saved_collection(
         expect(current_plan.get_by_text(value, exact=True)).to_be_visible()
 
     dialog.get_by_role("button", name="Print saved collection", exact=True).click()
-    page.wait_for_function("window.printInvoked")
+    expect(page.locator("body")).to_have_attribute("data-print-invoked", "yes")
     page.emulate_media(media="print")
     sheet = page.locator("[data-field-print-sheet]")
     expect(
