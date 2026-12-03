@@ -43,16 +43,41 @@
   <div data-field-collection data-scope="{{ field_scope }}"
        data-collection-check-url="{{ field_collection_check_url }}"
        data-submission-id="{{ sample.submission_id|unlocalize }}" data-sample-id="{{ sample.pk|unlocalize }}"
+       data-client-sample-id="{{ sample.client_sample_id }}" data-submission-number="{{ sample.submission.number }}"
+       data-coc-reference="{{ sample.submission.coc_reference }}"
        data-revision="{{ sample.submission.revision|unlocalize }}" data-bound="{{ form.is_bound|yesno:'true,false' }}"
        data-server-now="{{ field_server_now|unlocalize }}" data-verified-at="{{ field_verified_at|unlocalize }}"
        data-offline-until="{{ field_offline_until|unlocalize }}">
-    {% notice tone="info" label="On this device" hook="field-collection-status" hidden=True %}<span data-vr-notice-text></span>{% endnotice %}
+    <div class="d-flex flex-wrap align-items-center column-gap-2">
+      {% notice tone="info" label="On this device" class="flex-grow-1" hook="field-collection-status" hidden=True %}<span data-vr-notice-text></span>{% endnotice %}
+      <button type="button" class="btn btn-outline-secondary mb-3" data-field-print hidden>{% icon name="printer" %}Print saved collection</button>
+    </div>
     {% form_page form=form cancel_url=cancel_url submit_label="Record collection" no_submit=requested_tests|yesno:",True" note="Enter the local date and time at the sampling site." %}
       {% fill actions %}
         <button type="button" class="btn btn-outline-danger order-first me-auto" data-field-discard hidden>Discard saved collection</button>
         <button type="button" class="btn btn-outline-secondary" data-field-save hidden>Save on this device</button>
       {% endfill %}
     {% endform_page %}
+    <template data-field-print-template>
+      <article class="d-none d-print-block" data-field-print-sheet>
+        <h1 class="vr-page-title">Saved field collection</h1>
+        <p>Local copy. Delivery to the laboratory is unconfirmed.</p>
+        <p data-field-print-stale hidden>The draft changed after this collection was saved.</p>
+        <p data-field-print-legacy hidden>The original plan labels are unavailable. The record numbers identify this saved collection.</p>
+        <dl class="vr-facts">
+          {% fact label="Sample" %}<span class="vr-preserve-space" data-field-print-value="sample"></span>{% endfact %}
+          {% fact label="Submission" %}<span class="vr-preserve-space" data-field-print-value="submission"></span>{% endfact %}
+          {% fact label="Chain of custody reference" %}<span class="vr-preserve-space" data-field-print-value="coc"></span>{% endfact %}
+          {% fact label="Collector" %}<span class="vr-preserve-space" data-field-print-value="collector_name"></span>{% endfact %}
+          {% fact label="Collection location" %}<span class="vr-preserve-space" data-field-print-value="collection_location"></span>{% endfact %}
+          {% fact label="Collection time zone" %}<span data-field-print-value="time_zone"></span>{% endfact %}
+          {% fact label="Collection started at" %}<span data-field-print-value="collection_started_at"></span>{% endfact %}
+          {% fact label="Collection start occurrence" %}<span data-field-print-value="collection_started_at_occurrence"></span>{% endfact %}
+          {% fact label="Collected at" %}<span data-field-print-value="collected_at"></span>{% endfact %}
+          {% fact label="Collected time occurrence" %}<span data-field-print-value="collected_at_occurrence"></span>{% endfact %}
+        </dl>
+      </article>
+    </template>
   </div>
 {% else %}
   {% form_actions cancel_url=cancel_url no_submit=True %}{% endform_actions %}
