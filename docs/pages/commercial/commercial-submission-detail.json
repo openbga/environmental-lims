@@ -39,7 +39,7 @@
       "title": "Print a custody sheet for the field",
       "steps": [
         "Under Submitted versions, open the version that will accompany the shipment.",
-        "Select [[Download paper custody sheet]] and print the PDF.",
+        "Select [[Download paper custody sheet]] and print the PDF. Future downloads of this version use the same saved copy.",
         "Enter the actual collection details and sign each handover on paper."
       ]
     }
@@ -205,7 +205,7 @@
         },
         {
           "label": "Download paper custody sheet",
-          "description": "Download the PDF for the selected submitted version. The sheet uses the declaration frozen when that version was sent, including any shipment seal numbers. When the version preserves the sampler’s site zone, the sheet prints that zone and each collection time with its UTC offset. You can print it after a return, resubmission, acceptance or cancellation. Use the paper spaces for collection details, the containers transferred and signatures. Printing creates no electronic receipt or custody event. If the sheet is too large to print, contact the laboratory to arrange a paper chain of custody. For a temporary download error, try again."
+          "description": "Download the PDF for the selected submitted version. The first download saves a PDF of the frozen declaration, including any shipment seal numbers. Clients and intake staff get that same file on later downloads. For older submissions, the first download after the upgrade saves the copy. When the version preserves the sampler’s site zone, the sheet prints that zone and each collection time with its UTC offset. You can print it after a return, resubmission, acceptance or cancellation. Use the paper spaces for collection details, the containers transferred and signatures. Printing creates no electronic receipt or custody event. If the sheet is too large to print, contact the laboratory to arrange a paper chain of custody. If generation temporarily fails, try again. If the saved file fails its integrity check, contact the laboratory."
         }
       ]
     },

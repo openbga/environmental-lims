@@ -1,6 +1,7 @@
 from contextlib import contextmanager
 from datetime import timedelta
 from decimal import Decimal
+from hashlib import sha256
 
 import pytest
 from django.contrib.auth.models import Group
@@ -9,6 +10,7 @@ from django.utils import timezone
 
 from accounts.models import User
 from catalog.models import Analyte, Method, TestDefinition
+from commercial.models import CustodySheetFile, Submission, SubmissionSnapshot
 from receipt.models import Client, Project
 
 
@@ -74,4 +76,29 @@ def receipt_data(db):
         disposition="proceed",
         disposition_note="",
         current_location="Receipt bench",
+    )
+
+
+@pytest.fixture
+def custody_sheet(staff, receipt_data):
+    actor = staff("restore-submitter", "admin")
+    project = receipt_data["project"]
+    submission = Submission.objects.create(
+        client_id=project.client_id,
+        project=project,
+        coc_reference="Synthetic custody reference",
+        created_by=actor,
+    )
+    snapshot_fields = {
+        "submission": submission,
+        "submitted_at": timezone.now(),
+        "submitted_by": actor,
+        "data": {},
+    }
+    # A restored submission can have both previously downloaded and uncached versions.
+    SubmissionSnapshot.objects.create(number=1, **snapshot_fields)
+    snapshot = SubmissionSnapshot.objects.create(number=2, **snapshot_fields)
+    content = b"%PDF-1.7 synthetic custody sheet"
+    return CustodySheetFile.objects.create(
+        snapshot=snapshot, content=content, sha256=sha256(content).hexdigest()
     )

@@ -67,7 +67,9 @@ records; it does not certify compliance or accreditation.
   When a received sample differs from the client’s declared collection details, intake staff record
   the reason. The staff submission history shows the declared and received values side by side.
   Clients and intake staff can download a paper custody sheet for the submitted version they select.
-  It includes any shipment seal numbers the client declared for that version. Intake staff see
+  The first download saves a copy for that version. Clients and intake staff get the same PDF
+  on later downloads, even after the software is upgraded.
+  The sheet includes any shipment seal numbers the client declared for that version. Intake staff see
   the accepted numbers beside the seal condition they record when the shipment arrives.
   Samplers can take the sheet into the field to record collection details and sign container handovers.
   From Submissions, a signed-in client can register a field browser by name. Intake staff can

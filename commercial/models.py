@@ -605,3 +605,17 @@ class SubmissionSnapshot(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["submission", "number"], name="submission_snapshot_no")
         ]
+
+
+class CustodySheetFile(models.Model):
+    """The first paper custody PDF prepared for download for a submitted version."""
+
+    snapshot = models.OneToOneField(
+        SubmissionSnapshot,
+        on_delete=models.PROTECT,
+        primary_key=True,
+        related_name="custody_sheet_file",
+    )
+    content = models.BinaryField()
+    sha256 = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)

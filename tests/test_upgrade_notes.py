@@ -80,6 +80,7 @@ def stored_file_counts():
     checked_counts = {
         "Report PDFs": 2,
         "Issued invoice PDFs": 0,
+        "Custody sheet PDFs": 0,
         "Subcontract source PDFs": 2,
         "EDD export ZIPs": 0,
         "Laboratory logos": 0,
@@ -395,6 +396,7 @@ def test_reports_migrated_stored_file_counts_separately(tmp_path, stored_file_co
         "| --- | ---: |\n"
         "| Report PDFs | 2 |\n"
         "| Issued invoice PDFs | 0 |\n"
+        "| Custody sheet PDFs | 0 |\n"
         "| Subcontract source PDFs | 2 |\n"
         "| EDD export ZIPs | 0 |\n"
         "| Laboratory logos | 0 |\n"

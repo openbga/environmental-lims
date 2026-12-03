@@ -17,6 +17,7 @@ from core.changelog import parse_entry, sort_key  # noqa: E402
 STORED_FILE_CATEGORIES = (
     "Report PDFs",
     "Issued invoice PDFs",
+    "Custody sheet PDFs",
     "Subcontract source PDFs",
     "EDD export ZIPs",
     "Laboratory logos",

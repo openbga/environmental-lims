@@ -149,13 +149,14 @@ def test_dump_service_preserves_connection_paths(monkeypatch, working_directory)
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("jobs", [[], ["--jobs", "2"]], ids=["default-serial", "parallel"])
 def test_backup_pairs_dump_and_inventory_at_export_time(
-    staff, tmp_path, monkeypatch, pg_restore, jobs
+    staff, tmp_path, monkeypatch, pg_restore, jobs, custody_sheet
 ):
     uploader = staff("synthetic-backup-uploader", "admin")
     original = _create_logo(uploader, "synthetic-before-snapshot.png")
     later_filename = "synthetic-after-snapshot.png"
     before = _live_inventory()
     assert before["categories"]["Laboratory logos"]["count"] == 1
+    assert before["categories"]["Custody sheet PDFs"]["count"] == 1
     record_output = StringIO()
     call_command("verify_backup_records", stdout=record_output)
     records_before = json.loads(record_output.getvalue())
@@ -215,7 +216,14 @@ def test_backup_pairs_dump_and_inventory_at_export_time(
         with dump.open("rb") as archive:
             assert archive.read(5) == b"PGDMP"
     restore_sql = subprocess.run(
-        [pg_restore, "--data-only", "--table=core_lablogo", "--file=-", str(dump)],
+        [
+            pg_restore,
+            "--data-only",
+            "--table=core_lablogo",
+            "--table=commercial_custodysheetfile",
+            "--file=-",
+            str(dump),
+        ],
         check=True,
         capture_output=True,
         text=True,
@@ -224,6 +232,8 @@ def test_backup_pairs_dump_and_inventory_at_export_time(
     assert original.filename in restore_sql
     assert original.sha256 in restore_sql
     assert later_filename not in restore_sql
+    assert str(custody_sheet.pk) in restore_sql
+    assert custody_sheet.content.hex() in restore_sql
     assert connection.get_autocommit()
     assert _live_inventory()["categories"]["Laboratory logos"]["count"] == 2
 

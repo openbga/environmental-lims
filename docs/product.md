@@ -201,7 +201,7 @@ identify the same nonconformance, timeline step, staff member and attachment aft
 For older opening and status entries, deployers can compare the file inventory saved with
 the backup. The populated upgrade rehearsal must preserve both an opening
 attachment and a later note attachment on the same nonconformance.
-Stored report, invoice and subcontract PDFs,
+Stored custody sheets and report, invoice and subcontract PDFs,
 electronic deliverables, laboratory logos, original result import files and attached
 laboratory evidence must match their recorded hashes and any recorded byte counts. The check reports discrepancies by
 record ID and leaves the restored records intact. A standalone check must read every file
@@ -685,7 +685,10 @@ lists the increments and open decisions. This section holds the rules for those 
 Implemented 2026-12-01: a client or an authorized intake user can print the paper custody
 sheet for a specific submitted version before a field visit or shipment. The sheet uses the
 frozen declaration, including its sample IDs, collection details, intended tests and declared
-containers. The sampler can complete collection details and sign handovers on paper. Printing
+containers. The sampler can complete collection details and sign handovers on paper. As of 2026-12-02 the first successful request to download
+each version saves its paper PDF and SHA-256. Both roles receive the saved bytes on later
+downloads. Earlier versions acquire a copy from their frozen declaration on their next
+download. Files downloaded before this feature may have used an earlier layout. Printing
 leaves the electronic declaration, receipt and custody history unchanged. Offline capture and
 delivery of a signed electronic field record remain planned.
 
