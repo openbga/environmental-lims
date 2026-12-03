@@ -194,11 +194,10 @@ def test_expired_offline_window_blocks_opening_a_prepared_plan(
 
     expect(sample_row(page, sample).get_by_text("Ready offline", exact=True)).to_be_hidden()
     open_sample(page, sample)
-    expect(
-        page.get_by_text("Offline access has expired.", exact=False).filter(visible=True)
-    ).to_be_visible()
-    expect(page.get_by_role("region", name="Collection plan")).to_be_hidden()
-    expect(page.get_by_role("button", name="Save on this device", exact=True)).to_be_hidden()
+    dialog = page.get_by_role("dialog", name="Form unavailable")
+    expect(dialog.get_by_text("Offline access has expired.", exact=False)).to_be_visible()
+    expect(dialog.get_by_role("region", name="Collection plan")).to_be_hidden()
+    expect(dialog.get_by_role("button", name="Save on this device", exact=True)).to_be_hidden()
 
 
 def test_expired_observations_can_be_copied_until_registration_is_revoked(
