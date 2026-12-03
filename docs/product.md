@@ -740,8 +740,11 @@ unfinished collection details on that browser during a disconnect. After closing
 they can sign in with the same account and registration to recover the entry once online.
 The saved entry keeps the delivery identifier and draft revision from the original form.
 A local save creates no laboratory record. On reconnection, the server checks whether it
-already received the same collection and whether the draft is still available at that
-revision. A changed plan needs a fresh review. The laboratory can set the time allowed for
+already received the same collection. A sampler can send saved samples from one draft in
+any order. If the draft revision has advanced, every intervening revision must have a
+collection receipt from that registration for another sample in the same shipment. The
+history preserves the revision the sampler opened and the revision advanced by each
+collection. A portal edit or another registration’s collection requires a fresh review. The laboratory can set the time allowed for
 new local saves after sign-in, with a default of seven days. Expiry preserves existing
 entries. From the open form, the sampler can print the last saved observations while
 disconnected. The copy identifies the sample and shipment, preserves the entered site times

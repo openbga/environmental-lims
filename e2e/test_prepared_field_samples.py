@@ -1,6 +1,7 @@
 """Select individual field plans online and open them from the list while disconnected."""
 
 from datetime import UTC, datetime, timedelta
+from urllib.parse import parse_qs
 
 import pytest
 from conftest import Lab
@@ -179,6 +180,89 @@ def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: La
     delivery = FieldCollectionDelivery.objects.get(event__object_id=str(submission.pk))
     assert delivery.event.action == "submission.sample_collected"
     assert delivery.event.after["sample_id"] == sample.pk
+
+
+def test_deliver_two_saved_collections_from_the_same_draft(page: Page, demo: Lab, planned_samples):
+    first, second = planned_samples[:2]
+    submission = first.submission
+    submission.refresh_from_db()
+    revision = str(submission.revision)
+    open_planned_samples(page, demo)
+    prepare_samples(page, first, second)
+    disconnect(page)
+    delivery_ids = {}
+    dialog = page.get_by_role("dialog", name="Record collection")
+    for sample in (first, second):
+        open_sample(page, sample)
+        expect(dialog.locator('input[name="expected_revision"]')).to_have_value(revision)
+        delivery_ids[sample.pk] = dialog.locator('input[name="delivery_id"]').input_value()
+        field(dialog, "Collected at").fill("2025-01-15T08:45")
+        field(dialog, "Collection location").fill(f"Synthetic location {sample.client_sample_id}")
+        save_collection_on_device(dialog)
+        dialog.get_by_role("button", name="Close form", exact=True).click()
+    assert not FieldCollectionDelivery.objects.exists()
+
+    context = page.context
+    page.close()
+    context.set_offline(False)
+    reopened = context.new_page()
+    reopened.add_init_script("window.print = () => { window.printInvoked = true; }")
+    reopened.goto(reverse("field:device"))
+    saved = reopened.get_by_role("region", name="Saved collections")
+    form = reopened.get_by_role("dialog", name="Record collection")
+    send = form.get_by_role("button", name="Send saved collection", exact=True)
+    for sample in (first, second):
+        link = saved.get_by_role("link", name=sample.client_sample_id, exact=True)
+        expect(link).to_be_visible()
+        if sample == second:
+            # A list check cannot vouch for the form that opens later. If its own
+            # check cannot reach the server the original save must remain intact.
+            status_path = reverse("field:collection-status")
+            reopened.route(f"**{status_path}", lambda route: route.abort(), times=1)
+            link.click()
+            expect(form).to_contain_text("Reconnect and reopen the form")
+            expect(send).to_be_disabled()
+            form.get_by_role("button", name="Close form", exact=True).click()
+
+        link.click()
+        expect(send).to_be_enabled()
+        expect(field(form, "Collection location")).to_have_value(
+            f"Synthetic location {sample.client_sample_id}"
+        )
+        if sample == second:
+            form.get_by_role("button", name="Print saved collection").click()
+            reopened.wait_for_function("window.printInvoked")
+            reopened.emulate_media(media="print")
+            sheet = reopened.locator("[data-field-print-sheet]")
+            expect(sheet).to_contain_text(sample.client_sample_id)
+            expect(
+                sheet.get_by_text("The draft changed after this collection was saved.")
+            ).to_be_hidden()
+            reopened.emulate_media(media="screen")
+            reopened.evaluate("window.dispatchEvent(new Event('afterprint'))")
+
+        url = reverse("field:collect-sample", args=[submission.pk, sample.pk])
+        with reopened.expect_request(
+            lambda request, url=url: request.method == "POST" and request.url.endswith(url)
+        ) as request:
+            send.click()
+        payload = parse_qs(request.value.post_data)
+        assert payload["expected_revision"] == [revision]
+        assert payload["delivery_id"] == [delivery_ids[sample.pk]]
+        expect(reopened.get_by_text("Collection recorded.", exact=True)).to_be_visible()
+        expect(sample_row(reopened, sample)).to_have_count(0)
+        expect(saved.get_by_role("link", name=sample.client_sample_id, exact=True)).to_have_count(0)
+
+    expect(saved).to_contain_text("No collections are saved on this device.")
+    submission.refresh_from_db()
+    assert submission.revision == int(revision) + 2
+    for sample in (first, second):
+        receipt = FieldCollectionDelivery.objects.get(delivery_id=delivery_ids[sample.pk])
+        assert receipt.event.after["sample_id"] == sample.pk
+        assert (
+            receipt.event.after["collection_location"]
+            == f"Synthetic location {sample.client_sample_id}"
+        )
 
 
 def test_expired_offline_window_blocks_opening_a_prepared_plan(

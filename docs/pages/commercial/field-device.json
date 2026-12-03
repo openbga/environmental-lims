@@ -19,7 +19,7 @@
     ]},
     {"title": "Recover a collection saved on this browser", "steps": [
       "Reconnect and sign in to the account you used to save the entry. Open [[Field device]] in the same browser profile.",
-      "Under [[Saved collections]], check the entry’s status. Open it to complete the details and send it when its draft is available."
+      "Under [[Saved collections]], check the entry’s status. Open each available entry to complete the details and send it. You can send several samples from the same draft in any order."
     ]}
   ],
   "good_to_know": [
@@ -35,7 +35,7 @@
     ]},
     {"title": "Field work", "items": [
       {"label": "Planned samples", "description": "An active registration opens your client’s uncollected draft samples. You can continue a draft prepared by a colleague at the same client. Before leaving coverage, open the collection form or prepare samples from Planned samples and keep that list open in the same tab."},
-      {"label": "Saved collections", "description": "Shows this account’s locally saved entries for this client and registration. Reconnect to check the laboratory’s copy and open the entry. If the plan changed, review the saved observations and the current plan. An expired local saving period preserves existing entries. Sign in again to start a new period if the laboratory allows local saving."},
+      {"label": "Saved collections", "description": "Shows this account’s locally saved entries for this client and registration. Reconnect to check the laboratory’s copy and open the entry. A collection sent from this browser for another sample on the same draft leaves your entry available. A portal edit or a collection from another registration requires a fresh review. An expired local saving period preserves existing entries. Sign in again to start a new period if the laboratory allows local saving."},
       {"label": "View saved details", "description": "Expand an entry to read the saved zone, times, collector and location when the laboratory confirms the shipment still belongs to your client. If the draft changed, compare these observations with the current plan before recording collection again."},
       {"label": "Discard saved collection / Keep saved collection / Discard", "description": "While online, select Discard saved collection to remove an entry from this browser. Check the sample, then select Discard to confirm or Keep saved collection to return. Discarding cannot undo a collection the laboratory already received."}
     ]},

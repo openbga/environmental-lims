@@ -40,6 +40,14 @@ The same list is shown in the application under What's new.
 
   From the open collection form, a sampler can print the last observations saved on the registered browser, even without a connection. The sheet identifies the sample, shows its collection time zone and marks delivery to the laboratory as unconfirmed.
 
+- **Fixed:** Send several saved field samples from one shipment (2026-12-03, Field device)
+
+  After reconnecting, a sampler can send saved collections from the same draft in any order. Each remaining sample stays available when the only shipment changes were other collections recorded by the same registered browser. A portal edit or a collection from another registration still requires a fresh review.
+
+  Technical notes:
+
+  > After rolling back, keep unconfirmed entries on their registered browser. Resume retries on a version that recognizes collections recorded against an earlier shipment revision.
+
 - **Added:** Compare shipment seal numbers at receipt (2026-12-02, Client submissions)
 
   Clients can enter custody seal numbers on a shipment and print them on the paper custody sheet for each submitted version. At receipt, staff can compare the accepted numbers with the physical seals and record their condition.

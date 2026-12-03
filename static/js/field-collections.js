@@ -169,6 +169,10 @@
     return result.entries || result;
   }
 
+  function collectionMetadata({ submission_id, sample_id, expected_revision, delivery_id }) {
+    return { submission_id, sample_id, expected_revision, delivery_id };
+  }
+
   function collectionStatus(states, entry) {
     return states.find((state) => String(state.sample_id) === entry.sample_id &&
       String(state.submission_id) === entry.submission_id && state.delivery_id === entry.delivery_id);
@@ -693,7 +697,7 @@
       collected_at_occurrence: occurrenceOffset(fields, "collected_at"),
     };
     const sheet = root.querySelector("[data-field-print-template]").content.firstElementChild.cloneNode(true);
-    sheet.querySelector("[data-field-print-stale]").hidden = !stale && status !== "stale";
+    sheet.querySelector("[data-field-print-stale]").hidden = status === "open" || (!stale && status !== "stale");
     sheet.querySelector("[data-field-print-legacy]").hidden = Boolean(identity);
     sheet.querySelectorAll("[data-field-print-value]").forEach((target) => {
       const name = target.dataset.fieldPrintValue;
@@ -801,7 +805,10 @@
     let preparedOnline = !prepared;
     const isOffline = () => !navigator.onLine || !preparedOnline;
     let leaseExpired = !offlineUntil;
-    const stale = () => current && current.expected_revision !== root.dataset.revision;
+    let savedPlanState;
+    const otherRevision = () => current && current.expected_revision !== root.dataset.revision;
+    const planRefused = () => savedPlanState === "stale" || savedPlanState === "blocked";
+    const needsPlanCheck = () => otherRevision() && (checking || savedPlanState !== "open");
     const expired = () => {
       leaseExpired ||= serverNow + Math.max(performance.now() - started, Date.now() - browserNow) >= offlineUntil;
       return leaseExpired;
@@ -819,7 +826,10 @@
         unverified ? "Sign in again with the account that opened this collection, then reopen the form." :
         conflicting ? "The saved collection changed in another tab. Reopen this form to review it." :
         printMessage ? printMessage :
-        stale() ? STALE + " Review the saved details before discarding this copy or recording a new collection." :
+        needsPlanCheck() ? (checking ? "Checking the saved collection plan…" :
+          savedPlanState === "stale" ? STALE + " Review the saved details before discarding this copy or recording a new collection." :
+          savedPlanState === "blocked" ? "This saved collection cannot be sent. Check the submission or contact the laboratory." :
+          "Reconnect and reopen the form to check the saved collection plan.") :
         unavailable ? STORAGE_UNAVAILABLE :
         captureExpired ? expiryMessage :
         verifying ? "Checking the prepared collection plan…" :
@@ -829,14 +839,14 @@
       text.textContent = state;
       notice.hidden = !state;
       save.hidden = !ready || !send;
-      save.disabled = busy || verifying || revoked || unavailable || conflicting || Boolean(stale()) || captureExpired;
+      save.disabled = busy || verifying || revoked || unavailable || conflicting || Boolean(needsPlanCheck()) || captureExpired;
       discard.hidden = !current || revoked;
       discard.disabled = busy || offline || conflicting;
       print.hidden = !current || revoked || unverified;
       print.disabled = busy || verifying || unavailable || conflicting || printBlocked;
       if (send) {
         send.textContent = current ? "Send saved collection" : "Record collection";
-        send.disabled = busy || offline || revoked || conflicting || Boolean(stale());
+        send.disabled = busy || offline || revoked || conflicting || Boolean(needsPlanCheck());
       }
       if (unconfirmed) {
         delivery.dataset.vrUnconfirmedMessage = current ?
@@ -878,32 +888,51 @@
     }
 
     async function verify() {
-      if (prepared || !navigator.onLine || checking || revoked || unverified) {
+      if (!ready || isOffline() || checking || revoked || unverified || (prepared && !otherRevision())) {
         return;
       }
+      // The saved row keeps its original revision. Only the server can establish that
+      // the intervening changes were this browser collecting other samples in the shipment.
+      const entry = otherRevision() ? collectionMetadata(current) : null;
       checking = true;
+      update();
       try {
         const csrf = form.elements.namedItem("csrfmiddlewaretoken").value;
-        const registration = await checkRegistration(root, csrf, []);
+        const signal = window.AbortSignal?.timeout?.(CONNECTION_TIMEOUT);
+        const registration = await checkRegistration(root, csrf, entry ? [entry] : [], signal);
         if (registration === REVOKED) {
           revokedHere();
         } else if (registration === UNVERIFIED) {
           unverifiedHere();
+        } else if (entry) {
+          const plan = collectionStatus(registration, entry);
+          notePlanState(plan);
         }
       } catch (error) {
-        // Loss of connectivity leaves the previously verified form available for capture.
+        // With no answer, a row from another revision stays on the device for recovery.
+        if (!planRefused()) {
+          savedPlanState = null;
+        }
       } finally {
         checking = false;
+        update();
+      }
+    }
+
+    function notePlanState(plan) {
+      // Intervening edits and receipts are permanent. An earlier status request
+      // can finish after a print check, so never undo an observed refusal here.
+      if (otherRevision() && !planRefused()) {
+        savedPlanState = plan?.owned === false ? "blocked" : plan?.state;
       }
     }
 
     async function verifyForPrint(entry) {
       if (isOffline()) {
-        return "offline";
+        return savedPlanState || "offline";
       }
-      const { submission_id, sample_id, expected_revision, delivery_id } = entry;
       const csrf = form.elements.namedItem("csrfmiddlewaretoken").value;
-      const metadata = { submission_id, sample_id, expected_revision, delivery_id };
+      const metadata = collectionMetadata(entry);
       const signal = window.AbortSignal?.timeout?.(CONNECTION_TIMEOUT);
       const states = await checkRegistration(root, csrf, [metadata], signal).catch(() => null);
       if (states === REVOKED) {
@@ -912,10 +941,13 @@
         unverifiedHere();
       } else {
         const status = Array.isArray(states) && collectionStatus(states, entry);
+        if (status) {
+          notePlanState(status);
+        }
         if (!status) {
           printMessage = "Could not verify access to the saved collection. Check your connection and try again.";
         } else if (status.owned) {
-          return status.state;
+          return savedPlanState || status.state;
         } else {
           printBlocked = true;
           printMessage = "This saved collection is unavailable for printing. Check Saved collections and reopen the form.";
@@ -928,6 +960,9 @@
       scope, get sent() { return sent; }, update, verify, revoked: revokedHere, unverified: unverifiedHere,
       preparedOnline(state) {
         preparedOnline = state;
+        if (state && otherRevision()) {
+          verify();
+        }
         update();
       },
       dispatch() { dispatched = values(form); },
@@ -941,7 +976,7 @@
     form.addEventListener("change", () => { edited = true; });
 
     save.addEventListener("click", async () => {
-      if (expired() || busy || revoked || unverified || preparedOnline === null) {
+      if (expired() || busy || revoked || unverified || preparedOnline === null || needsPlanCheck()) {
         update();
         return;
       }
@@ -1067,7 +1102,7 @@
       }
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (busy || isOffline() || revoked || unverified || conflicting || stale()) {
+      if (busy || isOffline() || revoked || unverified || conflicting || needsPlanCheck()) {
         update();
         return;
       }
@@ -1131,6 +1166,9 @@
     }).catch(() => { unavailable = true; }).finally(() => {
       ready = true;
       busy = false;
+      if (otherRevision()) {
+        verify();
+      }
       update();
     });
   }
@@ -1258,8 +1296,8 @@
           const batch = entries.slice(start, start + 50);
           // Records saved locally have never been sent. Include their details only
           // after the sampler explicitly attempted delivery of that exact copy.
-          const payload = batch.map(({ submission_id, sample_id, expected_revision, delivery_id, fields, attempted }) =>
-            ({ submission_id, sample_id, expected_revision, delivery_id, ...(attempted ? { fields } : {}) }));
+          const payload = batch.map((entry) =>
+            ({ ...collectionMetadata(entry), ...(entry.attempted ? { fields: entry.fields } : {}) }));
           const states = await checkRegistration(root, csrf, payload);
           if (states === REVOKED) {
             status.textContent = PREPARATION_REVOKED;

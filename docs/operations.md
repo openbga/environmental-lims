@@ -472,6 +472,9 @@ release that reads the stored bytes.
 If rolling back to a release without local field collection, ask samplers to send their
 saved entries first when possible. Outstanding entries live in the sampler’s browser
 profile. Keep that profile and its site data until a compatible release can recover them.
+An earlier release may also treat a saved collection as stale after another sample on
+the same shipment was recorded, or refuse to confirm its original delivery. Keep the
+saved entries and resume sending or checking them on a release that recognizes those receipts.
 
 **Data loss or corruption.** Recover into a new database; never overwrite or discard the
 current one.

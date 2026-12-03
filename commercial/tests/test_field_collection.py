@@ -722,6 +722,43 @@ def test_delivery_receipt_rolls_back_with_collection_and_audit(planned, monkeypa
 
 
 @pytest.mark.django_db(transaction=True)
+def test_simultaneous_keyed_siblings_advance_the_shipment_once_each(planned, lab):
+    _, _, shipment, first = planned
+    second = add_sample(lab, shipment, client_sample_id="SIBLING-2", collected_at=None)
+    third = add_sample(lab, shipment, client_sample_id="SIBLING-3", collected_at=None)
+    first_values = collection_values(planned, delivery_id=uuid4())
+    second_values = {**first_values, "sample_id": second.pk, "delivery_id": uuid4()}
+    assert race(
+        lambda: field_devices.deliver_collection(**first_values),
+        lambda: field_devices.deliver_collection(**second_values),
+    ) == ["recorded", "recorded"]
+
+    revision = first_values["expected_revision"]
+    assert current(shipment) == revision + 2
+    assert sorted(collection_events().values_list("before__revision", "after__revision")) == [
+        (revision, revision + 1),
+        (revision + 1, revision + 2),
+    ]
+    for values in (first_values, second_values):
+        assert field_devices.deliver_collection(**values) == "replayed"
+
+    # Legacy unkeyed requests, future revisions and another key for an already
+    # collected sample cannot use the sibling allowance.
+    for overrides in (
+        {"sample_id": third.pk, "delivery_id": None},
+        {"sample_id": third.pk, "expected_revision": revision + 3},
+        {"sample_id": third.pk, "expected_revision": 0},
+        {"sample_id": first.pk},
+    ):
+        with pytest.raises(ValidationError, match="changed since you opened"):
+            field_devices.deliver_collection(
+                **{**first_values, "delivery_id": uuid4(), **overrides}
+            )
+    assert current(shipment) == revision + 2
+    assert FieldCollectionDelivery.objects.count() == 2
+
+
+@pytest.mark.django_db(transaction=True)
 def test_simultaneous_retries_get_one_collection_and_one_receipt(planned):
     _, _, submission, sample = planned
     values = collection_values(planned, delivery_id=uuid4())

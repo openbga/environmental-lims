@@ -85,8 +85,10 @@ records; it does not certify compliance or accreditation.
   connection drops while a collection form is already open. From that form they can print
   the saved observations while offline. The
   printout identifies the sample and shows that delivery is unconfirmed. After closing the tab,
-  they can reconnect, sign in with the same account, and recover the entry to send it. The
-  server recognizes repeat deliveries and keeps conflicting entries for staff to compare after submission.
+  they can reconnect and sign in with the same account to send each saved collection.
+  A sampler can send several samples from one draft in any order when the only changes
+  since opening their plans were other collections recorded by that browser. The server
+  recognizes repeat deliveries and keeps conflicting entries for staff to compare after submission.
   Internal draft invoices take received tests and an explicitly selected price list or matching
   accepted quote, preserve billing details and source identities, and keep reasoned edits and
   cancellations. Accepted quotes also carry their fees and discounts into the draft once, with
