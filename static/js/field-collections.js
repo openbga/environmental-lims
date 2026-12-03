@@ -679,6 +679,43 @@
     }
   }
 
+  function printSavedPlan(sheet, plan) {
+    const template = sheet.querySelector("[data-field-print-plan]");
+    if (!template || !plan) {
+      return;
+    }
+    const section = template.content.cloneNode(true);
+    const tests = section.querySelector("[data-field-print-tests]");
+    for (const label of plan.tests) {
+      const item = document.createElement("li");
+      item.textContent = label;
+      tests.append(item);
+    }
+    if (plan.tests.length) {
+      section.querySelector("[data-field-print-no-tests]").remove();
+    } else {
+      tests.remove();
+    }
+    const table = section.querySelector("[data-field-print-containers]");
+    const rowTemplate = table.tBodies[0].rows[0];
+    rowTemplate.remove();
+    for (const container of plan.containers) {
+      const row = rowTemplate.cloneNode(true);
+      row.cells[0].textContent = container.description;
+      row.cells[1].textContent = container.quantity;
+      row.cells[2].textContent = container.preservation || "Preservative not stated";
+      table.tBodies[0].append(row);
+    }
+    if (plan.containers.length) {
+      section.querySelector("[data-field-print-no-containers]").remove();
+    } else {
+      table.remove();
+    }
+    section.querySelector("[data-field-print-notes]").textContent = plan.notes || "No field notes.";
+    sheet.querySelector("[data-field-print-plan-missing]").remove();
+    template.replaceWith(section);
+  }
+
   function printCollection(root, row, planIdentity, status, restoreFocus) {
     const stale = row.expected_revision !== root.dataset.revision;
     // Older rows carry only stable record IDs. Use current labels only for the same revision.
@@ -714,6 +751,7 @@
       const value = content[name];
       target.textContent = value?.trim() ? value : "Not saved";
     });
+    printSavedPlan(sheet, row.identity?.plan);
     const cleanup = () => {
       sheet.remove();
       restoreFocus();
@@ -783,6 +821,7 @@
       submission: root.dataset.submissionNumber,
       coc: root.dataset.cocReference,
     };
+    const plan = root.dataset.savedPlan ? JSON.parse(root.dataset.savedPlan) : undefined;
     const planClassification = root.dataset.matrix ? {
       matrix: root.dataset.matrix,
       source: root.dataset.source,
@@ -878,10 +917,11 @@
       const optionalFields = OPTIONAL_PRINT_FIELDS.filter((name) => form.elements.namedItem(name));
       const sameRevision = fields.expected_revision === root.dataset.revision;
       // Already-open older tabs carry the entire identity through local edits and retries.
-      // Keep missing classification on legacy saves even when the plan still matches.
-      const identity = current?.identity || (sameRevision ? {
-        ...planIdentity, classification: current ? undefined : planClassification,
-      } : undefined);
+      // Keep missing plan details on legacy saves even when the revision still matches.
+      let identity = current?.identity;
+      if (!identity && sameRevision) {
+        identity = current ? planIdentity : { ...planIdentity, classification: planClassification, plan };
+      }
       const next = current?.attempted === attempted && sameFields(current.fields, fields) ?
         current : rowFor(entryKey, fields, attempted, identity, optionalFields);
       if (outcome(await replace(entryKey, current, next))) {

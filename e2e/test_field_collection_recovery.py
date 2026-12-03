@@ -19,12 +19,16 @@ from test_field_collection import (
 from accounts.models import User
 from commercial import field_devices
 from commercial.models import FieldCollectionDelivery, FieldDevice, Submission, SubmissionSample
+from commercial.pricing import test_label as requested_test_label
 from core.models import AuditEvent
 from receipt.models import Sample
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
 MISSING_CLASSIFICATION = "The original sample classification is unavailable in this copy."
+MISSING_PLAN = (
+    "The original requested tests, containers and field notes are unavailable in this copy."
+)
 
 
 @pytest.fixture
@@ -297,7 +301,11 @@ def test_print_saved_collection_offline(
     sample.source_type = Sample.Source.SURFACE_WATER
     sample.sample_type = Sample.SampleType.FIELD_DUPLICATE
     sample.collection_type = "composite"
-    sample.save(update_fields=["source_type", "sample_type", "collection_type"])
+    sample.field_notes = "Meet at the <North> gate.\nBring the field log & site map."
+    sample.save(update_fields=["source_type", "sample_type", "collection_type", "field_notes"])
+    sample.containers.filter(description="250 mL HDPE").update(quantity=3)
+    sample.containers.filter(description="1 L amber glass").update(preservation="")
+    test_labels = [requested_test_label(test) for test in sample.tests.all()]
     submission = sample.submission
     original_revision = submission.revision
     original_location = sample.collection_location
@@ -310,7 +318,7 @@ def test_print_saved_collection_offline(
 
     # Let the production action prepare its sheet. Chromium's PDF renderer can then
     # capture the print media without needing to drive the native print dialog.
-    page.add_init_script("window.print = () => { window.printInvoked = true; }")
+    page.add_init_script("window.print = () => { document.body.dataset.printInvoked = 'yes'; }")
     open_planned_samples(page, demo)
     dialog = open_collection(page, sample)
     print_button = dialog.get_by_role("button", name="Print saved collection", exact=True)
@@ -341,9 +349,20 @@ def test_print_saved_collection_offline(
     requests = []
     page.on("request", lambda request: requests.append(request))
     print_button.press("Enter")
-    page.wait_for_function("() => window.printInvoked === true")
+    expect(page.locator("body")).to_have_attribute("data-print-invoked", "yes")
     page.emulate_media(media="print")
     expect(page.get_by_role("heading", name="Saved field collection", exact=True)).to_be_visible()
+    sheet = page.locator("[data-field-print-sheet]")
+    notes = sheet.get_by_text(sample.field_notes, exact=True)
+    assert notes.inner_text() == sample.field_notes
+    containers = sheet.get_by_role("table", name="Declared containers")
+    for description, quantity, preservation in (
+        ("250 mL HDPE", "3", "HNO3 to pH < 2"),
+        ("1 L amber glass", "1", "Preservative not stated"),
+    ):
+        row = containers.get_by_role("row").filter(has=page.get_by_text(description, exact=True))
+        expect(row.get_by_role("cell", name=quantity, exact=True)).to_be_visible()
+        expect(row.get_by_role("cell", name=preservation, exact=True)).to_be_visible()
     pdf = tmp_path / "saved-field-collection.pdf"
     page.pdf(path=pdf, format="Letter")
     # Poppler's raw mode occasionally drops spaces or adds line breaks in Chromium PDFs.
@@ -358,6 +377,12 @@ def test_print_saved_collection_offline(
         "Sample source Surface water",
         "Sample type Field duplicate",
         "Collection type Composite",
+        *test_labels,
+        "250 mL HDPE",
+        "HNO3 to pH < 2",
+        "1 L amber glass",
+        "Preservative not stated",
+        *sample.field_notes.splitlines(),
         collector,
         saved_location,
         "America/Los_Angeles",
@@ -369,6 +394,7 @@ def test_print_saved_collection_offline(
     for value in (
         unsaved_location,
         MISSING_CLASSIFICATION,
+        MISSING_PLAN,
         "Collected time occurrence",
         "Send saved collection",
         "Planned samples",
@@ -402,12 +428,12 @@ def test_print_saved_collection_offline(
     assert not FieldCollectionDelivery.objects.exists()
 
 
-@pytest.mark.parametrize("with_identity", [True, False], ids=["identity", "record-ids-only"])
-def test_legacy_print_omits_classification_even_after_a_local_edit(
-    page: Page, demo: Lab, planned_sample: SubmissionSample, with_identity: bool
+@pytest.mark.parametrize("format_saved", ["classification", "labels-only", "record-ids-only"])
+def test_legacy_print_retains_only_the_plan_details_originally_saved_after_a_local_edit(
+    page: Page, demo: Lab, planned_sample: SubmissionSample, format_saved: str
 ):
     sample = planned_sample
-    page.add_init_script("window.print = () => { window.printInvoked = true; }")
+    page.add_init_script("window.print = () => { document.body.dataset.printInvoked = 'yes'; }")
     open_planned_samples(page, demo)
     dialog = open_collection(page, sample)
     collected_at = "2025-01-15 08:45"
@@ -418,10 +444,12 @@ def test_legacy_print_omits_classification_even_after_a_local_edit(
     dialog.get_by_role("button", name="Close form", exact=True).click()
 
     [row] = _saved_rows(page)
-    if with_identity:
-        del row["identity"]["classification"]
-    else:
+    if format_saved == "record-ids-only":
         del row["identity"]
+    else:
+        del row["identity"]["plan"]
+        if format_saved == "labels-only":
+            del row["identity"]["classification"]
     page.evaluate(
         """row => new Promise((resolve, reject) => {
             const opening = indexedDB.open('vr-field-collections');
@@ -447,15 +475,24 @@ def test_legacy_print_omits_classification_even_after_a_local_edit(
     [edited] = _saved_rows(page)
 
     dialog.get_by_role("button", name="Print saved collection", exact=True).click()
-    page.wait_for_function("window.printInvoked")
+    expect(page.locator("body")).to_have_attribute("data-print-invoked", "yes")
     page.emulate_media(media="print")
     sheet = page.locator("[data-field-print-sheet]")
     expect(
         sheet.get_by_text("Local copy. Delivery to the laboratory is unconfirmed.")
     ).to_be_visible()
-    expect(sheet.get_by_text(MISSING_CLASSIFICATION, exact=True)).to_be_visible()
-    for label in ("Matrix", "Sample source", "Sample type", "Collection type"):
-        expect(sheet.get_by_text(label, exact=True)).to_have_count(0)
+    expect(sheet.get_by_text(MISSING_PLAN, exact=True)).to_be_visible()
+    for test in sample.tests.all():
+        expect(sheet.get_by_text(requested_test_label(test), exact=True)).to_have_count(0)
+    for container in sample.containers.all():
+        expect(sheet.get_by_text(container.description, exact=True)).to_have_count(0)
+    if format_saved == "classification":
+        expect(sheet.get_by_text(MISSING_CLASSIFICATION, exact=True)).to_be_hidden()
+        expect(sheet.get_by_text("Water", exact=True)).to_be_visible()
+    else:
+        expect(sheet.get_by_text(MISSING_CLASSIFICATION, exact=True)).to_be_visible()
+        for label in ("Matrix", "Sample source", "Sample type", "Collection type"):
+            expect(sheet.get_by_text(label, exact=True)).to_have_count(0)
     expect(sheet.get_by_text(sample.client_sample_id, exact=True)).to_be_visible()
     expect(sheet.get_by_text(location, exact=True)).to_be_visible()
     expect(sheet.get_by_text(collected_at, exact=True)).to_be_visible()

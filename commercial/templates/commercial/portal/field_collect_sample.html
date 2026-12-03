@@ -9,7 +9,7 @@
 {% endpage_meta %}{% endblock %}
 {% block content %}
 {% url 'field:planned-samples' as cancel_url %}
-{% if not requested_tests %}
+{% if not plan.tests %}
   {% notice tone="warning" label="No tests requested" blocking=True %}
     Add a requested test before recording collection. <a href="{% url 'client_commercial:sample-edit' sample.submission_id sample.pk %}">Edit sample</a>
   {% endnotice %}
@@ -22,18 +22,18 @@
     {% fact label="Sample type" value=sample_type %}
     {% fact label="Collection type" value=collection_type %}
     {% fact label="Requested tests" wide=True %}
-      {% if requested_tests %}
-        <ul class="list-unstyled mb-0">{% for test in requested_tests %}<li>{{ test }}</li>{% endfor %}</ul>
+      {% if plan.tests %}
+        <ul class="list-unstyled mb-0">{% for test in plan.tests %}<li>{{ test }}</li>{% endfor %}</ul>
       {% else %}None requested{% endif %}
     {% endfact %}
-    {% if sample.field_notes %}{% fact label="Field notes" wide=True %}{{ sample.field_notes|linebreaksbr }}{% endfact %}{% endif %}
+    {% if plan.notes %}{% fact label="Field notes" wide=True %}{{ plan.notes|linebreaksbr }}{% endfact %}{% endif %}
   </dl>
-  {% if containers %}
+  {% if plan.containers %}
     <div class="vr-table-wrap">
       <table class="table vr-table">
         <caption class="caption-top">Declared containers</caption>
         <thead><tr><th scope="col">Container</th><th scope="col" class="text-end">Quantity</th><th scope="col">Preservation</th></tr></thead>
-        <tbody>{% for container in containers %}
+        <tbody>{% for container in plan.containers %}
           <tr>
             <th scope="row" class="text-wrap text-break">{{ container.description }}</th>
             <td class="text-end">{{ container.quantity }}</td>
@@ -44,12 +44,12 @@
     </div>
   {% else %}<p class="vr-muted">No containers declared.</p>{% endif %}
 {% endpanel %}
-{% if requested_tests or form.is_bound %}
+{% if plan.tests or form.is_bound %}
   <div data-field-collection data-scope="{{ field_scope }}"
        data-collection-check-url="{{ field_collection_check_url }}"
        data-submission-id="{{ sample.submission_id|unlocalize }}" data-sample-id="{{ sample.pk|unlocalize }}"
        data-client-sample-id="{{ sample.client_sample_id }}" data-submission-number="{{ sample.submission.number }}"
-       data-coc-reference="{{ sample.submission.coc_reference }}"
+       data-coc-reference="{{ sample.submission.coc_reference }}" data-saved-plan="{{ plan_json }}"
        data-matrix="{{ sample.get_matrix_display }}" data-source="{{ source }}"
        data-sample-type="{{ sample_type }}" data-collection-type="{{ collection_type }}"
        data-revision="{{ sample.submission.revision|unlocalize }}" data-bound="{{ form.is_bound|yesno:'true,false' }}"
@@ -59,7 +59,7 @@
       {% notice tone="info" label="On this device" class="flex-grow-1" hook="field-collection-status" hidden=True %}<span data-vr-notice-text></span>{% endnotice %}
       <button type="button" class="btn btn-outline-secondary mb-3" data-field-print hidden>{% icon name="printer" %}Print saved collection</button>
     </div>
-    {% form_page form=form cancel_url=cancel_url submit_label="Record collection" no_submit=requested_tests|yesno:",True" note="Enter the local date and time at the sampling site." %}
+    {% form_page form=form cancel_url=cancel_url submit_label="Record collection" no_submit=plan.tests|yesno:",True" note="Enter the local date and time at the sampling site." %}
       {% fill actions %}
         <button type="button" class="btn btn-outline-danger order-first me-auto" data-field-discard hidden>Discard saved collection</button>
         <button type="button" class="btn btn-outline-secondary" data-field-save hidden>Save on this device</button>
@@ -90,6 +90,24 @@
           {% fact label="Collected at" %}<span data-field-print-value="collected_at"></span>{% endfact %}
           {% fact label="Collected time occurrence" %}<span data-field-print-value="collected_at_occurrence"></span>{% endfact %}
         </dl>
+        <p data-field-print-plan-missing>The original requested tests, containers and field notes are unavailable in this copy.</p>
+        <template data-field-print-plan>
+          <h2 class="h5">Requested tests</h2>
+          <ul data-field-print-tests></ul>
+          <p data-field-print-no-tests>None requested</p>
+          <table class="table vr-table" data-field-print-containers>
+            <caption class="caption-top">Declared containers</caption>
+            <thead><tr><th scope="col">Container</th><th scope="col" class="text-end">Quantity</th><th scope="col">Preservation</th></tr></thead>
+            <tbody><tr>
+              <th scope="row" class="text-wrap text-break"></th>
+              <td class="text-end"></td>
+              <td class="text-wrap text-break"></td>
+            </tr></tbody>
+          </table>
+          <p data-field-print-no-containers>No containers declared.</p>
+          <h2 class="h5">Field notes</h2>
+          <p class="vr-preserve-space" data-field-print-notes></p>
+        </template>
       </article>
     </template>
   </div>

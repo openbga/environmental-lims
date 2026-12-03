@@ -4,9 +4,11 @@ from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
+from django.db import OperationalError, connection, transaction
 from django.http import HttpResponse
 from django.test import Client
 from django.urls import reverse
+from psycopg.errors import LockNotAvailable
 
 from commercial import field_devices, submissions
 from commercial.field_collection_access import RECORDED_HEADER, SCOPE_HEADER, STATE_HEADER
@@ -15,6 +17,7 @@ from commercial.models import FieldCollectionDelivery, FieldDevice, Submission, 
 from core.models import AuditEvent
 
 from .conftest import make_user
+from .test_concurrency import in_other_connection
 
 pytestmark = pytest.mark.django_db
 
@@ -837,6 +840,69 @@ def test_collection_refuses_a_nonexistent_local_time_and_keeps_the_entries(clien
     assert b'<option value="America/New_York" selected' in response.content
     planned.refresh_from_db()
     assert planned.collection_started_at is None and planned.collected_at is None
+
+
+@pytest.mark.django_db(transaction=True)
+def test_collection_form_reads_one_draft_revision_during_a_concurrent_edit(client, lab):
+    account = lab["a"]
+    draft = _submission(account, "SUB-001", "COC-001")
+    sample = _sample(draft, "Grab-1", field_notes="North bank")
+    test = lab["tests"]["lead"]
+    sample.tests.add(test)
+    sample.containers.create(description="North bottle", quantity=1, preservation="On ice")
+    _register_browser(client, account["user"])
+
+    def replace_plan():
+        submissions.save_sample(
+            actor=account["user"],
+            submission_id=draft.pk,
+            expected_revision=draft.revision,
+            sample_id=sample.pk,
+            client_sample_id=sample.client_sample_id,
+            matrix=sample.matrix,
+            collection_type=sample.collection_type,
+            tests=[test],
+            field_notes="South bank",
+            containers=[{"description": "South bottle", "quantity": 2, "preservation": "On ice"}],
+        )
+
+    def try_edit():
+        # Wait for a real database lock or a commit, independently of thread scheduling.
+        try:
+            with transaction.atomic():
+                with connection.cursor() as cursor:
+                    cursor.execute("SET LOCAL lock_timeout = '250ms'")
+                replace_plan()
+        except OperationalError as error:
+            if not isinstance(error.__cause__, LockNotAvailable):
+                raise
+            return False
+        return True
+
+    edit_committed = None
+
+    def edit_before_bottles(execute, sql, params, many, context):
+        nonlocal edit_committed
+        if edit_committed is None and 'FROM "commercial_submissioncontainer"' in sql:
+            edit_committed = in_other_connection(try_edit)
+        return execute(sql, params, many, context)
+
+    with connection.execute_wrapper(edit_before_bottles):
+        response = client.get(_collection_form_path(sample))
+    assert edit_committed is not None
+    if not edit_committed:
+        replace_plan()  # The reader has now released its lock.
+
+    assert response.status_code == 200
+    plan = response.context["plan"]
+    assert (
+        response.context["form"]["expected_revision"].value(),
+        plan["notes"],
+        plan["containers"][0]["description"],
+    ) in [
+        (draft.revision, "North bank", "North bottle"),
+        (draft.revision + 1, "South bank", "South bottle"),
+    ]
 
 
 def test_collection_keeps_invalid_and_stale_entries_without_overwriting_the_draft(client, lab):

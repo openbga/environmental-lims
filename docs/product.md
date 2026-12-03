@@ -758,8 +758,10 @@ entries. From the open form, the sampler can print the last saved observations w
 disconnected. The copy identifies the sample and shipment, preserves the entered site times
 and time zone, and marks delivery as unconfirmed. As of 2026-12-03, each new local save keeps the matrix,
 source, field designation and collection type from the plan the sampler used. Its printed copy
-retains those values after a draft edit. A blank source prints as “Not stated”. Copies of older
-saves identify the missing classification. Printing leaves the entry available to send.
+also lists the requested tests with method versions and units, the declared containers with quantities
+and preservation, and the field notes as they appeared when first saved. Editing observations or
+revising the draft preserves that original plan on the copy. The sheet distinguishes blank declarations
+from details unavailable in older saves. Printing leaves the entry available to send.
 Samplers can also prepare selected samples from Planned samples before leaving coverage.
 While that list stays open in the same tab, the sampler can open a prepared sample offline,
 check its collection plan and save observations on the registered browser. Preparation lasts

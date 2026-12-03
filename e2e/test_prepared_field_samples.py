@@ -14,6 +14,7 @@ from test_field_collection import open_planned_samples, save_collection_on_devic
 from accounts.models import User
 from commercial import field_devices, submissions
 from commercial.models import FieldCollectionDelivery, FieldDevice, Submission
+from commercial.pricing import test_label as requested_test_label
 from core.models import AuditEvent
 from receipt.models import Sample
 
@@ -99,7 +100,7 @@ def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: La
     ]
     location = "Synthetic offline location at the access gate"
 
-    page.add_init_script("window.print = () => { window.printInvoked = true; }")
+    page.add_init_script("window.print = () => { document.body.dataset.printInvoked = 'yes'; }")
     open_planned_samples(page, demo)
     prepare = page.get_by_role("button", name=PREPARE, exact=True)
     expect(prepare).to_be_disabled()
@@ -166,7 +167,7 @@ def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: La
 
     print_button = dialog.get_by_role("button", name="Print saved collection", exact=True)
     print_button.press("Enter")
-    page.wait_for_function("() => window.printInvoked === true")
+    expect(page.locator("body")).to_have_attribute("data-print-invoked", "yes")
     page.emulate_media(media="print")
     expect(page.get_by_role("heading", name="Saved field collection", exact=True)).to_be_visible()
     expect(page.get_by_text(location, exact=True).filter(visible=True)).to_be_visible()
@@ -195,6 +196,8 @@ def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: La
 
 def test_deliver_two_saved_collections_from_the_same_draft(page: Page, demo: Lab, planned_samples):
     first, second = planned_samples[:2]
+    # An older draft can have requested tests but no declared container rows.
+    second.containers.all().delete()
     submission = first.submission
     submission.refresh_from_db()
     revision = str(submission.revision)
@@ -217,7 +220,7 @@ def test_deliver_two_saved_collections_from_the_same_draft(page: Page, demo: Lab
     page.close()
     context.set_offline(False)
     reopened = context.new_page()
-    reopened.add_init_script("window.print = () => { window.printInvoked = true; }")
+    reopened.add_init_script("window.print = () => { document.body.dataset.printInvoked = 'yes'; }")
     reopened.goto(reverse("field:device"))
     saved = reopened.get_by_role("region", name="Saved collections")
     form = reopened.get_by_role("dialog", name="Record collection")
@@ -242,10 +245,14 @@ def test_deliver_two_saved_collections_from_the_same_draft(page: Page, demo: Lab
         )
         if sample == second:
             form.get_by_role("button", name="Print saved collection").click()
-            reopened.wait_for_function("window.printInvoked")
+            expect(reopened.locator("body")).to_have_attribute("data-print-invoked", "yes")
             reopened.emulate_media(media="print")
             sheet = reopened.locator("[data-field-print-sheet]")
             expect(sheet).to_contain_text(sample.client_sample_id)
+            expect(sheet.get_by_text("No containers declared.", exact=True)).to_be_visible()
+            expect(sheet.get_by_text("No field notes.", exact=True)).to_be_visible()
+            for test in sample.tests.all():
+                expect(sheet.get_by_text(requested_test_label(test), exact=True)).to_be_visible()
             source = sheet.locator("dl > div").filter(
                 has=reopened.get_by_text("Sample source", exact=True)
             )
@@ -406,12 +413,15 @@ def test_prepared_plan_with_a_stale_revision_cannot_deliver_saved_collection(
     submission.refresh_from_db()
     revision = submission.revision
     location = "Synthetic location recorded using the older plan"
-    page.add_init_script("window.print = () => { window.printInvoked = true; }")
+    page.add_init_script("window.print = () => { document.body.dataset.printInvoked = 'yes'; }")
     open_planned_samples(page, demo)
     prepare_samples(page, sample)
     disconnect(page)
 
+    original_tests = [requested_test_label(test) for test in sample.tests.all()]
+    original_containers = list(sample.containers.values_list("description", flat=True))
     soil = submission.samples.get(client_sample_id="TC-SOIL-01")
+    revised_notes = "Collect at the revised soil station."
     submissions.save_sample(
         actor=submission.created_by,
         submission_id=submission.pk,
@@ -424,6 +434,7 @@ def test_prepared_plan_with_a_stale_revision_cannot_deliver_saved_collection(
         source_type=Sample.Source.SEDIMENT,
         sample_type=Sample.SampleType.FIELD_BLANK,
         collection_type="composite",
+        field_notes=revised_notes,
     )
     open_sample(page, sample)
     dialog = page.get_by_role("dialog", name="Record collection")
@@ -449,20 +460,38 @@ def test_prepared_plan_with_a_stale_revision_cannot_deliver_saved_collection(
     expect(field(dialog, "Collection location")).to_have_value(location)
     expect(dialog.get_by_role("button", name="Send saved collection", exact=True)).to_be_disabled()
     current_plan = dialog.get_by_role("region", name="Collection plan")
-    for value in ("Soil", "Sediment", "Field blank", "Composite"):
+    revised_plan = [
+        "Soil",
+        "Sediment",
+        "Field blank",
+        "Composite",
+        revised_notes,
+        *(requested_test_label(test) for test in soil.tests.all()),
+        *soil.containers.values_list("description", flat=True),
+    ]
+    for value in revised_plan:
         expect(current_plan.get_by_text(value, exact=True)).to_be_visible()
 
     dialog.get_by_role("button", name="Print saved collection", exact=True).click()
-    page.wait_for_function("window.printInvoked")
+    expect(page.locator("body")).to_have_attribute("data-print-invoked", "yes")
     page.emulate_media(media="print")
     sheet = page.locator("[data-field-print-sheet]")
     expect(
         sheet.get_by_text("Local copy. Delivery to the laboratory is unconfirmed.")
     ).to_be_visible()
     expect(sheet.get_by_text("The draft changed after this collection was saved.")).to_be_visible()
-    for value in ("Water", "Surface water", "Field duplicate", "Grab", location):
+    for value in (
+        "Water",
+        "Surface water",
+        "Field duplicate",
+        "Grab",
+        location,
+        FIELD_NOTES,
+        *original_tests,
+        *original_containers,
+    ):
         expect(sheet.get_by_text(value, exact=True)).to_be_visible()
-    for value in ("Soil", "Sediment", "Field blank", "Composite", unsaved):
+    for value in (*revised_plan, unsaved):
         expect(sheet.get_by_text(value, exact=True)).to_have_count(0)
 
     sample.refresh_from_db()
