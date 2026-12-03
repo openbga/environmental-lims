@@ -20,8 +20,11 @@ from accounts.models import User
 from commercial import field_devices
 from commercial.models import FieldCollectionDelivery, FieldDevice, Submission, SubmissionSample
 from core.models import AuditEvent
+from receipt.models import Sample
 
 pytestmark = pytest.mark.django_db(transaction=True)
+
+MISSING_CLASSIFICATION = "The original sample classification is unavailable in this copy."
 
 
 @pytest.fixture
@@ -37,6 +40,32 @@ def open_collection(page: Page, sample: SubmissionSample) -> Locator:
     dialog = page.get_by_role("dialog", name="Record collection")
     expect(dialog).to_be_visible()
     return dialog
+
+
+def test_collection_plan_shows_sample_classification_in_page_and_dialog(
+    page: Page, demo: Lab, planned_sample: SubmissionSample
+):
+    sample = planned_sample
+    sample.sample_type = Sample.SampleType.FIELD_DUPLICATE
+    sample.save(update_fields=["sample_type"])
+    open_planned_samples(page, demo)
+    dialog = open_collection(page, sample)
+    fragment_plan = dialog.get_by_role("region", name="Collection plan")
+    direct = page.context.new_page()
+    direct.goto(reverse("field:collect-sample", args=[sample.submission_id, sample.pk]))
+    expect(direct.get_by_role("heading", name="Record collection", level=1)).to_be_visible()
+    for browser, plan in (
+        (page, fragment_plan),
+        (direct, direct.get_by_role("region", name="Collection plan")),
+    ):
+        for label, value in (
+            ("Matrix", "Water"),
+            ("Sample source", "Not stated"),
+            ("Sample type", "Field duplicate"),
+            ("Collection type", "Grab"),
+        ):
+            fact = plan.locator("dl > div").filter(has=browser.get_by_text(label, exact=True))
+            expect(fact.locator("dd")).to_have_text(value)
 
 
 def test_recovery_confirms_a_saved_copy_of_an_accepted_send(
@@ -265,8 +294,10 @@ def test_print_saved_collection_offline(
     page: Page, demo: Lab, planned_sample: SubmissionSample, tmp_path
 ):
     sample = planned_sample
+    sample.source_type = Sample.Source.SURFACE_WATER
+    sample.sample_type = Sample.SampleType.FIELD_DUPLICATE
     sample.collection_type = "composite"
-    sample.save(update_fields=["collection_type"])
+    sample.save(update_fields=["source_type", "sample_type", "collection_type"])
     submission = sample.submission
     original_revision = submission.revision
     original_location = sample.collection_location
@@ -298,6 +329,12 @@ def test_print_saved_collection_offline(
     page.context.set_offline(True)
     save_collection_on_device(dialog)
     [before] = _saved_rows(page)
+    assert before["identity"]["classification"] == {
+        "matrix": "Water",
+        "source": "Surface water",
+        "sample_type": "Field duplicate",
+        "collection_type": "Composite",
+    }
 
     unsaved_location = "Unsaved correction to another gate"
     location.fill(unsaved_location)
@@ -317,6 +354,10 @@ def test_print_saved_collection_offline(
         sample.client_sample_id,
         submission.number,
         submission.coc_reference,
+        "Matrix Water",
+        "Sample source Surface water",
+        "Sample type Field duplicate",
+        "Collection type Composite",
         collector,
         saved_location,
         "America/Los_Angeles",
@@ -327,6 +368,7 @@ def test_print_saved_collection_offline(
         assert re.sub(r"\s+", "", value) in printed
     for value in (
         unsaved_location,
+        MISSING_CLASSIFICATION,
         "Collected time occurrence",
         "Send saved collection",
         "Planned samples",
@@ -358,6 +400,66 @@ def test_print_saved_collection_offline(
     assert submission.revision == original_revision
     assert set(events.values_list("pk", flat=True)) == original_events
     assert not FieldCollectionDelivery.objects.exists()
+
+
+@pytest.mark.parametrize("with_identity", [True, False], ids=["identity", "record-ids-only"])
+def test_legacy_print_omits_classification_even_after_a_local_edit(
+    page: Page, demo: Lab, planned_sample: SubmissionSample, with_identity: bool
+):
+    sample = planned_sample
+    page.add_init_script("window.print = () => { window.printInvoked = true; }")
+    open_planned_samples(page, demo)
+    dialog = open_collection(page, sample)
+    collected_at = "2025-01-15 08:45"
+    original_location = "Synthetic access point on the original plan"
+    field(dialog, "Collected at").fill(collected_at)
+    field(dialog, "Collection location").fill(original_location)
+    save_collection_on_device(dialog)
+    dialog.get_by_role("button", name="Close form", exact=True).click()
+
+    [row] = _saved_rows(page)
+    if with_identity:
+        del row["identity"]["classification"]
+    else:
+        del row["identity"]
+    page.evaluate(
+        """row => new Promise((resolve, reject) => {
+            const opening = indexedDB.open('vr-field-collections');
+            opening.onerror = () => reject(opening.error);
+            opening.onsuccess = () => {
+                const db = opening.result;
+                const write = db.transaction('drafts', 'readwrite');
+                write.onerror = () => reject(write.error);
+                write.oncomplete = () => resolve();
+                write.objectStore('drafts').put(row);
+                db.close();
+            };
+        })""",
+        arg=row,
+    )
+
+    dialog = open_collection(page, sample)
+    expect(field(dialog, "Collected at")).to_have_value(collected_at)
+    expect(field(dialog, "Collection location")).to_have_value(original_location)
+    location = "Synthetic location corrected on the device"
+    field(dialog, "Collection location").fill(location)
+    save_collection_on_device(dialog)
+    [edited] = _saved_rows(page)
+
+    dialog.get_by_role("button", name="Print saved collection", exact=True).click()
+    page.wait_for_function("window.printInvoked")
+    page.emulate_media(media="print")
+    sheet = page.locator("[data-field-print-sheet]")
+    expect(
+        sheet.get_by_text("Local copy. Delivery to the laboratory is unconfirmed.")
+    ).to_be_visible()
+    expect(sheet.get_by_text(MISSING_CLASSIFICATION, exact=True)).to_be_visible()
+    for label in ("Matrix", "Sample source", "Sample type", "Collection type"):
+        expect(sheet.get_by_text(label, exact=True)).to_have_count(0)
+    expect(sheet.get_by_text(sample.client_sample_id, exact=True)).to_be_visible()
+    expect(sheet.get_by_text(location, exact=True)).to_be_visible()
+    expect(sheet.get_by_text(collected_at, exact=True)).to_be_visible()
+    assert _saved_rows(page) == [edited]
 
 
 def test_connected_print_checks_revocation(page: Page, demo: Lab, planned_sample: SubmissionSample):

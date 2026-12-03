@@ -730,8 +730,8 @@ and clients and staff see them on its paper custody sheet. Samples entered only 
 and samples whose times have since been edited to different instants use the laboratory time
 zone. Previously submitted versions keep the times originally frozen. Receipt compares the
 underlying instants, so a difference in display zone alone requires no correction reason.
-The actual time replaces the optional planned date on the same sample. Before recording collection, the sampler can read the sample’s
-requested tests with their method versions and units, field notes, and declared container quantities
+The actual time replaces the optional planned date on the same sample. Before recording collection, the sampler can check the declared matrix, sample source, field
+designation and grab or composite collection type. The plan also shows the requested tests with their method versions and units, field notes, and declared container quantities
 and preservation. A missing preservation entry is shown as unspecified. Recording collection
 requires at least one requested test. If it is missing, the sampler can edit the draft sample
 and return to collection. Its intended tests and declared containers stay linked. The
@@ -756,7 +756,10 @@ collection. A portal edit or another registration’s collection requires a fres
 new local saves after sign-in, with a default of seven days. Expiry preserves existing
 entries. From the open form, the sampler can print the last saved observations while
 disconnected. The copy identifies the sample and shipment, preserves the entered site times
-and time zone, and marks delivery as unconfirmed. Printing leaves the entry available to send.
+and time zone, and marks delivery as unconfirmed. As of 2026-12-03, each new local save keeps the matrix,
+source, field designation and collection type from the plan the sampler used. Its printed copy
+retains those values after a draft edit. A blank source prints as “Not stated”. Copies of older
+saves identify the missing classification. Printing leaves the entry available to send.
 Samplers can also prepare selected samples from Planned samples before leaving coverage.
 While that list stays open in the same tab, the sampler can open a prepared sample offline,
 check its collection plan and save observations on the registered browser. Preparation lasts
