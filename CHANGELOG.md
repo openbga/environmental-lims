@@ -36,6 +36,10 @@ The same list is shown in the application under What's new.
 
 ### Medium impact
 
+- **Changed:** Check the sample classification in the field (2026-12-03, Field device)
+
+  Samplers can check the matrix, sample source, field designation and grab or composite collection type when they open a planned sample, including one prepared for offline use. A new local save keeps those details on its printed copy even if the shipment draft changes.
+
 - **Added:** Open Field work from your home screen (2026-12-03, Field device)
 
   Samplers can add Field work to their home screen from Field device. Open the icon while connected to check your registration and prepare samples for a field visit.

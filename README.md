@@ -78,15 +78,16 @@ records; it does not certify compliance or accreditation.
   and check the browser registration before preparing samples for the visit.
   While online, a registered sampler can open Planned samples and record the collector, location
   and local collection time on a sample in their client’s draft. They choose the site’s time zone
-  and can review the requested tests, field notes, bottle quantities and declared preservation.
+  and can check the matrix, source, field designation and grab or composite collection type
+  alongside the requested tests, field notes, bottle quantities and declared preservation.
   The submitted declaration and its paper custody sheet show those field times in the site’s
   zone, with the UTC offset for each end of a composite.
   Before leaving coverage, the sampler can prepare selected samples and keep Planned samples
   open in that tab. At the site they can open a prepared sample without a connection, check
   the plan and save unfinished observations on the browser. They can also save if the
   connection drops while a collection form is already open. From that form they can print
-  the saved observations while offline. The
-  printout identifies the sample and shows that delivery is unconfirmed. After closing the tab,
+  the saved observations while offline. The printout identifies the sample, preserves the four
+  classification details from the local save and shows that delivery is unconfirmed. After closing the tab,
   they can reconnect and sign in with the same account to send each saved collection.
   A sampler can send several samples from one draft in any order when the only changes
   since opening their plans were other collections recorded by that browser. The server

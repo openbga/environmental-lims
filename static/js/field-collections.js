@@ -685,6 +685,7 @@
     const identity = row.identity || (stale ? null : planIdentity);
     const fields = row.fields;
     const content = {
+      ...row.identity?.classification,
       sample: identity?.sample || "Record " + row.sample_id,
       submission: identity?.submission || "Record " + row.submission_id,
       coc: identity?.coc,
@@ -699,6 +700,11 @@
     const sheet = root.querySelector("[data-field-print-template]").content.firstElementChild.cloneNode(true);
     sheet.querySelector("[data-field-print-stale]").hidden = status === "open" || (!stale && status !== "stale");
     sheet.querySelector("[data-field-print-legacy]").hidden = Boolean(identity);
+    const classification = sheet.querySelector("[data-field-print-classification]");
+    if (classification && row.identity?.classification) {
+      classification.replaceWith(classification.content.cloneNode(true));
+      sheet.querySelector("[data-field-print-classification-missing]").hidden = true;
+    }
     sheet.querySelectorAll("[data-field-print-value]").forEach((target) => {
       const name = target.dataset.fieldPrintValue;
       if (OPTIONAL_PRINT_FIELDS.includes(name) && !Object.hasOwn(fields, name) && !row.optionalFields?.includes(name)) {
@@ -777,6 +783,12 @@
       submission: root.dataset.submissionNumber,
       coc: root.dataset.cocReference,
     };
+    const planClassification = root.dataset.matrix ? {
+      matrix: root.dataset.matrix,
+      source: root.dataset.source,
+      sample_type: root.dataset.sampleType,
+      collection_type: root.dataset.collectionType,
+    } : undefined;
     const serverNow = Number(root.dataset.serverNow);
     const verifiedAt = Number(root.dataset.verifiedAt);
     const offlineUntil = Number(root.dataset.offlineUntil);
@@ -864,9 +876,14 @@
     async function saveRow(fields, attempted) {
       // FormData omits unchecked radios, even when the form displayed those choices.
       const optionalFields = OPTIONAL_PRINT_FIELDS.filter((name) => form.elements.namedItem(name));
+      const sameRevision = fields.expected_revision === root.dataset.revision;
+      // Already-open older tabs carry the entire identity through local edits and retries.
+      // Keep missing classification on legacy saves even when the plan still matches.
+      const identity = current?.identity || (sameRevision ? {
+        ...planIdentity, classification: current ? undefined : planClassification,
+      } : undefined);
       const next = current?.attempted === attempted && sameFields(current.fields, fields) ?
-        current : rowFor(entryKey, fields, attempted, current?.identity ||
-          (fields.expected_revision === root.dataset.revision ? planIdentity : undefined), optionalFields);
+        current : rowFor(entryKey, fields, attempted, identity, optionalFields);
       if (outcome(await replace(entryKey, current, next))) {
         current = next;
         return true;

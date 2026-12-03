@@ -15,6 +15,7 @@ from accounts.models import User
 from commercial import field_devices, submissions
 from commercial.models import FieldCollectionDelivery, FieldDevice, Submission
 from core.models import AuditEvent
+from receipt.models import Sample
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -29,7 +30,9 @@ def planned_samples(demo):
     submission = Submission.objects.get(coc_reference="TC-COC-2026-0303")
     original = submission.samples.get(client_sample_id="TC-OF001-PLAN")
     original.field_notes = FIELD_NOTES
-    original.save(update_fields=["field_notes"])
+    original.source_type = Sample.Source.SURFACE_WATER
+    original.sample_type = Sample.SampleType.FIELD_DUPLICATE
+    original.save(update_fields=["field_notes", "source_type", "sample_type"])
     tests = list(original.tests.all())
     containers = list(original.containers.values("description", "preservation", "quantity"))
     added = []
@@ -139,6 +142,14 @@ def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: La
     dialog = page.get_by_role("dialog", name="Record collection")
     plan = dialog.get_by_role("region", name="Collection plan")
     expect(plan).to_contain_text(FIELD_NOTES)
+    for label, value in (
+        ("Matrix", "Water"),
+        ("Sample source", "Surface water"),
+        ("Sample type", "Field duplicate"),
+        ("Collection type", "Grab"),
+    ):
+        fact = plan.locator("dl > div").filter(has=page.get_by_text(label, exact=True))
+        expect(fact.locator("dd")).to_have_text(value)
     for test in sample.tests.select_related("analyte", "method"):
         expect(plan).to_contain_text(test.analyte.name)
         expect(plan).to_contain_text(test.method.code)
@@ -235,6 +246,10 @@ def test_deliver_two_saved_collections_from_the_same_draft(page: Page, demo: Lab
             reopened.emulate_media(media="print")
             sheet = reopened.locator("[data-field-print-sheet]")
             expect(sheet).to_contain_text(sample.client_sample_id)
+            source = sheet.locator("dl > div").filter(
+                has=reopened.get_by_text("Sample source", exact=True)
+            )
+            expect(source.locator("dd")).to_have_text("Not stated")
             expect(
                 sheet.get_by_text("The draft changed after this collection was saved.")
             ).to_be_hidden()
@@ -391,17 +406,24 @@ def test_prepared_plan_with_a_stale_revision_cannot_deliver_saved_collection(
     submission.refresh_from_db()
     revision = submission.revision
     location = "Synthetic location recorded using the older plan"
+    page.add_init_script("window.print = () => { window.printInvoked = true; }")
     open_planned_samples(page, demo)
     prepare_samples(page, sample)
     disconnect(page)
 
-    submissions.update_submission(
+    soil = submission.samples.get(client_sample_id="TC-SOIL-01")
+    submissions.save_sample(
         actor=submission.created_by,
         submission_id=submission.pk,
         expected_revision=revision,
-        project=submission.project,
-        quote=submission.quote,
-        special_instructions="Use the new access point.",
+        sample_id=sample.pk,
+        tests=soil.tests.all(),
+        containers=soil.containers.values("description", "preservation", "quantity"),
+        client_sample_id=sample.client_sample_id,
+        matrix=soil.matrix,
+        source_type=Sample.Source.SEDIMENT,
+        sample_type=Sample.SampleType.FIELD_BLANK,
+        collection_type="composite",
     )
     open_sample(page, sample)
     dialog = page.get_by_role("dialog", name="Record collection")
@@ -426,6 +448,23 @@ def test_prepared_plan_with_a_stale_revision_cannot_deliver_saved_collection(
     saved.get_by_role("link", name=sample.client_sample_id, exact=True).click()
     expect(field(dialog, "Collection location")).to_have_value(location)
     expect(dialog.get_by_role("button", name="Send saved collection", exact=True)).to_be_disabled()
+    current_plan = dialog.get_by_role("region", name="Collection plan")
+    for value in ("Soil", "Sediment", "Field blank", "Composite"):
+        expect(current_plan.get_by_text(value, exact=True)).to_be_visible()
+
+    dialog.get_by_role("button", name="Print saved collection", exact=True).click()
+    page.wait_for_function("window.printInvoked")
+    page.emulate_media(media="print")
+    sheet = page.locator("[data-field-print-sheet]")
+    expect(
+        sheet.get_by_text("Local copy. Delivery to the laboratory is unconfirmed.")
+    ).to_be_visible()
+    expect(sheet.get_by_text("The draft changed after this collection was saved.")).to_be_visible()
+    for value in ("Water", "Surface water", "Field duplicate", "Grab", location):
+        expect(sheet.get_by_text(value, exact=True)).to_be_visible()
+    for value in ("Soil", "Sediment", "Field blank", "Composite", unsaved):
+        expect(sheet.get_by_text(value, exact=True)).to_have_count(0)
+
     sample.refresh_from_db()
     assert sample.collected_at is None
     assert not FieldCollectionDelivery.objects.exists()
