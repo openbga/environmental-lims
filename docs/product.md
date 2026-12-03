@@ -746,8 +746,13 @@ new local saves after sign-in, with a default of seven days. Expiry preserves ex
 entries. From the open form, the sampler can print the last saved observations while
 disconnected. The copy identifies the sample and shipment, preserves the entered site times
 and time zone, and marks delivery as unconfirmed. Printing leaves the entry available to send.
-Opening a new sample while disconnected, field handovers and staff sampler
-enrollment are still planned.
+Samplers can also prepare selected samples from Planned samples before leaving coverage.
+While that list stays open in the same tab, the sampler can open a prepared sample offline,
+check its collection plan and save observations on the registered browser. Preparation lasts
+for that page visit and the existing offline capture period. Reloading or closing the list
+requires preparing the samples again online. Observations saved on the device remain
+available for the usual recovery and delivery checks. Starting the field app from a closed
+tab without a connection, field handovers and staff sampler enrollment are still planned.
 
 Delivery: an installable web app served by this application at its own path, sharing its
 accounts, roles, audit trail and deployment. It is the one place where the application works

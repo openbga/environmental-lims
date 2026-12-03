@@ -1,0 +1,351 @@
+"""Select individual field plans online and open them from the list while disconnected."""
+
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from conftest import Lab
+from django.core.management import call_command
+from django.urls import reverse
+from helpers import field, make_user, pick, sign_in, sign_out
+from playwright.sync_api import Page, expect
+from test_field_collection import open_planned_samples, save_collection_on_device
+
+from accounts.models import User
+from commercial import field_devices, submissions
+from commercial.models import FieldCollectionDelivery, FieldDevice, Submission
+from core.models import AuditEvent
+
+pytestmark = pytest.mark.django_db(transaction=True)
+
+FIELD_NOTES = "Enter through the marked gate and call the site contact."
+PREPARE = "Prepare for offline use"
+UNPREPARED = "This sample was not prepared for offline use. Reconnect to open it."
+
+
+@pytest.fixture
+def planned_samples(demo):
+    call_command("seed_commercial_demo", verbosity=0)
+    submission = Submission.objects.get(coc_reference="TC-COC-2026-0303")
+    original = submission.samples.get(client_sample_id="TC-OF001-PLAN")
+    original.field_notes = FIELD_NOTES
+    original.save(update_fields=["field_notes"])
+    tests = list(original.tests.all())
+    containers = list(original.containers.values("description", "preservation", "quantity"))
+    added = []
+    for number in (2, 3, 4):
+        submission.refresh_from_db()
+        added.append(
+            submissions.save_sample(
+                actor=submission.created_by,
+                submission_id=submission.pk,
+                expected_revision=submission.revision,
+                tests=tests,
+                containers=containers,
+                client_sample_id=f"TC-OF00{number}-PLAN",
+                matrix=original.matrix,
+                collection_type="grab",
+                planned_collection_on=original.planned_collection_on,
+                collector_name=original.collector_name,
+                collection_location=f"Synthetic Test Creek outfall {number:03d}",
+            )
+        )
+    added[-1].tests.clear()  # Legacy planned work without requested tests is still listed.
+    return (original, *added)
+
+
+def sample_row(page, sample):
+    table = page.get_by_role("table", name="Planned samples")
+    return table.get_by_role("row").filter(
+        has=page.get_by_role("link", name=sample.client_sample_id, exact=True)
+    )
+
+
+def select_sample(page, sample):
+    return sample_row(page, sample).get_by_role(
+        "checkbox", name=f"Select {sample.client_sample_id}", exact=True
+    )
+
+
+def prepare_samples(page, *samples):
+    prepare = page.get_by_role("button", name=PREPARE, exact=True)
+    for sample in samples:
+        select_sample(page, sample).check()
+    prepare.click()
+    for sample in samples:
+        expect(sample_row(page, sample).get_by_text("Ready offline", exact=True)).to_be_visible()
+
+
+def disconnect(page):
+    page.context.set_offline(True)
+    page.wait_for_function("!navigator.onLine")
+
+
+def open_sample(page, sample):
+    sample_row(page, sample).get_by_role("link", name=sample.client_sample_id, exact=True).click()
+
+
+def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: Lab, planned_samples):
+    sample, second, unselected, missing_tests = planned_samples
+    submission = sample.submission
+    submission.refresh_from_db()
+    revision = submission.revision
+    collect_url = reverse("field:collect-sample", args=[submission.pk, sample.pk])
+    selected_urls = [
+        reverse("field:collect-sample", args=[submission.pk, item.pk]) for item in (sample, second)
+    ]
+    location = "Synthetic offline location at the access gate"
+
+    page.add_init_script("window.print = () => { window.printInvoked = true; }")
+    open_planned_samples(page, demo)
+    prepare = page.get_by_role("button", name=PREPARE, exact=True)
+    expect(prepare).to_be_disabled()
+    expect(
+        sample_row(page, missing_tests).get_by_role(
+            "checkbox", name=f"Select {missing_tests.client_sample_id}, no tests requested"
+        )
+    ).to_be_disabled()
+    expect(sample_row(page, missing_tests)).to_contain_text("No tests requested")
+    obtained = []
+    page.on(
+        "request",
+        lambda request: (
+            obtained.append(request)
+            if request.method == "GET" and request.url.endswith("/collect/")
+            else None
+        ),
+    )
+    prepare_samples(page, sample, second)
+    expect(page.get_by_text("2 samples ready offline.", exact=True)).to_be_visible()
+    expect(sample_row(page, unselected).get_by_text("Ready offline", exact=True)).to_be_hidden()
+    assert len(obtained) == 2
+    assert all(any(request.url.endswith(url) for request in obtained) for url in selected_urls)
+    assert all(request.headers["x-vr-form"] == "1" for request in obtained)
+    assert all(request.headers.get("x-field-collection-scope") for request in obtained)
+
+    sample.refresh_from_db()
+    submission.refresh_from_db()
+    assert sample.collected_at is None
+    assert submission.revision == revision
+    assert not FieldCollectionDelivery.objects.exists()
+
+    disconnect(page)
+    expect(prepare).to_be_disabled()
+    open_sample(page, unselected)
+    expect(page.get_by_text(UNPREPARED, exact=True)).to_be_visible()
+    page.get_by_role("button", name="Close form", exact=True).click()
+
+    open_sample(page, sample)
+    dialog = page.get_by_role("dialog", name="Record collection")
+    plan = dialog.get_by_role("region", name="Collection plan")
+    expect(plan).to_contain_text(FIELD_NOTES)
+    for test in sample.tests.select_related("analyte", "method"):
+        expect(plan).to_contain_text(test.analyte.name)
+        expect(plan).to_contain_text(test.method.code)
+    for container in sample.containers.all():
+        row = plan.get_by_role("row").filter(has_text=container.description)
+        expect(row.get_by_role("cell", name=str(container.quantity), exact=True)).to_be_visible()
+    assert len(obtained) == 2
+
+    pick(field(dialog, "Collection time zone"), "America/Phoenix")
+    field(dialog, "Collected at").fill("2025-01-15T08:45")
+    field(dialog, "Collector").fill("Example offline sampler")
+    field(dialog, "Collection location").fill(location)
+    save_collection_on_device(dialog)
+
+    print_button = dialog.get_by_role("button", name="Print saved collection", exact=True)
+    print_button.press("Enter")
+    page.wait_for_function("() => window.printInvoked === true")
+    page.emulate_media(media="print")
+    expect(page.get_by_role("heading", name="Saved field collection", exact=True)).to_be_visible()
+    expect(page.get_by_text(location, exact=True).filter(visible=True)).to_be_visible()
+    page.emulate_media(media="screen")
+    page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+    assert not FieldCollectionDelivery.objects.exists()
+
+    page.context.set_offline(False)
+    send = dialog.get_by_role("button", name="Send saved collection", exact=True)
+    expect(send).to_be_enabled()
+    with page.expect_request(
+        lambda request: request.method == "POST" and request.url.endswith(collect_url)
+    ):
+        send.click()
+    expect(page.get_by_text("Collection recorded.", exact=True)).to_be_visible()
+    expect(sample_row(page, sample)).to_have_count(0)
+    sample.refresh_from_db()
+    submission.refresh_from_db()
+    assert sample.collected_at == datetime(2025, 1, 15, 15, 45, tzinfo=UTC)
+    assert sample.collection_location == location
+    assert submission.revision == revision + 1
+    delivery = FieldCollectionDelivery.objects.get(event__object_id=str(submission.pk))
+    assert delivery.event.action == "submission.sample_collected"
+    assert delivery.event.after["sample_id"] == sample.pk
+
+
+def test_expired_offline_window_blocks_opening_a_prepared_plan(
+    page: Page, demo: Lab, planned_samples, settings
+):
+    sample = planned_samples[0]
+    settings.FIELD_OFFLINE_CAPTURE_DAYS = 1
+    page.clock.install()
+    open_planned_samples(page, demo)
+    prepare_samples(page, sample)
+    disconnect(page)
+    page.clock.fast_forward(timedelta(days=1, minutes=1) // timedelta(milliseconds=1))
+
+    expect(sample_row(page, sample).get_by_text("Ready offline", exact=True)).to_be_hidden()
+    open_sample(page, sample)
+    expect(
+        page.get_by_text("Offline access has expired.", exact=False).filter(visible=True)
+    ).to_be_visible()
+    expect(page.get_by_role("region", name="Collection plan")).to_be_hidden()
+    expect(page.get_by_role("button", name="Save on this device", exact=True)).to_be_hidden()
+
+
+def test_expired_observations_can_be_copied_until_registration_is_revoked(
+    page: Page, demo: Lab, planned_samples, settings
+):
+    sample = planned_samples[0]
+    settings.FIELD_OFFLINE_CAPTURE_DAYS = 1
+    page.clock.install()
+    open_planned_samples(page, demo)
+    prepare_samples(page, sample)
+    disconnect(page)
+    open_sample(page, sample)
+    dialog = page.get_by_role("dialog", name="Record collection")
+    location = field(dialog, "Collection location")
+    observation = "Unsaved observation at the gate before the offline window expired"
+    location.fill(observation)
+
+    page.clock.fast_forward(timedelta(days=1, minutes=1) // timedelta(milliseconds=1))
+    expect(dialog).to_contain_text("Offline access has expired.")
+    expect(dialog).to_contain_text("Copy any unsaved details before closing this form.")
+    expect(location).to_have_value(observation)
+    expect(location).not_to_be_editable()
+    expect(dialog.get_by_role("region", name="Collection plan")).to_be_hidden()
+    expect(dialog.get_by_role("button", name="Save on this device", exact=True)).to_be_hidden()
+
+    registration = FieldDevice.objects.get(owner=sample.submission.created_by)
+    field_devices.revoke_device(
+        actor=User.objects.get(username="demo_custodian"),
+        pk=registration.pk,
+        reason="Retired tablet.",
+    )
+    page.context.set_offline(False)
+    expect(dialog).to_contain_text("This browser registration was revoked.")
+    expect(location).to_be_hidden()
+
+
+def test_leaving_the_planned_samples_page_ends_preparation(page: Page, demo: Lab, planned_samples):
+    sample = planned_samples[0]
+    open_planned_samples(page, demo)
+    prepare_samples(page, sample)
+
+    page.get_by_role("link", name="Field device", exact=True).click()
+    expect(page.get_by_role("heading", name="Field device", level=1)).to_be_visible()
+    page.go_back()
+    expect(page.get_by_role("heading", name="Planned samples", level=1)).to_be_visible()
+    expect(sample_row(page, sample).get_by_text("Ready offline", exact=True)).to_be_hidden()
+
+    disconnect(page)
+    open_sample(page, sample)
+    expect(page.get_by_text(UNPREPARED, exact=True)).to_be_visible()
+
+
+def test_prepared_plan_is_available_only_to_its_registered_account(
+    page: Page, demo: Lab, planned_samples
+):
+    sample = planned_samples[0]
+    coworker = make_user(
+        "e2e_prepared_plan_coworker", demo.password, client=sample.submission.client
+    )
+    queue_url = reverse("field:planned-samples")
+    device_url = reverse("field:device")
+    open_planned_samples(page, demo)
+    prepare_samples(page, sample)
+
+    coworker_tab = page.context.new_page()
+    coworker_tab.goto(device_url)
+    disconnect(page)
+    open_sample(page, sample)
+    original_dialog = page.get_by_role("dialog", name="Record collection")
+    field(original_dialog, "Collection location").fill(
+        "Unsaved observation under the original account"
+    )
+    page.context.set_offline(False)
+
+    sign_out(coworker_tab, "^demo_client")
+    sign_in(coworker_tab, coworker.username, demo.password)
+    coworker_tab.goto(queue_url)
+    expect(coworker_tab.get_by_role("button", name=PREPARE, exact=True)).to_have_count(0)
+    expect(
+        coworker_tab.get_by_text("An active browser registration is required", exact=False)
+    ).to_be_visible()
+    field(coworker_tab, "Device name").fill("Coworker tablet registration")
+    coworker_tab.get_by_role("button", name="Register this browser").click()
+    expect(coworker_tab.locator(".vr-page-meta .vr-status")).to_have_text("Active")
+    coworker_tab.goto(queue_url)
+    expect(select_sample(coworker_tab, sample)).to_be_enabled()
+    expect(sample_row(coworker_tab, sample).get_by_text("Ready offline", exact=True)).to_be_hidden()
+
+    # The original tab must also clear its ready state once the shared browser
+    # session is checked under the other user's credentials.
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(original_dialog).to_contain_text("registration could not be verified")
+    expect(original_dialog.get_by_role("region", name="Collection plan")).to_be_hidden()
+    expect(field(original_dialog, "Collection location")).to_be_hidden()
+
+    disconnect(coworker_tab)
+    open_sample(coworker_tab, sample)
+    expect(coworker_tab.get_by_text(UNPREPARED, exact=True)).to_be_visible()
+    expect(coworker_tab.get_by_role("region", name="Collection plan")).to_be_hidden()
+
+
+def test_prepared_plan_with_a_stale_revision_cannot_deliver_saved_collection(
+    page: Page, demo: Lab, planned_samples
+):
+    sample = planned_samples[0]
+    submission = sample.submission
+    submission.refresh_from_db()
+    revision = submission.revision
+    location = "Synthetic location recorded using the older plan"
+    open_planned_samples(page, demo)
+    prepare_samples(page, sample)
+    disconnect(page)
+
+    submissions.update_submission(
+        actor=submission.created_by,
+        submission_id=submission.pk,
+        expected_revision=revision,
+        project=submission.project,
+        quote=submission.quote,
+        special_instructions="Use the new access point.",
+    )
+    open_sample(page, sample)
+    dialog = page.get_by_role("dialog", name="Record collection")
+    expect(dialog.get_by_role("region", name="Collection plan")).to_contain_text(FIELD_NOTES)
+    field(dialog, "Collected at").fill("2025-01-15T08:45")
+    field(dialog, "Collection location").fill(location)
+    save_collection_on_device(dialog)
+    unsaved = "Unsaved correction recorded before reconnecting"
+    field(dialog, "Collection location").fill(unsaved)
+
+    page.context.set_offline(False)
+    expect(dialog).to_contain_text("The prepared collection plan changed.")
+    expect(dialog).to_contain_text("Copy any unsaved details before closing this form.")
+    expect(field(dialog, "Collection location")).to_have_value(unsaved)
+    expect(field(dialog, "Collection location")).not_to_be_editable()
+    expect(dialog.get_by_role("region", name="Collection plan")).to_be_hidden()
+    expect(dialog.get_by_role("button", name="Send saved collection", exact=True)).to_be_hidden()
+
+    page.goto(reverse("field:device"))
+    saved = page.get_by_role("region", name="Saved collections")
+    expect(saved).to_contain_text("The draft changed after this collection was saved.")
+    saved.get_by_role("link", name=sample.client_sample_id, exact=True).click()
+    expect(field(dialog, "Collection location")).to_have_value(location)
+    expect(dialog.get_by_role("button", name="Send saved collection", exact=True)).to_be_disabled()
+    sample.refresh_from_db()
+    assert sample.collected_at is None
+    assert not FieldCollectionDelivery.objects.exists()
+    assert not AuditEvent.objects.filter(
+        action="submission.sample_collected", object_id=str(submission.pk)
+    ).exists()

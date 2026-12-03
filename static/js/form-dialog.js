@@ -41,6 +41,7 @@
     var directDestination = null;
     var currentUrl = "";
     var retryUrl = null;
+    var retrySource = null;
     var localForm = null;
     var requests = new Set();
     var disabledControls = new Map();
@@ -308,6 +309,7 @@
       begin(source);
       dirty = false;
       retryUrl = url;
+      retrySource = source || retrySource;
       currentUrl = url;
       clearPageActions();
       var route = routeFor(new URL(url, window.location.href));
@@ -320,12 +322,65 @@
         content.append(status);
         title.textContent = "Loading form";
       }
+      if (alternateLoad(false)) {
+        return;
+      }
       // HTMX owns transport, CSRF inheritance, submitter values, and script execution.
       window.htmx.ajax("GET", url, {
         source: element, target: content, swap: "innerHTML", headers: { "X-VR-Form": "1" },
       }).catch(function () {
         // htmx:sendError / responseError provides the visible recovery message.
       });
+    }
+
+    // A page can supply a previously authorized form fragment for this link.
+    // Both fragments and server responses use the same dialog initialization.
+    function alternateLoad(transportFailed) {
+      var url = retryUrl;
+      if (!url) {
+        return false;
+      }
+      settling = true;
+      var handled = !content.dispatchEvent(new CustomEvent("vr:form-load", {
+        bubbles: true, cancelable: true,
+        detail: {
+          url: url, source: retrySource, transportFailed: transportFailed,
+          show: function (page) {
+            errorRegion.hidden = true;
+            content.replaceChildren(page);
+            enhancePage();
+            settling = false;
+            finishReady();
+            var retained;
+            return function (message, preserve) {
+              if (page.parentElement === content || retained && retained.parentElement === content) {
+                retained = preserve && dirty ? preserve() : null;
+                dirty = Boolean(retained);
+                content.replaceChildren();
+                if (retained) {
+                  content.append(retained);
+                }
+                clearPageActions();
+                retryUrl = url;
+                showError(message, true);
+                title.focus();
+              }
+            };
+          },
+          fail: function (message) {
+            content.replaceChildren();
+            title.textContent = "Form unavailable";
+            showError(message, true);
+            settling = false;
+            finishReady();
+          },
+        },
+      }));
+      if (!handled) {
+        settling = false;
+      }
+      setBusy();
+      return handled;
     }
 
     function enhancePage() {
@@ -492,7 +547,12 @@
         target.setAttribute("aria-pressed", full ? "true" : "false");
         modal.handleUpdate();
       } else if (target.hasAttribute("data-vr-form-retry") && retryUrl) {
-        load(retryUrl);
+        confirmLeave(function () {
+          if (!content.querySelector("[data-vr-form-page]")) {
+            content.replaceChildren();
+          }
+          load(retryUrl);
+        });
       }
     });
 
@@ -597,6 +657,8 @@
       allowedHide = false;
       restoreLocal();
       content.replaceChildren();
+      retryUrl = null;
+      retrySource = null;
       clearPageActions();
       setBackgroundInert(false);
       if (opener && opener.isConnected) {
@@ -676,6 +738,10 @@
       document.addEventListener(name, function (event) {
         if (isDialogRequest(event)) {
           var form = event.detail.elt;
+          var unavailable = name !== "htmx:responseError" || [408, 502, 503, 504].includes(event.detail.xhr.status);
+          if (form === element && unavailable && alternateLoad(true)) {
+            return;
+          }
           var uncertain = name !== "htmx:responseError" || event.detail.xhr.status >= 500;
           var confirmation = uncertain && form && form.matches("form") &&
             form.querySelector("[data-vr-unconfirmed-message]");

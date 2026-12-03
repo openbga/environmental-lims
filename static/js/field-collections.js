@@ -26,6 +26,12 @@
   const STORAGE_UNAVAILABLE = "Browser storage is unavailable. Check that this browser allows site storage.";
   const RECONNECT = "Your browser registration could not be verified. Sign in again and check your connection.";
   const STALE = "The draft changed after this collection was saved.";
+  const CONNECTION_TIMEOUT = 8000;
+  const PREPARATION_EXPIRED = "Offline access has expired. Sign in again and prepare the samples again.";
+  const PREPARATION_UNVERIFIED = "This browser registration could not be verified. Sign in again and reload Planned samples.";
+  const PREPARATION_REVOKED = "This browser registration was revoked. Contact the laboratory.";
+  const PREPARATION_STALE = "The prepared collection plan changed. Reconnect and reopen the sample to see the current plan.";
+  const PREPARATION_MISSING = "This sample was not prepared for offline use. Reconnect to open it.";
   const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
   const forms = new WeakMap();
   let connection;
@@ -112,6 +118,7 @@
   }
 
   function revoke(scope) {
+    reportDenial(scope, REVOKED);
     return transaction("readwrite", (drafts, revoked) => {
       revoked.put({ scope });
       const request = drafts.index("scope").openCursor(scope);
@@ -125,31 +132,447 @@
     });
   }
 
-  async function checkRegistration(root, csrf, entries, signal) {
+  function reportDenial(scope, state) {
+    document.dispatchEvent(new CustomEvent("vr:field-access-denied", { detail: { scope, state } }));
+  }
+
+  function denyAccess(scope, state) {
+    return state === REVOKED ? revoke(scope).catch(() => {}) : reportDenial(scope, UNVERIFIED);
+  }
+
+  async function readRegistration(root, csrf, entries, signal) {
     const { scope, collectionCheckUrl } = root.dataset;
     const response = await fetch(collectionCheckUrl, {
-      method: "POST", credentials: "same-origin", redirect: "error", cache: "no-store", signal,
+      method: "POST", credentials: "same-origin", redirect: "manual", cache: "no-store", signal,
       headers: { "Content-Type": "application/json", "X-CSRFToken": csrf, [SCOPE_HEADER]: scope },
       body: JSON.stringify({ entries }),
     });
-    if (response.status === 401 || response.status === 403) {
+    if (response.type === "opaqueredirect" || response.status === 401 || response.status === 403) {
       const result = await response.json().catch(() => null);
-      if (result?.state === REVOKED) {
-        await revoke(scope);
-        return REVOKED;
-      }
-      return UNVERIFIED;
+      const state = result?.state === REVOKED ? REVOKED : UNVERIFIED;
+      await denyAccess(scope, state);
+      return state;
     }
     const result = await response.json();
-    if (!response.ok || result.scope !== scope) {
+    if (response.ok && result?.scope && result.scope !== scope) {
+      reportDenial(scope, UNVERIFIED);
+      return UNVERIFIED;
+    }
+    if (!response.ok || result?.scope !== scope || !Array.isArray(result.entries)) {
       throw new Error(RECONNECT);
     }
-    return result.entries;
+    return result;
+  }
+
+  async function checkRegistration(root, csrf, entries, signal) {
+    const result = await readRegistration(root, csrf, entries, signal);
+    return result.entries || result;
   }
 
   function collectionStatus(states, entry) {
     return states.find((state) => String(state.sample_id) === entry.sample_id &&
       String(state.submission_id) === entry.submission_id && state.delivery_id === entry.delivery_id);
+  }
+
+  function preparation(root) {
+    const panel = root.closest(".vr-table-card");
+    const recovery = document.querySelector("[data-field-recovery]");
+    const csrf = recovery.querySelector("[name=csrfmiddlewaretoken]").value;
+    const scope = recovery.dataset.scope;
+    const select = panel.querySelector("[data-vr-select-all=field_samples]");
+    const button = root.querySelector("[data-field-prepare]");
+    const status = root.querySelector("[data-field-preparation-status]");
+    const items = new Map(Array.from(panel.querySelectorAll("[data-field-plan]"), (row) => {
+      const link = row.querySelector("a.vr-row-link");
+      return [link.href, {
+        link, box: row.querySelector("input[name=field_samples]"),
+        ready: row.querySelector("[data-field-plan-ready]"), ...row.dataset,
+      }];
+    }));
+    const available = new Map();
+    const offlineUntil = Number(root.dataset.offlineUntil);
+    const started = performance.now();
+    const wallStart = Date.now();
+    const elapsed = () => Math.max(performance.now() - started, Date.now() - wallStart);
+    let serverBase = Number(root.dataset.serverNow);
+    let active;
+    let pending = "";
+    let recheck = false;
+    let blocked = "";
+    let result = "";
+    let expiryTimer;
+    let generation = 0;
+
+    const now = () => serverBase + elapsed();
+    const sameWindow = (verifiedAt, until) =>
+      String(verifiedAt) === root.dataset.verifiedAt && Number(until) === offlineUntil;
+    const selected = () => Array.from(items.values()).filter(({ box }) => box?.checked);
+    const refreshActive = (state) => {
+      if (active?.form.isConnected) {
+        forms.get(active.form)?.preparedOnline(state);
+      } else {
+        active = null;
+      }
+    };
+
+    function render() {
+      const count = available.size;
+      const checked = selected().length;
+      const canSelect = !blocked && !pending && navigator.onLine;
+      select.disabled = !canSelect || !Array.from(items.values()).some(({ box }) => box);
+      button.disabled = !canSelect || !checked;
+      for (const item of items.values()) {
+        if (item.box) {
+          item.box.disabled = !canSelect;
+          item.ready.hidden = !available.has(item);
+        }
+      }
+      const ready = count ? `${count} ${count === 1 ? "sample" : "samples"} ready offline.` : "";
+      const text = blocked || pending || [ready, result || (navigator.onLine ?
+        (count ? "" : "Select samples before disconnecting. Keep this tab open.") :
+        "Reconnect to prepare more samples.")].filter(Boolean).join(" ");
+      if (status.textContent !== text) {
+        status.textContent = text;
+      }
+    }
+
+    function remove(item, message = PREPARATION_STALE, preserve = false) {
+      available.delete(item);
+      if (active?.item === item) {
+        active.block(message, preserve && (() => preserveObservations(active.form)));
+        if (!active.form.isConnected) {
+          active = null;
+        }
+      }
+    }
+
+    function block(message, preserve = false) {
+      blocked = message;
+      available.clear();
+      if (active) {
+        remove(active.item, message, preserve);
+      }
+      render();
+    }
+
+    function watchExpiry(serverNow) {
+      if (Number.isFinite(Number(serverNow))) {
+        serverBase = Math.max(serverBase, Number(serverNow) - elapsed());
+      }
+      clearTimeout(expiryTimer);
+      if (blocked) {
+        return;
+      }
+      const remaining = offlineUntil - now();
+      if (remaining > 0) {
+        expiryTimer = setTimeout(watchExpiry, Math.min(remaining, 2147483647));
+      } else {
+        block(offlineUntil && offlineUntil === Number(root.dataset.verifiedAt) ?
+          "The laboratory has disabled preparing samples for offline use." : PREPARATION_EXPIRED, true);
+      }
+    }
+
+    function accessFailure(state) {
+      block(state === REVOKED ? PREPARATION_REVOKED : PREPARATION_UNVERIFIED);
+    }
+
+    function finishRequest() {
+      pending = "";
+      if (recheck) {
+        recheck = false;
+        verify();
+      } else {
+        render();
+      }
+    }
+
+    async function prepare(item, run) {
+      const response = await fetch(item.link.href, {
+        credentials: "same-origin", redirect: "manual", cache: "no-store",
+        headers: { "X-VR-Form": "1", [SCOPE_HEADER]: scope },
+        signal: AbortSignal.timeout(CONNECTION_TIMEOUT),
+      }).catch(() => null);
+      if (!response || blocked || run !== generation) {
+        return false;
+      }
+      const destination = response.headers.get("HX-Redirect");
+      if (response.type === "opaqueredirect" || response.status === 401 || response.status === 403 ||
+          destination && new URL(destination, location.href).pathname !== location.pathname) {
+        await denyAccess(scope, response.headers.get("X-Field-Collection-State"));
+        return false;
+      }
+      if (response.status !== 200) {
+        if (response.status < 500) {
+          remove(item);
+        }
+        return false;
+      }
+      const html = await response.text().catch(() => null);
+      if (!html || blocked || run !== generation) {
+        return false;
+      }
+      const page = new DOMParser().parseFromString(html, "text/html").querySelector("[data-vr-form-page]");
+      const collection = page?.querySelector("[data-field-collection]");
+      const form = collection?.querySelector("form");
+      if (!form || new URL(page.dataset.vrFormUrl, location.href).href !== item.link.href ||
+          collection.dataset.bound !== "false" || collection.dataset.submissionId !== item.submissionId ||
+          collection.dataset.sampleId !== item.sampleId) {
+        remove(item);
+        return false;
+      }
+      if (collection.dataset.scope !== scope || form.elements.namedItem("field_scope")?.value !== scope ||
+          !sameWindow(collection.dataset.verifiedAt, collection.dataset.offlineUntil)) {
+        accessFailure(UNVERIFIED);
+        return false;
+      }
+      watchExpiry(collection.dataset.serverNow);
+      const delivery = form.elements.namedItem("delivery_id")?.value;
+      if (blocked || !UUID.test(delivery) || !/^[1-9]\d*$/.test(collection.dataset.revision)) {
+        return false;
+      }
+      // Keep the detached form only in this document. Reuse the list page's CSRF token on open.
+      form.elements.namedItem("csrfmiddlewaretoken").removeAttribute("value");
+      available.set(item, {
+        page,
+        entry: { submission_id: item.submissionId, sample_id: item.sampleId,
+          expected_revision: collection.dataset.revision, delivery_id: delivery },
+      });
+      return true;
+    }
+
+    async function verify() {
+      watchExpiry();
+      const opened = active?.form.isConnected ? active : null;
+      const retained = opened?.form.hasAttribute("data-field-transcription");
+      if (!navigator.onLine) {
+        if (opened && await lookup(scope, key({ scope, ...opened.entry })).catch(() => null) === REVOKED) {
+          accessFailure(REVOKED);
+        }
+        render();
+        return;
+      }
+      if (pending) {
+        recheck = true;
+        return;
+      }
+      if (!available.size && !retained) {
+        render();
+        return;
+      }
+      pending = "Checking prepared samples…";
+      refreshActive(null);
+      render();
+      const records = Array.from(available);
+      if (retained) {
+        records.push([opened.item, opened]);
+      }
+      const run = generation;
+      let connected = false;
+      try {
+        for (let start = 0; start < records.length; start += 50) {
+          const batch = records.slice(start, start + 50);
+          const check = await readRegistration(recovery, csrf, batch.map(([, { entry }]) => entry),
+            AbortSignal.timeout(CONNECTION_TIMEOUT));
+          if (run !== generation || check === REVOKED || check === UNVERIFIED) {
+            return;
+          }
+          if (!sameWindow(check.verified_at, check.offline_until)) {
+            accessFailure(UNVERIFIED);
+            return;
+          }
+          watchExpiry(check.server_now);
+          for (const [item, { entry }] of batch) {
+            const plan = collectionStatus(check.entries, entry);
+            if (item === active?.item && active.form.hasAttribute("data-field-transcription")) {
+              if (!plan?.owned) {
+                remove(item);
+              }
+            } else if (plan?.state !== "open") {
+              remove(item, PREPARATION_STALE, plan?.owned);
+              result = "Some prepared samples changed. Reopen them online to see the current plans.";
+            }
+          }
+        }
+        connected = true;
+      } catch (error) {
+        // Keep eligible copies for a transport outage. Definitive denials clear them above.
+      } finally {
+        if (run === generation) {
+          refreshActive(connected);
+          finishRequest();
+        }
+      }
+    }
+
+    button.addEventListener("click", async () => {
+      watchExpiry();
+      if (blocked || pending || !navigator.onLine) {
+        return;
+      }
+      const batch = selected();
+      const run = generation;
+      pending = "Preparing selected samples…";
+      result = "";
+      render();
+      let failed = 0;
+      try {
+        for (let start = 0; start < batch.length && !blocked && navigator.onLine && run === generation; start += 4) {
+          const outcomes = await Promise.allSettled(batch.slice(start, start + 4).map((item) => prepare(item, run)));
+          failed += outcomes.filter((outcome) => outcome.value !== true).length;
+        }
+      } finally {
+        if (run === generation) {
+          if (failed || !navigator.onLine) {
+            result = "Some selected samples could not be prepared. Reconnect or check their collection plans and try again.";
+          }
+          finishRequest();
+        }
+      }
+    });
+
+    document.addEventListener("change", (event) => {
+      if (event.target === select || event.target.name === "field_samples") {
+        render();
+      }
+    });
+
+    document.addEventListener("vr:form-load", async (event) => {
+      const { url, source, transportFailed, show, fail } = event.detail;
+      const item = items.get(url);
+      if (!item || item.link !== source || navigator.onLine && !transportFailed) {
+        return;
+      }
+      event.preventDefault();
+      watchExpiry();
+      const record = available.get(item);
+      if (!record || blocked || pending) {
+        fail(blocked || pending || (navigator.onLine ?
+          "The collection plan could not be loaded. Check the connection and try again." : PREPARATION_MISSING));
+        return;
+      }
+      const guard = await lookup(scope, key({ scope, ...record.entry })).catch(() => null);
+      watchExpiry();
+      if (guard === REVOKED) {
+        accessFailure(REVOKED);
+      }
+      if (blocked || pending || available.get(item) !== record || guard === null) {
+        fail(blocked || pending || (guard === null ? STORAGE_UNAVAILABLE : PREPARATION_STALE));
+        return;
+      }
+      const page = document.importNode(record.page, true);
+      const collection = page.querySelector("[data-field-collection]");
+      collection.dataset.fieldPrepared = "";
+      collection.dataset.serverNow = String(now());
+      const form = collection.querySelector("form");
+      form.elements.namedItem("csrfmiddlewaretoken").value = csrf;
+      active = { item, form, entry: record.entry, block: show(page) };
+    });
+
+    // Normal connected opens still use the live server form. A denial or vanished row
+    // observed on that path must take precedence over the offline copy.
+    function requestedItem(detail, path) {
+      return detail.elt.id === "vr-form-dialog" && path && items.get(new URL(path, location.href).href);
+    }
+
+    document.addEventListener("htmx:configRequest", (event) => {
+      const detail = event.detail;
+      const item = requestedItem(detail, detail.path);
+      if (item && available.has(item)) {
+        detail.headers[SCOPE_HEADER] = scope;
+        detail.timeout = CONNECTION_TIMEOUT;
+      }
+    });
+    document.addEventListener("htmx:beforeOnLoad", (event) => {
+      const { xhr, pathInfo } = event.detail;
+      const item = requestedItem(event.detail, pathInfo?.requestPath);
+      if (!item || !available.has(item)) {
+        return;
+      }
+      const destination = xhr.getResponseHeader("HX-Redirect");
+      if (xhr.status === 401 || xhr.status === 403 ||
+          destination && new URL(destination, location.href).pathname !== location.pathname) {
+        denyAccess(scope, xhr.getResponseHeader("X-Field-Collection-State"));
+      } else if (xhr.status === 404 || destination) {
+        remove(item);
+        render();
+      }
+    });
+
+    document.addEventListener("vr:form-ready", (event) => {
+      const page = event.target.querySelector("[data-vr-form-page]");
+      const collection = page?.querySelector("[data-field-collection]");
+      if (collection?.hasAttribute("data-field-prepared")) {
+        return;
+      }
+      const item = page && items.get(new URL(page.dataset.vrFormUrl, location.href).href);
+      const existing = available.get(item);
+      if (!existing) {
+        return;
+      }
+      if (collection && (collection.dataset.scope !== scope || !sameWindow(collection.dataset.verifiedAt, collection.dataset.offlineUntil))) {
+        accessFailure(UNVERIFIED);
+      } else if (collection?.dataset.revision !== existing.entry.expected_revision) {
+        remove(item);
+        render();
+      }
+    });
+    document.addEventListener("vr:field-access-denied", (event) => {
+      if (event.detail.scope === scope) {
+        accessFailure(event.detail.state);
+      }
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") {
+        verify();
+      }
+    });
+    window.addEventListener("focus", verify);
+    window.addEventListener("online", verify);
+    window.addEventListener("offline", () => {
+      refreshActive(false);
+      watchExpiry();
+      render();
+    });
+    window.addEventListener("pagehide", () => {
+      generation++;
+      clearTimeout(expiryTimer);
+      available.clear();
+      if (active) {
+        remove(active.item, PREPARATION_MISSING);
+      }
+      pending = "";
+      recheck = false;
+      result = "";
+    });
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) {
+        verify();
+      }
+    });
+    panel.querySelectorAll("[data-field-selection]").forEach((control) => { control.hidden = false; });
+    root.hidden = false;
+    watchExpiry();
+    render();
+  }
+
+  function preserveObservations(form) {
+    if (!form.hasAttribute("data-field-transcription")) {
+      form.setAttribute("data-field-transcription", "");
+      form.querySelector(".vr-form-actions").hidden = true;
+      const note = document.createElement("p");
+      note.className = "vr-form-note";
+      note.textContent = "Copy any unsaved details before closing this form.";
+      form.prepend(note);
+      form.querySelectorAll("input, textarea, select, button").forEach((control) => {
+        if (control.matches("textarea, input[type=text]")) {
+          control.readOnly = true;
+        } else {
+          control.disabled = true;
+          control.tomselect?.disable();
+        }
+      });
+    }
+    return form;
   }
 
   function values(form) {
@@ -374,6 +797,9 @@
     let printBlocked = false;
     let sent;
     let dispatched;
+    const prepared = root.hasAttribute("data-field-prepared");
+    let preparedOnline = !prepared;
+    const isOffline = () => !navigator.onLine || !preparedOnline;
     let leaseExpired = !offlineUntil;
     const stale = () => current && current.expected_revision !== root.dataset.revision;
     const expired = () => {
@@ -383,10 +809,11 @@
     const markClean = () => form.dispatchEvent(new CustomEvent("vr:form-saved", { bubbles: true }));
 
     function update() {
-      if (root.closest("[inert]")) {
+      if (root.closest("[inert]") || form.hasAttribute("data-field-transcription")) {
         return;
       }
-      const offline = !navigator.onLine;
+      const offline = isOffline();
+      const verifying = preparedOnline === null;
       const captureExpired = expired();
       const state = revoked ? "This browser registration was revoked. Contact the laboratory." :
         unverified ? "Sign in again with the account that opened this collection, then reopen the form." :
@@ -395,16 +822,18 @@
         stale() ? STALE + " Review the saved details before discarding this copy or recording a new collection." :
         unavailable ? STORAGE_UNAVAILABLE :
         captureExpired ? expiryMessage :
-        message || (offline ? "You are offline. Save this collection on this device and reconnect to send it." :
+        verifying ? "Checking the prepared collection plan…" :
+        message || (offline ? (navigator.onLine ? "The connection is unavailable." : "You are offline.") +
+          " Save this collection on this device and reconnect to send it." :
           current ? "This collection is saved on this device." : "");
       text.textContent = state;
       notice.hidden = !state;
       save.hidden = !ready || !send;
-      save.disabled = busy || revoked || unavailable || conflicting || Boolean(stale()) || captureExpired;
+      save.disabled = busy || verifying || revoked || unavailable || conflicting || Boolean(stale()) || captureExpired;
       discard.hidden = !current || revoked;
       discard.disabled = busy || offline || conflicting;
       print.hidden = !current || revoked || unverified;
-      print.disabled = busy || unavailable || conflicting || printBlocked;
+      print.disabled = busy || verifying || unavailable || conflicting || printBlocked;
       if (send) {
         send.textContent = current ? "Send saved collection" : "Record collection";
         send.disabled = busy || offline || revoked || conflicting || Boolean(stale());
@@ -449,7 +878,7 @@
     }
 
     async function verify() {
-      if (!navigator.onLine || checking || revoked || unverified) {
+      if (prepared || !navigator.onLine || checking || revoked || unverified) {
         return;
       }
       checking = true;
@@ -469,13 +898,13 @@
     }
 
     async function verifyForPrint(entry) {
-      if (!navigator.onLine) {
+      if (isOffline()) {
         return "offline";
       }
       const { submission_id, sample_id, expected_revision, delivery_id } = entry;
       const csrf = form.elements.namedItem("csrfmiddlewaretoken").value;
       const metadata = { submission_id, sample_id, expected_revision, delivery_id };
-      const signal = window.AbortSignal?.timeout?.(8000);
+      const signal = window.AbortSignal?.timeout?.(CONNECTION_TIMEOUT);
       const states = await checkRegistration(root, csrf, [metadata], signal).catch(() => null);
       if (states === REVOKED) {
         revokedHere();
@@ -497,6 +926,10 @@
 
     forms.set(form, {
       scope, get sent() { return sent; }, update, verify, revoked: revokedHere, unverified: unverifiedHere,
+      preparedOnline(state) {
+        preparedOnline = state;
+        update();
+      },
       dispatch() { dispatched = values(form); },
       confirm() {
         current = undefined;
@@ -508,7 +941,7 @@
     form.addEventListener("change", () => { edited = true; });
 
     save.addEventListener("click", async () => {
-      if (expired() || busy) {
+      if (expired() || busy || revoked || unverified || preparedOnline === null) {
         update();
         return;
       }
@@ -589,7 +1022,7 @@
     });
 
     confirmDiscard(discard, async () => {
-      if (busy || !navigator.onLine) {
+      if (busy || isOffline()) {
         update();
         return;
       }
@@ -621,15 +1054,20 @@
     });
 
     form.addEventListener("submit", async (event) => {
+      if (form.hasAttribute("data-field-transcription")) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        return;
+      }
       if (event.defaultPrevented || resubmitting) {
         return;
       }
-      if (!busy && navigator.onLine && !revoked && !unverified && !conflicting && !current) {
+      if (!busy && !isOffline() && !revoked && !unverified && !conflicting && !current) {
         return; // The ordinary online workflow is independent of local storage.
       }
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (busy || !navigator.onLine || revoked || unverified || conflicting || stale()) {
+      if (busy || isOffline() || revoked || unverified || conflicting || stale()) {
         update();
         return;
       }
@@ -657,7 +1095,7 @@
         resubmitting = true;
         busy = false;
         update();
-        if (navigator.onLine && form.isConnected) {
+        if (!isOffline() && form.isConnected) {
           form.requestSubmit();
         }
       } catch (error) {
@@ -761,7 +1199,7 @@
           if (registration === REVOKED) {
             list.replaceChildren();
             list.hidden = true;
-            status.textContent = "This browser registration was revoked. Its saved collections were removed.";
+            status.textContent = PREPARATION_REVOKED;
             return;
           } else if (registration === UNVERIFIED) {
             list.replaceChildren();
@@ -824,7 +1262,7 @@
             ({ submission_id, sample_id, expected_revision, delivery_id, ...(attempted ? { fields } : {}) }));
           const states = await checkRegistration(root, csrf, payload);
           if (states === REVOKED) {
-            status.textContent = "This browser registration was revoked. Its saved collections were removed.";
+            status.textContent = PREPARATION_REVOKED;
             return;
           } else if (states === UNVERIFIED) {
             status.textContent = RECONNECT;
@@ -859,6 +1297,10 @@
   }
 
   function init() {
+    document.querySelectorAll("[data-field-preparation]:not([data-field-ready])").forEach((root) => {
+      root.dataset.fieldReady = "";
+      preparation(root);
+    });
     document.querySelectorAll("[data-field-collection][data-scope]:not([data-field-ready])").forEach((root) => {
       if (root.dataset.scope && !root.closest("[inert]")) {
         root.dataset.fieldReady = "";
@@ -902,10 +1344,11 @@
     const denied = xhr.getResponseHeader("X-Field-Collection-State");
     if (denied === REVOKED) {
       state.revoked();
-      revoke(state.scope).catch(() => {});
+      denyAccess(state.scope, REVOKED);
       return;
-    } else if (denied === "scope-mismatch" || denied === "registration-required") {
+    } else if (denied === "scope-mismatch" || denied === "registration-required" || xhr.status === 401 || xhr.status === 403) {
       state.unverified();
+      reportDenial(state.scope, UNVERIFIED);
       return;
     }
     const sent = state.sent;
