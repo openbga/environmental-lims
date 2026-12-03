@@ -441,7 +441,7 @@ def test_saved_collection_requires_review_after_a_change_and_blocks_after_submis
     assert sample.collected_at is None
 
 
-def test_saved_status_and_send_remain_scoped_to_the_current_active_registration(client, lab):
+def test_collection_preparation_status_and_send_use_the_current_active_registration(client, lab):
     owner = lab["a"]["user"]
     colleague = make_user("saved-field-colleague", client=owner.client)
     submission = _submission(lab["a"], "SUB-001", "COC-001")
@@ -458,6 +458,9 @@ def test_saved_status_and_send_remain_scoped_to_the_current_active_registration(
     assert owner_device.browser_id == colleague_device.browser_id
     colleague_scope = client.get(path).context["field_scope"]
     assert colleague_scope != scope
+    assert client.get(path, headers={SCOPE_HEADER: colleague_scope}).status_code == 200
+    prepared = client.get(path, headers={SCOPE_HEADER: scope})
+    assert prepared.status_code == 403 and prepared[STATE_HEADER] == "scope-mismatch"
     response = _check_saved(client, scope, saved)
     assert response.status_code == 403 and response.json() == {"state": "scope-mismatch"}
     blocked = client.post(path, saved["fields"], headers={SCOPE_HEADER: scope})
@@ -474,6 +477,8 @@ def test_saved_status_and_send_remain_scoped_to_the_current_active_registration(
 
     field_devices.revoke_device(actor=lab["admin"], pk=owner_device.pk, reason="Retired tablet")
     client.force_login(owner)
+    prepared = client.get(path, headers={SCOPE_HEADER: scope})
+    assert prepared.status_code == 403 and prepared[STATE_HEADER] == "registration-revoked"
     denied = _check_saved(client, scope, saved)
     assert denied.status_code == 403 and denied.json() == {"state": "registration-revoked"}
     denied = client.post(path, saved["fields"], headers={SCOPE_HEADER: scope})
@@ -482,6 +487,17 @@ def test_saved_status_and_send_remain_scoped_to_the_current_active_registration(
     page = client.get(reverse("field:device"))
     assert f'data-field-revoked data-scope="{scope}"'.encode() in page.content
     assert b"data-field-recovery" not in page.content
+
+    # HTMX would otherwise follow a sign-in redirect into another dialog.
+    client.logout()
+    headers = {SCOPE_HEADER: scope, "X-VR-Form": "1"}
+    for response in (
+        client.get(path, headers=headers),
+        client.post(path, saved["fields"], headers=headers),
+    ):
+        assert response.status_code == 401 and response[STATE_HEADER] == "sign-in-required"
+        assert "HX-Location" not in response and "HX-Redirect" not in response
+    assert client.get(path).status_code == 302
 
 
 def test_saved_status_requires_post_csrf_and_active_client(lab):

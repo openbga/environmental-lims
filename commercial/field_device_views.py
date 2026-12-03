@@ -4,9 +4,16 @@ from uuid import UUID, uuid4
 
 from django.conf import settings
 from django.contrib import messages
+from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models import Q
-from django.http import Http404, HttpResponseBadRequest, HttpResponseForbidden, JsonResponse
+from django.db.models import Exists, OuterRef, Q
+from django.http import (
+    Http404,
+    HttpResponse,
+    HttpResponseBadRequest,
+    HttpResponseForbidden,
+    JsonResponse,
+)
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
@@ -125,8 +132,12 @@ def planned_samples(request):
         return _registration_required(request)
     return grid_response(
         request,
-        queryset=field_devices.collection_candidates(request.user).select_related(
-            "submission__project"
+        queryset=field_devices.collection_candidates(request.user)
+        .select_related("submission__project")
+        .annotate(
+            has_requested_tests=Exists(
+                SubmissionSample.tests.through.objects.filter(submissionsample_id=OuterRef("pk"))
+            )
         ),
         columns=_PLANNED_SAMPLE_SORTS,
         default_sort="planned",
@@ -180,11 +191,15 @@ def _previous_collection(request, device):
 
 
 @never_cache
-@client_required
 @require_http_methods(["GET", "HEAD", "POST"])
 def collect_sample(request, submission_id, sample_id):
+    scope_header = request.headers.get(SCOPE_HEADER)
+    if not request.user.is_authenticated:
+        if scope_header is not None:
+            return HttpResponse(status=401, headers={STATE_HEADER: "sign-in-required"})
+        return redirect_to_login(request.get_full_path())
+    require_client_user(request.user)
     device = _current_device(request)
-    scope_header = request.headers.get(SCOPE_HEADER) if request.method == "POST" else None
     scope_field = request.POST.get("field_scope") if request.method == "POST" else None
     supplied_scopes = [value for value in (scope_header, scope_field) if value is not None]
     if supplied_scopes:
@@ -195,7 +210,7 @@ def collect_sample(request, submission_id, sample_id):
                 if error in {"registration-revoked", "registration-required"}:
                     return _registration_required(request)
                 raise PermissionDenied("Open a new collection form for this browser registration.")
-        if not request.POST.get("delivery_id"):
+        if request.method == "POST" and not request.POST.get("delivery_id"):
             return HttpResponseBadRequest("A valid delivery identifier is required.")
     elif device is None or device.revoked_at is not None:
         return _registration_required(request)

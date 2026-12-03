@@ -79,8 +79,11 @@ records; it does not certify compliance or accreditation.
   and can review the requested tests, field notes, bottle quantities and declared preservation.
   The submitted declaration and its paper custody sheet show those field times in the site’s
   zone, with the UTC offset for each end of a composite.
-  If the connection drops after the form opens, the sampler can save an unfinished entry on
-  that browser. From the open form they can print the saved observations while offline. The
+  Before leaving coverage, the sampler can prepare selected samples and keep Planned samples
+  open in that tab. At the site they can open a prepared sample without a connection, check
+  the plan and save unfinished observations on the browser. They can also save if the
+  connection drops while a collection form is already open. From that form they can print
+  the saved observations while offline. The
   printout identifies the sample and shows that delivery is unconfirmed. After closing the tab,
   they can reconnect, sign in with the same account, and recover the entry to send it. The
   server recognizes repeat deliveries and keeps conflicting entries for staff to compare after submission.

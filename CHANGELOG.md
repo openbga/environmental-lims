@@ -10,6 +10,10 @@ The same list is shown in the application under What's new.
 
 ### High impact
 
+- **Added:** Prepare planned samples before leaving coverage (2026-12-03, Field device)
+
+  On Planned samples, client samplers can prepare the samples they expect to collect and keep the list open on their registered browser. After losing signal, they can open a prepared sample, check its tests and containers and save their observations for delivery when they reconnect.
+
 - **Added:** Save a field collection when the connection drops (2026-12-03, Submissions)
 
   A registered sampler can save an unfinished collection on their browser after opening a planned sample online. Once connected again, they can recover the entry, check whether the laboratory already received it and send it from the same account.

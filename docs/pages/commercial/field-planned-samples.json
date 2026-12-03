@@ -3,11 +3,16 @@
   "routes": ["field:planned-samples"],
   "title": "Planned samples",
   "purpose": "Find an uncollected sample on your client’s draft chain of custody and open it to record its collection.",
-  "summary": "Find samples waiting for collection on your client’s draft shipments. Select a sample ID to record the collection or a submission number to open the whole shipment.",
+  "summary": "Find samples waiting for collection on your client’s draft shipments. Prepare the samples you need before leaving coverage so you can open their plans and save observations in the field.",
   "tasks": [
     {"title": "Find the sample at your collection site", "steps": [
       "Enter all or part of the sample ID, project name, submission number or chain of custody reference in [[Search]]. Select [[Apply]].",
       "Match the sample ID to the project and shipment, then select the ID to open [[Record collection]]."
+    ]},
+    {"title": "Prepare for a field visit", "steps": [
+      "While connected, select the samples for your visit and choose [[Prepare for offline use]].",
+      "Check for [[Ready offline]] beside each sample ID. Keep this list open in the same tab.",
+      "At the site, select a prepared sample ID. Check its plan, enter your observations and choose [[Save on this device]]."
     ]},
     {"title": "Check the plan for a shipment", "steps": [
       "Select its number under [[Submission]] to open the shipment. Select a sample ID there to see its intended tests and declared containers.",
@@ -21,7 +26,7 @@
   "good_to_know": [
     "You can collect a sample on a draft prepared by a colleague at the same client.",
     "Samples can appear without a planned collection date. The actual collection time is what takes a sample off this list.",
-    "Use an active registered browser while connected. Field device shows the registration for the account using this browser."
+    "Reloading or leaving this list clears its prepared plans. Observations you saved on this device remain available after you reconnect."
   ],
   "sections": [
     {"title": "Find a draft sample", "items": [
@@ -34,6 +39,13 @@
       {"label": "View saved details", "description": "Expand an entry to read the saved zone, times, collector and location when the laboratory confirms the shipment still belongs to your client. If the draft changed, compare these observations with the current plan before recording collection again."},
       {"label": "Discard saved collection / Keep saved collection / Discard", "description": "While online, select Discard saved collection to remove an entry from this browser. Check the sample, then select Discard to confirm or Keep saved collection to return. Discarding cannot undo a collection the laboratory already received."}
     ]},
+    {"title": "Prepare samples for offline collection", "items": [
+      {"label": "Select all eligible samples on this page", "description": "Select individual rows or use the checkbox in the heading to select eligible samples on the current page. A row marked No tests requested needs a test on the draft before you can prepare it."},
+      {"label": "Prepare for offline use", "description": "While signed in on an active registered browser, choose the draft samples you plan to collect. Preparation loads their collection forms, requested tests, field notes and container declarations into this tab. It does not record a collection or send a shipment."},
+      {"label": "Ready offline", "description": "Keep this list open. Select a prepared sample ID to open its collection form, even after losing signal. An unprepared sample needs a connection. Reloading, changing the list by searching or paging, or leaving this page ends preparation. Wait for confirmation after saving observations before you leave."},
+      {"label": "Preparation and connection issues", "description": "After preparing several samples, check which rows say Ready offline. Reconnect and retry any that are missing. On reconnect, the laboratory checks the registration and the current plans. A changed sample needs a fresh online review. If staff revoked the registration, contact the laboratory."},
+      {"label": "Local saving period", "description": "Prepare samples within the offline period allowed after sign-in. Opening a prepared sample does not extend the period. If it expires, reconnect and sign in again. Observations already saved on this browser remain available for recovery."}
+    ]},
     {"title": "Read the list", "items": [
       {"label": "Sample ID / Project", "description": "The sample ID opens Record collection. The project name helps distinguish samples with the same client ID on different shipments."},
       {"label": "Submission / COC reference", "description": "The SUB number opens the original shipment in the portal. The COC reference is the client’s own chain of custody reference."},
@@ -41,5 +53,5 @@
       {"label": "Column headings / Columns / Rows per page", "description": "Select a heading to sort the full list. Columns controls which optional columns you see. Choose 25, 50 or 100 rows per page and use the page controls to see the other matches."}
     ]}
   ],
-  "sources": ["static/js/field-collections.js", "commercial/field_collection_access.py", "commercial/field_collection_recovery.py", "e2e/test_field_collection.py", "commercial/templates/commercial/portal/_field_saved_collections.html", "commercial/field_urls.py", "commercial/field_device_views.py", "commercial/field_devices.py", "commercial/forms.py", "commercial/lists.py", "core/grids.py", "commercial/templates/commercial/portal/field_planned_samples.html", "commercial/tests/test_field_device_views.py"]
+  "sources": ["e2e/test_prepared_field_samples.py", "static/js/field-collections.js", "commercial/field_collection_access.py", "commercial/field_collection_recovery.py", "e2e/test_field_collection.py", "commercial/templates/commercial/portal/_field_saved_collections.html", "commercial/field_urls.py", "commercial/field_device_views.py", "commercial/field_devices.py", "commercial/forms.py", "commercial/lists.py", "core/grids.py", "commercial/templates/commercial/portal/field_planned_samples.html", "commercial/tests/test_field_device_views.py"]
 }
