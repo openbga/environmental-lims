@@ -2737,7 +2737,8 @@ a.vr-navlink[aria-current="page"]:hover {
 
 /* Instrument labels and seal numbers preserve the spacing transcribed from the source. */
 .vr-table .vr-preserve-space,
-.vr-facts .vr-preserve-space {
+.vr-facts .vr-preserve-space,
+[data-field-print-sheet] .vr-preserve-space {
   white-space: break-spaces;
   overflow-wrap: anywhere;
 }

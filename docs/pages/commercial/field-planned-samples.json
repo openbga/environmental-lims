@@ -12,7 +12,7 @@
     {"title": "Prepare for a field visit", "steps": [
       "While connected, select the samples for your visit and choose [[Prepare for offline use]].",
       "Check for [[Ready offline]] beside each sample ID. Keep this list open in the browser tab or home-screen app where you prepared the samples.",
-      "At the site, select a prepared sample ID. Check its plan, enter your observations and choose [[Save on this device]]."
+      "At the site, open a prepared sample, enter your observations and choose [[Save on this device]]. You can print the saved observations and original plan from that form."
     ]},
     {"title": "Check the plan for a shipment", "steps": [
       "Select its number under [[Submission]] to open the shipment. Select a sample ID there to see its intended tests and declared containers.",

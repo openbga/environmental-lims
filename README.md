@@ -86,8 +86,9 @@ records; it does not certify compliance or accreditation.
   open in that tab. At the site they can open a prepared sample without a connection, check
   the plan and save unfinished observations on the browser. They can also save if the
   connection drops while a collection form is already open. From that form they can print
-  the saved observations while offline. The printout identifies the sample, preserves the four
-  classification details from the local save and shows that delivery is unconfirmed. After closing the tab,
+  the saved observations while offline. The printout identifies the sample and shows that delivery
+  is unconfirmed. It includes the original classification, requested tests, declared containers
+  with quantities and preservation, and field notes saved on the device. After closing the tab,
   they can reconnect and sign in with the same account to send each saved collection.
   A sampler can send several samples from one draft in any order when the only changes
   since opening their plans were other collections recorded by that browser. The server

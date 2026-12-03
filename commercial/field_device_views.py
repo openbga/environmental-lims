@@ -1,11 +1,13 @@
 """Registered client browsers, planned sample collection and the intake device register."""
 
+import json
 from uuid import UUID, uuid4
 
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.db import transaction
 from django.db.models import Exists, OuterRef, Q
 from django.http import (
     Http404,
@@ -216,6 +218,32 @@ def _previous_collection(request, device):
     return receipt.event if receipt else None
 
 
+@transaction.atomic
+def _read_collection_plan(actor, submission_id, sample_id):
+    # Draft edits take this same parent lock. Read the sample, its tests and its
+    # bottles only after acquiring it so the saved plan belongs to one revision.
+    submission = get_object_or_404(
+        Submission.objects.select_related("project").select_for_update(of=("self",), no_key=True),
+        pk=submission_id,
+        client_id=actor.client_id,
+        client__users=actor,
+        client__users__is_active=True,
+    )
+    sample = submission.samples.filter(pk=sample_id).first()
+    if sample is None:
+        return submission, None, None
+    plan = {
+        "tests": sorted(
+            test_label(test) for test in sample.tests.select_related("method", "analyte")
+        ),
+        "containers": list(
+            sample.containers.order_by("pk").values("description", "quantity", "preservation")
+        ),
+        "notes": sample.field_notes,
+    }
+    return submission, sample, plan
+
+
 @never_cache
 @require_http_methods(["GET", "HEAD", "POST"])
 def collect_sample(request, submission_id, sample_id):
@@ -240,32 +268,16 @@ def collect_sample(request, submission_id, sample_id):
             return HttpResponseBadRequest("A valid delivery identifier is required.")
     elif device is None or device.revoked_at is not None:
         return _registration_required(request)
-    sample = (
-        field_devices.client_collection_samples(request.user)
-        .select_related("submission__project")
-        .filter(submission_id=submission_id, pk=sample_id)
-        .first()
-    )
+    submission, sample, plan = _read_collection_plan(request.user, submission_id, sample_id)
     previous_event = _previous_collection(request, device) if request.method == "POST" else None
     same_target = (
         previous_event is not None
         and previous_event.object_id == str(submission_id)
         and previous_event.after["sample_id"] == sample_id
     )
-    if sample is None:
-        if not same_target:
-            raise Http404
-        # The sampler can confirm an earlier save after another user removed the sample.
-        # The shipment must still belong to the active account's current client.
-        submission = get_object_or_404(
-            Submission,
-            pk=submission_id,
-            client__users=request.user,
-            client_id=device.client_id,
-            client__users__is_active=True,
-        )
-    else:
-        submission = sample.submission
+    # A sampler can confirm a previous delivery after a teammate removed the sample.
+    if sample is None and not same_target:
+        raise Http404
     if previous_event is None and not field_devices.collection_is_eligible(sample):
         messages.error(
             request, "This sample is no longer awaiting collection on a draft submission."
@@ -331,10 +343,8 @@ def collect_sample(request, submission_id, sample_id):
             "page_title": "Record collection",
             "sample": sample,
             "form": form,
-            "requested_tests": sorted(
-                test_label(test) for test in sample.tests.select_related("method", "analyte")
-            ),
-            "containers": sample.containers.order_by("pk"),
+            "plan": plan,
+            "plan_json": json.dumps(plan),
             **collection_context(request, device),
         },
     )
