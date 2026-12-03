@@ -9,6 +9,11 @@
       "While online, sign in with your client account. Open [[Submissions]] and select [[Field device]].",
       "Enter a recognizable [[Device name]], such as North crew tablet, then select [[Register this browser]]."
     ]},
+    {"title": "Add Field work to your home screen", "steps": [
+      "Open Field device while connected. On iPhone or iPad, use Share, then Add to Home Screen. Choose Open as Web App if offered. On Android, use the browser’s Install app or Add to Home screen option.",
+      "Open the new icon while connected. Sign in if prompted and check the registration before opening [[Planned samples]].",
+      "Prepare and save samples in the window you will use in the field. For observations already saved, return to the browser or app where you saved them."
+    ]},
     {"title": "Record collection on a draft", "steps": [
       "Open [[Planned samples]] from your active registration. Choose the sample ID on the draft shipment.",
       "Check the collector and location, enter the actual time or times and select [[Record collection]]."
@@ -34,6 +39,7 @@
       {"label": "Cookies and sign-in", "description": "Allow this site to store cookies and open the page before registering. If the browser cookie is unavailable, enable cookies, reload and try again. The browser identifier expires one year after it is issued. A normal sign-in is required to view or register a device."}
     ]},
     {"title": "Field work", "items": [
+      {"label": "Field work home-screen icon", "description": "Opens Field device over a network connection. The browser provides the installation option on supported devices. If the app asks for a device name, register it before preparing samples. Keep Planned samples open for offline work."},
       {"label": "Planned samples", "description": "An active registration opens your client’s uncollected draft samples. You can continue a draft prepared by a colleague at the same client. Before leaving coverage, open the collection form or prepare samples from Planned samples and keep that list open in the same tab."},
       {"label": "Saved collections", "description": "Shows this account’s locally saved entries for this client and registration. Reconnect to check the laboratory’s copy and open the entry. A collection sent from this browser for another sample on the same draft leaves your entry available. A portal edit or a collection from another registration requires a fresh review. An expired local saving period preserves existing entries. Sign in again to start a new period if the laboratory allows local saving."},
       {"label": "View saved details", "description": "Expand an entry to read the saved zone, times, collector and location when the laboratory confirms the shipment still belongs to your client. If the draft changed, compare these observations with the current plan before recording collection again."},
@@ -44,5 +50,5 @@
       "Only your current account’s registration for its current client appears here. Intake staff keep the original client on the record if your account moves. When this browser learns its registration was revoked, it deletes the entries saved under that registration. The laboratory has no copy of observations that were never sent."
     ]}
   ],
-  "sources": ["e2e/test_prepared_field_samples.py", "static/js/field-collections.js", "commercial/field_collection_access.py", "commercial/field_collection_recovery.py", "e2e/test_field_collection.py", "commercial/templates/commercial/portal/_field_saved_collections.html", "commercial/field_urls.py", "commercial/field_device_views.py", "commercial/field_device_forms.py", "commercial/field_devices.py", "commercial/models.py", "commercial/permissions.py", "commercial/templates/commercial/portal/field_device.html", "commercial/tests/test_field_device_views.py", "commercial/tests/test_field_devices.py"]
+  "sources": ["e2e/test_field_home_screen.py", "templates/layouts/portal.html", "e2e/test_prepared_field_samples.py", "static/js/field-collections.js", "commercial/field_collection_access.py", "commercial/field_collection_recovery.py", "e2e/test_field_collection.py", "commercial/templates/commercial/portal/_field_saved_collections.html", "commercial/field_urls.py", "commercial/field_device_views.py", "commercial/field_device_forms.py", "commercial/field_devices.py", "commercial/models.py", "commercial/permissions.py", "commercial/templates/commercial/portal/field_device.html", "commercial/tests/test_field_device_views.py", "commercial/tests/test_field_devices.py"]
 }

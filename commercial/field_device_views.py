@@ -15,6 +15,7 @@ from django.http import (
     JsonResponse,
 )
 from django.shortcuts import get_object_or_404, redirect, render
+from django.templatetags.static import static
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
@@ -59,6 +60,31 @@ _PLANNED_SAMPLE_SORTS = {
     "coc": "submission__coc_reference",
     "planned": "planned_collection_on",
 }
+
+
+@require_safe
+def field_manifest(request):
+    """Public launch metadata, identical for every account on this deployment."""
+    field_url = reverse("field:device")
+    return JsonResponse(
+        {
+            "id": field_url,
+            "name": "OpenBGA Environmental LIMS Field Work",
+            "short_name": "Field work",
+            "start_url": field_url,
+            "scope": field_url,
+            "display": "standalone",
+            "icons": [
+                {
+                    "src": static(f"img/field-mark-{size}.png"),
+                    "sizes": f"{size}x{size}",
+                    "type": "image/png",
+                }
+                for size in (192, 512)
+            ],
+        },
+        content_type="application/manifest+json",
+    )
 
 
 def _browser_id(request):

@@ -90,6 +90,7 @@ NON_PAGE_ROUTES = {
     "commercial:submission-labels",
     "commercial:submission-custody-sheet",
     "client_commercial:submission-custody-sheet",
+    "field:manifest",
     "field:collection-status",
     "health",
     "lookup",

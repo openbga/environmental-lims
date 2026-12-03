@@ -1,6 +1,7 @@
 {% extends "layouts/portal.html" %}
 {% load ui %}
 {% block breadcrumbs %}{% url 'client_commercial:submission-list' as list_url %}{% breadcrumbs section="Submissions" section_url=list_url current="Field device" %}{% endblock %}
+{% block page_intro %}<p class="vr-page-intro vr-field-install-hint">For quick access, add Field work to your home screen from your browser’s Share or install menu.</p>{% endblock %}
 {% block page_meta %}{% page_meta %}
   <li>{% include "commercial/_field_device_status.html" with device=device plain=True only %}</li>
 {% endpage_meta %}{% endblock %}
