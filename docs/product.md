@@ -709,6 +709,14 @@ project managers and laboratory administrators can find a registration and revok
 The server keeps who registered and revoked it and when. The sampler sees the revoked status on
 their next visit from that browser. Clearing the browser cookie, letting it expire or using another
 browser profile requires a separate registration. Staff can still find and revoke the old one.
+As of 2026-12-03, samplers can add Field work to the home screen from the field pages.
+The icon opens Field device while connected. The sampler signs in if prompted and checks the
+registration in that window before preparing samples. A home-screen app can have its own
+local storage. Samplers return to the same app or browser profile to send saved observations.
+See [Chrome’s install criteria](https://web.dev/articles/install-criteria) and
+[WebKit’s home-screen storage behavior](https://webkit.org/blog/14787/webkit-features-in-safari-17-2/#web-apps)
+(checked 2026-12-03).
+
 From an active registration, a client sampler working online can continue any of their client’s
 drafts by choosing a sample that has yet to be collected. They confirm who collected it, where,
 and when, including the start and end of a composite. The collection form starts with the laboratory

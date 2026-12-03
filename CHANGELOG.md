@@ -36,6 +36,10 @@ The same list is shown in the application under What's new.
 
 ### Medium impact
 
+- **Added:** Open Field work from your home screen (2026-12-03, Field device)
+
+  Samplers can add Field work to their home screen from Field device. Open the icon while connected to check your registration and prepare samples for a field visit.
+
 - **Added:** Print a saved field collection while offline (2026-12-03, Planned samples)
 
   From the open collection form, a sampler can print the last observations saved on the registered browser, even without a connection. The sheet identifies the sample, shows its collection time zone and marks delivery to the laboratory as unconfirmed.

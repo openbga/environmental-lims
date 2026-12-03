@@ -16,7 +16,7 @@
     ]},
     {"title": "Keep an unfinished entry through a disconnect", "steps": [
       "Open the sample online or from the list you prepared before losing signal. Enter the details you have and select [[Save on this device]]. Wait for confirmation before closing the form.",
-      "Once connected, open [[Field device]] or [[Planned samples]] in the same browser profile with the same account. Find your entry under [[Saved collections]].",
+      "Reconnect and sign in with the same account in the app or browser profile where you saved the entry. Open [[Field device]] or [[Planned samples]] and look under [[Saved collections]].",
       "Open the saved entry, check the plan, complete the required fields and select [[Send saved collection]]."
     ]},
     {"title": "Print a copy in the field", "steps": [

@@ -11,7 +11,7 @@
     ]},
     {"title": "Prepare for a field visit", "steps": [
       "While connected, select the samples for your visit and choose [[Prepare for offline use]].",
-      "Check for [[Ready offline]] beside each sample ID. Keep this list open in the same tab.",
+      "Check for [[Ready offline]] beside each sample ID. Keep this list open in the browser tab or home-screen app where you prepared the samples.",
       "At the site, select a prepared sample ID. Check its plan, enter your observations and choose [[Save on this device]]."
     ]},
     {"title": "Check the plan for a shipment", "steps": [
@@ -53,5 +53,5 @@
       {"label": "Column headings / Columns / Rows per page", "description": "Select a heading to sort the full list. Columns controls which optional columns you see. Choose 25, 50 or 100 rows per page and use the page controls to see the other matches."}
     ]}
   ],
-  "sources": ["e2e/test_prepared_field_samples.py", "static/js/field-collections.js", "commercial/field_collection_access.py", "commercial/field_collection_recovery.py", "e2e/test_field_collection.py", "commercial/templates/commercial/portal/_field_saved_collections.html", "commercial/field_urls.py", "commercial/field_device_views.py", "commercial/field_devices.py", "commercial/forms.py", "commercial/lists.py", "core/grids.py", "commercial/templates/commercial/portal/field_planned_samples.html", "commercial/tests/test_field_device_views.py"]
+  "sources": ["e2e/test_field_home_screen.py", "templates/layouts/portal.html", "e2e/test_prepared_field_samples.py", "static/js/field-collections.js", "commercial/field_collection_access.py", "commercial/field_collection_recovery.py", "e2e/test_field_collection.py", "commercial/templates/commercial/portal/_field_saved_collections.html", "commercial/field_urls.py", "commercial/field_device_views.py", "commercial/field_devices.py", "commercial/forms.py", "commercial/lists.py", "core/grids.py", "commercial/templates/commercial/portal/field_planned_samples.html", "commercial/tests/test_field_device_views.py"]
 }

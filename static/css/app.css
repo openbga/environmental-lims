@@ -2251,6 +2251,12 @@ a.vr-navlink[aria-current="page"]:hover {
   color: var(--vr-text-muted);
 }
 
+@media (display-mode: standalone) {
+  .vr-field-install-hint {
+    display: none;
+  }
+}
+
 .vr-page-actions {
   display: flex;
   flex-wrap: wrap;
