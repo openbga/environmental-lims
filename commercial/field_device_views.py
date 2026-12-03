@@ -6,13 +6,22 @@ from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import Q
-from django.http import Http404
+from django.http import Http404, HttpResponseBadRequest, HttpResponseForbidden, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_http_methods, require_safe
+from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
-from . import field_devices
+from . import field_collection_recovery, field_devices
+from .field_collection_access import (
+    RECORDED_HEADER,
+    SCOPE_HEADER,
+    STATE_HEADER,
+    collection_access,
+    collection_context,
+    collection_scope,
+    scope_error,
+)
 from .field_device_forms import (
     FieldDeviceFilter,
     FieldDeviceRegistrationForm,
@@ -22,7 +31,7 @@ from .field_device_forms import (
 from .forms import FilterForm, apply_errors
 from .lists import grid_response
 from .models import FieldCollectionDelivery, FieldDevice, Submission, SubmissionSample
-from .permissions import INTAKE_ROLES, client_required, staff_role_required
+from .permissions import INTAKE_ROLES, client_required, require_client_user, staff_role_required
 from .pricing import test_label
 
 BROWSER_COOKIE = "field_browser"
@@ -53,9 +62,8 @@ def _browser_id(request):
         return None
 
 
-def _active_device(request):
-    device = field_devices.current_device(request.user, _browser_id(request))
-    return device if device and device.revoked_at is None else None
+def _current_device(request):
+    return field_devices.current_device(request.user, _browser_id(request))
 
 
 def _registration_required(request):
@@ -87,7 +95,12 @@ def client_device(request):
     response = render(
         request,
         "commercial/portal/field_device.html",
-        {"page_title": "Field device", "device": device, "form": form},
+        {
+            "page_title": "Field device",
+            "device": device,
+            "form": form,
+            **collection_context(request, device),
+        },
     )
     # The signed UUID identifies a browser profile. The session still authenticates its user.
     if request.method == "GET" and browser_id is None:
@@ -107,7 +120,8 @@ def client_device(request):
 @client_required
 @require_safe
 def planned_samples(request):
-    if _active_device(request) is None:
+    device = _current_device(request)
+    if device is None or device.revoked_at is not None:
         return _registration_required(request)
     return grid_response(
         request,
@@ -125,6 +139,30 @@ def planned_samples(request):
         ),
         template="commercial/portal/field_planned_samples.html",
         title="Planned samples",
+        extra=collection_context(request, device),
+    )
+
+
+@never_cache
+@require_POST
+def collection_status(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({"state": "sign-in-required"}, status=401)
+    require_client_user(request.user)
+    device = _current_device(request)
+    if error := scope_error(device, request.headers.get(SCOPE_HEADER, "")):
+        return JsonResponse({"state": error}, status=403)
+    try:
+        if request.content_type != "application/json":
+            raise ValueError
+        entries = field_collection_recovery.parse_entries(request.body)
+    except ValueError, RecursionError:
+        return JsonResponse({"state": "invalid-request"}, status=400)
+    return JsonResponse(
+        {
+            **collection_access(request, device),
+            "entries": field_collection_recovery.collection_statuses(request.user, device, entries),
+        }
     )
 
 
@@ -145,8 +183,21 @@ def _previous_collection(request, device):
 @client_required
 @require_http_methods(["GET", "HEAD", "POST"])
 def collect_sample(request, submission_id, sample_id):
-    device = _active_device(request)
-    if device is None:
+    device = _current_device(request)
+    scope_header = request.headers.get(SCOPE_HEADER) if request.method == "POST" else None
+    scope_field = request.POST.get("field_scope") if request.method == "POST" else None
+    supplied_scopes = [value for value in (scope_header, scope_field) if value is not None]
+    if supplied_scopes:
+        for value in supplied_scopes:
+            if error := scope_error(device, value):
+                if scope_header is not None:
+                    return HttpResponseForbidden(headers={STATE_HEADER: error})
+                if error in {"registration-revoked", "registration-required"}:
+                    return _registration_required(request)
+                raise PermissionDenied("Open a new collection form for this browser registration.")
+        if not request.POST.get("delivery_id"):
+            return HttpResponseBadRequest("A valid delivery identifier is required.")
+    elif device is None or device.revoked_at is not None:
         return _registration_required(request)
     sample = (
         field_devices.client_collection_samples(request.user)
@@ -185,23 +236,31 @@ def collect_sample(request, submission_id, sample_id):
         sample=sample,
         submission=submission,
         original=previous_event.after if same_target else None,
+        scope=collection_scope(device),
     )
     if request.method == "POST" and form.is_valid():
+        values = {key: value for key, value in form.cleaned_data.items() if key != "field_scope"}
         try:
             outcome = field_devices.deliver_collection(
                 actor=request.user,
                 browser_id=device.browser_id,
                 submission_id=submission_id,
                 sample_id=sample_id,
-                **form.cleaned_data,
+                **values,
             )
         except PermissionDenied:
+            if scope_header is not None:
+                error = scope_error(_current_device(request), scope_header)
+                return HttpResponseForbidden(
+                    headers={STATE_HEADER: error or "registration-required"}
+                )
             return _registration_required(request)
         except (Submission.DoesNotExist, SubmissionSample.DoesNotExist) as exc:
             raise Http404 from exc
         except ValidationError as exc:
             apply_errors(form, exc)
         else:
+            response = redirect("field:planned-samples")
             if outcome == "conflict":
                 messages.error(
                     request,
@@ -209,13 +268,15 @@ def collect_sample(request, submission_id, sample_id):
                     "The laboratory has kept both entries for review.",
                 )
             else:
+                if (delivery_id := form.cleaned_data.get("delivery_id")) is not None:
+                    response[RECORDED_HEADER] = str(delivery_id)
                 messages.success(
                     request,
                     "Collection already recorded."
                     if outcome == "replayed"
                     else "Collection recorded.",
                 )
-            return redirect("field:planned-samples")
+            return response
     if sample is None:
         messages.error(
             request, "This sample was removed from the shipment. Check the original submission."
@@ -232,6 +293,7 @@ def collect_sample(request, submission_id, sample_id):
                 test_label(test) for test in sample.tests.select_related("method", "analyte")
             ),
             "containers": sample.containers.order_by("pk"),
+            **collection_context(request, device),
         },
     )
 

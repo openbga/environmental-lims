@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load ui %}
+{% load static ui %}
 {% load navigation %}
 {% comment %}
 Client portal shell: same page-header and content blocks as base.html, client-facing top
@@ -33,3 +33,4 @@ core/templatetags/navigation.py (PORTAL_NAV); Home is current on the landing pag
 </header>
 {% endblock topbar %}
 {% block sidenav %}{% endblock %}
+{% block extra_js %}{{ block.super }}{% if field_scope %}<script src="{% static 'js/field-collections.js' %}" defer></script>{% endif %}{% endblock %}

@@ -19,7 +19,7 @@
   ],
   "good_to_know": [
     "Two samplers can give their browsers the same name. Verify the account and client before revoking.",
-    "Revocation applies to this registration only. It is permanent and the record stays in the register.",
+    "Revocation blocks this registration from sending collections. The browser clears its locally saved entries when it learns of the revocation. The registration stays in the register.",
     "The sampler sees the revoked status and time on their next visit. The reason and the responsible staff account appear on the staff record."
   ],
   "sections": [
@@ -30,9 +30,9 @@
       {"label": "Revoked / Revoked by / Revocation reason", "description": "Shown after revocation. These give the date and time, username and original explanation for the decision. Later attempts to revoke the same registration preserve the first decision."}
     ]},
     {"title": "Actions and access", "items": [
-      {"label": "Revoke device", "description": "Opens a confirmation form for an active registration. A revoked registration shows a disabled button with an explanation. Custodians, project managers and laboratory administrators can view and act on the record."},
+      {"label": "Revoke device", "description": "Opens a confirmation form for an active registration. Confirming blocks delivery and clears this registration’s locally saved entries the next time the browser checks its status. A revoked registration shows a disabled button with an explanation. Custodians, project managers and laboratory administrators can view and act on the record."},
       {"label": "Field devices", "description": "Return to the staff directory of registered browsers."}
     ]}
   ],
-  "sources": ["commercial/urls.py", "commercial/field_device_views.py", "commercial/field_devices.py", "commercial/models.py", "commercial/permissions.py", "accounts/roles.py", "commercial/templates/commercial/field_device_detail.html", "commercial/templates/commercial/portal/field_device.html", "commercial/tests/test_field_device_views.py"]
+  "sources": ["static/js/field-collections.js", "commercial/urls.py", "commercial/field_device_views.py", "commercial/field_devices.py", "commercial/models.py", "commercial/permissions.py", "accounts/roles.py", "commercial/templates/commercial/field_device_detail.html", "commercial/templates/commercial/portal/field_device.html", "commercial/tests/test_field_device_views.py"]
 }

@@ -13,6 +13,7 @@ from django.utils import timezone
 from helpers import (
     field,
     local_input,
+    make_user,
     pdf_text,
     pick,
     save_download,
@@ -21,8 +22,9 @@ from helpers import (
 )
 from playwright.sync_api import Page, Playwright, Route, expect
 
-from commercial import submissions
-from commercial.models import FieldCollectionDelivery, Submission
+from accounts.models import User
+from commercial import field_devices, submissions
+from commercial.models import FieldCollectionDelivery, FieldDevice, Submission
 from core.models import AuditEvent
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -37,6 +39,29 @@ def open_planned_samples(page: Page, demo: Lab):
     expect(page.locator(".vr-page-meta .vr-status")).to_have_text("Active")
     page.get_by_role("link", name="Planned samples", exact=True).click()
     expect(page.get_by_role("heading", name="Planned samples", level=1)).to_be_visible()
+
+
+def save_collection_on_device(dialog):
+    dialog.get_by_role("button", name="Save on this device", exact=True).click()
+    expect(dialog.get_by_text("Collection saved on this device.", exact=True)).to_be_visible()
+
+
+def wait_for_local_collection_count(page: Page, count: int):
+    # Check physical deletion as well as the visible list, which could just hide saved data.
+    page.wait_for_function(
+        """count => new Promise((resolve, reject) => {
+            const opening = indexedDB.open('vr-field-collections');
+            opening.onerror = () => reject(opening.error);
+            opening.onsuccess = () => {
+                const db = opening.result;
+                const request = db.transaction('drafts').objectStore('drafts').count();
+                request.onsuccess = () => resolve(request.result === count);
+                request.onerror = () => reject(request.error);
+                db.close();
+            };
+        })""",
+        arg=count,
+    )
 
 
 def test_record_collection_on_the_existing_portal_draft(page: Page, demo: Lab, tmp_path):
@@ -208,6 +233,174 @@ def test_record_collection_requires_requested_tests(page: Page, demo: Lab):
     sample.refresh_from_db()
     assert sample.collected_at is None
     assert not page.console_errors
+
+
+def test_finish_a_collection_saved_offline_after_closing_the_tab(page: Page, demo: Lab):
+    call_command("seed_commercial_demo", verbosity=0)
+    submission = Submission.objects.get(coc_reference="TC-COC-2026-0303")
+    sample = submission.samples.get(client_sample_id="TC-OF001-PLAN")
+    collect_url = reverse("field:collect-sample", args=[submission.pk, sample.pk])
+    original_revision = submission.revision
+    collector = "Example offline sampler"
+    location = "Synthetic Test Creek outfall 002"
+
+    open_planned_samples(page, demo)
+    page.get_by_role("link", name=sample.client_sample_id, exact=True).click()
+    dialog = page.get_by_role("dialog", name="Record collection")
+    expect(dialog.get_by_role("button", name="Save on this device", exact=True)).to_be_enabled()
+    delivery_id = dialog.locator('input[name="delivery_id"]').input_value()
+    assert UUID(delivery_id).version == 4
+    expect(dialog.locator('input[name="expected_revision"]')).to_have_value(str(original_revision))
+
+    context = page.context
+    context.set_offline(True)
+    pick(field(dialog, "Collection time zone"), "America/Phoenix")
+    field(dialog, "Collector").fill(collector)
+    field(dialog, "Collection location").fill(location)
+    expect(field(dialog, "Collected at")).to_have_value("")
+    save_collection_on_device(dialog)
+    page.close()
+
+    sample.refresh_from_db()
+    submission.refresh_from_db()
+    assert sample.collected_at is None
+    assert submission.revision == original_revision
+    assert not FieldCollectionDelivery.objects.exists()
+
+    context.set_offline(False)
+    reopened = context.new_page()
+    reopened.goto(reverse("field:device"))
+    saved = reopened.get_by_role("region", name="Saved collections")
+    saved.get_by_role("link", name=sample.client_sample_id, exact=True).click()
+    restored = reopened.get_by_role("dialog", name="Record collection")
+    expect(restored).to_be_visible()
+    expect(field(restored, "Collector")).to_have_value(collector)
+    expect(field(restored, "Collection location")).to_have_value(location)
+    expect(field(restored, "Collected at")).to_have_value("")
+    field(restored, "Collected at").fill("2025-01-15T08:45")
+
+    with reopened.expect_request(
+        lambda request: request.method == "POST" and request.url.endswith(collect_url)
+    ) as send:
+        restored.get_by_role("button", name="Send saved collection", exact=True).click()
+    payload = parse_qs(send.value.post_data)
+    assert payload["expected_revision"] == [str(original_revision)]
+    assert payload["delivery_id"] == [delivery_id]
+    assert payload["time_zone"] == ["America/Phoenix"]
+    expect(reopened.get_by_text("Collection recorded.", exact=True)).to_be_visible()
+    reopened.goto(reverse("field:device"))
+    wait_for_local_collection_count(reopened, 0)
+    expect(saved.get_by_role("link", name=sample.client_sample_id, exact=True)).to_have_count(0)
+
+    sample.refresh_from_db()
+    submission.refresh_from_db()
+    assert sample.collected_at == datetime(2025, 1, 15, 15, 45, tzinfo=UTC)
+    assert sample.collector_name == collector
+    assert sample.collection_location == location
+    assert submission.revision == original_revision + 1
+    delivery = FieldCollectionDelivery.objects.get(delivery_id=delivery_id)
+    assert delivery.event.action == "submission.sample_collected"
+    assert delivery.event.after["sample_id"] == sample.pk
+
+
+def test_saved_collection_stays_local_when_the_plan_changes(page: Page, demo: Lab):
+    call_command("seed_commercial_demo", verbosity=0)
+    submission = Submission.objects.get(coc_reference="TC-COC-2026-0303")
+    sample = submission.samples.get(client_sample_id="TC-OF001-PLAN")
+    original_revision = submission.revision
+    location = "Synthetic saved location"
+    instructions = "Use the newly marked access point."
+
+    open_planned_samples(page, demo)
+    page.get_by_role("link", name=sample.client_sample_id, exact=True).click()
+    dialog = page.get_by_role("dialog", name="Record collection")
+    field(dialog, "Collected at").fill("2025-01-15T08:45")
+    field(dialog, "Collection location").fill(location)
+    save_collection_on_device(dialog)
+    submissions.update_submission(
+        actor=submission.created_by,
+        submission_id=submission.pk,
+        expected_revision=original_revision,
+        project=submission.project,
+        quote=submission.quote,
+        special_instructions=instructions,
+    )
+
+    page.goto(reverse("field:device"))
+    saved = page.get_by_role("region", name="Saved collections")
+    expect(saved).to_contain_text("The draft changed after this collection was saved.")
+    saved.get_by_role("link", name=sample.client_sample_id, exact=True).click()
+    expect(field(dialog, "Collection location")).to_have_value(location)
+    expect(dialog.locator('input[name="expected_revision"]')).to_have_value(str(original_revision))
+    expect(dialog.get_by_role("button", name="Send saved collection")).to_be_disabled()
+
+    sample.refresh_from_db()
+    submission.refresh_from_db()
+    assert sample.collected_at is None
+    assert sample.collection_location != location
+    assert submission.revision == original_revision + 1
+    assert submission.special_instructions == instructions
+    assert not FieldCollectionDelivery.objects.exists()
+
+
+def test_only_the_original_account_recovers_local_work_until_revocation(page: Page, demo: Lab):
+    call_command("seed_commercial_demo", verbosity=0)
+    submission = Submission.objects.get(coc_reference="TC-COC-2026-0303")
+    sample = submission.samples.get(client_sample_id="TC-OF001-PLAN")
+    location = "Synthetic location for the original account"
+    other = make_user("e2e_field_coworker", demo.password, client=submission.client)
+    device_url = reverse("field:device")
+    planned_url = reverse("field:planned-samples")
+
+    open_planned_samples(page, demo)
+    page.get_by_role("link", name=sample.client_sample_id, exact=True).click()
+    dialog = page.get_by_role("dialog", name="Record collection")
+    field(dialog, "Collection location").fill(location)
+    save_collection_on_device(dialog)
+
+    other_tab = page.context.new_page()
+    other_tab.goto(device_url)
+    status = other_tab.locator(".vr-page-meta .vr-status")
+    saved_sample = other_tab.get_by_role("region", name="Saved collections").get_by_role(
+        "link", name=sample.client_sample_id, exact=True
+    )
+    expect(saved_sample).to_be_visible()
+    sign_out(other_tab, "^demo_client")
+    sign_in(other_tab, other.username, demo.password)
+    other_tab.goto(device_url)
+    field(other_tab, "Device name").fill("Coworker tablet registration")
+    other_tab.get_by_role("button", name="Register this browser").click()
+    expect(status).to_have_text("Active")
+    expect(saved_sample).to_have_count(0)
+
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(dialog).to_contain_text("Sign in again with the account that opened this collection")
+    expect(field(dialog, "Collection location")).to_be_hidden()
+
+    other_tab.goto(planned_url)
+    other_tab.get_by_role("link", name=sample.client_sample_id, exact=True).click()
+    new_dialog = other_tab.get_by_role("dialog", name="Record collection")
+    expect(field(new_dialog, "Collection location")).to_have_value(sample.collection_location)
+    expect(new_dialog.get_by_role("button", name="Discard saved collection")).to_have_count(0)
+    other_tab.goto(device_url)
+
+    sign_out(other_tab)
+    sign_in(other_tab, "demo_client", demo.password)
+    other_tab.goto(device_url)
+    expect(saved_sample).to_be_visible()
+    wait_for_local_collection_count(other_tab, 1)
+
+    page.context.set_offline(True)
+    device = FieldDevice.objects.get(owner=submission.created_by)
+    field_devices.revoke_device(
+        actor=User.objects.get(username="demo_custodian"), pk=device.pk, reason="Retired tablet."
+    )
+    page.context.set_offline(False)
+    other_tab.reload()
+    expect(status).to_have_text("Revoked")
+    wait_for_local_collection_count(other_tab, 0)
+    expect(saved_sample).to_have_count(0)
+    assert not FieldCollectionDelivery.objects.exists()
 
 
 @pytest.mark.parametrize(

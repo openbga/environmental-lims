@@ -1,0 +1,8 @@
+{% load ui %}
+<div data-field-recovery data-scope="{{ field_scope }}" data-collection-check-url="{{ field_collection_check_url }}" hidden>
+  {% panel title="Saved collections" class="mb-3" %}
+    {% csrf_token %}
+    <p data-field-recovery-status role="status"></p>
+    <ul data-field-recovery-list class="list-unstyled mb-0" hidden></ul>
+  {% endpanel %}
+</div>

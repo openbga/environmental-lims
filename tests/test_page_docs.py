@@ -60,6 +60,7 @@ NON_PAGE_ROUTES = {
     "client_commercial:submission-discard": "POST action on portal submission detail",
     "client_commercial:submission-custody-sheet": "Paper custody sheet PDF from version row",
     "client_commercial:sample-delete": "POST action on portal submission detail",
+    "field:collection-status": "JSON delivery and plan status for browser-saved field collections",
     "analytical:prep-close": "POST action on preparation detail",
     "analytical:batch-remove-test": "POST action on batch detail",
     "analytical:batch-close": "POST action on batch detail",

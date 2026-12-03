@@ -689,8 +689,8 @@ containers. The sampler can complete collection details and sign handovers on pa
 each version saves its paper PDF and SHA-256. Both roles receive the saved bytes on later
 downloads. Earlier versions acquire a copy from their frozen declaration on their next
 download. Files downloaded before this feature may have used an earlier layout. Printing
-leaves the electronic declaration, receipt and custody history unchanged. Offline capture and
-delivery of a signed electronic field record remain planned.
+leaves the electronic declaration, receipt and custody history unchanged. Delivery of a signed
+electronic field record remains planned.
 
 For accepted portal submissions, the custodian records a reason when receipt changes a supplied
 sample ID, matrix, sample source or type, collection type, collection start or end time, collector
@@ -733,8 +733,18 @@ If the online form loses confirmation, the sampler can resend the same entry fro
 registered browser. The original collection and its draft revision are recorded once. A retry
 with different details is refused, including a change of named zone that describes the same
 instant. Staff can compare both entries in the submission history after the draft is sent.
-A browser that has been revoked cannot submit a retry. Offline records, offline expiry and
-enrollment for staff samplers are planned.
+A browser that has been revoked cannot submit a retry.
+
+As of 2026-12-03, a registered client sampler can open a planned sample online and save
+unfinished collection details on that browser during a disconnect. After closing the form,
+they can sign in with the same account and registration to recover the entry once online.
+The saved entry keeps the delivery identifier and draft revision from the original form.
+A local save creates no laboratory record. On reconnection, the server checks whether it
+already received the same collection and whether the draft is still available at that
+revision. A changed plan needs a fresh review. The laboratory can set the time allowed for
+new local saves after sign-in, with a default of seven days. Expiry preserves existing
+entries. Opening a new sample while disconnected, field handovers and staff sampler
+enrollment are still planned.
 
 Delivery: an installable web app served by this application at its own path, sharing its
 accounts, roles, audit trail and deployment. It is the one place where the application works

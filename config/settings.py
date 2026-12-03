@@ -163,6 +163,10 @@ STORAGES = {
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SECURE = not DEBUG
+# Time from sign-in during which an opened field form can save new entries offline.
+FIELD_OFFLINE_CAPTURE_DAYS = int(os.environ.get("FIELD_OFFLINE_CAPTURE_DAYS", "7"))
+if FIELD_OFFLINE_CAPTURE_DAYS < 0:
+    raise RuntimeError("FIELD_OFFLINE_CAPTURE_DAYS must be zero or a positive integer.")
 CSRF_COOKIE_SECURE = not DEBUG
 CSRF_FAILURE_VIEW = "core.views.csrf_failure"
 SECURE_SSL_REDIRECT = not DEBUG

@@ -9,8 +9,10 @@ from django.test import Client
 from django.urls import reverse
 
 from commercial import field_devices
+from commercial.field_collection_access import RECORDED_HEADER, SCOPE_HEADER, STATE_HEADER
 from commercial.field_device_views import BROWSER_COOKIE, BROWSER_COOKIE_MAX_AGE
 from commercial.models import FieldCollectionDelivery, FieldDevice, Submission, SubmissionSample
+from core.models import AuditEvent
 
 from .conftest import make_user
 
@@ -257,6 +259,245 @@ def _collection_entries(submission, **kwargs):
         "collection_location": "Outfall grab point",
         **kwargs,
     }
+
+
+def _saved_entry(sample, *, include_fields=False, **values):
+    data = _collection_entries(
+        sample.submission, delivery_id=str(uuid4()), time_zone="UTC", **values
+    )
+    entry = {
+        "submission_id": sample.submission_id,
+        "sample_id": sample.pk,
+        "delivery_id": data["delivery_id"],
+        "expected_revision": data["expected_revision"],
+    }
+    if include_fields:
+        entry["fields"] = {key: str(value) for key, value in data.items()}
+    return entry
+
+
+def _check_saved(client, scope, *entries):
+    return client.post(
+        reverse("field:collection-status"),
+        {"entries": entries},
+        content_type="application/json",
+        headers={SCOPE_HEADER: scope},
+    )
+
+
+def test_offline_capture_window_uses_this_sessions_sign_in(client, lab, settings):
+    day_ms = 86_400_000
+    signed_in = 1_750_000_000_000
+    now = signed_in + 3 * day_ms
+    settings.FIELD_OFFLINE_CAPTURE_DAYS = 2
+    user = lab["a"]["user"]
+    with patch("commercial.field_collection_access._current_time_ms", return_value=signed_in):
+        _register_browser(client, user)
+
+    device_path = reverse("field:device")
+    with patch("commercial.field_collection_access._current_time_ms", return_value=now):
+        Client().force_login(user)
+        page = client.get(device_path)
+        scope = page.context["field_scope"]
+        assert page.context["field_verified_at"] == signed_in
+        assert page.context["field_offline_until"] == signed_in + 2 * day_ms
+        response = _check_saved(client, scope)
+        assert response.json() == {
+            "scope": scope,
+            "server_now": now,
+            "verified_at": signed_in,
+            "offline_until": signed_in + 2 * day_ms,
+            "entries": [],
+        }
+        assert "no-store" in response["Cache-Control"]
+        client.force_login(user)
+        renewed = client.get(device_path)
+        assert renewed.context["field_verified_at"] == now
+        assert renewed.context["field_offline_until"] == now + 2 * day_ms
+        assert renewed.context["field_scope"] == scope
+
+    # A session that predates the capture window still has normal online collection access.
+    session = client.session
+    del session["field_collection_sign_in"]
+    session.save()
+    submission = _submission(lab["a"], "SUB-001", "COC-001")
+    sample = _sample(submission, "Older session")
+    sample.tests.add(lab["tests"]["lead"])
+    assert client.get(_collection_form_path(sample)).context["field_offline_until"] == 0
+    assert (
+        client.post(_collection_form_path(sample), _collection_entries(submission)).status_code
+        == 302
+    )
+
+
+def test_status_confirms_only_exact_receipts_after_collection_leaves_planned_list(client, lab):
+    submission = _submission(lab["a"], "SUB-001", "COC-001")
+    sample = _sample(submission, "Pending grab")
+    sample.tests.add(lab["tests"]["lead"])
+    device = _register_browser(client, lab["a"]["user"])
+    path = _collection_form_path(sample)
+    scope = client.get(path).context["field_scope"]
+    saved = _saved_entry(sample, include_fields=True)
+    metadata = {key: value for key, value in saved.items() if key != "fields"}
+    assert _check_saved(client, scope, metadata).json()["entries"] == [
+        {
+            "submission_id": str(submission.pk),
+            "sample_id": str(sample.pk),
+            "delivery_id": metadata["delivery_id"],
+            "state": "open",
+            "owned": True,
+            "label": sample.client_sample_id,
+            "url": path,
+        }
+    ]
+
+    headers = {SCOPE_HEADER: scope, "X-VR-Form": "1"}
+    scoped_fields = {**saved["fields"], "field_scope": scope}
+    posted = client.post(path, scoped_fields, headers=headers)
+    assert posted.status_code == 204
+    assert posted[RECORDED_HEADER] == saved["delivery_id"]
+    native_retry = client.post(path, scoped_fields)
+    assert native_retry.status_code == 302 and native_retry[RECORDED_HEADER] == saved["delivery_id"]
+    planned = client.get(reverse("field:planned-samples"))
+    assert not list(planned.context["page_obj"])
+    assert planned.context["field_scope"] == scope
+    assert b"Saved collections" in planned.content
+
+    original_revision = submission.revision
+    submission.refresh_from_db()
+    assert submission.revision == original_revision + 1
+    sample.delete()
+    mismatch = {**saved, "fields": {**saved["fields"], "collection_location": "Different site"}}
+    wrong_sample = {**saved, "sample_id": saved["sample_id"] + 1}
+    wrong_revision = {**saved, "expected_revision": submission.revision}
+    checks = _check_saved(client, scope, metadata, saved, mismatch, wrong_sample, wrong_revision)
+    assert [result["state"] for result in checks.json()["entries"]] == [
+        "blocked",
+        "recorded",
+        "blocked",
+        "blocked",
+        "blocked",
+    ]
+    assert all(result["owned"] for result in checks.json()["entries"])
+    assert not AuditEvent.objects.filter(action=field_devices.COLLECTION_DELIVERY_CONFLICT).exists()
+    assert (
+        client.post(path, saved["fields"], headers=headers)[RECORDED_HEADER] == saved["delivery_id"]
+    )
+    conflict = client.post(path, mismatch["fields"], headers=headers)
+    assert RECORDED_HEADER not in conflict
+    assert FieldCollectionDelivery.objects.filter(device=device).count() == 1
+    assert AuditEvent.objects.filter(action="submission.sample_collected").count() == 1
+    submission.refresh_from_db()
+    assert submission.revision == original_revision + 1
+
+    submission.delete()
+    result = _check_saved(client, scope, saved).json()["entries"][0]
+    assert result["state"] == "blocked" and result["owned"] is False
+    assert "label" not in result and "url" not in result
+
+
+def test_saved_status_preserves_identifiers_above_javascript_integer_precision(client, lab):
+    submission = _submission(lab["a"], "SUB-001", "COC-001", pk=9007199254740993)
+    sample = _sample(submission, "Sampling point", pk=9007199254740995)
+    sample.tests.add(lab["tests"]["lead"])
+    _register_browser(client, lab["a"]["user"])
+    path = _collection_form_path(sample)
+    scope = client.get(path).context["field_scope"]
+    saved = {
+        **_saved_entry(sample),
+        "submission_id": "9007199254740993",
+        "sample_id": "9007199254740995",
+    }
+
+    result = _check_saved(client, scope, saved).json()["entries"][0]
+    assert result["state"] == "open" and result["url"] == path
+    assert result["submission_id"] == saved["submission_id"]
+    assert result["sample_id"] == saved["sample_id"]
+
+
+def test_saved_collection_requires_review_after_a_change_and_blocks_after_submission(client, lab):
+    submission = _submission(lab["a"], "SUB-001", "COC-001")
+    sample = _sample(submission, "Sampling point")
+    sample.tests.add(lab["tests"]["lead"])
+    _register_browser(client, lab["a"]["user"])
+    path = _collection_form_path(sample)
+    scope = client.get(path).context["field_scope"]
+    saved = _saved_entry(sample, include_fields=True)
+    submission.revision += 1
+    submission.save(update_fields=["revision"])
+
+    result = _check_saved(client, scope, saved).json()["entries"][0]
+    assert result["state"] == "stale" and result["url"] == path
+    rejected = client.post(path, saved["fields"], headers={SCOPE_HEADER: scope})
+    assert b"This submission changed" in rejected.content
+    assert RECORDED_HEADER not in rejected
+    assert not FieldCollectionDelivery.objects.exists()
+
+    submission.status = Submission.Status.SUBMITTED
+    submission.save(update_fields=["status"])
+    result = _check_saved(client, scope, saved).json()["entries"][0]
+    assert result["state"] == "blocked" and "url" not in result
+    sample.refresh_from_db()
+    assert sample.collected_at is None
+
+
+def test_saved_status_and_send_remain_scoped_to_the_current_active_registration(client, lab):
+    owner = lab["a"]["user"]
+    colleague = make_user("saved-field-colleague", client=owner.client)
+    submission = _submission(lab["a"], "SUB-001", "COC-001")
+    sample = _sample(submission, "Private sample")
+    sample.tests.add(lab["tests"]["lead"])
+    owner_device = _register_browser(client, owner)
+    path = _collection_form_path(sample)
+    owner_form = client.get(path)
+    scope = owner_form.context["field_scope"]
+    assert owner_form.context["form"]["field_scope"].value() == scope
+    saved = _saved_entry(sample, include_fields=True)
+
+    colleague_device = _register_browser(client, colleague)
+    assert owner_device.browser_id == colleague_device.browser_id
+    colleague_scope = client.get(path).context["field_scope"]
+    assert colleague_scope != scope
+    response = _check_saved(client, scope, saved)
+    assert response.status_code == 403 and response.json() == {"state": "scope-mismatch"}
+    blocked = client.post(path, saved["fields"], headers={SCOPE_HEADER: scope})
+    assert blocked.status_code == 403 and blocked[STATE_HEADER] == "scope-mismatch"
+    blocked = client.post(path, {**saved["fields"], "field_scope": scope})
+    assert blocked.status_code == 403 and RECORDED_HEADER not in blocked
+
+    _register_browser(client, lab["b"]["user"])
+    foreign_scope = client.get(reverse("field:device")).context["field_scope"]
+    result = _check_saved(client, foreign_scope, saved).json()["entries"][0]
+    assert result["state"] == "blocked" and result["owned"] is False
+    assert "label" not in result and "url" not in result
+    assert not FieldCollectionDelivery.objects.exists()
+
+    field_devices.revoke_device(actor=lab["admin"], pk=owner_device.pk, reason="Retired tablet")
+    client.force_login(owner)
+    denied = _check_saved(client, scope, saved)
+    assert denied.status_code == 403 and denied.json() == {"state": "registration-revoked"}
+    denied = client.post(path, saved["fields"], headers={SCOPE_HEADER: scope})
+    assert denied.status_code == 403 and denied[STATE_HEADER] == "registration-revoked"
+    assert RECORDED_HEADER not in denied and not FieldCollectionDelivery.objects.exists()
+    page = client.get(reverse("field:device"))
+    assert f'data-field-revoked data-scope="{scope}"'.encode() in page.content
+    assert b"data-field-recovery" not in page.content
+
+
+def test_saved_status_requires_post_csrf_and_active_client(lab):
+    client = Client(enforce_csrf_checks=True)
+    check_path = reverse("field:collection-status")
+    assert client.get(check_path).status_code == 405
+    client.force_login(lab["a"]["user"])
+    assert _check_saved(client, "").status_code == 403
+    page = client.get(reverse("field:device"))
+    token = page.cookies["csrftoken"].value
+    options = {"content_type": "application/json", "headers": {"X-CSRFToken": token}}
+    assert client.post(check_path, {"entries": []}, **options).status_code == 403
+    client.force_login(lab["admin"])
+    assert client.post(check_path, {"entries": []}, **options).status_code == 403
+    del client.cookies["sessionid"]
+    assert client.post(check_path, {"entries": []}, **options).status_code == 401
 
 
 def test_registered_browser_lists_and_searches_only_its_clients_planned_samples(

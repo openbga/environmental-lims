@@ -176,24 +176,24 @@ def _collection_state(sample, device, revision):
     }
 
 
-def _retry_collection(
+def _retry_details(
     *,
     delivery,
-    actor,
-    submission,
-    sample,
+    submission_id,
+    sample_id,
     expected_revision,
-    collection_started_at,
+    collection_started_at=None,
     collected_at,
     collector_name,
     collection_location,
     time_zone,
+    sample=None,
 ):
     # A retry describes the original submission revision. The sample may have been edited,
     # removed, or submitted since then, so normalize the posted values against the audit event.
     event = delivery.event
     attempt = {
-        "sample_id": sample.pk if sample is not None else event.after["sample_id"],
+        "sample_id": sample_id,
         "collection_started_at": _collection_time(
             "collection_started_at", collection_started_at
         ).isoformat()
@@ -202,7 +202,7 @@ def _retry_collection(
         "collected_at": _collection_time("collected_at", collected_at).isoformat(),
         "collector_name": _collection_text("collector_name", collector_name, sample),
         "collection_location": _collection_text("collection_location", collection_location, sample),
-        "submission_id": str(submission.pk),
+        "submission_id": str(submission_id),
         "revision": expected_revision,
     }
     original = {
@@ -223,6 +223,26 @@ def _retry_collection(
         attempt["time_zone"] = (
             original_zone_key if same_target else timezone.get_default_timezone().key
         )
+    return attempt, original, original_zone_key
+
+
+def matches_collection_delivery(delivery, *, submission_id, sample_id, **collection):
+    """Compare a saved entry to an authorized receipt without mutating the audit trail."""
+    attempt, original, original_zone_key = _retry_details(
+        delivery=delivery, submission_id=submission_id, sample_id=sample_id, **collection
+    )
+    return attempt == {**original, "time_zone": original_zone_key}
+
+
+def _retry_collection(*, delivery, actor, submission, sample, **collection):
+    event = delivery.event
+    attempt, original, original_zone_key = _retry_details(
+        delivery=delivery,
+        submission_id=submission.pk,
+        sample_id=sample.pk if sample is not None else event.after["sample_id"],
+        sample=sample,
+        **collection,
+    )
     if attempt == {**original, "time_zone": original_zone_key}:
         return "replayed"
 
@@ -233,6 +253,8 @@ def _retry_collection(
     }
     after = {**attempt, **reference}
     matching_conflict = Q(after__contains=after)
+    same_target = all(attempt[key] == original[key] for key in ("submission_id", "sample_id"))
+    time_zone = collection["time_zone"]
     if time_zone is None or (same_target and time_zone == original_zone_key):
         # Older conflicts lack a zone. Match them for legacy retries and explicit repeats on
         # the original sample in its original zone.

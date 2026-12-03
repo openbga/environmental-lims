@@ -16,6 +16,7 @@
   {% endif %}
   {% if device.revoked_at %}
     {% notice tone="danger" label="Registration revoked" blocking=True %}Contact the laboratory for help with this device.{% endnotice %}
+    <div data-field-revoked data-scope="{{ field_scope }}" hidden></div>
   {% endif %}
   {% record_layout %}
     {% fill lead %}
@@ -30,6 +31,9 @@
         {% if not device.revoked_at %}<p class="vr-muted">This registration is for your account in this browser profile. If you clear this site's cookies or the browser cookie expires after one year, you'll need to register again.</p>{% endif %}
       {% endpanel %}
     {% endfill %}
+    {% if not device.revoked_at %}
+      {% include "commercial/portal/_field_saved_collections.html" with field_scope=field_scope field_collection_check_url=field_collection_check_url csrf_token=csrf_token only %}
+    {% endif %}
   {% endrecord_layout %}
 {% else %}
   {% panel title="Register this browser" %}

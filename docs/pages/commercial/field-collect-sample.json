@@ -3,7 +3,7 @@
   "routes": ["field:collect-sample"],
   "title": "Record collection",
   "purpose": "Enter the actual collection details on an existing sample in your client’s draft shipment.",
-  "summary": "Check the planned tests and bottles for this sample. Record who collected it, where and when. Choose the time zone at the sampling site. For a composite, record both the start and end.",
+  "summary": "Check the plan and record who collected the sample, where and when. If you lose your connection after opening the form, you can save the entry on your registered browser and send it later.",
   "tasks": [
     {"title": "Record a grab sample", "steps": [
       "Check the sample ID, project and chain of custody reference, then review the tests, bottles and any field notes in [[Collection plan]].",
@@ -11,8 +11,13 @@
       "Select [[Record collection]]. Once the save succeeds, the sample leaves Planned samples."
     ]},
     {"title": "Recover a missing confirmation", "steps": [
-      "Keep the collection form open, restore the connection and select [[Record collection]] again with the same entries.",
+      "If you saved the entry on this browser, reconnect and open [[Planned samples]] to check its delivery. If you only entered it on the open form, reconnect and select [[Record collection]] again.",
       "Collection already recorded means the first save succeeded. If you changed an entry after the first save, the laboratory keeps both versions for review."
+    ]},
+    {"title": "Keep an unfinished entry through a disconnect", "steps": [
+      "Open the sample while connected. Enter the collection details you have and select [[Save on this device]]. Wait for confirmation before closing the form.",
+      "Once connected, open [[Field device]] or [[Planned samples]] in the same browser profile with the same account. Find your entry under [[Saved collections]].",
+      "Open the saved entry, check the plan, complete the required fields and select [[Send saved collection]]."
     ]},
     {"title": "Record a composite sample", "steps": [
       "Enter the actual start in [[Collection started at]] and the actual end in [[Collected at]], using the same site time zone for both.",
@@ -21,7 +26,8 @@
   ],
   "good_to_know": [
     "A colleague can prepare the draft and another sampler from the same client can record collection. Use your own registered browser and sign-in.",
-    "Saving replaces the planned date with the actual collection details. The sample ID, tests, declared containers and field notes stay with the draft.",
+    "A local save exists only in this browser profile. Recording the collection on the server replaces the planned date with the actual collection details.",
+    "Use the device’s screen lock and encryption. Losing the device or clearing its site data can cost you observations the laboratory has never received.",
     "The shipment remains a draft. Send it to the laboratory separately from its submission page."
   ],
   "sections": [
@@ -42,9 +48,12 @@
     {"title": "Save or leave", "items": [
       {"label": "Record collection", "description": "Saves the actual details on the same draft sample and records the account, browser registration and change in the audit history. On success, the planned samples list opens."},
       {"label": "Changes while the form is open", "description": "If this draft changed, reopen the form and check its current details before saving. A sample that has already been collected or left Draft is no longer available here. A revoked registration takes you back to Field device."},
-      {"label": "Retry after a lost confirmation", "description": "Use the same open form on the same active registered browser. An identical retry confirms the original save, even if someone later removes the sample or sends the shipment. The shipment must still exist in your client account. Keep the same time zone when retrying. A different named zone, even for the same instant, counts as a changed entry and leaves the original collection in place. Intake staff can compare the entries after the shipment is sent. Closing the form ends this retry workflow."},
-      {"label": "Cancel / Close form", "description": "Leave without recording a collection. Cancel on the full page returns to Planned samples. In the dialog, Cancel returns to the page you opened it from."}
+      {"label": "Retry after a lost confirmation", "description": "An identical retry from the same active registration confirms the original save, even if someone later removes the sample or sends the shipment. The shipment must still belong to your client. Keep the original time zone. A different named zone counts as a changed entry even when it represents the same instant. Intake staff can compare conflicting deliveries after the shipment is sent."},
+      {"label": "Save on this device", "description": "Available in a supported browser after a recent sign-in. Open the planned sample online first. You can then save the times, zone, collector and location you have, even while disconnected or before you have all required fields. The browser keeps the revision of the plan you opened. Wait for confirmation of the local save before closing. If storage is unavailable, keep the form open or use a paper record."},
+      {"label": "Send saved collection", "description": "While connected, review and complete the saved entry before sending it. You can include updates while the saved copy is unsent. Once a send is awaiting confirmation, retry the same details. The laboratory checks the current account, registration and draft. Confirmation of the same delivery clears the matching saved copy. If the plan has changed or the sample is unavailable, review the saved observations from Saved collections."},
+      {"label": "Discard saved collection / Keep saved collection / Discard", "description": "While connected, select Discard saved collection and confirm with Discard, or choose Keep saved collection. The browser checks the current registration before removing the local copy. Discarding does not change a collection the laboratory has already received."},
+      {"label": "Cancel / Close form", "description": "Close the form without sending it. Changes since the last local save can be lost. Cancel on the full page returns to Planned samples. In the dialog, Cancel returns to the page you opened it from."}
     ]}
   ],
-  "sources": ["commercial/field_urls.py", "commercial/field_device_views.py", "commercial/field_device_forms.py", "commercial/field_devices.py", "commercial/submissions.py", "commercial/tests/test_submission_collection_times.py", "commercial/pricing.py", "commercial/portal_views.py", "commercial/models.py", "core/form_surfaces.py", "static/js/controls.js", "commercial/templates/commercial/portal/field_collect_sample.html", "commercial/tests/test_field_collection.py", "commercial/tests/test_field_device_views.py"]
+  "sources": ["static/js/field-collections.js", "commercial/field_collection_access.py", "commercial/field_collection_recovery.py", "e2e/test_field_collection.py", "commercial/field_urls.py", "commercial/field_device_views.py", "commercial/field_device_forms.py", "commercial/field_devices.py", "commercial/submissions.py", "commercial/tests/test_submission_collection_times.py", "commercial/pricing.py", "commercial/portal_views.py", "commercial/models.py", "core/form_surfaces.py", "static/js/controls.js", "commercial/templates/commercial/portal/field_collect_sample.html", "commercial/tests/test_field_collection.py", "commercial/tests/test_field_device_views.py"]
 }

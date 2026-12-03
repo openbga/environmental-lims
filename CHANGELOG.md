@@ -6,9 +6,17 @@ What was added or changed in OpenBGA Environmental LIMS, newest first. Changes a
 grouped by the calendar month they were merged in and ranked from high to low impact.
 The same list is shown in the application under What's new.
 
-## December 2026 (2026-12-01 to 2026-12-02)
+## December 2026 (2026-12-01 to 2026-12-03)
 
 ### High impact
+
+- **Added:** Save a field collection when the connection drops (2026-12-03, Submissions)
+
+  A registered sampler can save an unfinished collection on their browser after opening a planned sample online. Once connected again, they can recover the entry, check whether the laboratory already received it and send it from the same account.
+
+  Technical notes:
+
+  > `FIELD_OFFLINE_CAPTURE_DAYS` sets the number of days after sign-in that the field browser can save entries locally. It defaults to 7. Set it to 0 to disable new local saves. Samplers with a session opened before the upgrade need to sign in again for local saving.
 
 - **Added:** Record collection on planned samples from a field browser (2026-12-02, Client submissions)
 
