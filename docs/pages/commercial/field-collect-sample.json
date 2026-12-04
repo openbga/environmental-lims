@@ -21,7 +21,8 @@
     ]},
     {"title": "Print a copy in the field", "steps": [
       "Select [[Save on this device]] and wait for confirmation. Save any edits you want to include.",
-      "Select [[Print saved collection]] on the open form, even offline. Check the observations, requested tests, bottles and field notes in the preview, then print or save a PDF."
+      "Select [[Print saved collection]] on the open form, even offline. Check the observations, requested tests, bottles and field notes in the preview, then print or save a PDF.",
+      "If you closed the form, reconnect and open [[Saved collections]] on Field device or Planned samples. Choose [[Print saved collection]] beside the entry."
     ]},
     {"title": "Record a composite sample", "steps": [
       "Enter the actual start in [[Collection started at]] and the actual end in [[Collected at]], using the same site time zone for both.",
@@ -65,5 +66,5 @@
       {"label": "Cancel / Close form", "description": "Close the form without sending it. Changes since the last local save can be lost. Cancel on the full page returns to Planned samples. In the dialog, Cancel returns to the page you opened it from."}
     ]}
   ],
-  "sources": ["e2e/test_prepared_field_samples.py", "static/js/field-collections.js", "commercial/field_collection_access.py", "commercial/field_collection_recovery.py", "e2e/test_field_collection.py", "e2e/test_field_collection_recovery.py", "commercial/field_urls.py", "commercial/field_device_views.py", "commercial/field_device_forms.py", "commercial/field_devices.py", "commercial/submissions.py", "commercial/tests/test_submission_collection_times.py", "commercial/pricing.py", "commercial/portal_views.py", "commercial/models.py", "receipt/models.py", "core/form_surfaces.py", "static/js/controls.js", "commercial/templates/commercial/portal/field_collect_sample.html", "commercial/tests/test_field_collection.py", "commercial/tests/test_field_device_views.py"]
+  "sources": ["commercial/templates/commercial/portal/_field_print_sheet.html", "e2e/test_prepared_field_samples.py", "static/js/field-collections.js", "commercial/field_collection_access.py", "commercial/field_collection_recovery.py", "e2e/test_field_collection.py", "e2e/test_field_collection_recovery.py", "commercial/field_urls.py", "commercial/field_device_views.py", "commercial/field_device_forms.py", "commercial/field_devices.py", "commercial/submissions.py", "commercial/tests/test_submission_collection_times.py", "commercial/pricing.py", "commercial/portal_views.py", "commercial/models.py", "receipt/models.py", "core/form_surfaces.py", "static/js/controls.js", "commercial/templates/commercial/portal/field_collect_sample.html", "commercial/tests/test_field_collection.py", "commercial/tests/test_field_device_views.py"]
 }

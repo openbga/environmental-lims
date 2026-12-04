@@ -349,6 +349,7 @@ def test_status_confirms_only_exact_receipts_after_collection_leaves_planned_lis
             "delivery_id": metadata["delivery_id"],
             "state": "open",
             "owned": True,
+            "can_print_saved": True,
             "label": sample.client_sample_id,
             "url": path,
         }
@@ -382,6 +383,7 @@ def test_status_confirms_only_exact_receipts_after_collection_leaves_planned_lis
         "blocked",
     ]
     assert all(result["owned"] for result in checks.json()["entries"])
+    assert not any(result["can_print_saved"] for result in checks.json()["entries"])
     assert not AuditEvent.objects.filter(action=field_devices.COLLECTION_DELIVERY_CONFLICT).exists()
     assert (
         client.post(path, saved["fields"], headers=headers)[RECORDED_HEADER] == saved["delivery_id"]
@@ -396,6 +398,7 @@ def test_status_confirms_only_exact_receipts_after_collection_leaves_planned_lis
     submission.delete()
     result = _check_saved(client, scope, saved).json()["entries"][0]
     assert result["state"] == "blocked" and result["owned"] is False
+    assert result["can_print_saved"] is False
     assert "label" not in result and "url" not in result
 
 
@@ -527,6 +530,7 @@ def test_saved_collection_requires_review_after_a_change_and_blocks_after_submis
 
     result = _check_saved(client, scope, saved).json()["entries"][0]
     assert result["state"] == "stale" and result["url"] == path
+    assert result["can_print_saved"] is True
     rejected = client.post(path, saved["fields"], headers={SCOPE_HEADER: scope})
     assert b"This submission changed" in rejected.content
     assert RECORDED_HEADER not in rejected
@@ -536,8 +540,14 @@ def test_saved_collection_requires_review_after_a_change_and_blocks_after_submis
     submission.save(update_fields=["status"])
     result = _check_saved(client, scope, saved).json()["entries"][0]
     assert result["state"] == "blocked" and "url" not in result
+    assert result["can_print_saved"] is True
     sample.refresh_from_db()
     assert sample.collected_at is None
+
+    sample.delete()
+    [removed] = _check_saved(client, scope, saved).json()["entries"]
+    assert removed["state"] == "blocked" and removed["can_print_saved"] is True
+    assert "label" not in removed and "url" not in removed
 
 
 def test_collection_preparation_status_and_send_use_the_current_active_registration(client, lab):
@@ -571,6 +581,7 @@ def test_collection_preparation_status_and_send_use_the_current_active_registrat
     foreign_scope = client.get(reverse("field:device")).context["field_scope"]
     result = _check_saved(client, foreign_scope, saved).json()["entries"][0]
     assert result["state"] == "blocked" and result["owned"] is False
+    assert result["can_print_saved"] is False
     assert "label" not in result and "url" not in result
     assert not FieldCollectionDelivery.objects.exists()
 

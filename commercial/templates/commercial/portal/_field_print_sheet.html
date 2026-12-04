@@ -1,0 +1,47 @@
+{% load ui %}
+<template data-field-print-template>
+  <article class="d-none d-print-block" data-field-print-sheet>
+    <h1 class="vr-page-title">Saved field collection</h1>
+    <p>Local copy. Delivery to the laboratory is unconfirmed.</p>
+    <p data-field-print-stale hidden>The draft changed after this collection was saved.</p>
+    <p data-field-print-blocked hidden>This saved collection cannot be sent.</p>
+    <p data-field-print-legacy hidden>The original plan labels are unavailable. The record numbers identify this saved collection.</p>
+    <p data-field-print-classification-missing>The original sample classification is unavailable in this copy.</p>
+    <dl class="vr-facts">
+      {% fact label="Sample" %}<span class="vr-preserve-space" data-field-print-value="sample"></span>{% endfact %}
+      {% fact label="Submission" %}<span class="vr-preserve-space" data-field-print-value="submission"></span>{% endfact %}
+      {% fact label="Chain of custody reference" %}<span class="vr-preserve-space" data-field-print-value="coc"></span>{% endfact %}
+      <template data-field-print-classification>
+        {% fact label="Matrix" %}<span data-field-print-value="matrix"></span>{% endfact %}
+        {% fact label="Sample source" %}<span data-field-print-value="source"></span>{% endfact %}
+        {% fact label="Sample type" %}<span data-field-print-value="sample_type"></span>{% endfact %}
+        {% fact label="Collection type" %}<span data-field-print-value="collection_type"></span>{% endfact %}
+      </template>
+      {% fact label="Collector" %}<span class="vr-preserve-space" data-field-print-value="collector_name"></span>{% endfact %}
+      {% fact label="Collection location" %}<span class="vr-preserve-space" data-field-print-value="collection_location"></span>{% endfact %}
+      {% fact label="Collection time zone" %}<span data-field-print-value="time_zone"></span>{% endfact %}
+      {% fact label="Collection started at" %}<span data-field-print-value="collection_started_at"></span>{% endfact %}
+      {% fact label="Collection start occurrence" %}<span data-field-print-value="collection_started_at_occurrence"></span>{% endfact %}
+      {% fact label="Collected at" %}<span data-field-print-value="collected_at"></span>{% endfact %}
+      {% fact label="Collected time occurrence" %}<span data-field-print-value="collected_at_occurrence"></span>{% endfact %}
+    </dl>
+    <p data-field-print-plan-missing>The original requested tests, containers and field notes are unavailable in this copy.</p>
+    <template data-field-print-plan>
+      <h2 class="h5">Requested tests</h2>
+      <ul data-field-print-tests></ul>
+      <p data-field-print-no-tests>None requested</p>
+      <table class="table vr-table" data-field-print-containers>
+        <caption class="caption-top">Declared containers</caption>
+        <thead><tr><th scope="col">Container</th><th scope="col" class="text-end">Quantity</th><th scope="col">Preservation</th></tr></thead>
+        <tbody><tr>
+          <th scope="row" class="text-wrap text-break"></th>
+          <td class="text-end"></td>
+          <td class="text-wrap text-break"></td>
+        </tr></tbody>
+      </table>
+      <p data-field-print-no-containers>No containers declared.</p>
+      <h2 class="h5">Field notes</h2>
+      <p class="vr-preserve-space" data-field-print-notes></p>
+    </template>
+  </article>
+</template>

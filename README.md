@@ -90,6 +90,8 @@ records; it does not certify compliance or accreditation.
   is unconfirmed. It includes the original classification, requested tests, declared containers
   with quantities and preservation, and field notes saved on the device. After closing the tab,
   they can reconnect and sign in with the same account to send each saved collection.
+  They can also print from Saved collections, even when the shipment has closed or the
+  sample has been removed from their client’s draft.
   A sampler can send several samples from one draft in any order when the only changes
   since opening their plans were other collections recorded by that browser. The server
   recognizes repeat deliveries and keeps conflicting entries for staff to compare after submission.

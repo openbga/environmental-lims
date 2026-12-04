@@ -26,6 +26,10 @@
   const STORAGE_UNAVAILABLE = "Browser storage is unavailable. Check that this browser allows site storage.";
   const RECONNECT = "Your browser registration could not be verified. Sign in again and check your connection.";
   const STALE = "The draft changed after this collection was saved.";
+  const PRINT_ACCESS_FAILED = "Could not verify access to the saved collection. Check your connection and try again.";
+  const PRINT_DENIED = "This saved collection is unavailable for printing.";
+  const PRINT_UNAVAILABLE = "Printing is unavailable here. Open the site in this browser’s full view and try again.";
+  const PRINT_FAILED = "Could not print the saved collection. Check your browser settings and try again.";
   const CONNECTION_TIMEOUT = 8000;
   const PREPARATION_EXPIRED = "Offline access has expired. Sign in again and prepare the samples again.";
   const PREPARATION_UNVERIFIED = "This browser registration could not be verified. Sign in again and reload Planned samples.";
@@ -176,6 +180,16 @@
   function collectionStatus(states, entry) {
     return states.find((state) => String(state.sample_id) === entry.sample_id &&
       String(state.submission_id) === entry.submission_id && state.delivery_id === entry.delivery_id);
+  }
+
+  async function checkPrintAccess(root, csrf, entry) {
+    const signal = window.AbortSignal?.timeout?.(CONNECTION_TIMEOUT);
+    const states = await checkRegistration(root, csrf, [collectionMetadata(entry)], signal).catch(() => null);
+    return Array.isArray(states) ? collectionStatus(states, entry) : states;
+  }
+
+  function canPrintSaved(status) {
+    return status?.owned === true && status.can_print_saved === true && status.state !== "recorded";
   }
 
   function preparation(root) {
@@ -716,10 +730,18 @@
     template.replaceWith(section);
   }
 
-  function printCollection(root, row, planIdentity, status, restoreFocus) {
-    const stale = row.expected_revision !== root.dataset.revision;
-    // Older rows carry only stable record IDs. Use current labels only for the same revision.
-    const identity = row.identity || (stale ? null : planIdentity);
+  function printFocus(button) {
+    const wasFocused = document.activeElement === button;
+    return () => {
+      if (wasFocused && button.isConnected && !button.hidden && !button.disabled &&
+          !button.closest("[inert]") && document.activeElement === document.body) {
+        button.focus({ preventScroll: true });
+      }
+    };
+  }
+
+  function printCollection(root, row, { state, restoreFocus, sameRevisionIdentity }) {
+    const identity = row.identity || sameRevisionIdentity;
     const fields = row.fields;
     const content = {
       ...row.identity?.classification,
@@ -735,7 +757,11 @@
       collected_at_occurrence: occurrenceOffset(fields, "collected_at"),
     };
     const sheet = root.querySelector("[data-field-print-template]").content.firstElementChild.cloneNode(true);
-    sheet.querySelector("[data-field-print-stale]").hidden = status === "open" || (!stale && status !== "stale");
+    sheet.querySelector("[data-field-print-stale]").hidden = state !== "stale";
+    const blocked = sheet.querySelector("[data-field-print-blocked]");
+    if (blocked) {
+      blocked.hidden = state !== "blocked";
+    }
     sheet.querySelector("[data-field-print-legacy]").hidden = Boolean(identity);
     const classification = sheet.querySelector("[data-field-print-classification]");
     if (classification && row.identity?.classification) {
@@ -986,29 +1012,24 @@
 
     async function verifyForPrint(entry) {
       if (isOffline()) {
-        return savedPlanState || "offline";
+        return savedPlanState || (otherRevision() ? "stale" : "offline");
       }
       const csrf = form.elements.namedItem("csrfmiddlewaretoken").value;
-      const metadata = collectionMetadata(entry);
-      const signal = window.AbortSignal?.timeout?.(CONNECTION_TIMEOUT);
-      const states = await checkRegistration(root, csrf, [metadata], signal).catch(() => null);
-      if (states === REVOKED) {
+      const status = await checkPrintAccess(root, csrf, entry);
+      if (status === REVOKED) {
         revokedHere();
-      } else if (states === UNVERIFIED) {
+      } else if (status === UNVERIFIED) {
         unverifiedHere();
+      } else if (!status) {
+        printMessage = PRINT_ACCESS_FAILED;
       } else {
-        const status = Array.isArray(states) && collectionStatus(states, entry);
-        if (status) {
-          notePlanState(status);
-        }
-        if (!status) {
-          printMessage = "Could not verify access to the saved collection. Check your connection and try again.";
-        } else if (status.owned) {
+        notePlanState(status);
+        if (canPrintSaved(status) || (status.can_print_saved === undefined && status.owned === true &&
+            (status.state === "open" || status.state === "stale"))) {
           return savedPlanState || status.state;
-        } else {
-          printBlocked = true;
-          printMessage = "This saved collection is unavailable for printing. Check Saved collections and reopen the form.";
         }
+        printBlocked = true;
+        printMessage = PRINT_DENIED + " Check Saved collections and reopen the form.";
       }
       return null;
     }
@@ -1069,18 +1090,12 @@
         return;
       }
       if (typeof window.print !== "function") {
-        printMessage = "Printing is unavailable here. Open the site in this browser’s full view and try again.";
+        printMessage = PRINT_UNAVAILABLE;
         update();
         return;
       }
       const before = current;
-      const wasFocused = document.activeElement === print;
-      const restoreFocus = () => {
-        if (wasFocused && print.isConnected && !print.hidden && !print.disabled &&
-            !print.closest("[inert]") && document.activeElement === document.body) {
-          print.focus({ preventScroll: true });
-        }
-      };
+      const restoreFocus = printFocus(print);
       busy = true;
       printMessage = "";
       update();
@@ -1102,10 +1117,15 @@
           }
           conflicting = true;
         } else {
-          printCollection(root, saved, planIdentity, status, restoreFocus);
+          printCollection(root, saved, {
+            state: status,
+            restoreFocus,
+            // A same-revision form can supply labels missing from a legacy save.
+            sameRevisionIdentity: otherRevision() ? undefined : planIdentity,
+          });
         }
       } catch (error) {
-        printMessage = "Could not print the saved collection. Check your browser settings and try again.";
+        printMessage = PRINT_FAILED;
       } finally {
         busy = false;
         update();
@@ -1235,8 +1255,92 @@
     const status = root.querySelector("[data-field-recovery-status]");
     const list = root.querySelector("[data-field-recovery-list]");
     const csrf = root.querySelector("[name=csrfmiddlewaretoken]").value;
+    const printTemplate = root.querySelector("[data-field-print-template]");
     let checking = false;
+    let printing = false;
+    let denied;
     root.hidden = false;
+
+    function showDenial(state) {
+      denied = state;
+      list.replaceChildren();
+      list.hidden = true;
+      status.textContent = state === REVOKED ? PREPARATION_REVOKED : RECONNECT;
+    }
+
+    function focusStatus() {
+      status.tabIndex = -1;
+      status.focus({ preventScroll: true });
+    }
+
+    async function printEntry(button, item, entry) {
+      if (printing || denied || !navigator.onLine) {
+        return;
+      }
+      if (typeof window.print !== "function") {
+        status.textContent = PRINT_UNAVAILABLE;
+        return;
+      }
+
+      const wasFocused = document.activeElement === button;
+      const restoreFocus = printFocus(button);
+      const previousMessage = status.textContent;
+      const checkingPrint = "Checking access to the saved collection…";
+      const canContinue = () => !denied && button.isConnected && !button.closest("[inert]") && navigator.onLine;
+      printing = true;
+      button.disabled = true;
+      status.textContent = checkingPrint;
+      try {
+        const remote = await checkPrintAccess(root, csrf, entry);
+        if (!canContinue()) {
+          return;
+        }
+        if (!remote) {
+          status.textContent = PRINT_ACCESS_FAILED;
+          return;
+        }
+        if (!canPrintSaved(remote)) {
+          if (remote.owned === true) {
+            button.remove();
+          } else {
+            list.replaceChildren();
+            list.hidden = true;
+          }
+          status.textContent = PRINT_DENIED;
+          return;
+        }
+        // The authority check and the local version must describe the same saved copy.
+        const saved = await lookup(scope, key(entry)).catch(() => STORAGE_UNAVAILABLE);
+        if (!canContinue()) {
+          return;
+        }
+        if (saved === REVOKED) {
+          showDenial(REVOKED);
+        } else if (saved === STORAGE_UNAVAILABLE) {
+          status.textContent = STORAGE_UNAVAILABLE;
+        } else if (!saved || saved.version !== entry.version) {
+          item.remove();
+          list.hidden = !list.children.length;
+          status.textContent = "The saved collection changed on this device. Reload this page to review it.";
+        } else {
+          printCollection(root, saved, { state: remote.state, restoreFocus });
+        }
+      } catch (error) {
+        status.textContent = PRINT_FAILED;
+      } finally {
+        printing = false;
+        button.disabled = false;
+        if (status.textContent === checkingPrint) {
+          status.textContent = previousMessage;
+        }
+        if (wasFocused && !button.isConnected && root.isConnected && !root.closest("[inert]") &&
+            document.activeElement === document.body) {
+          focusStatus();
+        } else {
+          restoreFocus();
+        }
+      }
+    }
 
     function localDetails(entry) {
       const details = document.createElement("details");
@@ -1265,7 +1369,8 @@
     function add(entry, remote) {
       const item = document.createElement("li");
       item.className = "d-flex flex-column align-items-start gap-2 mb-3";
-      const label = remote?.label || "Saved collection";
+      const label = remote?.label || (remote?.owned ? entry.identity?.sample || "Sample record " + entry.sample_id :
+        "Saved collection");
       const description = document.createElement("p");
       description.className = "mb-0";
       if (remote?.url && new URL(remote.url, location.href).origin === location.origin) {
@@ -1285,21 +1390,13 @@
       const discard = window.vrUi.button("Discard saved collection", "destructive", true);
       discard.setAttribute("aria-label", "Discard saved collection for " + label);
       confirmDiscard(discard, async () => {
-        if (!navigator.onLine) {
+        if (!navigator.onLine || printing || denied) {
           return;
         }
         discard.disabled = true;
         try {
           const registration = await checkRegistration(root, csrf, []);
-          if (registration === REVOKED) {
-            list.replaceChildren();
-            list.hidden = true;
-            status.textContent = PREPARATION_REVOKED;
-            return;
-          } else if (registration === UNVERIFIED) {
-            list.replaceChildren();
-            list.hidden = true;
-            status.textContent = RECONNECT;
+          if (registration === REVOKED || registration === UNVERIFIED || denied) {
             return;
           }
           const result = await replace(key(entry), entry, undefined);
@@ -1307,8 +1404,7 @@
             status.textContent = "Saved collection discarded from this device.";
             item.remove();
             list.hidden = !list.children.length;
-            status.tabIndex = -1;
-            status.focus();
+            focusStatus();
           } else {
             await refresh();
           }
@@ -1321,30 +1417,48 @@
       if (remote?.owned) {
         item.append(localDetails(entry));
       }
+      let print;
+      if (printTemplate && canPrintSaved(remote)) {
+        print = window.vrUi.button("Print saved collection", "secondary", true);
+        print.insertAdjacentHTML("afterbegin", window.vrUi.icon("printer"));
+        print.setAttribute("aria-label", "Print saved collection for " + label);
+        print.dataset.fieldRecoveryPrint = entry.delivery_id;
+        print.addEventListener("click", () => printEntry(print, item, entry));
+        item.append(print);
+      }
       item.append(discard);
       list.append(item);
+      return print;
     }
 
     async function refresh() {
-      if (checking) {
+      if (denied || (navigator.onLine && (checking || printing))) {
         return;
       }
+      const focusedPrint = list.querySelector("[data-field-recovery-print]:focus");
       list.replaceChildren();
       list.hidden = true;
       if (!navigator.onLine) {
         status.textContent = "Reconnect to check saved collections.";
+        if (focusedPrint) {
+          focusStatus();
+        }
         return;
       }
       checking = true;
       status.textContent = "Checking saved collections…";
+      let nextFocus;
       try {
         const entries = await lookup(scope).catch(() => null);
+        if (denied || !navigator.onLine) {
+          return;
+        }
         if (!entries) {
           status.textContent = STORAGE_UNAVAILABLE;
           return;
         }
         if (entries === REVOKED) {
-          status.textContent = "This browser registration was revoked. Contact the laboratory.";
+          showDenial(REVOKED);
           return;
         }
         const visible = [];
@@ -1356,11 +1470,7 @@
           const payload = batch.map((entry) =>
             ({ ...collectionMetadata(entry), ...(entry.attempted ? { fields: entry.fields } : {}) }));
           const states = await checkRegistration(root, csrf, payload);
-          if (states === REVOKED) {
-            status.textContent = PREPARATION_REVOKED;
-            return;
-          } else if (states === UNVERIFIED) {
-            status.textContent = RECONNECT;
+          if (states === REVOKED || states === UNVERIFIED || denied || !navigator.onLine) {
             return;
           }
           for (const entry of batch) {
@@ -1374,19 +1484,39 @@
             }
           }
         }
+        if (denied || !navigator.onLine) {
+          return;
+        }
         for (const { entry, remote } of visible) {
-          add(entry, remote);
+          const print = add(entry, remote);
+          if (focusedPrint?.dataset.fieldRecoveryPrint === entry.delivery_id) {
+            nextFocus = print;
+          }
         }
         list.hidden = !visible.length;
         status.textContent = confirmed ? "The laboratory confirmed a collection. The confirmed copy was removed from this device." :
           visible.length ? "Saved on this device until the laboratory confirms delivery." : "No collections are saved on this device.";
       } catch (error) {
-        status.textContent = "Could not check saved collections. Check your connection and reload this page.";
+        if (!denied && navigator.onLine) {
+          status.textContent = "Could not check saved collections. Check your connection and reload this page.";
+        }
       } finally {
         checking = false;
+        if (focusedPrint && document.activeElement === document.body && root.isConnected && !root.closest("[inert]")) {
+          if (nextFocus) {
+            nextFocus.focus({ preventScroll: true });
+          } else {
+            focusStatus();
+          }
+        }
       }
     }
 
+    document.addEventListener("vr:field-access-denied", (event) => {
+      if (event.detail.scope === scope && root.isConnected) {
+        showDenial(event.detail.state);
+      }
+    });
     root.addEventListener("vr:field-refresh", refresh);
     refresh();
   }

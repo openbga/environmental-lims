@@ -44,6 +44,10 @@ The same list is shown in the application under What's new.
 
   Samplers can add Field work to their home screen from Field device. Open the icon while connected to check your registration and prepare samples for a field visit.
 
+- **Changed:** Print a saved field collection after the form closes (2026-12-03, Field device)
+
+  Reconnect and open Saved collections on Field device or Planned samples to print the plan and observations saved on your browser. You can still print if the sample was removed or its shipment was submitted, provided the shipment belongs to your client and the laboratory has no delivery for that entry.
+
 - **Added:** Print a saved field collection while offline (2026-12-03, Planned samples)
 
   From the open collection form, a sampler can print the last observations saved on the registered browser, even without a connection. The sheet identifies the sample, shows its collection time zone and marks delivery to the laboratory as unconfirmed.

@@ -761,7 +761,13 @@ source, field designation and collection type from the plan the sampler used. It
 also lists the requested tests with method versions and units, the declared containers with quantities
 and preservation, and the field notes as they appeared when first saved. Editing observations or
 revising the draft preserves that original plan on the copy. The sheet distinguishes blank declarations
-from details unavailable in older saves. Printing leaves the entry available to send.
+from details unavailable in older saves. Printing leaves the entry on the device.
+After reconnecting, samplers can also print directly from Saved collections on Field device
+or Planned samples. The saved sheet remains available when a sample has been removed or its
+shipment has closed, provided the shipment still belongs to the client. Each print from the list
+requires the original active registration and a fresh check that the laboratory has no delivery
+under the saved identifier. The check uses record identifiers and the saved draft revision;
+the observations stay on the device.
 Samplers can also prepare selected samples from Planned samples before leaving coverage.
 While that list stays open in the same tab, the sampler can open a prepared sample offline,
 check its collection plan and save observations on the registered browser. Preparation lasts

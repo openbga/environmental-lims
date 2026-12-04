@@ -98,6 +98,9 @@ def _entry_status(entry, submission, sample, receipt, compatible_plans):
         "delivery_id": str(entry["delivery_id"]),
         "state": "blocked",
         "owned": submission is not None,
+        # A local sheet says delivery is unconfirmed. A used identifier needs
+        # reconciliation, even when this metadata-only check omits observations.
+        "can_print_saved": submission is not None and receipt is None,
     }
     if submission is None:
         return result
