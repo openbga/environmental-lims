@@ -90,7 +90,8 @@ records; it does not certify compliance or accreditation.
   connection drops while a collection form is already open. If the site clock showed a time
   twice, samplers can choose the observed UTC offset while offline and print it with the
   saved observations. Before saving, the browser checks each site time it can resolve against its
-  clock. For a composite with both times entered and resolved, it flags an end before the start.
+  clock. If the site clock jumped forward past the entered time, the form flags it for correction.
+  For a composite with both times entered and resolved, it flags an end before the start.
   The printout identifies the sample and shows that delivery
   is unconfirmed. It includes the original classification, requested tests, declared containers
   with quantities and preservation, and field notes saved on the device. Samplers can check

@@ -686,7 +686,7 @@
   function localOccurrences(zone, wall) {
     const local = wallTime(wall);
     if (!zone || !local) {
-      return [];
+      return;
     }
     const { millis, fraction } = local;
     try {
@@ -709,8 +709,8 @@
         return [{ iso, label, offset, epochMicroseconds }];
       });
     } catch (error) {
-      // The server can still resolve the wall time if the browser cannot read the zone.
-      return [];
+      // Only a successful lookup with no matching instant establishes a skipped time.
+      return;
     }
   }
 
@@ -773,18 +773,27 @@
 
       return {
         date, name, fieldName,
-        instant(fields) {
+        resolve(fields) {
           const selected = fields[name];
-          // Django can display choices even when the browser's time zone rules differ.
-          if (!fields.time_zone || !fields[fieldName] || (group && !selected)) {
-            return;
+          const choices = localOccurrences(fields.time_zone, fields[fieldName] || "");
+          // A saved occurrence or choices from Django may use different time zone rules.
+          if (!choices || (group && !selected)) {
+            return {};
           }
-          const choices = localOccurrences(fields.time_zone, fields[fieldName]);
+          if (!choices.length && !selected) {
+            return { skipped: true };
+          }
           const choice = selected ? choices.find(({ iso }) => selected === fields.time_zone + " " + iso) :
             choices.length === 1 ? choices[0] : undefined;
-          return choice?.epochMicroseconds;
+          return { instant: choice?.epochMicroseconds };
         },
         setSaveError(message) {
+          // Bound fields already describe Django's inline errors through aria-describedby.
+          if (message && Array.from(field.querySelectorAll(".vr-field-errors li"))
+              .some((error) => error.textContent === message)) {
+            date.setAttribute("aria-invalid", "true");
+            message = "";
+          }
           if (!message && !saveError) {
             return;
           }
@@ -825,7 +834,7 @@
           if (selected && !legacy && !selected.includes(" ")) {
             selected = zone.value + " " + selected;
           }
-          if (choices.length === 2 && (!selected || choices.some(({ iso }) =>
+          if (choices?.length === 2 && (!selected || choices.some(({ iso }) =>
             selected === (legacy ? iso : zone.value + " " + iso)))) {
             mount(choices, selected, legacy);
           } else if (savedChoice) {
@@ -856,15 +865,17 @@
         clocks.forEach((clock) => clock.setSaveError(""));
       },
       validateSave(fields) {
-        const instants = Object.fromEntries(clocks.map((clock) => [clock.fieldName, clock.instant(fields)]));
-        const { collection_started_at: start, collected_at: end } = instants;
+        const times = Object.fromEntries(clocks.map((clock) => [clock.fieldName, clock.resolve(fields)]));
+        const start = times.collection_started_at?.instant;
+        const end = times.collected_at?.instant;
         const reversed = root.hasAttribute("data-field-composite") &&
           start !== undefined && end !== undefined && start > end;
         const now = BigInt(Date.now()) * 1000n;
         let firstInvalid;
         for (const clock of clocks) {
-          const instant = instants[clock.fieldName];
-          const message = instant !== undefined && instant > now ?
+          const { instant, skipped } = times[clock.fieldName];
+          const message = skipped ? "The clock change skipped this local time. Enter the actual collection time." :
+            instant !== undefined && instant > now ?
             "This time cannot be in the future according to this device’s clock." :
             reversed && clock.fieldName === "collection_started_at" ? "Start must not be after the end time." : "";
           clock.setSaveError(message);
@@ -907,7 +918,7 @@
 
   function savedOffset(choice, wall, zone) {
     const instant = zone && choice.startsWith(zone + " ") ? choice.slice(zone.length + 1) : choice;
-    const match = localOccurrences(zone, wall).find((occurrence) => occurrence.iso === instant);
+    const match = localOccurrences(zone, wall)?.find((occurrence) => occurrence.iso === instant);
     if (match) {
       return offsetLabel(match.offset);
     }

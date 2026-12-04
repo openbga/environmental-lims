@@ -176,6 +176,12 @@ The same list is shown in the application under What's new.
 
   When a sample arrives with collection details that differ from the client’s declaration, intake staff record the reason. The submission history shows the declared and received values, the accepted version and who received the sample.
 
+### Low impact
+
+- **Fixed:** Flag collection times skipped by a clock change (2026-12-04, Field work)
+
+  When the site clock jumps forward, Save on this device flags a collection time in the skipped interval, even offline. Samplers can correct the time or leave it blank to save the rest of their observations. An earlier saved copy stays available.
+
 ## November 2026 (2026-11-11 to 2026-11-27)
 
 ### High impact

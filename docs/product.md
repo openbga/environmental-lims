@@ -765,7 +765,10 @@ When the browser can resolve a site time to an instant, Save on this device chec
 against the device clock. For a composite with both instants known, the end must be at
 or after the start. The check uses the selected occurrences when the site clock repeats
 an hour. A sampler can correct the flagged time in the open form. An earlier saved copy
-remains available. The laboratory uses its own clock when it records a collection online.
+remains available. When the browser’s time zone rules show that the site clock jumped
+past the entered time, the sampler must correct it or leave it blank to save the other
+observations. If the browser cannot read the zone, the sampler can still save an
+unfinished entry for the laboratory to check on delivery. The laboratory uses its own clock when it records a collection online.
 A local save creates no laboratory record. On reconnection, the server checks whether it
 already received the same collection. A sampler can send saved samples from one draft in
 any order. If the draft revision has advanced, every intervening revision must have a
