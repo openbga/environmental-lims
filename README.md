@@ -93,8 +93,10 @@ records; it does not certify compliance or accreditation.
   clock. For a composite with both times entered and resolved, it flags an end before the start.
   The printout identifies the sample and shows that delivery
   is unconfirmed. It includes the original classification, requested tests, declared containers
-  with quantities and preservation, and field notes saved on the device. After closing the tab,
-  they can reconnect and sign in with the same account to send each saved collection.
+  with quantities and preservation, and field notes saved on the device. A separate page identifies
+  the sample and shipment and has space to sign a handover or record a carrier and tracking number.
+  After closing the tab, samplers can reconnect and sign in with the same account to send
+  each saved collection.
   They can also print from Saved collections, even when the shipment has closed or the
   sample has been removed from their client’s draft.
   A sampler can send several samples from one draft in any order when the only changes

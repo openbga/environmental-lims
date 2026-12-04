@@ -983,12 +983,12 @@
       collected_at_occurrence: occurrenceOffset(fields, "collected_at"),
     };
     const sheet = root.querySelector("[data-field-print-template]").content.firstElementChild.cloneNode(true);
-    sheet.querySelector("[data-field-print-stale]").hidden = state !== "stale";
-    const blocked = sheet.querySelector("[data-field-print-blocked]");
-    if (blocked) {
-      blocked.hidden = state !== "blocked";
-    }
-    sheet.querySelector("[data-field-print-legacy]").hidden = Boolean(identity);
+    sheet.querySelectorAll("[data-field-print-stale], [data-field-print-blocked]").forEach((notice) => {
+      notice.hidden = !notice.hasAttribute("data-field-print-" + state);
+    });
+    sheet.querySelectorAll("[data-field-print-legacy]").forEach((notice) => {
+      notice.hidden = Boolean(identity);
+    });
     const classification = sheet.querySelector("[data-field-print-classification]");
     if (classification && row.identity?.classification) {
       classification.replaceWith(classification.content.cloneNode(true));

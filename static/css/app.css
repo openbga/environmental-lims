@@ -5393,6 +5393,7 @@ details.card:not([open]) > summary.card-header {
 
   [data-field-print-sheet] {
     padding: var(--vr-space-12);
+    overflow-wrap: anywhere;
   }
 
   [data-field-print-sheet] .vr-facts {
@@ -5401,6 +5402,61 @@ details.card:not([open]) > summary.card-header {
 
   [data-field-print-sheet] .vr-facts > div {
     break-inside: avoid;
+  }
+
+  [data-field-print-handover] {
+    break-before: page;
+    break-inside: avoid-page;
+    padding-top: var(--vr-space-8);
+    color: var(--vr-text-strong);
+    font-size: var(--vr-font-size-3);
+    line-height: var(--vr-line-height-snug);
+  }
+
+  [data-field-print-handover] > p:not(.vr-field-print-line) {
+    margin-bottom: var(--vr-space-2);
+  }
+
+  [data-field-print-handover] .vr-facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--vr-space-1);
+    margin-bottom: var(--vr-space-3);
+  }
+
+  [data-field-print-handover] .vr-facts > div {
+    display: grid;
+    grid-template-columns: var(--vr-fact-width) minmax(0, 1fr);
+    gap: var(--vr-space-3);
+  }
+
+  [data-field-print-handover] .vr-facts dt {
+    color: inherit;
+    font-size: inherit;
+  }
+
+  .vr-field-print-columns {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--vr-space-6);
+  }
+
+  .vr-field-print-line {
+    break-inside: avoid;
+    margin: 0 0 var(--vr-space-2);
+    padding-bottom: var(--vr-space-5);
+    border-bottom: var(--vr-border-width) solid var(--vr-text-strong);
+  }
+
+  .vr-field-print-notes {
+    padding-bottom: 0;
+  }
+
+  .vr-field-print-notes::after {
+    content: "";
+    display: block;
+    height: var(--vr-space-5);
+    margin-top: var(--vr-space-5);
+    border-top: var(--vr-border-width) solid var(--vr-text-strong);
   }
 }
 

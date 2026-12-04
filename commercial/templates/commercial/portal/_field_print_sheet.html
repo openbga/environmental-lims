@@ -43,5 +43,43 @@
       <h2 class="h5">Field notes</h2>
       <p class="vr-preserve-space" data-field-print-notes></p>
     </template>
+    <section data-field-print-handover aria-labelledby="field-print-handover-title">
+      <h2 class="vr-page-title" id="field-print-handover-title">Paper custody handover</h2>
+      <p><strong>Local copy. Delivery to the laboratory is unconfirmed.</strong></p>
+      <p data-field-print-stale hidden>The draft changed after this collection was saved.</p>
+      <p data-field-print-blocked hidden>This saved collection cannot be sent.</p>
+      <p data-field-print-legacy hidden>The original plan labels are unavailable. The record numbers identify this saved collection.</p>
+      <dl class="vr-facts">
+        {% fact label="Sample" %}<span class="vr-preserve-space" data-field-print-value="sample"></span>{% endfact %}
+        {% fact label="Submission" %}<span class="vr-preserve-space" data-field-print-value="submission"></span>{% endfact %}
+        {% fact label="Chain of custody reference" %}<span class="vr-preserve-space" data-field-print-value="coc"></span>{% endfact %}
+      </dl>
+      <p>Record the actual transfer by hand when it occurs. Handwritten entries stay on paper. Laboratory receipt is recorded separately.</p>
+      <p>For a common carrier, enter the carrier and tracking number and leave the recipient signature blank.</p>
+      <div class="vr-field-print-columns">
+        <div>
+          <h3 class="h5">Relinquished by</h3>
+          <p class="vr-field-print-line">Name</p>
+          <p class="vr-field-print-line">Organization</p>
+          <p class="vr-field-print-line">Signature</p>
+          <p class="vr-field-print-line">Date and local time</p>
+          <p class="vr-field-print-line">Time zone / UTC offset</p>
+        </div>
+        <div>
+          <h3 class="h5">Received by</h3>
+          <p class="vr-field-print-line">Name</p>
+          <p class="vr-field-print-line">Organization</p>
+          <p class="vr-field-print-line">Signature</p>
+          <p class="vr-field-print-line">Date and local time</p>
+          <p class="vr-field-print-line">Time zone / UTC offset</p>
+        </div>
+      </div>
+      <p class="vr-field-print-line vr-field-print-notes">Containers transferred (IDs and quantities)</p>
+      <p class="vr-field-print-line vr-field-print-notes">Condition and seal numbers</p>
+      <div class="vr-field-print-columns">
+        <p class="vr-field-print-line">Carrier</p>
+        <p class="vr-field-print-line">Tracking number</p>
+      </div>
+    </section>
   </article>
 </template>
