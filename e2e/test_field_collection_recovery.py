@@ -17,7 +17,7 @@ from test_field_collection import (
 )
 
 from accounts.models import User
-from commercial import field_devices
+from commercial import field_devices, submissions
 from commercial.models import FieldCollectionDelivery, FieldDevice, Submission, SubmissionSample
 from commercial.pricing import test_label as requested_test_label
 from core.models import AuditEvent
@@ -146,6 +146,7 @@ def test_recovery_confirms_a_saved_copy_of_an_accepted_send(
         "The laboratory confirmed a collection. The confirmed copy was removed from this device."
     )
     expect(saved.get_by_role("link", name=sample.client_sample_id)).to_have_count(0)
+    expect(saved.get_by_role("button", name="Print saved collection")).to_have_count(0)
     wait_for_local_collection_count(reopened, 0)
 
     submission.refresh_from_db()
@@ -292,6 +293,289 @@ def _saved_rows(page: Page):
             };
         })"""
     )
+
+
+def _store_saved_row(page: Page, row):
+    page.evaluate(
+        """row => new Promise((resolve, reject) => {
+            const opening = indexedDB.open('vr-field-collections');
+            opening.onerror = () => reject(opening.error);
+            opening.onsuccess = () => {
+                const db = opening.result;
+                const write = db.transaction('drafts', 'readwrite');
+                write.onerror = () => reject(write.error);
+                write.oncomplete = () => resolve();
+                write.objectStore('drafts').put(row);
+                db.close();
+            };
+        })""",
+        arg=row,
+    )
+
+
+@pytest.mark.parametrize(
+    ("route_name", "close_draft"),
+    [("field:planned-samples", False), ("field:device", True)],
+    ids=["changed-plan", "closed-draft"],
+)
+def test_print_recovered_collection_from_saved_list(
+    page: Page,
+    demo: Lab,
+    planned_sample: SubmissionSample,
+    tmp_path,
+    route_name: str,
+    close_draft: bool,
+):
+    sample = planned_sample
+    submission = sample.submission
+    sample_id = sample.client_sample_id
+    original_notes = "Record the original access point at the <North> gate."
+    sample.field_notes = original_notes
+    sample.source_type = Sample.Source.SURFACE_WATER
+    sample.sample_type = Sample.SampleType.FIELD_DUPLICATE
+    sample.save(update_fields=["field_notes", "source_type", "sample_type"])
+    tests = list(sample.tests.select_related("analyte", "method"))
+    test_labels = [requested_test_label(test) for test in tests]
+    saved_location = "Synthetic sample location by the North gate"
+    saved_collector = "Example field collector"
+    page.add_init_script("window.print = () => { document.body.dataset.printInvoked = 'yes'; }")
+    open_planned_samples(page, demo)
+    dialog = open_collection(page, sample)
+    pick(field(dialog, "Collection time zone"), "America/Phoenix")
+    field(dialog, "Collected at").fill("2025-01-15T08:45")
+    field(dialog, "Collection location").fill(saved_location)
+    field(dialog, "Collector").fill(saved_collector)
+    save_collection_on_device(dialog)
+    [before] = _saved_rows(page)
+    metadata = {
+        name: before[name]
+        for name in ("submission_id", "sample_id", "expected_revision", "delivery_id")
+    }
+
+    revised_id = "TC-OF001-REVISED"
+    revised_notes = "Use the new access point at the South gate."
+    revised_container = "500 mL glass"
+    submissions.save_sample(
+        actor=submission.created_by,
+        submission_id=submission.pk,
+        expected_revision=submission.revision,
+        sample_id=sample.pk,
+        tests=tests[:1],
+        containers=[{"description": revised_container, "preservation": "", "quantity": 1}],
+        client_sample_id=revised_id,
+        matrix=sample.matrix,
+        source_type=Sample.Source.GROUNDWATER,
+        sample_type=Sample.SampleType.SAMPLE,
+        collection_type="grab",
+        field_notes=revised_notes,
+    )
+    submission.refresh_from_db()
+    if close_draft:
+        submission = submissions.submit_submission(
+            actor=submission.created_by,
+            submission_id=submission.pk,
+            expected_revision=submission.revision,
+        )
+    expected_status, expected_revision = submission.status, submission.revision
+    events = AuditEvent.objects.filter(
+        object_id=str(submission.pk), action__startswith="submission."
+    )
+    original_events = set(events.values_list("pk", flat=True))
+
+    status_url = reverse("field:collection-status")
+    with page.expect_response(lambda response: response.url.endswith(status_url)) as initial:
+        page.goto(reverse(route_name))
+    assert initial.value.request.post_data_json == {"entries": [metadata]}
+    saved = page.get_by_role("region", name="Saved collections")
+    print_button = saved.get_by_role("button", name=f"Print saved collection for {revised_id}")
+    expect(print_button).to_be_enabled()
+    saved_link = saved.get_by_role("link", name=revised_id, exact=True)
+    if close_draft:
+        expect(saved_link).to_have_count(0)
+        restriction = "This saved collection cannot be sent."
+    else:
+        expect(saved_link).to_be_visible()
+        restriction = "The draft changed after this collection was saved."
+    expect(saved).to_contain_text(restriction)
+
+    requests = []
+    page.on("request", lambda request: requests.append(request))
+    with page.expect_response(lambda response: response.url.endswith(status_url)) as check:
+        print_button.press("Enter")
+    assert check.value.ok
+    expect(page.locator("body")).to_have_attribute("data-print-invoked", "yes")
+    expect(page.get_by_role("dialog", name="Record collection")).to_have_count(0)
+
+    sheet = page.locator("[data-field-print-sheet]")
+    expect(sheet).to_have_count(1)
+    pdf = tmp_path / "recovered-collection.pdf"
+    # Let Chromium switch to print media and return to screen media before afterprint.
+    page.pdf(path=pdf, format="Letter")
+    expect(sheet).to_have_count(0)
+    expect(print_button).to_be_focused()
+    if not close_draft:
+        with page.expect_response(lambda response: response.url.endswith(status_url)):
+            page.evaluate("window.dispatchEvent(new Event('focus'))")
+        expect(print_button).to_be_focused()
+
+    printed = re.sub(r"\s+", "", pdf_text(pdf))
+    for value in (
+        "Saved field collection",
+        "Local copy. Delivery to the laboratory is unconfirmed.",
+        restriction,
+        sample_id,
+        submission.number,
+        submission.coc_reference,
+        "Sample source Surface water",
+        "Sample type Field duplicate",
+        *test_labels,
+        "250 mL HDPE",
+        "HNO3 to pH < 2",
+        original_notes,
+        saved_collector,
+        saved_location,
+        "America/Phoenix",
+        "Collected at 2025-01-15 08:45",
+    ):
+        assert re.sub(r"\s+", "", value) in printed
+    for value in (
+        revised_id,
+        revised_notes,
+        revised_container,
+        "Sample source Groundwater",
+        "Print saved collection",
+        "Discard saved collection",
+    ):
+        assert re.sub(r"\s+", "", value) not in printed
+
+    expect(saved.get_by_role("button", name="Discard saved collection")).to_be_visible()
+    assert _saved_rows(page) == [before]
+    for request in requests:
+        if request.resource_type in {"fetch", "xhr", "document"}:
+            assert (request.method, request.url) == ("POST", check.value.url)
+            assert request.post_data_json == {"entries": [metadata]}
+
+    sample.refresh_from_db()
+    submission.refresh_from_db()
+    assert sample.collected_at is None
+    assert sample.collection_location != saved_location
+    assert submission.status == expected_status
+    assert submission.revision == expected_revision
+    assert set(events.values_list("pk", flat=True)) == original_events
+    assert not FieldCollectionDelivery.objects.exists()
+
+
+@pytest.mark.parametrize("change", ["revoked", "received"])
+def test_recovered_print_checks_current_access(
+    page: Page, demo: Lab, planned_sample: SubmissionSample, change: str
+):
+    sample = planned_sample
+    submission = sample.submission
+    page.add_init_script("window.print = () => { window.printInvoked = true; }")
+    open_planned_samples(page, demo)
+    dialog = open_collection(page, sample)
+    location = "Synthetic location from an open field browser"
+    pick(field(dialog, "Collection time zone"), "America/Phoenix")
+    field(dialog, "Collected at").fill("2025-01-15T08:45")
+    field(dialog, "Collection location").fill(location)
+    save_collection_on_device(dialog)
+    page.goto(reverse("field:device"))
+    saved = page.get_by_role("region", name="Saved collections")
+    print_button = saved.get_by_role(
+        "button", name=f"Print saved collection for {sample.client_sample_id}"
+    )
+    expect(print_button).to_be_enabled()
+
+    [before] = _saved_rows(page)
+    registration = FieldDevice.objects.get(owner=submission.created_by)
+    if change == "revoked":
+        field_devices.revoke_device(
+            actor=User.objects.get(username="demo_custodian"),
+            pk=registration.pk,
+            reason="Retired tablet.",
+        )
+    else:
+        # Record a delivery after the list verified this copy, before the click verifies again.
+        assert (
+            field_devices.record_collection(
+                actor=submission.created_by,
+                browser_id=registration.browser_id,
+                submission_id=submission.pk,
+                sample_id=sample.pk,
+                expected_revision=submission.revision,
+                delivery_id=before["delivery_id"],
+                collected_at=datetime(2025, 1, 15, 15, 45, tzinfo=UTC),
+                time_zone="America/Phoenix",
+                collector_name=sample.collector_name,
+                collection_location=location,
+            )
+            == "recorded"
+        )
+
+    status_url = reverse("field:collection-status")
+    with page.expect_response(lambda response: response.url.endswith(status_url)) as check:
+        print_button.click()
+    [entry] = check.value.request.post_data_json["entries"]
+    assert set(entry) == {"submission_id", "sample_id", "expected_revision", "delivery_id"}
+    expect(print_button).to_be_hidden()
+
+    if change == "revoked":
+        assert check.value.status == 403
+        assert check.value.json()["state"] == "registration-revoked"
+        expect(saved).to_contain_text("This browser registration was revoked.")
+        expect(saved.get_by_text("View saved details", exact=True)).to_be_hidden()
+        wait_for_local_collection_count(page, 0)
+        assert not FieldCollectionDelivery.objects.exists()
+    else:
+        assert check.value.ok
+        [result] = check.value.json()["entries"]
+        assert not result["can_print_saved"]
+        expect(saved).to_contain_text("This saved collection is unavailable for printing.")
+        assert _saved_rows(page) == [before]
+        assert FieldCollectionDelivery.objects.count() == 1
+    assert not page.evaluate("Boolean(window.printInvoked)")
+
+
+def test_recovered_print_refuses_a_copy_changed_during_the_check(
+    page: Page, demo: Lab, planned_sample: SubmissionSample
+):
+    sample = planned_sample
+    page.add_init_script("window.print = () => { window.printInvoked = true; }")
+    open_planned_samples(page, demo)
+    dialog = open_collection(page, sample)
+    original_location = "Synthetic original location"
+    field(dialog, "Collection location").fill(original_location)
+    save_collection_on_device(dialog)
+    page.goto(reverse("field:device"))
+    saved = page.get_by_role("region", name="Saved collections")
+    print_button = saved.get_by_role(
+        "button", name=f"Print saved collection for {sample.client_sample_id}"
+    )
+    expect(print_button).to_be_enabled()
+    [edited] = _saved_rows(page)
+    revised_location = "Synthetic location corrected in another tab"
+    edited["fields"]["collection_location"] = revised_location
+    edited["version"] = "1-2-3-4"
+
+    def edit_while_checking(route: Route):
+        _store_saved_row(page, edited)
+        route.continue_()
+
+    status_url = reverse("field:collection-status")
+    page.route(f"**{status_url}", edit_while_checking, times=1)
+    with page.expect_response(lambda response: response.url.endswith(status_url)) as check:
+        print_button.click()
+    assert check.value.ok
+    expect(saved).to_contain_text("The saved collection changed on this device.")
+    assert not page.evaluate("Boolean(window.printInvoked)")
+
+    page.reload()
+    expect(print_button).to_be_enabled()
+    saved.get_by_text("View saved details", exact=True).click()
+    expect(saved.get_by_text(revised_location, exact=True)).to_be_visible()
+    expect(saved.get_by_text(original_location, exact=True)).to_have_count(0)
+    assert _saved_rows(page) == [edited]
+    assert not FieldCollectionDelivery.objects.exists()
 
 
 def test_print_saved_collection_offline(
@@ -450,21 +734,7 @@ def test_legacy_print_retains_only_the_plan_details_originally_saved_after_a_loc
         del row["identity"]["plan"]
         if format_saved == "labels-only":
             del row["identity"]["classification"]
-    page.evaluate(
-        """row => new Promise((resolve, reject) => {
-            const opening = indexedDB.open('vr-field-collections');
-            opening.onerror = () => reject(opening.error);
-            opening.onsuccess = () => {
-                const db = opening.result;
-                const write = db.transaction('drafts', 'readwrite');
-                write.onerror = () => reject(write.error);
-                write.oncomplete = () => resolve();
-                write.objectStore('drafts').put(row);
-                db.close();
-            };
-        })""",
-        arg=row,
-    )
+    _store_saved_row(page, row)
 
     dialog = open_collection(page, sample)
     expect(field(dialog, "Collected at")).to_have_value(collected_at)
