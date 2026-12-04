@@ -717,6 +717,15 @@ See [Chrome’s install criteria](https://web.dev/articles/install-criteria) and
 [WebKit’s home-screen storage behavior](https://webkit.org/blog/14787/webkit-features-in-safari-17-2/#web-apps)
 (checked 2026-12-03).
 
+As of 2026-12-04, Field device shows whether the browser has granted persistent storage
+for the site. An actively registered sampler can request it in the browser or home-screen app
+they use for collection. The browser decides whether to protect local saves from automatic
+eviction under storage pressure. Clearing site data still removes them. A declined request
+leaves the normal collection and delivery workflow available.
+See the [WHATWG Storage Standard](https://storage.spec.whatwg.org/#persistence)
+and [WebKit’s storage policy](https://webkit.org/blog/14403/updates-to-storage-policy/)
+(checked 2026-12-04).
+
 From an active registration, a client sampler working online can continue any of their client’s
 drafts by choosing a sample that has yet to be collected. They confirm who collected it, where,
 and when, including the start and end of a composite. The collection form starts with the laboratory
