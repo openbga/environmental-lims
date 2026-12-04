@@ -782,7 +782,15 @@ and preservation, and the field notes as they appeared when first saved. Editing
 revising the draft preserves that original plan on the copy. The sheet distinguishes blank declarations
 from details unavailable in older saves.
 
+The collection plan also shows the shipment’s carrier or tracking reference, declared cooler
+or package count, and declared custody seal numbers. A sampler can read them on a prepared
+form while disconnected. The first local save keeps those values with the sample for printing
+in the field or after reconnecting. A later change to the shipment leaves the saved declarations
+intact. Older saves identify the original shipment declarations as unavailable.
+
 Each local printout includes a separate handover page identifying the sample and shipment.
+It repeats the saved declarations. If a carrier reference or seal list would crowd the space
+for handwriting, the handover directs the reader to the full entry on the collection copy.
 At the transfer, the parties can write the containers and quantities, condition and seal numbers,
 their names and organizations, signatures, local times and time zones or UTC offsets. For a
 common carrier, the sampler records the carrier and tracking number. The handwriting stays on

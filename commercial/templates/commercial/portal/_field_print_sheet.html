@@ -25,6 +25,7 @@
       {% fact label="Collected at" %}<span data-field-print-value="collected_at"></span>{% endfact %}
       {% fact label="Collected time occurrence" %}<span data-field-print-value="collected_at_occurrence"></span>{% endfact %}
     </dl>
+    {% include "commercial/portal/_field_print_shipment.html" only %}
     <p data-field-print-plan-missing>The original requested tests, containers and field notes are unavailable in this copy.</p>
     <template data-field-print-plan>
       <h2 class="h5">Requested tests</h2>
@@ -54,6 +55,7 @@
         {% fact label="Submission" %}<span class="vr-preserve-space" data-field-print-value="submission"></span>{% endfact %}
         {% fact label="Chain of custody reference" %}<span class="vr-preserve-space" data-field-print-value="coc"></span>{% endfact %}
       </dl>
+      {% include "commercial/portal/_field_print_shipment.html" with handover=True only %}
       <p>Record the actual transfer by hand when it occurs. Handwritten entries stay on paper. Laboratory receipt is recorded separately.</p>
       <p>For a common carrier, enter the carrier and tracking number and leave the recipient signature blank.</p>
       <div class="vr-field-print-columns">

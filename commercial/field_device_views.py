@@ -220,8 +220,8 @@ def _previous_collection(request, device):
 
 @transaction.atomic
 def _read_collection_plan(actor, submission_id, sample_id):
-    # Draft edits take this same parent lock. Read the sample, its tests and its
-    # bottles only after acquiring it so the saved plan belongs to one revision.
+    # Draft edits take this same parent lock so the saved sample, tests, bottles
+    # and shipment declarations all belong to one revision.
     submission = get_object_or_404(
         Submission.objects.select_related("project").select_for_update(of=("self",), no_key=True),
         pk=submission_id,
@@ -240,6 +240,11 @@ def _read_collection_plan(actor, submission_id, sample_id):
             sample.containers.order_by("pk").values("description", "quantity", "preservation")
         ),
         "notes": sample.field_notes,
+        "shipment": {
+            "carrier": submission.carrier,
+            "cooler_count": submission.cooler_count,
+            "declared_seal_numbers": submission.declared_seal_numbers,
+        },
     }
     return submission, sample, plan
 

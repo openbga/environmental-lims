@@ -436,6 +436,8 @@
   --vr-content-pad-y: 1rem;
   --vr-form-width: 48rem;
   --vr-fact-width: 11rem; /* one key-fact track (Record detail) */
+  --vr-field-print-measure-width: 6in; /* conservative content width on Letter and A4 */
+  --vr-field-print-measure-height: 9in; /* leave room for printer margins */
   --vr-scrollbar-size: 0.75rem;
   --vr-scrollbar-inset: 3px;
   --vr-scrollbar-inset-hover: 2px;
@@ -5320,6 +5322,70 @@ details.card:not([open]) > summary.card-header {
    The light paper palette whatever the screen mode (its tokens are in the Tokens section), and
    no chrome. */
 
+/* Share the handover layout with the hidden copy used to measure long declarations. */
+[data-field-print-handover] {
+  break-before: page;
+  break-inside: avoid-page;
+  color: var(--vr-text-strong);
+  font-size: var(--vr-font-size-3);
+  line-height: var(--vr-line-height-snug);
+}
+
+[data-field-print-handover] > p:not(.vr-field-print-line) {
+  margin-bottom: var(--vr-space-2);
+}
+
+[data-field-print-handover] .vr-facts {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--vr-space-1);
+  margin-bottom: var(--vr-space-3);
+}
+
+[data-field-print-handover] .vr-facts :is(dt, dd) {
+  display: inline;
+}
+
+[data-field-print-handover] .vr-facts dt {
+  margin-inline-end: var(--vr-space-2);
+  color: inherit;
+  font-size: inherit;
+}
+
+.vr-field-print-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--vr-space-6);
+  break-inside: avoid-page;
+}
+
+.vr-field-print-line {
+  break-inside: avoid;
+  margin: 0 0 var(--vr-space-2);
+  padding-bottom: var(--vr-space-5);
+  border-bottom: var(--vr-border-width) solid var(--vr-text-strong);
+}
+
+.vr-field-print-notes {
+  padding-bottom: 0;
+}
+
+.vr-field-print-notes::after {
+  content: "";
+  display: block;
+  height: var(--vr-space-5);
+  margin-top: var(--vr-space-5);
+  border-top: var(--vr-border-width) solid var(--vr-text-strong);
+}
+
+.vr-field-print-measure {
+  position: fixed;
+  inset: 0 auto auto 0;
+  visibility: hidden;
+  overflow: hidden;
+  inline-size: var(--vr-field-print-measure-width);
+  block-size: var(--vr-field-print-measure-height);
+}
+
 @media print {
   body,
   .vr-app:not(.vr-entrance-page) {
@@ -5392,72 +5458,36 @@ details.card:not([open]) > summary.card-header {
   }
 
   [data-field-print-sheet] {
-    padding: var(--vr-space-12);
+    padding: var(--vr-space-6) var(--vr-space-6) 0;
     overflow-wrap: anywhere;
   }
 
-  [data-field-print-sheet] .vr-facts {
+  [data-field-print-sheet] > .vr-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  [data-field-print-sheet] .vr-facts > div {
+  [data-field-print-sheet] > .vr-facts > div {
     break-inside: avoid;
   }
 
-  [data-field-print-handover] {
-    break-before: page;
-    break-inside: avoid-page;
-    padding-top: var(--vr-space-8);
-    color: var(--vr-text-strong);
-    font-size: var(--vr-font-size-3);
-    line-height: var(--vr-line-height-snug);
+  [data-field-print-sheet] > .vr-field-print-shipment {
+    margin-block: var(--vr-space-4);
   }
 
-  [data-field-print-handover] > p:not(.vr-field-print-line) {
-    margin-bottom: var(--vr-space-2);
-  }
-
-  [data-field-print-handover] .vr-facts {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--vr-space-1);
-    margin-bottom: var(--vr-space-3);
-  }
-
-  [data-field-print-handover] .vr-facts > div {
-    display: grid;
-    grid-template-columns: var(--vr-fact-width) minmax(0, 1fr);
-    gap: var(--vr-space-3);
-  }
-
-  [data-field-print-handover] .vr-facts dt {
-    color: inherit;
-    font-size: inherit;
-  }
-
-  .vr-field-print-columns {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--vr-space-6);
-  }
-
-  .vr-field-print-line {
-    break-inside: avoid;
-    margin: 0 0 var(--vr-space-2);
-    padding-bottom: var(--vr-space-5);
-    border-bottom: var(--vr-border-width) solid var(--vr-text-strong);
-  }
-
-  .vr-field-print-notes {
-    padding-bottom: 0;
-  }
-
-  .vr-field-print-notes::after {
-    content: "";
+  /* Long declarations on the collection copy can continue onto the next page. */
+  [data-field-print-sheet] > .vr-field-print-shipment .vr-facts {
     display: block;
-    height: var(--vr-space-5);
-    margin-top: var(--vr-space-5);
-    border-top: var(--vr-border-width) solid var(--vr-text-strong);
   }
+
+  [data-field-print-sheet] > .vr-field-print-shipment .vr-facts > div + div {
+    margin-top: var(--vr-space-2);
+  }
+
+  .vr-field-print-shipment > h2,
+  .vr-field-print-shipment dt {
+    break-after: avoid-page;
+  }
+
 }
 
 /* core.widgets.ListOrOtherWidget: the text input appears only while "Other" is selected. */

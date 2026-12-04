@@ -96,6 +96,10 @@ def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: La
     sample.save(update_fields=["collection_type"])
     submission = sample.submission
     submission.refresh_from_db()
+    submission.carrier = "Synthetic Courier / FIELD-0004"
+    submission.cooler_count = 0
+    submission.declared_seal_numbers = "0007-A\n<B&08>"
+    submission.save(update_fields=["carrier", "cooler_count", "declared_seal_numbers"])
     revision = submission.revision
     collect_url = reverse("field:collect-sample", args=[submission.pk, sample.pk])
     selected_urls = [
@@ -154,6 +158,9 @@ def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: La
         ("Sample source", "Surface water"),
         ("Sample type", "Field duplicate"),
         ("Collection type", "Composite"),
+        ("Planned carrier / tracking", submission.carrier),
+        ("Declared coolers / packages", "0"),
+        ("Declared custody seal numbers", submission.declared_seal_numbers),
     ):
         fact = plan.locator("dl > div").filter(has=page.get_by_text(label, exact=True))
         expect(fact.locator("dd")).to_have_text(value)
@@ -222,6 +229,16 @@ def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: La
         fact = sheet.locator("dl > div").filter(has=page.get_by_text(label, exact=True))
         expect(fact.locator("dd")).to_have_text(value)
     expect(sheet.get_by_text(location, exact=True)).to_be_visible()
+    for name, value in (
+        ("carrier", submission.carrier),
+        ("cooler_count", "0"),
+        ("declared_seal_numbers", submission.declared_seal_numbers),
+    ):
+        copies = sheet.locator(f'[data-field-print-shipment-value="{name}"]')
+        expect(copies).to_have_count(2)
+        for copy in copies.all():
+            expect(copy).to_be_visible()
+            assert copy.inner_text() == value
     page.emulate_media(media="screen")
     page.evaluate("window.dispatchEvent(new Event('afterprint'))")
     assert not FieldCollectionDelivery.objects.exists()
@@ -258,8 +275,11 @@ def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: La
     expect(send).to_be_enabled()
     with reopened.expect_request(
         lambda request: request.method == "POST" and request.url.endswith(collect_url)
-    ):
+    ) as request:
         send.click()
+    assert {"carrier", "cooler_count", "declared_seal_numbers"}.isdisjoint(
+        parse_qs(request.value.post_data)
+    )
     expect(reopened.get_by_text("Collection recorded.", exact=True)).to_be_visible()
     expect(sample_row(reopened, sample)).to_have_count(0)
     sample.refresh_from_db()

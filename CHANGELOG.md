@@ -40,6 +40,10 @@ The same list is shown in the application under What's new.
 
   Samplers can catch a future collection time or a composite that ends before it starts while still at the site, even without a connection. Save on this device marks the time to correct and keeps the observations on the open form.
 
+- **Added:** Check shipment declarations during field collection (2026-12-04, Field work)
+
+  Samplers can check the planned carrier or tracking reference, cooler count and declared custody seal numbers when they open a sample in the field. The first local save keeps those declarations for printing offline or after reconnecting. The handover sheet has separate space for the actual transfer.
+
 - **Added:** Choose the UTC offset for a repeated field collection time while offline (2026-12-04, Submissions)
 
   When the site clock shows the same time twice, a sampler can choose which occurrence they observed before saving on the device. Composite samples keep separate choices for the start and end. The saved offsets appear on the local printout and are checked when the collection reaches the laboratory.
