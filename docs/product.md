@@ -780,7 +780,13 @@ source, field designation and collection type from the plan the sampler used. It
 also lists the requested tests with method versions and units, the declared containers with quantities
 and preservation, and the field notes as they appeared when first saved. Editing observations or
 revising the draft preserves that original plan on the copy. The sheet distinguishes blank declarations
-from details unavailable in older saves. Printing leaves the entry on the device.
+from details unavailable in older saves.
+
+Each local printout includes a separate handover page identifying the sample and shipment.
+At the transfer, the parties can write the containers and quantities, condition and seal numbers,
+their names and organizations, signatures, local times and time zones or UTC offsets. For a
+common carrier, the sampler records the carrier and tracking number. The handwriting stays on
+the paper copy. Laboratory receipt is a separate staff action. Printing leaves the entry on the device.
 After reconnecting, samplers can also print directly from Saved collections on Field device
 or Planned samples. The saved sheet remains available when a sample has been removed or its
 shipment has closed, provided the shipment still belongs to the client. Each print from the list
@@ -793,7 +799,7 @@ check its collection plan and save observations on the registered browser. Prepa
 for that page visit and the existing offline capture period. Reloading or closing the list
 requires preparing the samples again online. Observations saved on the device remain
 available for the usual recovery and delivery checks. Starting the field app from a closed
-tab without a connection, field handovers and staff sampler enrollment are still planned.
+tab without a connection, electronic field handovers and staff sampler enrollment are still planned.
 
 Delivery: an installable web app served by this application at its own path, sharing its
 accounts, roles, audit trail and deployment. It is the one place where the application works

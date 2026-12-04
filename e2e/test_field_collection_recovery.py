@@ -2,6 +2,7 @@
 
 import re
 from datetime import UTC, datetime
+from pathlib import Path
 from urllib.parse import parse_qs, urlencode
 
 import pytest
@@ -29,6 +30,49 @@ MISSING_CLASSIFICATION = "The original sample classification is unavailable in t
 MISSING_PLAN = (
     "The original requested tests, containers and field notes are unavailable in this copy."
 )
+LOCAL_COPY = "Local copy. Delivery to the laboratory is unconfirmed."
+HANDOVER_TITLE = "Paper custody handover"
+
+
+def _printed_handover_pages(path: Path, *, sample: str, submission: str, coc: str) -> list[str]:
+    # Keep Poppler's page breaks while removing spaces and line breaks inside each page.
+    pages = [re.sub(r"\s+", "", page) for page in pdf_text(path).removesuffix("\f").split("\f")]
+    assert len(pages) >= 2
+    assert all(pages)
+    summary, handover = pages[0], pages[-1]
+    title = "".join(HANDOVER_TITLE.split())
+    assert handover.startswith(title)
+    assert all(title not in page for page in pages[:-1])
+    for value in (
+        LOCAL_COPY,
+        f"Sample {sample}",
+        f"Submission {submission}",
+        f"Chain of custody reference {coc}",
+    ):
+        label = re.sub(r"\s+", "", value)
+        assert label in summary
+        assert label in handover
+    for value in (
+        "Relinquished by",
+        "Received by",
+        "Containers transferred (IDs and quantities)",
+        "Condition and seal numbers",
+        "Carrier",
+        "Tracking number",
+        "For a common carrier, enter the carrier and tracking number and leave the recipient "
+        "signature blank.",
+        "Handwritten entries stay on paper. Laboratory receipt is recorded separately.",
+    ):
+        assert re.sub(r"\s+", "", value) in handover
+    for value in (
+        "Name",
+        "Organization",
+        "Signature",
+        "Date and local time",
+        "Time zone / UTC offset",
+    ):
+        assert handover.count(re.sub(r"\s+", "", value)) == 2
+    return pages
 
 
 @pytest.fixture
@@ -478,7 +522,7 @@ def test_print_recovered_collection_from_saved_list(
     expect(sheet).to_have_count(1)
     pdf = tmp_path / "recovered-collection.pdf"
     # Let Chromium switch to print media and return to screen media before afterprint.
-    page.pdf(path=pdf, format="Letter")
+    page.pdf(path=pdf, format="A4" if close_draft else "Letter")
     expect(sheet).to_have_count(0)
     expect(print_button).to_be_focused()
     if not close_draft:
@@ -486,14 +530,14 @@ def test_print_recovered_collection_from_saved_list(
             page.evaluate("window.dispatchEvent(new Event('focus'))")
         expect(print_button).to_be_focused()
 
-    printed = re.sub(r"\s+", "", pdf_text(pdf))
+    pages = _printed_handover_pages(
+        pdf, sample=sample_id, submission=submission.number, coc=submission.coc_reference
+    )
+    printed = "".join(pages[:-1])
+    assert re.sub(r"\s+", "", restriction) in pages[-1]
     for value in (
         "Saved field collection",
-        "Local copy. Delivery to the laboratory is unconfirmed.",
         restriction,
-        sample_id,
-        submission.number,
-        submission.coc_reference,
         "Sample source Surface water",
         "Sample type Field duplicate",
         *test_labels,
@@ -514,7 +558,7 @@ def test_print_recovered_collection_from_saved_list(
         "Print saved collection",
         "Discard saved collection",
     ):
-        assert re.sub(r"\s+", "", value) not in printed
+        assert re.sub(r"\s+", "", value) not in "".join(pages)
 
     expect(saved.get_by_role("button", name="Discard saved collection")).to_be_visible()
     assert _saved_rows(page) == [before]
@@ -653,12 +697,26 @@ def test_print_saved_collection_offline(
     sample.source_type = Sample.Source.SURFACE_WATER
     sample.sample_type = Sample.SampleType.FIELD_DUPLICATE
     sample.collection_type = "composite"
-    sample.field_notes = "Meet at the <North> gate.\nBring the field log & site map."
-    sample.save(update_fields=["source_type", "sample_type", "collection_type", "field_notes"])
+    sample.client_sample_id = "S-" + "S" * 118
+    sample.field_notes = "\n".join(
+        ["Meet at the <North> gate.", "Bring the field log & site map."]
+        + [f"Field log checkpoint {index:02d}." for index in range(1, 71)]
+    )
+    sample.save(
+        update_fields=[
+            "source_type",
+            "sample_type",
+            "collection_type",
+            "client_sample_id",
+            "field_notes",
+        ]
+    )
     sample.containers.filter(description="250 mL HDPE").update(quantity=3)
     sample.containers.filter(description="1 L amber glass").update(preservation="")
     test_labels = [requested_test_label(test) for test in sample.tests.all()]
     submission = sample.submission
+    submission.coc_reference = "COC-" + "C" * 116
+    submission.save(update_fields=["coc_reference"])
     original_revision = submission.revision
     original_location = sample.collection_location
     events = AuditEvent.objects.filter(
@@ -712,6 +770,16 @@ def test_print_saved_collection_offline(
     page.emulate_media(media="print")
     expect(page.get_by_role("heading", name="Saved field collection", exact=True)).to_be_visible()
     sheet = page.locator("[data-field-print-sheet]")
+    handover = sheet.get_by_role("region", name=HANDOVER_TITLE)
+    expect(handover.locator("input, textarea, [contenteditable]")).to_have_count(0)
+    lines = handover.locator(".vr-field-print-line")
+    expect(lines).to_have_count(14)
+    assert lines.evaluate_all("""lines => lines.every(line => {
+        const style = getComputedStyle(line);
+        const writingSpace = line.classList.contains('vr-field-print-notes')
+            ? getComputedStyle(line, '::after').height : style.paddingBottom;
+        return parseFloat(style.borderBottomWidth) > 0 && parseFloat(writingSpace) >= 16;
+    })""")
     notes = sheet.get_by_text(sample.field_notes, exact=True)
     assert notes.inner_text() == sample.field_notes
     containers = sheet.get_by_role("table", name="Declared containers")
@@ -723,15 +791,19 @@ def test_print_saved_collection_offline(
         expect(row.get_by_role("cell", name=quantity, exact=True)).to_be_visible()
         expect(row.get_by_role("cell", name=preservation, exact=True)).to_be_visible()
     pdf = tmp_path / "saved-field-collection.pdf"
-    page.pdf(path=pdf, format="Letter")
-    # Poppler's raw mode occasionally drops spaces or adds line breaks in Chromium PDFs.
-    printed = re.sub(r"\s+", "", pdf_text(pdf))
+    page.pdf(
+        path=pdf, format="Letter", margin=dict.fromkeys(("top", "bottom", "left", "right"), "0.5in")
+    )
+    pages = _printed_handover_pages(
+        pdf,
+        sample=sample.client_sample_id,
+        submission=submission.number,
+        coc=submission.coc_reference,
+    )
+    assert len(pages) > 2  # The long plan continues before the separately printable handover.
+    printed = "".join(pages[:-1])
     for value in (
         "Saved field collection",
-        "Local copy. Delivery to the laboratory is unconfirmed.",
-        sample.client_sample_id,
-        submission.number,
-        submission.coc_reference,
         "Matrix Water",
         "Sample source Surface water",
         "Sample type Field duplicate",
@@ -758,7 +830,7 @@ def test_print_saved_collection_offline(
         "Send saved collection",
         "Planned samples",
     ):
-        assert re.sub(r"\s+", "", value) not in printed
+        assert re.sub(r"\s+", "", value) not in "".join(pages)
 
     page.emulate_media(media="screen")
     page.evaluate("window.dispatchEvent(new Event('afterprint'))")
@@ -789,10 +861,12 @@ def test_print_saved_collection_offline(
 
 @pytest.mark.parametrize("format_saved", ["classification", "labels-only", "record-ids-only"])
 def test_legacy_print_retains_only_the_plan_details_originally_saved_after_a_local_edit(
-    page: Page, demo: Lab, planned_sample: SubmissionSample, format_saved: str
+    page: Page, demo: Lab, planned_sample: SubmissionSample, format_saved: str, tmp_path: Path
 ):
     sample = planned_sample
-    page.add_init_script("window.print = () => { document.body.dataset.printInvoked = 'yes'; }")
+    page.context.add_init_script(
+        "window.print = () => { document.body.dataset.printInvoked = 'yes'; }"
+    )
     open_planned_samples(page, demo)
     dialog = open_collection(page, sample)
     collected_at = "2025-01-15 08:45"
@@ -811,6 +885,31 @@ def test_legacy_print_retains_only_the_plan_details_originally_saved_after_a_loc
             del row["identity"]["classification"]
     _store_saved_row(page, row)
 
+    if format_saved == "record-ids-only":
+        # A list print has no open, same-revision plan to recover missing labels from.
+        recovered = page.context.new_page()
+        recovered.goto(reverse("field:device"))
+        saved = recovered.get_by_role("region", name="Saved collections")
+        print_button = saved.get_by_role(
+            "button", name=f"Print saved collection for {sample.client_sample_id}"
+        )
+        print_button.click()
+        expect(recovered.locator("body")).to_have_attribute("data-print-invoked", "yes")
+        pdf = tmp_path / "legacy-field-collection.pdf"
+        recovered.pdf(path=pdf, format="Letter")
+        pages = _printed_handover_pages(
+            pdf,
+            sample=f"Record {sample.pk}",
+            submission=f"Record {sample.submission_id}",
+            coc="Not saved",
+        )
+        warning = "The original plan labels are unavailable."
+        assert "".join(warning.split()) in pages[0]
+        assert "".join(warning.split()) in pages[-1]
+        assert sample.client_sample_id not in "".join(pages)
+        assert _saved_rows(recovered) == [row]
+        recovered.close()
+
     dialog = open_collection(page, sample)
     expect(field(dialog, "Collected at")).to_have_value(collected_at)
     expect(field(dialog, "Collection location")).to_have_value(original_location)
@@ -823,9 +922,7 @@ def test_legacy_print_retains_only_the_plan_details_originally_saved_after_a_loc
     expect(page.locator("body")).to_have_attribute("data-print-invoked", "yes")
     page.emulate_media(media="print")
     sheet = page.locator("[data-field-print-sheet]")
-    expect(
-        sheet.get_by_text("Local copy. Delivery to the laboratory is unconfirmed.")
-    ).to_be_visible()
+    expect(sheet.get_by_text(LOCAL_COPY, exact=True)).to_have_count(2)
     expect(sheet.get_by_text(MISSING_PLAN, exact=True)).to_be_visible()
     for test in sample.tests.all():
         expect(sheet.get_by_text(requested_test_label(test), exact=True)).to_have_count(0)
@@ -838,7 +935,7 @@ def test_legacy_print_retains_only_the_plan_details_originally_saved_after_a_loc
         expect(sheet.get_by_text(MISSING_CLASSIFICATION, exact=True)).to_be_visible()
         for label in ("Matrix", "Sample source", "Sample type", "Collection type"):
             expect(sheet.get_by_text(label, exact=True)).to_have_count(0)
-    expect(sheet.get_by_text(sample.client_sample_id, exact=True)).to_be_visible()
+    expect(sheet.get_by_text(sample.client_sample_id, exact=True)).to_have_count(2)
     expect(sheet.get_by_text(location, exact=True)).to_be_visible()
     expect(sheet.get_by_text(collected_at, exact=True)).to_be_visible()
     assert _saved_rows(page) == [edited]

@@ -432,9 +432,7 @@ def test_deliver_two_saved_collections_from_the_same_draft(page: Page, demo: Lab
                 has=reopened.get_by_text("Sample source", exact=True)
             )
             expect(source.locator("dd")).to_have_text("Not stated")
-            expect(
-                sheet.get_by_text("The draft changed after this collection was saved.")
-            ).to_be_hidden()
+            expect(sheet.locator("[data-field-print-stale]:visible")).to_have_count(0)
             reopened.emulate_media(media="screen")
             reopened.evaluate("window.dispatchEvent(new Event('afterprint'))")
 
@@ -652,9 +650,13 @@ def test_prepared_plan_with_a_stale_revision_cannot_deliver_saved_collection(
     page.emulate_media(media="print")
     sheet = page.locator("[data-field-print-sheet]")
     expect(
-        sheet.get_by_text("Local copy. Delivery to the laboratory is unconfirmed.")
-    ).to_be_visible()
-    expect(sheet.get_by_text("The draft changed after this collection was saved.")).to_be_visible()
+        sheet.get_by_text(
+            "Local copy. Delivery to the laboratory is unconfirmed.", exact=True
+        ).filter(visible=True)
+    ).to_have_count(2)
+    expect(sheet.locator("[data-field-print-stale]:visible")).to_have_text(
+        ["The draft changed after this collection was saved."] * 2
+    )
     for value in (
         "Water",
         "Surface water",
