@@ -36,6 +36,10 @@ The same list is shown in the application under What's new.
 
 ### Medium impact
 
+- **Added:** Choose the UTC offset for a repeated field collection time while offline (2026-12-04, Submissions)
+
+  When the site clock shows the same time twice, a sampler can choose which occurrence they observed before saving on the device. Composite samples keep separate choices for the start and end. The saved offsets appear on the local printout and are checked when the collection reaches the laboratory.
+
 - **Added:** Request persistent storage for saved field collections (2026-12-04, Field device)
 
   On Field device, samplers can ask their browser to keep locally saved collections when storage space runs low. The page shows whether the browser granted the request. Clearing site data can still erase unsent observations.

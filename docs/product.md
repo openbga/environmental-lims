@@ -731,7 +731,12 @@ drafts by choosing a sample that has yet to be collected. They confirm who colle
 and when, including the start and end of a composite. The collection form starts with the laboratory
 time zone. Samplers can select the site’s time zone and enter the times they observed there. If the clock showed a time twice, they choose
 the applicable UTC offset for each affected entry. The collection history retains the named
-zone alongside the recorded instants.
+zone alongside the recorded instants. As of 2026-12-04, a sampler can choose the first or
+second occurrence on an open collection form while disconnected. Each end of a
+composite has its own choice. Saving on the device preserves the choice for printing
+and delivery. If the browser cannot resolve the site time, the sampler can save the
+unfinished entry and choose an occurrence when connected. The server checks the selected
+instant against its rules for the site time zone before recording collection.
 When the client submits a version, the declaration uses the field record’s named time zone
 to freeze the local time and UTC offset for each matching collection instant on that sample.
 Both ends of a composite must match. Intake staff see those values in the selected version,

@@ -26,6 +26,7 @@
     ]},
     {"title": "Record a composite sample", "steps": [
       "Enter the actual start in [[Collection started at]] and the actual end in [[Collected at]], using the same site time zone for both.",
+      "If a clock change repeated either time, choose its first or second occurrence by UTC offset. You can choose both on the open form while offline.",
       "Confirm the collector and collection location, then select [[Record collection]]."
     ]}
   ],
@@ -50,8 +51,8 @@
       {"label": "Sample and shipment", "description": "Check the client sample ID, project, COC reference and SUB number before entering times. Select the submission number to review the original shipment."},
       {"label": "Collection time zone", "description": "The form starts with the laboratory time zone. If the site is in a different zone, choose its city or region and enter the time shown on its clock. In the searchable control, type part of the name to narrow the choices. Changing the zone keeps the clock times you typed. Both ends of a composite use the selected zone. When the collection times still match at submission, the declaration and paper custody sheet show the site’s time zone and the UTC offset for each time."},
       {"label": "Collection started at", "description": "Required for composites. Enter the beginning of the collection period. The start can equal the end. Grab samples take one collection time."},
-      {"label": "Collected at", "description": "Required. Enter the time a grab sample was collected or a composite collection ended. The picker shows the current offset for the selected zone. If your browser cannot read that zone, enter the time directly. Choose the occurrence for the collection date when prompted. A future time or a start after the end is refused."},
-      {"label": "Collection start occurrence / Collected time occurrence", "description": "If the clock at the collection site showed the entered time twice, choose the first or second occurrence using its time zone abbreviation and UTC offset, then save again. Choose separately for the start and end of a composite. A time skipped by a clock change must be corrected."},
+      {"label": "Collected at", "description": "Required. Enter the time a grab sample was collected or a composite collection ended. You can type seconds and up to six fractional digits for either collection time. The picker shows the current offset for the selected zone. If your browser cannot read that zone, enter the time directly. Choose the occurrence for the collection date when prompted. A future time or a start after the end is refused."},
+      {"label": "Collection start occurrence / Collected time occurrence", "description": "If the site clock showed the time twice, select the occurrence with the UTC offset you observed. Choose separately for each end of a composite. Save on this device keeps your selection for printing and sending. If your browser cannot show the choices, save your observations and complete the entry online. Changing the time or zone clears that choice. The laboratory checks the site time and offset when you send. If they disagree, review the date, time and zone before sending again. Correct a time skipped by a clock change."},
       {"label": "Collector / Collection location", "description": "Both are required. The plan supplies their starting values. Confirm or change them to the person and place of the actual collection. Enter up to 160 characters for the collector and 200 for the location."}
     ]},
     {"title": "Save or leave", "items": [

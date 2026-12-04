@@ -1,5 +1,6 @@
 """Select individual field plans online and open them from the list while disconnected."""
 
+import re
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs
 
@@ -91,6 +92,8 @@ def open_sample(page, sample):
 
 def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: Lab, planned_samples):
     sample, second, unselected, missing_tests = planned_samples
+    sample.collection_type = "composite"
+    sample.save(update_fields=["collection_type"])
     submission = sample.submission
     submission.refresh_from_db()
     revision = submission.revision
@@ -99,6 +102,9 @@ def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: La
         reverse("field:collect-sample", args=[submission.pk, item.pk]) for item in (sample, second)
     ]
     location = "Synthetic offline location at the access gate"
+    collection_zone = "America/Los_Angeles"
+    started_wall = "2024-11-03 01:50:37.123456"
+    started_at = datetime(2024, 11, 3, 8, 50, 37, 123456, tzinfo=UTC)
 
     page.add_init_script("window.print = () => { document.body.dataset.printInvoked = 'yes'; }")
     open_planned_samples(page, demo)
@@ -147,7 +153,7 @@ def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: La
         ("Matrix", "Water"),
         ("Sample source", "Surface water"),
         ("Sample type", "Field duplicate"),
-        ("Collection type", "Grab"),
+        ("Collection type", "Composite"),
     ):
         fact = plan.locator("dl > div").filter(has=page.get_by_text(label, exact=True))
         expect(fact.locator("dd")).to_have_text(value)
@@ -159,39 +165,114 @@ def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: La
         expect(row.get_by_role("cell", name=str(container.quantity), exact=True)).to_be_visible()
     assert len(obtained) == 2
 
-    pick(field(dialog, "Collection time zone"), "America/Phoenix")
-    field(dialog, "Collected at").fill("2025-01-15T08:45")
+    zone = field(dialog, "Collection time zone")
+    started = field(dialog, "Collection started at")
+    collected = field(dialog, "Collected at")
+    start_choices = dialog.get_by_role("group", name="Collection start occurrence")
+    end_choices = dialog.get_by_role("group", name="Collected time occurrence")
+    first_start = start_choices.get_by_role(
+        "radio", name=re.compile(r"First occurrence .*UTC-07:00")
+    )
+    second_end = end_choices.get_by_role("radio", name=re.compile(r"Second occurrence .*UTC-08:00"))
+    pick(zone, collection_zone)
+    started.fill("2025-01-15T08:45")
+    collected.fill("2025-01-15T09:45")
     field(dialog, "Collector").fill("Example offline sampler")
     field(dialog, "Collection location").fill(location)
+    expect(start_choices).to_be_hidden()
+    expect(end_choices).to_be_hidden()
+
+    # The end wall time is earlier, but its chosen occurrence is later in UTC.
+    started.fill("2024-11-03T01:45")
+    collected.fill("2024-11-03T01:15")
+    first_start.check()
+    second_end.check()
+    started.fill(started_wall.replace(" ", "T"))
+    started.press("Tab")
+    expect(first_start).not_to_be_checked()
+    expect(second_end).to_be_checked()
+    first_start.check()
+
+    # Vancouver has the same two offsets at these times. Changing the named zone
+    # still requires the sampler to make both choices again.
+    pick(zone, "America/Vancouver")
+    expect(first_start).not_to_be_checked()
+    expect(second_end).not_to_be_checked()
+    pick(zone, collection_zone)
+    expect(first_start).not_to_be_checked()
+    expect(second_end).not_to_be_checked()
+    first_start.check()
+    second_end.check()
     save_collection_on_device(dialog)
+    assert len(obtained) == 2
 
     print_button = dialog.get_by_role("button", name="Print saved collection", exact=True)
     print_button.press("Enter")
     expect(page.locator("body")).to_have_attribute("data-print-invoked", "yes")
     page.emulate_media(media="print")
     expect(page.get_by_role("heading", name="Saved field collection", exact=True)).to_be_visible()
-    expect(page.get_by_text(location, exact=True).filter(visible=True)).to_be_visible()
+    sheet = page.locator("[data-field-print-sheet]")
+    for label, value in (
+        ("Collection time zone", collection_zone),
+        ("Collection started at", started_wall),
+        ("Collection start occurrence", "UTC-07:00"),
+        ("Collected at", "2024-11-03 01:15"),
+        ("Collected time occurrence", "UTC-08:00"),
+    ):
+        fact = sheet.locator("dl > div").filter(has=page.get_by_text(label, exact=True))
+        expect(fact.locator("dd")).to_have_text(value)
+    expect(sheet.get_by_text(location, exact=True)).to_be_visible()
     page.emulate_media(media="screen")
     page.evaluate("window.dispatchEvent(new Event('afterprint'))")
     assert not FieldCollectionDelivery.objects.exists()
 
-    page.context.set_offline(False)
-    send = dialog.get_by_role("button", name="Send saved collection", exact=True)
+    context = page.context
+    page.close()
+    context.set_offline(False)
+    reopened = context.new_page()
+    reopened.goto(reverse("field:device"))
+    saved = reopened.get_by_role("region", name="Saved collections")
+    saved.get_by_text("View saved details", exact=True).click()
+    for label, value in (
+        ("Collection started at", started_wall.replace(" ", "T")),
+        ("Collection start occurrence", "UTC-07:00"),
+        ("Collected time occurrence", "UTC-08:00"),
+    ):
+        fact = saved.locator("dl > div").filter(has=reopened.get_by_text(label, exact=True))
+        expect(fact.locator("dd")).to_have_text(value)
+    saved.get_by_role("link", name=sample.client_sample_id, exact=True).click()
+    restored = reopened.get_by_role("dialog", name="Record collection")
+    expect(field(restored, "Collection started at")).to_have_value(started_wall)
+    expect(field(restored, "Collected at")).to_have_value("2024-11-03 01:15")
+    expect(
+        restored.get_by_role("group", name="Collection start occurrence").get_by_role(
+            "radio", name=re.compile(r"First occurrence .*UTC-07:00")
+        )
+    ).to_be_checked()
+    expect(
+        restored.get_by_role("group", name="Collected time occurrence").get_by_role(
+            "radio", name=re.compile(r"Second occurrence .*UTC-08:00")
+        )
+    ).to_be_checked()
+    send = restored.get_by_role("button", name="Send saved collection", exact=True)
     expect(send).to_be_enabled()
-    with page.expect_request(
+    with reopened.expect_request(
         lambda request: request.method == "POST" and request.url.endswith(collect_url)
     ):
         send.click()
-    expect(page.get_by_text("Collection recorded.", exact=True)).to_be_visible()
-    expect(sample_row(page, sample)).to_have_count(0)
+    expect(reopened.get_by_text("Collection recorded.", exact=True)).to_be_visible()
+    expect(sample_row(reopened, sample)).to_have_count(0)
     sample.refresh_from_db()
     submission.refresh_from_db()
-    assert sample.collected_at == datetime(2025, 1, 15, 15, 45, tzinfo=UTC)
+    assert sample.collection_started_at == started_at
+    assert sample.collected_at == datetime(2024, 11, 3, 9, 15, tzinfo=UTC)
     assert sample.collection_location == location
     assert submission.revision == revision + 1
     delivery = FieldCollectionDelivery.objects.get(event__object_id=str(submission.pk))
     assert delivery.event.action == "submission.sample_collected"
     assert delivery.event.after["sample_id"] == sample.pk
+    assert delivery.event.after["time_zone"] == collection_zone
+    assert delivery.event.after["collection_started_at"] == started_at.isoformat()
 
 
 def test_deliver_two_saved_collections_from_the_same_draft(page: Page, demo: Lab, planned_samples):

@@ -313,6 +313,60 @@ def _store_saved_row(page: Page, row):
     )
 
 
+def test_recover_when_the_server_disagrees_with_a_saved_occurrence(
+    page: Page, demo: Lab, planned_sample: SubmissionSample
+):
+    sample = planned_sample
+    collect_url = reverse("field:collect-sample", args=[sample.submission_id, sample.pk])
+    location = "Synthetic location at the marked gate"
+    open_planned_samples(page, demo)
+    dialog = open_collection(page, sample)
+    pick(field(dialog, "Collection time zone"), "America/Los_Angeles")
+    field(dialog, "Collected at").fill("2025-01-15T08:45:37.123456")
+    field(dialog, "Collection location").fill(location)
+    save_collection_on_device(dialog)
+    dialog.get_by_role("button", name="Close form", exact=True).click()
+
+    # An earlier form could retain its selected instant after the wall time changed.
+    [saved] = _saved_rows(page)
+    stale_choice = "America/Los_Angeles 2025-01-15T16:45:37.123457+00:00"
+    saved["fields"]["collected_at_occurrence"] = stale_choice
+    _store_saved_row(page, saved)
+    page.goto(reverse("field:device"))
+    recovery = page.get_by_role("region", name="Saved collections")
+    recovery.get_by_text("View saved details", exact=True).click()
+    expect(
+        recovery.get_by_text(f"Review saved choice ({stale_choice})", exact=True)
+    ).to_be_visible()
+    recovery.get_by_role("link", name=sample.client_sample_id, exact=True).click()
+    send = dialog.get_by_role("button", name="Send saved collection", exact=True)
+    with page.expect_request(
+        lambda request: request.method == "POST" and request.url.endswith(collect_url)
+    ) as first:
+        send.click()
+    assert parse_qs(first.value.post_data)["collected_at_occurrence"] == [stale_choice]
+    expect(
+        dialog.get_by_text(
+            "The selected occurrence no longer matches this local time.", exact=False
+        )
+    ).to_be_visible()
+    expect(field(dialog, "Collected at")).to_have_value("2025-01-15 08:45:37.123456")
+    expect(field(dialog, "Collection location")).to_have_value(location)
+    assert not FieldCollectionDelivery.objects.exists()
+
+    with page.expect_request(
+        lambda request: request.method == "POST" and request.url.endswith(collect_url)
+    ) as corrected:
+        send.click()
+    payload = parse_qs(corrected.value.post_data)
+    assert "collected_at_occurrence" not in payload
+    assert payload["delivery_id"] == [saved["delivery_id"]]
+    expect(page.get_by_text("Collection recorded.", exact=True)).to_be_visible()
+    wait_for_local_collection_count(page, 0)
+    sample.refresh_from_db()
+    assert sample.collected_at == datetime(2025, 1, 15, 16, 45, 37, 123456, tzinfo=UTC)
+
+
 @pytest.mark.parametrize(
     ("route_name", "close_draft"),
     [("field:planned-samples", False), ("field:device", True)],
@@ -608,18 +662,25 @@ def test_print_saved_collection_offline(
     print_button = dialog.get_by_role("button", name="Print saved collection", exact=True)
     expect(print_button).to_be_hidden()
 
+    page.context.set_offline(True)
+    page.wait_for_function("!navigator.onLine")
     pick(field(dialog, "Collection time zone"), "America/Los_Angeles")
     field(dialog, "Collection started at").fill("2024-11-03T01:15")
     field(dialog, "Collector").fill(collector)
     location = field(dialog, "Collection location")
     location.fill(saved_location)
     expect(field(dialog, "Collected at")).to_have_value("")
-    dialog.get_by_role("button", name="Record collection", exact=True).click()
-    dialog.get_by_role("group", name="Collection start occurrence").get_by_role(
-        "radio", name="First occurrence (PDT, UTC-07:00)"
-    ).check()
-    page.context.set_offline(True)
+    first_occurrence = dialog.get_by_role("group", name="Collection start occurrence").get_by_role(
+        "radio", name=re.compile(r"First occurrence .*UTC-07:00")
+    )
+    expect(first_occurrence).to_be_visible()
     save_collection_on_device(dialog)
+    [unfinished] = _saved_rows(page)
+    assert "collection_started_at_occurrence" not in unfinished["fields"]
+
+    first_occurrence.check()
+    save_collection_on_device(dialog)
+    expect(dialog.get_by_role("button", name="Save on this device", exact=True)).to_be_enabled()
     [before] = _saved_rows(page)
     assert before["identity"]["classification"] == {
         "matrix": "Water",

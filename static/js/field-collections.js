@@ -37,7 +37,9 @@
   const PREPARATION_STALE = "The prepared collection plan changed. Reconnect and reopen the sample to see the current plan.";
   const PREPARATION_MISSING = "This sample was not prepared for offline use. Reconnect to open it.";
   const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  const DAY = 24 * 60 * 60 * 1000;
   const forms = new WeakMap();
+  const zoneFormats = new Map();
   let connection;
 
   function database() {
@@ -614,32 +616,12 @@
 
   function restore(form, fields) {
     for (const name of FIELDS) {
-      if (!Object.hasOwn(fields, name)) {
+      if (name.endsWith("_occurrence") || !Object.hasOwn(fields, name)) {
         continue;
       }
       const field = form.elements.namedItem(name);
       const value = fields[name];
-      if (name.endsWith("_occurrence")) {
-        if (field instanceof RadioNodeList) {
-          field.value = value;
-        } else if (!field) {
-          // An unbound Django form renders the clock-change choices after it has seen
-          // the local time. Keep the saved choice for validation on the next send.
-          const hidden = document.createElement("input");
-          hidden.type = "hidden";
-          hidden.name = name;
-          hidden.value = value;
-          form.append(hidden);
-          const timeName = name.replace(/_occurrence$/, "");
-          form.addEventListener("change", (event) => {
-            if ((event.target.name === timeName || event.target.name === "time_zone") &&
-                (form.elements.namedItem(timeName)?.value !== fields[timeName] ||
-                 form.elements.namedItem("time_zone").value !== fields.time_zone)) {
-              hidden.remove();
-            }
-          });
-        }
-      } else if (field) {
+      if (field) {
         if (field.tomselect) {
           field.tomselect.setValue(value, true);
           field.dispatchEvent(new Event("change", { bubbles: true }));
@@ -655,6 +637,194 @@
     }
   }
 
+  function wallMilliseconds(value) {
+    const match = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::(\d{2})(\.\d{1,6})?)?$/.exec(value.trim());
+    if (!match) {
+      return NaN;
+    }
+    const [, date, minute, second = "00", fraction = ""] = match;
+    const iso = `${date}T${minute}:${second}`;
+    const millis = Date.parse(iso + fraction + "Z");
+    return Number.isFinite(millis) && new Date(millis).toISOString().startsWith(iso) ? millis : NaN;
+  }
+
+  function offsetLabel(milliseconds) {
+    const seconds = Math.abs(milliseconds / 1000);
+    const pad = (number) => String(number).padStart(2, "0");
+    return `UTC${milliseconds < 0 ? "-" : "+"}${pad(Math.floor(seconds / 3600))}:${pad(Math.floor(seconds / 60) % 60)}` +
+      (seconds % 60 ? ":" + pad(seconds % 60) : "");
+  }
+
+  function zoneName(formatter, instant) {
+    return formatter.formatToParts(instant).find((part) => part.type === "timeZoneName")?.value;
+  }
+
+  function zoneFormatter(zone, timeZoneName) {
+    const key = zone + " " + timeZoneName;
+    if (!zoneFormats.has(key)) {
+      zoneFormats.set(key, new Intl.DateTimeFormat("en", { timeZone: zone, timeZoneName }));
+    }
+    return zoneFormats.get(key);
+  }
+
+  function zoneOffset(formatter, instant) {
+    const label = zoneName(formatter, instant);
+    if (label === "GMT") {
+      return 0;
+    }
+    const match = /^GMT([+-])(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(label);
+    if (!match) {
+      throw new RangeError("This browser cannot read the collection time zone offset.");
+    }
+    const [, sign, hours, minutes, seconds = 0] = match;
+    return (sign === "-" ? -1 : 1) * (Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds)) * 1000;
+  }
+
+  function localOccurrences(zone, wall) {
+    const local = wallMilliseconds(wall);
+    if (!zone || !Number.isFinite(local)) {
+      return [];
+    }
+    try {
+      const long = zoneFormatter(zone, "longOffset");
+      const short = zoneFormatter(zone, "short");
+      // Probe on both sides of a possible clock change, then keep only offsets that
+      // actually map the candidate instant back to the entered local time.
+      const offsets = new Set([zoneOffset(long, local - DAY), zoneOffset(long, local + DAY)]);
+      return Array.from(offsets).sort((a, b) => b - a).flatMap((offset) => {
+        const instant = local - offset;
+        if (zoneOffset(long, instant) !== offset) {
+          return [];
+        }
+        const fraction = wall.match(/\.(\d{1,6})$/)?.[1];
+        const suffix = Number(fraction) ? "." + fraction.padEnd(6, "0") : "";
+        const iso = new Date(instant).toISOString().slice(0, 19) + suffix + "+00:00";
+        const abbreviation = zoneName(short, instant);
+        const label = (/^[A-Z]{2,6}$/.test(abbreviation) && abbreviation !== "UTC" ? abbreviation + ", " : "") +
+          offsetLabel(offset);
+        return [{ iso, label, offset }];
+      });
+    } catch (error) {
+      // The server can still resolve the wall time if the browser cannot read the zone.
+      return [];
+    }
+  }
+
+  function collectionClocks(root, form) {
+    const zone = form.elements.namedItem("time_zone");
+    const template = root.querySelector("[data-field-clock-options]");
+    const zoneFieldName = zone?.name;
+    let previousZone = zone?.value;
+    const clocks = Array.from(form.querySelectorAll("input[data-vr-date=datetime]"), (date) => {
+      const name = (date.vrDateField?.hidden.name || date.name) + "_occurrence";
+      const field = date.closest(".vr-field");
+      let group = form.elements.namedItem(name)?.[0]?.closest("fieldset");
+      let retained;
+      let key = root.dataset.bound === "true" ? currentKey() : "";
+
+      function wall() {
+        return date.vrDateField ? date.vrDateField.parse(date.value) || "" : date.value.trim();
+      }
+
+      function currentKey() {
+        return (zone?.value || "") + " " + wall();
+      }
+
+      function mount(choices, selected, legacy) {
+        group = template.content.firstElementChild.cloneNode(true);
+        const id = "id_" + name;
+        group.querySelector("legend").firstChild.textContent = FIELD_LABELS[name];
+        group.querySelector(".vr-choices").id = id;
+        group.querySelector(".form-text").id = id + "_helptext";
+        group.setAttribute("aria-describedby", id + "_helptext");
+        group.querySelectorAll("input").forEach((radio, index) => {
+          const label = group.querySelector(`label[for="${radio.id}"]`);
+          radio.name = name;
+          radio.id = id + "_" + index;
+          radio.value = (legacy ? "" : zone.value + " ") + choices[index].iso;
+          radio.checked = radio.value === selected;
+          label.htmlFor = radio.id;
+          label.textContent = `${label.textContent} (${choices[index].label})`;
+        });
+        field.after(group);
+      }
+
+      function retain(choice) {
+        retained = document.createElement("div");
+        retained.className = "vr-field";
+        const hidden = document.createElement("input");
+        hidden.type = "hidden";
+        hidden.name = name;
+        hidden.value = choice;
+        const note = document.createElement("p");
+        note.className = "form-text";
+        note.textContent = FIELD_LABELS[name] + " (" + savedOffset(choice, wall(), zone?.value) + ")";
+        retained.append(hidden, note);
+        field.after(retained);
+      }
+
+      return {
+        date, name,
+        refresh(savedChoice, restoring = false) {
+          const next = currentKey();
+          if (key === next && !restoring) {
+            return;
+          }
+          key = next;
+          group?.remove();
+          group = undefined;
+          retained?.remove();
+          retained = undefined;
+          const choices = template && zone ? localOccurrences(zone.value, wall()) : [];
+          const legacy = !zone?.name;
+          let selected = savedChoice;
+          if (selected && !legacy && !selected.includes(" ")) {
+            selected = zone.value + " " + selected;
+          }
+          if (choices.length === 2 && (!selected || choices.some(({ iso }) =>
+            selected === (legacy ? iso : zone.value + " " + iso)))) {
+            mount(choices, selected, legacy);
+          } else if (savedChoice) {
+            retain(selected); // The browser's rules may differ from those used when it was saved.
+          }
+        },
+      };
+    });
+
+    function refresh() {
+      if (zone && zone.value !== previousZone) {
+        previousZone = zone.value;
+        zone.name = zoneFieldName;
+      }
+      clocks.forEach((clock) => clock.refresh());
+    }
+
+    form.addEventListener("input", refresh);
+    form.addEventListener("change", refresh);
+    refresh();
+    return {
+      refresh,
+      restore(fields) {
+        if (!Object.hasOwn(fields, "time_zone")) {
+          zone?.removeAttribute("name"); // Older saves used the server's implicit site zone.
+        }
+        clocks.forEach((clock) => clock.refresh(fields[clock.name], true));
+      },
+      submittedFields() {
+        const fields = values(form);
+        if (zone?.hasAttribute("data-field-legacy-zone")) {
+          delete fields.time_zone;
+        }
+        for (const { date, name } of clocks) {
+          if (date.dataset.fieldSubmittedOccurrence) {
+            fields[name] = date.dataset.fieldSubmittedOccurrence;
+          }
+        }
+        return fields;
+      },
+    };
+  }
+
   function rowFor(entryKey, fields, attempted, identity, optionalFields) {
     const [scope, submission_id, sample_id] = entryKey;
     return {
@@ -665,32 +835,18 @@
     };
   }
 
+  function savedOffset(choice, wall, zone) {
+    const instant = zone && choice.startsWith(zone + " ") ? choice.slice(zone.length + 1) : choice;
+    const match = localOccurrences(zone, wall).find((occurrence) => occurrence.iso === instant);
+    if (match) {
+      return offsetLabel(match.offset);
+    }
+    return "Review saved choice (" + choice + ")";
+  }
+
   function occurrenceOffset(fields, name) {
     const choice = fields[name + "_occurrence"];
-    if (!choice) {
-      return "Not selected";
-    }
-    // A choice carries its UTC instant and, on current forms, the site zone it was chosen in.
-    const [value, zonedInstant] = choice.split(" ");
-    const instant = Date.parse(zonedInstant || value);
-    const wallTime = Date.parse((fields[name] || "").replace(" ", "T") + "Z");
-    const review = "Review saved choice (" + choice + ")";
-    const zone = fields.time_zone;
-    if (!zone || (zonedInstant && value !== zone) || !Number.isFinite(instant) || !Number.isFinite(wallTime)) {
-      return review;
-    }
-    try {
-      const formatter = new Intl.DateTimeFormat("en", { timeZone: zone, timeZoneName: "longOffset" });
-      const part = formatter.formatToParts(instant).find(({ type }) => type === "timeZoneName");
-      const offset = part?.value.replace(/^GMT/, "") || "+00:00";
-      const [, sign, hours, minutes, seconds = 0] = /^([+-])(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(offset) || [];
-      const magnitude = Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds);
-      const localTime = instant + (sign === "-" ? -magnitude : magnitude) * 1000;
-      return localTime === wallTime ? "UTC" + offset : review;
-    } catch (error) {
-      // The browser may not recognise the zone saved by the server. Preserve the choice as saved.
-      return review;
-    }
+    return choice ? savedOffset(choice, fields[name] || "", fields.time_zone) : "Not selected";
   }
 
   function printSavedPlan(sheet, plan) {
@@ -832,6 +988,7 @@
 
   function collection(root) {
     const form = root.querySelector("form");
+    const clocks = collectionClocks(root, form);
     const save = root.querySelector("[data-field-save]");
     const discard = root.querySelector("[data-field-discard]");
     const print = root.querySelector("[data-field-print]");
@@ -1059,6 +1216,7 @@
         return;
       }
       commitDates(form);
+      clocks.refresh();
       const fields = values(form);
       if (current?.attempted && !sameFields(current.fields, fields)) {
         message = "Confirmation is pending. Reopen this form to retry with the saved details.";
@@ -1174,6 +1332,7 @@
       if (event.defaultPrevented || resubmitting) {
         return;
       }
+      clocks.refresh();
       if (!busy && !isOffline() && !revoked && !unverified && !conflicting && !current) {
         return; // The ordinary online workflow is independent of local storage.
       }
@@ -1228,7 +1387,7 @@
         if (root.dataset.bound === "true") {
           // A bound response with the same identifier is a server validation
           // response. Keep the echoed input and any newly shown clock choices.
-          conflicting = !sameFields(saved.fields, values(form));
+          conflicting = !sameFields(saved.fields, clocks.submittedFields());
           if (!conflicting && saved.attempted) {
             await saveRow(saved.fields, false);
           }
@@ -1236,6 +1395,7 @@
           conflicting = true;
         } else {
           restore(form, saved.fields);
+          clocks.restore(saved.fields);
           markClean();
           message = "Saved collection restored from this device.";
         }
@@ -1358,7 +1518,8 @@
         const term = document.createElement("dt");
         const description = document.createElement("dd");
         term.textContent = label;
-        description.textContent = entry.fields[name];
+        description.textContent = name.endsWith("_occurrence") ?
+          occurrenceOffset(entry.fields, name.slice(0, -"_occurrence".length)) : entry.fields[name];
         fact.append(term, description);
         facts.append(fact);
       }

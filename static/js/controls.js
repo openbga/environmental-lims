@@ -486,6 +486,8 @@
   var US_DATE = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
   var TIME = /^(\d{1,2}):?(\d{2})(?::?(\d{2}))?$/;
   var NATIVE_DATETIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}(?::\d{2})?)/;
+  var SITE_DATETIME = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?)$/;
+  var SITE_PRECISE_TIME = /^(\d{1,2}:\d{2}:\d{2})(\.\d{1,6})?$/;
 
   function pad(number) {
     return String(number).padStart(2, "0");
@@ -583,7 +585,10 @@
     this.max = native.getAttribute("max") || "";
     this.format = format;
 
-    var value = native.value;
+    // Keep the exact site-local observation and any occurrence tied to it.
+    // The native control can normalise away some of its precision.
+    var siteValue = this.zoneField && native.getAttribute("value");
+    var value = siteValue && SITE_DATETIME.test(siteValue) ? siteValue : native.value;
     var hidden = document.createElement("input");
     hidden.type = "hidden";
     hidden.name = native.name;
@@ -686,7 +691,7 @@
     if (!value || !this.datetime) {
       return value || "";
     }
-    var match = value.match(NATIVE_DATETIME);
+    var match = value.match(this.zoneField ? SITE_DATETIME : NATIVE_DATETIME);
     return match ? match[1] + " " + match[2] : value; // An unparsed server echo shows as typed.
   };
 
@@ -700,8 +705,14 @@
       return null;
     }
     var date = parseDate(parts[0]);
-    var time = parseTime(parts[1], this.seconds);
+    var time = this.parseClockTime(parts[1]);
     return date && time ? date + "T" + time : null;
+  };
+
+  DateField.prototype.parseClockTime = function (text) {
+    var precise = this.zoneField && text.match(SITE_PRECISE_TIME);
+    var time = parseTime(precise ? precise[1] : text, this.seconds || Boolean(precise));
+    return time && precise ? time + (precise[2] || "") : time;
   };
 
   DateField.prototype.setNative = function (value) {
@@ -867,7 +878,7 @@
   DateField.prototype.applyTime = function (close) {
     var date = this.parts().date || this.pending || "";
     var text = this.time.value.trim();
-    var time = parseTime(text, this.seconds);
+    var time = this.parseClockTime(text);
     if (text && !time) {
       this.time.setAttribute("aria-invalid", "true");
       this.time.focus();
@@ -934,7 +945,7 @@
       onClickDate: function (calendar) {
         var date = calendar.context.selectedDates[0];
         if (date) {
-          var typed = self.time ? parseTime(self.time.value.trim(), self.seconds) : "";
+          var typed = self.time ? self.parseClockTime(self.time.value.trim()) : "";
           self.pickDate(date, typed || self.parts().time);
         }
       },
