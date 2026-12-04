@@ -89,7 +89,9 @@ records; it does not certify compliance or accreditation.
   the plan and save unfinished observations on the browser. They can also save if the
   connection drops while a collection form is already open. If the site clock showed a time
   twice, samplers can choose the observed UTC offset while offline and print it with the
-  saved observations. The printout identifies the sample and shows that delivery
+  saved observations. Before saving, the browser checks each site time it can resolve against its
+  clock. For a composite with both times entered and resolved, it flags an end before the start.
+  The printout identifies the sample and shows that delivery
   is unconfirmed. It includes the original classification, requested tests, declared containers
   with quantities and preservation, and field notes saved on the device. After closing the tab,
   they can reconnect and sign in with the same account to send each saved collection.

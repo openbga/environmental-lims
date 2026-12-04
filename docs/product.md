@@ -761,6 +761,11 @@ As of 2026-12-03, a registered client sampler can open a planned sample online a
 unfinished collection details on that browser during a disconnect. After closing the form,
 they can sign in with the same account and registration to recover the entry once online.
 The saved entry keeps the delivery identifier and draft revision from the original form.
+When the browser can resolve a site time to an instant, Save on this device checks it
+against the device clock. For a composite with both instants known, the end must be at
+or after the start. The check uses the selected occurrences when the site clock repeats
+an hour. A sampler can correct the flagged time in the open form. An earlier saved copy
+remains available. The laboratory uses its own clock when it records a collection online.
 A local save creates no laboratory record. On reconnection, the server checks whether it
 already received the same collection. A sampler can send saved samples from one draft in
 any order. If the draft revision has advanced, every intervening revision must have a

@@ -275,6 +275,100 @@ def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: La
     assert delivery.event.after["collection_started_at"] == started_at.isoformat()
 
 
+def test_refusing_invalid_offline_collection_times_preserves_the_prior_save(
+    page: Page, demo: Lab, planned_samples
+):
+    sample = planned_samples[0]
+    sample.collection_type = "composite"
+    sample.save(update_fields=["collection_type"])
+    # In Los Angeles this is between the two occurrences of 01:30. The browser is in New York.
+    page.clock.set_fixed_time(datetime(2024, 11, 3, 9, 0, tzinfo=UTC))
+    open_planned_samples(page, demo)
+    prepare_samples(page, sample)
+    disconnect(page)
+    open_sample(page, sample)
+
+    dialog = page.get_by_role("dialog", name="Record collection")
+    save = dialog.get_by_role("button", name="Save on this device", exact=True)
+    started = field(dialog, "Collection started at")
+    collected = field(dialog, "Collected at")
+    location = field(dialog, "Collection location")
+    start_choices = dialog.get_by_role("group", name="Collection start occurrence")
+    end_choices = dialog.get_by_role("group", name="Collected time occurrence")
+    first_start = start_choices.get_by_role("radio", name=re.compile(r"^First occurrence"))
+    second_start = start_choices.get_by_role("radio", name=re.compile(r"^Second occurrence"))
+    first_end = end_choices.get_by_role("radio", name=re.compile(r"^First occurrence"))
+    second_end = end_choices.get_by_role("radio", name=re.compile(r"^Second occurrence"))
+    saved_wall = "2024-11-03 01:30:00.123456"
+    saved_location = "Synthetic location at the gate"
+    pick(field(dialog, "Collection time zone"), "America/Los_Angeles")
+
+    # The start is still ambiguous. Either occurrence would be after the chosen end time.
+    started.fill("2024-11-03 01:45")
+    collected.fill(saved_wall)
+    first_end.check()
+    expect(start_choices.get_by_role("radio", checked=True)).to_have_count(0)
+    save_collection_on_device(dialog)
+
+    started.fill(saved_wall)
+    first_start.check()
+    location.fill(saved_location)
+    save_collection_on_device(dialog)
+
+    def reject_save(control, message):
+        save.click()
+        expect(dialog.get_by_text(message, exact=True)).to_be_visible()
+        expect(control).to_have_accessible_description(re.compile(re.escape(message)))
+        expect(control).to_have_attribute("aria-invalid", "true")
+        expect(control).to_be_focused()
+
+    future = "This time cannot be in the future according to this device’s clock."
+    unsaved_location = "Unsaved correction at the outfall"
+    location.fill(unsaved_location)
+    collected.clear()
+    second_start.check()
+    reject_save(started, future)
+    expect(started).to_have_value(saved_wall)
+    expect(collected).to_have_value("")
+    expect(second_start).to_be_checked()
+
+    first_start.check()
+    collected.fill(saved_wall)
+    second_end.check()
+    reject_save(collected, future)
+    expect(second_end).to_be_checked()
+
+    earlier_end = "2024-11-03 01:30:00.123455"
+    collected.fill(earlier_end)
+    first_end.check()
+    reject_save(started, "Start must not be after the end time.")
+    expect(started).to_have_value(saved_wall)
+    expect(collected).to_have_value(earlier_end)
+    expect(location).to_have_value(unsaved_location)
+    assert not FieldCollectionDelivery.objects.exists()
+
+    context = page.context
+    page.close()
+    context.set_offline(False)
+    reopened = context.new_page()
+    reopened.goto(reverse("field:device"))
+    saved = reopened.get_by_role("region", name="Saved collections")
+    saved.get_by_role("link", name=sample.client_sample_id, exact=True).click()
+    restored = reopened.get_by_role("dialog", name="Record collection")
+    expect(field(restored, "Collection started at")).to_have_value(saved_wall)
+    expect(field(restored, "Collected at")).to_have_value(saved_wall)
+    expect(field(restored, "Collection location")).to_have_value(saved_location)
+
+    # Delivery still uses the server's clock if the device clock now reads an earlier time.
+    reopened.clock.set_fixed_time(datetime(2024, 11, 3, 8, 0, tzinfo=UTC))
+    restored.get_by_role("button", name="Send saved collection", exact=True).click()
+    expect(reopened.get_by_text("Collection recorded.", exact=True)).to_be_visible()
+    sample.refresh_from_db()
+    saved_at = datetime(2024, 11, 3, 8, 30, 0, 123456, tzinfo=UTC)
+    assert sample.collection_started_at == sample.collected_at == saved_at
+    assert sample.collection_location == saved_location
+
+
 def test_deliver_two_saved_collections_from_the_same_draft(page: Page, demo: Lab, planned_samples):
     first, second = planned_samples[:2]
     # An older draft can have requested tests but no declared container rows.

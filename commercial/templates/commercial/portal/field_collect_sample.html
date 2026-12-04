@@ -52,6 +52,7 @@
        data-coc-reference="{{ sample.submission.coc_reference }}" data-saved-plan="{{ plan_json }}"
        data-matrix="{{ sample.get_matrix_display }}" data-source="{{ source }}"
        data-sample-type="{{ sample_type }}" data-collection-type="{{ collection_type }}"
+       {% if sample.collection_type == "composite" %}data-field-composite{% endif %}
        data-revision="{{ sample.submission.revision|unlocalize }}" data-bound="{{ form.is_bound|yesno:'true,false' }}"
        data-server-now="{{ field_server_now|unlocalize }}" data-verified-at="{{ field_verified_at|unlocalize }}"
        data-offline-until="{{ field_offline_until|unlocalize }}">

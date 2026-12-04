@@ -350,9 +350,23 @@ def test_recover_when_the_server_disagrees_with_a_saved_occurrence(
             "The selected occurrence no longer matches this local time.", exact=False
         )
     ).to_be_visible()
-    expect(field(dialog, "Collected at")).to_have_value("2025-01-15 08:45:37.123456")
+    collected = field(dialog, "Collected at")
+    expect(collected).to_have_value("2025-01-15 08:45:37.123456")
     expect(field(dialog, "Collection location")).to_have_value(location)
     assert not FieldCollectionDelivery.objects.exists()
+
+    # The corrected form omits the stale choice. Its site time is 456 microseconds ahead.
+    page.clock.set_fixed_time(datetime(2025, 1, 15, 16, 45, 37, 123000, tzinfo=UTC))
+    save = dialog.get_by_role("button", name="Save on this device", exact=True)
+    expect(save).to_be_enabled()
+    before = _saved_rows(page)
+    assert [row["fields"] for row in before] == [saved["fields"]]
+    save.click()
+    expect(
+        dialog.get_by_text("This time cannot be in the future according to this device’s clock.")
+    ).to_be_visible()
+    expect(collected).to_be_focused()
+    assert _saved_rows(page) == before
 
     with page.expect_request(
         lambda request: request.method == "POST" and request.url.endswith(collect_url)
