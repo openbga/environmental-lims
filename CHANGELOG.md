@@ -36,6 +36,10 @@ The same list is shown in the application under What's new.
 
 ### Medium impact
 
+- **Added:** Check collection times before saving on a field device (2026-12-04, Field work)
+
+  Samplers can catch a future collection time or a composite that ends before it starts while still at the site, even without a connection. Save on this device marks the time to correct and keeps the observations on the open form.
+
 - **Added:** Choose the UTC offset for a repeated field collection time while offline (2026-12-04, Submissions)
 
   When the site clock shows the same time twice, a sampler can choose which occurrence they observed before saving on the device. Composite samples keep separate choices for the start and end. The saved offsets appear on the local printout and are checked when the collection reaches the laboratory.

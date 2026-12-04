@@ -26,6 +26,7 @@
   const STORAGE_UNAVAILABLE = "Browser storage is unavailable. Check that this browser allows site storage.";
   const RECONNECT = "Your browser registration could not be verified. Sign in again and check your connection.";
   const STALE = "The draft changed after this collection was saved.";
+  const REVIEW_COLLECTION_TIMES = "Review the highlighted times to save this collection.";
   const PRINT_ACCESS_FAILED = "Could not verify access to the saved collection. Check your connection and try again.";
   const PRINT_DENIED = "This saved collection is unavailable for printing.";
   const PRINT_UNAVAILABLE = "Printing is unavailable here. Open the site in this browser’s full view and try again.";
@@ -637,15 +638,17 @@
     }
   }
 
-  function wallMilliseconds(value) {
+  function wallTime(value) {
     const match = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::(\d{2})(\.\d{1,6})?)?$/.exec(value.trim());
     if (!match) {
-      return NaN;
+      return;
     }
     const [, date, minute, second = "00", fraction = ""] = match;
     const iso = `${date}T${minute}:${second}`;
-    const millis = Date.parse(iso + fraction + "Z");
-    return Number.isFinite(millis) && new Date(millis).toISOString().startsWith(iso) ? millis : NaN;
+    const millis = Date.parse(iso + "Z");
+    if (Number.isFinite(millis) && new Date(millis).toISOString().startsWith(iso)) {
+      return { millis, fraction: fraction.slice(1).padEnd(6, "0") };
+    }
   }
 
   function offsetLabel(milliseconds) {
@@ -681,28 +684,29 @@
   }
 
   function localOccurrences(zone, wall) {
-    const local = wallMilliseconds(wall);
-    if (!zone || !Number.isFinite(local)) {
+    const local = wallTime(wall);
+    if (!zone || !local) {
       return [];
     }
+    const { millis, fraction } = local;
     try {
       const long = zoneFormatter(zone, "longOffset");
       const short = zoneFormatter(zone, "short");
       // Probe on both sides of a possible clock change, then keep only offsets that
       // actually map the candidate instant back to the entered local time.
-      const offsets = new Set([zoneOffset(long, local - DAY), zoneOffset(long, local + DAY)]);
+      const offsets = new Set([zoneOffset(long, millis - DAY), zoneOffset(long, millis + DAY)]);
       return Array.from(offsets).sort((a, b) => b - a).flatMap((offset) => {
-        const instant = local - offset;
+        const instant = millis - offset;
         if (zoneOffset(long, instant) !== offset) {
           return [];
         }
-        const fraction = wall.match(/\.(\d{1,6})$/)?.[1];
-        const suffix = Number(fraction) ? "." + fraction.padEnd(6, "0") : "";
+        const suffix = Number(fraction) ? "." + fraction : "";
         const iso = new Date(instant).toISOString().slice(0, 19) + suffix + "+00:00";
         const abbreviation = zoneName(short, instant);
         const label = (/^[A-Z]{2,6}$/.test(abbreviation) && abbreviation !== "UTC" ? abbreviation + ", " : "") +
           offsetLabel(offset);
-        return [{ iso, label, offset }];
+        const epochMicroseconds = BigInt(instant) * 1000n + BigInt(fraction);
+        return [{ iso, label, offset, epochMicroseconds }];
       });
     } catch (error) {
       // The server can still resolve the wall time if the browser cannot read the zone.
@@ -716,10 +720,14 @@
     const zoneFieldName = zone?.name;
     let previousZone = zone?.value;
     const clocks = Array.from(form.querySelectorAll("input[data-vr-date=datetime]"), (date) => {
-      const name = (date.vrDateField?.hidden.name || date.name) + "_occurrence";
+      const fieldName = date.vrDateField?.hidden.name || date.name;
+      const name = fieldName + "_occurrence";
       const field = date.closest(".vr-field");
+      const serverInvalid = date.getAttribute("aria-invalid") === "true";
+      const errorId = date.id + "_save_error";
       let group = form.elements.namedItem(name)?.[0]?.closest("fieldset");
       let retained;
+      let saveError;
       let key = root.dataset.bound === "true" ? currentKey() : "";
 
       function wall() {
@@ -764,7 +772,43 @@
       }
 
       return {
-        date, name,
+        date, name, fieldName,
+        instant(fields) {
+          const selected = fields[name];
+          // Django can display choices even when the browser's time zone rules differ.
+          if (!fields.time_zone || !fields[fieldName] || (group && !selected)) {
+            return;
+          }
+          const choices = localOccurrences(fields.time_zone, fields[fieldName]);
+          const choice = selected ? choices.find(({ iso }) => selected === fields.time_zone + " " + iso) :
+            choices.length === 1 ? choices[0] : undefined;
+          return choice?.epochMicroseconds;
+        },
+        setSaveError(message) {
+          if (!message && !saveError) {
+            return;
+          }
+          const descriptions = (date.getAttribute("aria-describedby") || "").split(/\s+/)
+            .filter((id) => id && id !== errorId);
+          if (message) {
+            if (!saveError) {
+              saveError = document.createElement("div");
+              saveError.className = "invalid-feedback vr-date-error";
+              saveError.id = errorId;
+              field.append(saveError);
+            }
+            saveError.textContent = message;
+            descriptions.push(errorId);
+            date.setAttribute("aria-invalid", "true");
+          } else {
+            saveError.remove();
+            saveError = undefined;
+            if (!serverInvalid && !date.vrDateField?.error.textContent) {
+              date.removeAttribute("aria-invalid");
+            }
+          }
+          date.setAttribute("aria-describedby", descriptions.join(" "));
+        },
         refresh(savedChoice, restoring = false) {
           const next = currentKey();
           if (key === next && !restoring) {
@@ -804,6 +848,32 @@
     refresh();
     return {
       refresh,
+      isTimeControl(control) {
+        return control === zone || clocks.some(({ date, name }) =>
+          control === date || control === date.vrDateField?.hidden || control.name === name);
+      },
+      clearSaveErrors() {
+        clocks.forEach((clock) => clock.setSaveError(""));
+      },
+      validateSave(fields) {
+        const instants = Object.fromEntries(clocks.map((clock) => [clock.fieldName, clock.instant(fields)]));
+        const { collection_started_at: start, collected_at: end } = instants;
+        const reversed = root.hasAttribute("data-field-composite") &&
+          start !== undefined && end !== undefined && start > end;
+        const now = BigInt(Date.now()) * 1000n;
+        let firstInvalid;
+        for (const clock of clocks) {
+          const instant = instants[clock.fieldName];
+          const message = instant !== undefined && instant > now ?
+            "This time cannot be in the future according to this device’s clock." :
+            reversed && clock.fieldName === "collection_started_at" ? "Start must not be after the end time." : "";
+          clock.setSaveError(message);
+          if (message) {
+            firstInvalid ||= clock.date;
+          }
+        }
+        return firstInvalid;
+      },
       restore(fields) {
         if (!Object.hasOwn(fields, "time_zone")) {
           zone?.removeAttribute("name"); // Older saves used the server's implicit site zone.
@@ -1207,8 +1277,23 @@
         update();
       },
     });
-    form.addEventListener("input", () => { edited = true; });
-    form.addEventListener("change", () => { edited = true; });
+    function clearSaveErrors() {
+      clocks.clearSaveErrors();
+      if (message === REVIEW_COLLECTION_TIMES) {
+        message = "";
+        update();
+      }
+    }
+
+    function noteEdit(event) {
+      edited = true;
+      if (clocks.isTimeControl(event.target)) {
+        clearSaveErrors();
+      }
+    }
+
+    form.addEventListener("input", noteEdit);
+    form.addEventListener("change", noteEdit);
 
     save.addEventListener("click", async () => {
       if (expired() || busy || revoked || unverified || preparedOnline === null || needsPlanCheck()) {
@@ -1221,6 +1306,13 @@
       if (current?.attempted && !sameFields(current.fields, fields)) {
         message = "Confirmation is pending. Reopen this form to retry with the saved details.";
         update();
+        return;
+      }
+      const invalidTime = clocks.validateSave(fields);
+      if (invalidTime) {
+        message = REVIEW_COLLECTION_TIMES;
+        update();
+        invalidTime.focus();
         return;
       }
       busy = true;
@@ -1332,6 +1424,7 @@
       if (event.defaultPrevented || resubmitting) {
         return;
       }
+      clearSaveErrors();
       clocks.refresh();
       if (!busy && !isOffline() && !revoked && !unverified && !conflicting && !current) {
         return; // The ordinary online workflow is independent of local storage.
