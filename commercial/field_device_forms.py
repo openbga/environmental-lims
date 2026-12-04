@@ -172,6 +172,7 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
         if self._legacy_zone:
             self.data = self.data.copy()
             self.data[zone_name] = default_zone
+            zone_field.widget.attrs["data-field-legacy-zone"] = ""
         selected = self["time_zone"].value()
         self.time_zone = (
             ZoneInfo(selected) if selected and zone_field.valid_value(selected) else None
@@ -186,10 +187,26 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
         else:
             del self.fields["collection_started_at"]
         for name in self._occurrence_labels.keys() & self.fields.keys():
-            self.fields[name].widget.attrs["data-vr-time-zone-field"] = zone_name
+            attrs = self.fields[name].widget.attrs
+            attrs["data-vr-time-zone-field"] = zone_name
+            if self.is_bound:
+                submitted = self.data.get(self.add_prefix(f"{name}_occurrence"))
+                if submitted:
+                    attrs["data-field-submitted-occurrence"] = submitted
         self._occurrences = {}
         if self.is_bound and self.time_zone is not None:
             self._add_occurrence_fields()
+
+    @property
+    def occurrence_template(self):
+        """The shared radio field markup used when the browser detects a repeated time."""
+        template = forms.Form()
+        template.fields["occurrence"] = forms.ChoiceField(
+            choices=[("first", "First occurrence"), ("second", "Second occurrence")],
+            widget=forms.RadioSelect,
+            help_text="This local time occurs twice. Select the actual occurrence.",
+        )
+        return template["occurrence"]
 
     def _add_occurrence_fields(self):
         for name, label in self._occurrence_labels.items():
@@ -257,7 +274,20 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
                     "The clock change skipped this local time. Enter the actual collection time.",
                 )
             elif len(occurrences) == 1:
-                data[name] = next(iter(occurrences.values()))
+                value, instant = next(iter(occurrences.items()))
+                submitted = self.data.get(self.add_prefix(f"{name}_occurrence"))
+                if (
+                    submitted
+                    and submitted != value
+                    and not (self._legacy_zone and submitted == instant.isoformat())
+                ):
+                    self.add_error(
+                        name,
+                        "The selected occurrence no longer matches this local time. "
+                        "Review the date, time and time zone.",
+                    )
+                else:
+                    data[name] = instant
             elif selected := data.pop(f"{name}_occurrence", None):
                 data[name] = occurrences[selected]
         if self._legacy_zone:

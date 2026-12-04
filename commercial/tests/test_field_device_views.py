@@ -827,6 +827,50 @@ def test_composite_collection_compares_the_two_chosen_instants(client, lab, sett
     assert planned.collected_at == datetime(2025, 11, 2, 6, 10, tzinfo=UTC)
 
 
+@pytest.mark.parametrize("corrected_choice", ["", "America/Los_Angeles 2025-01-15T16:45:00+00:00"])
+def test_collection_rejects_a_choice_that_disagrees_with_an_unambiguous_server_time(
+    client, lab, corrected_choice
+):
+    draft = _submission(lab["a"], "SUB-001", "COC-001")
+    planned = _sample(draft, "Grab-1")
+    planned.tests.add(lab["tests"]["lead"])
+    _register_browser(client, lab["a"]["user"])
+    path = _collection_form_path(planned)
+    delivery_id = uuid4()
+    data = _collection_entries(
+        draft,
+        delivery_id=str(delivery_id),
+        time_zone="America/Los_Angeles",
+        collected_at="2025-01-15T08:45",
+    )
+
+    response = client.post(
+        path, {**data, "collected_at_occurrence": "America/Los_Angeles 2025-01-15T15:45:00+00:00"}
+    )
+    form = response.context["form"]
+    assert response.status_code == 200
+    assert set(form.errors) == {"collected_at"}
+    assert (
+        "The selected occurrence no longer matches this local time."
+        in form.errors["collected_at"][0]
+    )
+    assert form["collected_at"].value() == data["collected_at"]
+    assert form["collector_name"].value() == data["collector_name"]
+    assert b'name="collected_at_occurrence"' not in response.content
+    planned.refresh_from_db()
+    assert planned.collected_at is None
+    assert not FieldCollectionDelivery.objects.exists()
+
+    corrected = {**data, "collected_at_occurrence": corrected_choice} if corrected_choice else data
+    assert client.post(path, corrected).status_code == 302
+    planned.refresh_from_db()
+    assert planned.collected_at == datetime(2025, 1, 15, 16, 45, tzinfo=UTC)
+    assert (
+        FieldCollectionDelivery.objects.get(delivery_id=delivery_id).event.after["time_zone"]
+        == data["time_zone"]
+    )
+
+
 def test_collection_refuses_a_nonexistent_local_time_and_keeps_the_entries(client, lab, settings):
     settings.TIME_ZONE = "America/Phoenix"
     draft = _submission(lab["a"], "SUB-001", "COC-001")
@@ -844,7 +888,8 @@ def test_collection_refuses_a_nonexistent_local_time_and_keeps_the_entries(clien
     form = response.context["form"]
     assert set(form.errors) == {"collection_started_at", "collected_at"}
     assert b"The clock change skipped this local time." in response.content
-    assert b"First occurrence" not in response.content
+    assert b'name="collection_started_at_occurrence"' not in response.content
+    assert b'name="collected_at_occurrence"' not in response.content
     assert form["collection_started_at"].value() == data["collection_started_at"]
     assert form["collected_at"].value() == data["collected_at"]
     assert form["collector_name"].value() == data["collector_name"]

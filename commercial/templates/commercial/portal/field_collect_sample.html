@@ -65,6 +65,7 @@
         <button type="button" class="btn btn-outline-secondary" data-field-save hidden>Save on this device</button>
       {% endfill %}
     {% endform_page %}
+    <template data-field-clock-options>{% field field=form.occurrence_template %}</template>
     {% include "commercial/portal/_field_print_sheet.html" only %}
   </div>
 {% else %}

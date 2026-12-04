@@ -137,12 +137,11 @@ def test_record_collection_on_the_existing_portal_draft(page: Page, demo: Lab, t
     field(dialog, "Collector").fill(collector)
     field(dialog, "Collection location").fill(location)
     record = dialog.get_by_role("button", name="Record collection", exact=True)
-    record.click()
     dialog.get_by_role("group", name="Collection start occurrence").get_by_role(
-        "radio", name="First occurrence (PDT, UTC-07:00)"
+        "radio", name=re.compile(r"First occurrence .*UTC-07:00")
     ).check()
     dialog.get_by_role("group", name="Collected time occurrence").get_by_role(
-        "radio", name="Second occurrence (PST, UTC-08:00)"
+        "radio", name=re.compile(r"Second occurrence .*UTC-08:00")
     ).check()
     record.click()
     expect(dialog).to_be_hidden()
@@ -530,9 +529,16 @@ def test_record_collection_with_server_delivery_id(page: Page, demo: Lab):
     expect(page.get_by_role("heading", name="Record collection", level=1)).to_be_visible()
     delivery_id = page.locator('input[type="hidden"][name="delivery_id"]').input_value()
     assert UUID(delivery_id).version == 4
-    collection_zone = "America/Phoenix"
+    collection_zone = "America/Los_Angeles"
     field(page, "Collection time zone").select_option(collection_zone)
-    field(page, "Collected at").fill("2025-01-15T08:45")
+    field(page, "Collected at").fill("2024-11-03T01:45")
+    occurrence = page.get_by_role("group", name="Collected time occurrence")
+    expect(occurrence).to_be_hidden()
+    page.get_by_role("button", name="Record collection", exact=True).click()
+    expect(page).to_have_url(re.compile(f"{re.escape(collect_url)}$"))
+    occurrence.get_by_role("radio", name="Second occurrence (PST, UTC-08:00)").check()
+    expect(page.locator('input[name="delivery_id"]')).to_have_value(delivery_id)
+    assert not FieldCollectionDelivery.objects.exists()
 
     with page.expect_request(
         lambda request: request.method == "POST" and request.url.endswith(collect_url)
@@ -544,6 +550,6 @@ def test_record_collection_with_server_delivery_id(page: Page, demo: Lab):
     expect(page).to_have_url(re.compile(f"{re.escape(planned_url)}$"))
     expect(page.get_by_text("Collection recorded.", exact=True)).to_be_visible()
     sample.refresh_from_db()
-    assert sample.collected_at == datetime(2025, 1, 15, 15, 45, tzinfo=UTC)
+    assert sample.collected_at == datetime(2024, 11, 3, 9, 45, tzinfo=UTC)
     delivery = FieldCollectionDelivery.objects.get(delivery_id=delivery_id)
     assert delivery.event.after["time_zone"] == collection_zone
