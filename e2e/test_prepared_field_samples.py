@@ -10,7 +10,11 @@ from django.core.management import call_command
 from django.urls import reverse
 from helpers import field, make_user, pick, sign_in, sign_out
 from playwright.sync_api import Page, expect
-from test_field_collection import open_planned_samples, save_collection_on_device
+from test_field_collection import (
+    open_planned_samples,
+    save_collection_on_device,
+    wait_for_local_collection_count,
+)
 
 from accounts.models import User
 from commercial import field_devices, submissions
@@ -24,6 +28,7 @@ pytestmark = pytest.mark.django_db(transaction=True)
 FIELD_NOTES = "Enter through the marked gate and call the site contact."
 PREPARE = "Prepare for offline use"
 UNPREPARED = "This sample was not prepared for offline use. Reconnect to open it."
+SKIPPED_TIME = "The clock change skipped this local time. Enter the actual collection time."
 
 
 @pytest.fixture
@@ -387,6 +392,213 @@ def test_refusing_invalid_offline_collection_times_preserves_the_prior_save(
     saved_at = datetime(2024, 11, 3, 8, 30, 0, 123456, tzinfo=UTC)
     assert sample.collection_started_at == sample.collected_at == saved_at
     assert sample.collection_location == saved_location
+
+
+@pytest.mark.parametrize(
+    "collection_type, label, zone, gap, before, after",
+    [
+        pytest.param(
+            "grab",
+            "Collected at",
+            "America/Los_Angeles",
+            "2024-03-10 02:30",
+            "2024-03-10 01:59",
+            "2024-03-10 03:00",
+            id="grab-hour-gap",
+        ),
+        pytest.param(
+            "composite",
+            "Collection started at",
+            "Australia/Lord_Howe",
+            "2024-10-06 02:15",
+            "2024-10-06 01:59",
+            "2024-10-06 02:30",
+            id="composite-start-half-hour-gap",
+        ),
+        pytest.param(
+            "composite",
+            "Collected at",
+            "Australia/Lord_Howe",
+            "2024-10-06 02:15",
+            "2024-10-06 01:59",
+            "2024-10-06 02:30",
+            id="composite-end-half-hour-gap",
+        ),
+    ],
+)
+def test_offline_save_requires_correcting_a_skipped_local_time(
+    page: Page, demo: Lab, planned_samples, collection_type, label, zone, gap, before, after
+):
+    sample = planned_samples[0]
+    sample.collection_type = collection_type
+    sample.save(update_fields=["collection_type"])
+    page.add_init_script("window.print = () => { document.body.dataset.printInvoked = 'yes'; }")
+    open_planned_samples(page, demo)
+    prepare_samples(page, sample)
+    disconnect(page)
+    open_sample(page, sample)
+
+    dialog = page.get_by_role("dialog", name="Record collection")
+    pick(field(dialog, "Collection time zone"), zone)
+    if collection_type == "composite":
+        field(dialog, "Collection started at").fill(before)
+    field(dialog, "Collected at").fill(after)
+    control = field(dialog, label)
+    control.fill(before)
+    location = field(dialog, "Collection location")
+    previous_location = "Synthetic location at the gate"
+    location.fill(previous_location)
+    save_collection_on_device(dialog)
+
+    new_location = "Synthetic location at the outfall"
+    location.fill(new_location)
+    control.fill(gap)
+    dialog.get_by_role("button", name="Save on this device", exact=True).click()
+    error = dialog.get_by_text(SKIPPED_TIME, exact=True)
+    expect(error).to_be_visible()
+    expect(control).to_have_accessible_description(re.compile(re.escape(SKIPPED_TIME)))
+    expect(control).to_have_attribute("aria-invalid", "true")
+    expect(control).to_be_focused()
+    expect(control).to_have_value(gap)
+    expect(location).to_have_value(new_location)
+
+    dialog.get_by_role("button", name="Print saved collection", exact=True).click()
+    expect(page.locator("body")).to_have_attribute("data-print-invoked", "yes")
+    page.emulate_media(media="print")
+    sheet = page.locator("[data-field-print-sheet]")
+    expect(sheet.get_by_text(previous_location, exact=True)).to_be_visible()
+    saved_time = sheet.locator("dl > div").filter(has=page.get_by_text(label, exact=True))
+    expect(saved_time.locator("dd")).to_have_text(before)
+    page.emulate_media(media="screen")
+    page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+
+    control.fill(after)
+    expect(error).to_be_hidden()
+    expect(control).not_to_have_attribute("aria-invalid", "true")
+    save_collection_on_device(dialog)
+    assert not FieldCollectionDelivery.objects.exists()
+    dialog.get_by_role("button", name="Close form", exact=True).click()
+    open_sample(page, sample)
+    expect(control).to_have_value(after)
+    expect(location).to_have_value(new_location)
+
+
+def test_offline_save_remains_available_when_the_browser_cannot_read_the_site_zone(
+    page: Page, demo: Lab, planned_samples
+):
+    sample = planned_samples[0]
+    page.add_init_script("""{
+        const original = Intl.DateTimeFormat;
+        Intl.DateTimeFormat = new Proxy(original, {
+            construct(target, [locales, options], newTarget) {
+                if (options?.timeZone === 'America/Los_Angeles') {
+                    throw new RangeError('Time zone unavailable on this device');
+                }
+                return Reflect.construct(target, [locales, options], newTarget);
+            }
+        });
+    }""")
+    open_planned_samples(page, demo)
+    prepare_samples(page, sample)
+    disconnect(page)
+    open_sample(page, sample)
+
+    dialog = page.get_by_role("dialog", name="Record collection")
+    pick(field(dialog, "Collection time zone"), "America/Los_Angeles")
+    wall = "2024-03-10 02:30"
+    collected = field(dialog, "Collected at")
+    collected.fill(wall)
+    save_collection_on_device(dialog)
+    expect(dialog.get_by_text(SKIPPED_TIME, exact=True)).to_be_hidden()
+    dialog.get_by_role("button", name="Close form", exact=True).click()
+    open_sample(page, sample)
+    expect(collected).to_have_value(wall)
+    assert not FieldCollectionDelivery.objects.exists()
+
+
+def test_offline_save_reuses_the_servers_skipped_time_error(page: Page, demo: Lab, planned_samples):
+    sample = planned_samples[0]
+    open_planned_samples(page, demo)
+    open_sample(page, sample)
+
+    dialog = page.get_by_role("dialog", name="Record collection")
+    pick(field(dialog, "Collection time zone"), "America/Los_Angeles")
+    collected = field(dialog, "Collected at")
+    collected.fill("2024-03-10 02:30")
+    dialog.get_by_role("button", name="Record collection", exact=True).click()
+    error = dialog.get_by_text(SKIPPED_TIME, exact=True)
+    expect(error).to_be_visible()
+
+    disconnect(page)
+    dialog.get_by_role("button", name="Save on this device", exact=True).click()
+    expect(error).to_have_count(1)
+    expect(collected).to_have_accessible_description(re.compile(re.escape(SKIPPED_TIME)))
+    expect(collected).to_be_focused()
+    expect(collected).to_have_value("2024-03-10 02:30")
+    wait_for_local_collection_count(page, 0)
+    assert not FieldCollectionDelivery.objects.exists()
+
+    collected.fill("2024-03-10 03:00")
+    save_collection_on_device(dialog)
+    wait_for_local_collection_count(page, 1)
+
+
+def test_server_occurrence_can_be_saved_and_recovered_with_different_browser_zone_rules(
+    page: Page, demo: Lab, planned_samples
+):
+    sample = planned_samples[0]
+    # The same wall time repeats in Casablanca under the server's rules and is skipped
+    # in Los Angeles. Give this browser the latter rules for the selected site.
+    page.context.add_init_script("""{
+        const original = Intl.DateTimeFormat;
+        Intl.DateTimeFormat = new Proxy(original, {
+            construct(target, [locales, options], newTarget) {
+                if (options?.timeZone === 'Africa/Casablanca') {
+                    options = {...options, timeZone: 'America/Los_Angeles'};
+                }
+                return Reflect.construct(target, [locales, options], newTarget);
+            }
+        });
+    }""")
+    open_planned_samples(page, demo)
+    open_sample(page, sample)
+
+    dialog = page.get_by_role("dialog", name="Record collection")
+    zone = "Africa/Casablanca"
+    wall = "2024-03-10 02:30"
+    pick(field(dialog, "Collection time zone"), zone)
+    field(dialog, "Collected at").fill(wall)
+    occurrences = dialog.get_by_role("group", name="Collected time occurrence")
+    expect(occurrences).to_be_hidden()
+    dialog.get_by_role("button", name="Record collection", exact=True).click()
+    second = occurrences.get_by_role("radio", name=re.compile(r"Second occurrence .*UTC\+00:00"))
+    expect(second).to_be_visible()
+    disconnect(page)
+    save_collection_on_device(dialog)
+    expect(second).not_to_be_checked()
+    second.check()
+    save_collection_on_device(dialog)
+    expect(dialog.get_by_role("button", name="Save on this device", exact=True)).to_be_enabled()
+    expect(second).to_be_checked()
+
+    context = page.context
+    page.close()
+    context.set_offline(False)
+    reopened = context.new_page()
+    reopened.goto(reverse("field:device"))
+    reopened.get_by_role("region", name="Saved collections").get_by_role(
+        "link", name=sample.client_sample_id, exact=True
+    ).click()
+    restored = reopened.get_by_role("dialog", name="Record collection")
+    expect(field(restored, "Collected at")).to_have_value(wall)
+    location = "Synthetic location after recovering a saved occurrence"
+    field(restored, "Collection location").fill(location)
+    save_collection_on_device(restored)
+    restored.get_by_role("button", name="Send saved collection", exact=True).click()
+    expect(reopened.get_by_text("Collection recorded.", exact=True)).to_be_visible()
+    sample.refresh_from_db()
+    assert sample.collected_at == datetime(2024, 3, 10, 2, 30, tzinfo=UTC)
+    assert sample.collection_location == location
 
 
 def test_deliver_two_saved_collections_from_the_same_draft(page: Page, demo: Lab, planned_samples):
