@@ -1,5 +1,5 @@
 {% extends "layouts/portal.html" %}
-{% load ui %}
+{% load static ui %}
 {% block breadcrumbs %}{% url 'client_commercial:submission-list' as list_url %}{% breadcrumbs section="Submissions" section_url=list_url current="Field device" %}{% endblock %}
 {% block page_intro %}<p class="vr-page-intro vr-field-install-hint">For quick access, add Field work to your home screen from your browser’s Share or install menu.</p>{% endblock %}
 {% block page_meta %}{% page_meta %}
@@ -34,6 +34,13 @@
     {% endfill %}
     {% if not device.revoked_at %}
       {% include "commercial/portal/_field_saved_collections.html" with field_scope=field_scope field_collection_check_url=field_collection_check_url csrf_token=csrf_token only %}
+      <div data-field-storage hidden>
+        {% panel title="Browser storage" %}
+          <p role="status" tabindex="-1">Checking browser storage…</p>
+          <p class="vr-muted">Persistent storage helps this browser keep unsent collections when space runs low. Clearing site data still erases local copies.</p>
+          <button type="button" class="btn btn-outline-secondary" hidden>Request persistent storage</button>
+        {% endpanel %}
+      </div>
     {% endif %}
   {% endrecord_layout %}
 {% else %}
@@ -42,4 +49,7 @@
     {% form_page form=form submit_label="Register this browser" %}{% endform_page %}
   {% endpanel %}
 {% endif %}
+{% endblock %}
+{% block extra_js %}{{ block.super }}
+  {% if device and not device.revoked_at %}<script src="{% static 'js/field-storage.js' %}" defer></script>{% endif %}
 {% endblock %}

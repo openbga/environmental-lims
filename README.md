@@ -75,7 +75,9 @@ records; it does not certify compliance or accreditation.
   From Submissions, a signed-in client can register a field browser by name. Intake staff can
   find that registration and revoke it with a reason when a device is lost or taken out of use.
   From Field device, samplers can add Field work to their home screen. Open it while connected
-  and check the browser registration before preparing samples for the visit.
+  and check the browser registration before preparing samples for the visit. On Field device,
+  samplers can ask the browser to keep saved observations when storage space runs low.
+  The page shows whether the browser granted persistent storage.
   While online, a registered sampler can open Planned samples and record the collector, location
   and local collection time on a sample in their client’s draft. They choose the site’s time zone
   and can check the matrix, source, field designation and grab or composite collection type
