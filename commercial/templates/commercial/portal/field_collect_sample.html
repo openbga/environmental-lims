@@ -43,6 +43,14 @@
       </table>
     </div>
   {% else %}<p class="vr-muted">No containers declared.</p>{% endif %}
+  <section>
+    <h3 class="h5">Shipment declarations</h3>
+    <dl class="vr-facts">
+      {% fact label="Planned carrier / tracking" value=plan.shipment.carrier empty="Not stated" class="vr-preserve-space" %}
+      {% fact label="Declared coolers / packages" value=plan.shipment.cooler_count empty="Not stated" %}
+      {% fact label="Declared custody seal numbers" value=plan.shipment.declared_seal_numbers empty="Not stated" wide=True class="vr-preserve-space" %}
+    </dl>
+  </section>
 {% endpanel %}
 {% if plan.tests or form.is_bound %}
   <div data-field-collection data-scope="{{ field_scope }}"

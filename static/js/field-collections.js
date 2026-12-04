@@ -919,6 +919,49 @@
     return choice ? savedOffset(choice, fields[name] || "", fields.time_zone) : "Not selected";
   }
 
+  function fitHandoverDeclarations(handover) {
+    // Measure the whole handover to leave room for the handwritten details.
+    const measure = handover.cloneNode(true);
+    measure.classList.add("vr-field-print-measure");
+    document.body.append(measure);
+    const declarations = ["declared_seal_numbers", "carrier"].map((name) => {
+      const selector = `[data-field-print-shipment-value="${name}"]`;
+      const value = measure.querySelector(selector);
+      return { selector, value, height: value.closest("div").offsetHeight };
+    }).sort((first, second) => second.height - first.height);
+    for (const { selector, value } of declarations) {
+      const height = measure.scrollHeight;
+      if (height <= measure.clientHeight) {
+        break;
+      }
+      const reference = "See Shipment declarations on the matching saved field collection.";
+      const declaration = value.textContent;
+      value.textContent = reference;
+      if (measure.scrollHeight < height) {
+        handover.querySelector(selector).textContent = reference;
+      } else {
+        value.textContent = declaration;
+      }
+    }
+    measure.remove();
+  }
+
+  function printSavedShipment(sheet, shipment) {
+    if (!shipment) {
+      return;
+    }
+    for (const template of sheet.querySelectorAll("[data-field-print-shipment-template]")) {
+      const facts = template.content.firstElementChild.cloneNode(true);
+      for (const target of facts.querySelectorAll("[data-field-print-shipment-value]")) {
+        const value = shipment[target.dataset.fieldPrintShipmentValue];
+        target.textContent = value?.toString().trim() ? value : "Not stated";
+      }
+      template.parentElement.querySelector("[data-field-print-shipment-missing]").remove();
+      template.replaceWith(facts);
+    }
+    fitHandoverDeclarations(sheet.querySelector("[data-field-print-handover]"));
+  }
+
   function printSavedPlan(sheet, plan) {
     const template = sheet.querySelector("[data-field-print-plan]");
     if (!template || !plan) {
@@ -1003,12 +1046,14 @@
       const value = content[name];
       target.textContent = value?.trim() ? value : "Not saved";
     });
-    printSavedPlan(sheet, row.identity?.plan);
+    const plan = row.identity?.plan;
+    document.querySelector("body > [data-field-print-sheet]")?.remove();
+    printSavedShipment(sheet, plan?.shipment);
+    printSavedPlan(sheet, plan);
     const cleanup = () => {
       sheet.remove();
       restoreFocus();
     };
-    document.querySelector("body > [data-field-print-sheet]")?.remove();
     document.body.append(sheet);
     window.addEventListener("afterprint", cleanup, { once: true });
     try {
