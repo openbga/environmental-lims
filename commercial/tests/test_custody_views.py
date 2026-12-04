@@ -31,6 +31,116 @@ def render_sheet(monkeypatch):
     return render
 
 
+def test_draft_worksheet_uses_only_current_editable_revision(client, lab, monkeypatch):
+    sub = draft(lab, declared_seal_numbers="SEAL-0017")
+    colleague = make_user("field_colleague", client=lab["a"]["client"])
+    client.force_login(colleague)
+    render = Mock(return_value=b"%PDF-draft")
+    monkeypatch.setattr(custody_pdf, "render_draft_worksheet", render)
+
+    def worksheet_url():
+        return reverse("client_commercial:submission-draft-worksheet", args=[sub.pk, current(sub)])
+
+    empty = worksheet_url()
+    assert client.get(empty).status_code == 404
+    sample = add_sample(lab, sub)
+    stale = client.get(empty)
+    assert stale.status_code == 409
+    assert b"Reload the submission" in stale.content
+    render.assert_not_called()
+
+    url = worksheet_url()
+    revision = current(sub)
+    events = AuditEvent.objects.count()
+    response = client.get(url)
+    assert response.content == b"%PDF-draft"
+    assert response["Content-Disposition"] == (
+        f'attachment; filename="{sub.number}-draft-r{revision}-field-worksheet.pdf"'
+    )
+    assert response["Cache-Control"] == "private, no-store"
+    data = render.call_args.args[0]
+    assert render.call_args.kwargs == {"revision": revision}
+    assert data["samples"][0]["client_sample_id"] == sample.client_sample_id
+    assert data["declared_seal_numbers"] == "SEAL-0017"
+    assert current(sub) == revision
+    assert AuditEvent.objects.count() == events
+    assert not sub.snapshots.exists() and not CustodySheetFile.objects.exists()
+
+    submit(lab, sub)
+    assert client.get(url).status_code == 404
+    render.assert_called_once()
+
+
+@pytest.mark.parametrize("budget", ["note_bytes", "manifest_items"])
+def test_draft_print_limits_apply_before_loading_notes_and_manifest(
+    client, lab, monkeypatch, budget
+):
+    sub = draft(lab)
+    sub.special_instructions = "é"
+    sub.save(update_fields=["special_instructions"])
+    add_sample(lab, sub, field_notes="é")
+    if budget == "note_bytes":
+        monkeypatch.setattr(custody_pdf, "MAX_NOTE_BYTES", 3)
+    else:
+        monkeypatch.setattr(custody_pdf, "MAX_MANIFEST_ITEMS", 1)
+    read = Mock(side_effect=AssertionError("Oversized worksheet loaded"))
+    monkeypatch.setattr(submissions, "declaration_data", read)
+    client.force_login(lab["a"]["user"])
+    url = reverse("client_commercial:submission-draft-worksheet", args=[sub.pk, current(sub)])
+    response = client.get(url)
+    assert response.status_code == 422
+    assert response.content.decode() == custody_pdf.TOO_LARGE
+    read.assert_not_called()
+
+
+def test_failed_draft_print_can_be_retried_without_changing_the_shipment(client, lab, monkeypatch):
+    sub = draft(lab)
+    add_sample(lab, sub)
+    revision = current(sub)
+    url = reverse("client_commercial:submission-draft-worksheet", args=[sub.pk, revision])
+    client.force_login(lab["a"]["user"])
+    events = AuditEvent.objects.count()
+    monkeypatch.setattr(
+        custody_pdf,
+        "render_draft_worksheet",
+        Mock(
+            side_effect=[
+                custody_pdf.CustodySheetTooLarge(),
+                custody_pdf.CustodySheetRenderError(),
+                b"%PDF-draft",
+            ]
+        ),
+    )
+    for status, message in ((422, custody_pdf.TOO_LARGE), (503, custody_pdf.RENDER_FAILED)):
+        response = client.get(url)
+        assert response.status_code == status
+        assert response.content.decode() == message
+        assert response["Cache-Control"] == "private, no-store"
+        assert response["X-Content-Type-Options"] == "nosniff"
+        assert "Content-Disposition" not in response
+
+    assert client.get(url).content == b"%PDF-draft"
+    assert current(sub) == revision
+    assert not sub.snapshots.exists() and not CustodySheetFile.objects.exists()
+    assert AuditEvent.objects.count() == events
+
+
+def test_draft_worksheet_checks_client_and_method_before_rendering(client, lab, monkeypatch):
+    sub = draft(lab)
+    add_sample(lab, sub)
+    url = reverse("client_commercial:submission-draft-worksheet", args=[sub.pk, current(sub)])
+    render = Mock()
+    monkeypatch.setattr(custody_pdf, "render_draft_worksheet", render)
+    assert client.get(url).status_code == 302
+    for user, status in ((lab["b"]["user"], 404), (lab["custodian"], 403)):
+        client.force_login(user)
+        assert client.get(url).status_code == status
+        assert client.head(url).status_code == status
+    client.force_login(lab["a"]["user"])
+    assert client.post(url).status_code == 405
+    render.assert_not_called()
+
+
 def test_only_intake_staff_and_owning_client_can_download(client, lab, render_sheet):
     sub = draft(lab)
     add_sample(lab, sub)

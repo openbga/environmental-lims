@@ -35,11 +35,11 @@
       ]
     },
     {
-      "title": "Print a custody sheet for the field",
+      "title": "Print paperwork for the field",
       "steps": [
-        "Under Submitted versions, find the version that will accompany the shipment.",
-        "Select [[Download paper custody sheet]] and print the PDF. Future downloads of this version use the same saved copy.",
-        "Enter the actual collection details and sign each handover on paper."
+        "For a draft or returned shipment with samples, select [[Download draft field worksheet]] in Samples. Check the draft revision printed on each page.",
+        "For a submitted version, select [[Download paper custody sheet]] in its row under Submitted versions. Later downloads of that version use the same saved PDF.",
+        "Print the PDF to enter actual collection details and sign handovers on paper."
       ]
     }
   ],
@@ -155,6 +155,10 @@
         {
           "label": "Lab status",
           "description": "Received as plus laboratory sample ID after physical receipt; Expected for an accepted unreceived sample; otherwise a dash. This is receipt status, not analysis or report status."
+        },
+        {
+          "label": "Download draft field worksheet",
+          "description": "Print all samples on the displayed draft revision, including their tests, containers, shipment details and space for collection and handover signatures. This action is available on a draft or returned shipment with at least one sample. Add a sample to enable the download on an empty shipment. If the shipment changes before download, reload it and review the latest details. If printing temporarily fails, try again. Contact the laboratory if the shipment is too large for one PDF. Your entries on paper stay on paper, and you can continue editing the shipment."
         }
       ]
     },
@@ -238,6 +242,7 @@
     "commercial/field_devices.py",
     "commercial/custody_views.py",
     "commercial/custody_pdf.py",
-    "commercial/templates/commercial/pdf/custody_sheet.html"
+    "commercial/templates/commercial/pdf/custody_sheet.html",
+    "commercial/tests/test_custody_views.py"
   ]
 }

@@ -13,6 +13,11 @@ urlpatterns = [
     path("submissions/new/", views.submission_create, name="submission-create"),
     path("submissions/<int:pk>/", views.submission_detail, name="submission-detail"),
     path(
+        "submissions/<int:pk>/draft/<int:revision>/field-worksheet.pdf",
+        custody_views.draft_worksheet,
+        name="submission-draft-worksheet",
+    ),
+    path(
         "submissions/<int:pk>/versions/<int:number>/custody-sheet.pdf",
         custody_views.client_download,
         name="submission-custody-sheet",

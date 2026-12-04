@@ -692,6 +692,12 @@ download. Files downloaded before this feature may have used an earlier layout. 
 leaves the electronic declaration, receipt and custody history unchanged. Delivery of a signed
 electronic field record remains planned.
 
+As of 2026-12-04, a client can print a field worksheet for all samples on a draft or
+returned shipment before submitting it. Every page identifies the shipment and its
+editable revision, including the paper handover page. If the shipment changes before
+download, the sampler reloads the submission to get the current worksheet. Printing
+keeps the draft editable. Handwritten entries stay on paper.
+
 For accepted portal submissions, the custodian records a reason when receipt changes a supplied
 sample ID, matrix, sample source or type, collection type, collection start or end time, collector
 or location. Staff can read the original and received values against the accepted version in the

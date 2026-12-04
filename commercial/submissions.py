@@ -339,7 +339,8 @@ def _field_collection_zone(sample, details):
     return ZoneInfo(zone_key)
 
 
-def _snapshot_data(submission):
+def declaration_data(submission):
+    """Read the shipment and its sample declarations while the caller holds its row lock."""
     lab_zone = timezone.get_current_timezone()
 
     def when(value, site_zone):
@@ -451,7 +452,7 @@ def submit_submission(*, actor, submission_id, expected_revision):
         number=number,
         submitted_at=now,
         submitted_by=actor,
-        data=_snapshot_data(submission),
+        data=declaration_data(submission),
     )
     before = _state(submission)
     # Revision tracks content, which a submit does not change; a retried request therefore still

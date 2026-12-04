@@ -72,6 +72,8 @@ records; it does not certify compliance or accreditation.
   The sheet includes any shipment seal numbers the client declared for that version. Intake staff see
   the accepted numbers beside the seal condition they record when the shipment arrives.
   Samplers can take the sheet into the field to record collection details and sign container handovers.
+  Before submitting, clients can download a draft field worksheet from the Samples panel of any
+  draft or returned shipment with samples. Every page identifies the revision they printed.
   From Submissions, a signed-in client can register a field browser by name. Intake staff can
   find that registration and revoke it with a reason when a device is lost or taken out of use.
   From Field device, samplers can add Field work to their home screen. Open it while connected

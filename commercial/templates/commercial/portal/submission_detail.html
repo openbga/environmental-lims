@@ -44,6 +44,14 @@ Clients can edit draft and returned submissions.
     </dl>
 {% endpanel %}
 {% panel title="Samples" heading_id="samples-heading" count=samples|length table=True flush=True class="mb-3" %}
+  {% fill actions %}
+    {% if editable %}
+      {% if samples %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'client_commercial:submission-draft-worksheet' submission.pk submission.revision %}">Download draft field worksheet</a>
+      {% else %}<button type="button" class="btn btn-outline-secondary btn-sm" disabled aria-describedby="worksheet-empty">Download draft field worksheet</button>
+        <span class="small vr-muted" id="worksheet-empty">Add a sample to download the worksheet.</span>
+      {% endif %}
+    {% endif %}
+  {% endfill %}
   {% if samples %}
   <div class="vr-table-wrap">
     <table class="table table-hover vr-table">

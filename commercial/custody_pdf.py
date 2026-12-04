@@ -1,4 +1,4 @@
-"""A paper chain of custody for one frozen client submission version."""
+"""Printable field worksheets and frozen paper custody sheets."""
 
 import hashlib
 import json
@@ -18,12 +18,10 @@ MAX_NOTE_BREAKS = 2000
 MAX_PDF_BYTES = 10 * 1024 * 1024
 
 TOO_LARGE = (
-    "This declaration is too large to print as one custody sheet. "
+    "This shipment is too large to print in one PDF. "
     "Contact the laboratory to arrange a paper chain of custody."
 )
-RENDER_FAILED = (
-    "The paper custody sheet could not be generated. Try again or contact the laboratory."
-)
+RENDER_FAILED = "The PDF could not be generated. Try again or contact the laboratory."
 INTEGRITY_FAILED = "This paper custody sheet failed its integrity check. Contact the laboratory."
 
 
@@ -73,10 +71,8 @@ def _check_bounds(data):
             raise CustodySheetTooLarge(TOO_LARGE)
 
 
-def render_document(snapshot):
-    """Lay out the declaration and blank handwriting fields without loading live records."""
+def _render_document(data, *, version=None, submitted_at=None, revision=None):
     try:
-        data = snapshot.data
         _check_bounds(data)
         from weasyprint import CSS, HTML
         from weasyprint.urls import URLFetcher
@@ -90,13 +86,21 @@ def render_document(snapshot):
             }
             for sample in data["samples"]
         ]
+        draft = revision is not None
+        coc_reference = data.get("coc_reference", "")
         html = render_to_string(
             TEMPLATE,
             {
                 "declaration": data,
+                "coc_reference": (coc_reference or "Not entered") if draft else coc_reference,
                 "samples": samples,
-                "version": snapshot.number,
-                "submitted_at": snapshot.submitted_at.astimezone(UTC).isoformat(" ", "seconds"),
+                "version": version,
+                "submitted_at": submitted_at.astimezone(UTC).isoformat(" ", "seconds")
+                if submitted_at is not None
+                else None,
+                "draft": draft,
+                "revision": revision,
+                "title": "Draft field worksheet" if draft else "Paper chain of custody",
                 "transfers": range(1, 3),
             },
         )
@@ -109,9 +113,14 @@ def render_document(snapshot):
         raise CustodySheetRenderError(RENDER_FAILED) from exc
 
 
-def render_custody_sheet(snapshot) -> bytes:
-    """Render one explicitly selected SubmissionSnapshot as a US Letter PDF."""
-    document = render_document(snapshot)
+def render_document(snapshot):
+    """Lay out the frozen declaration and blank handwriting fields."""
+    return _render_document(
+        snapshot.data, version=snapshot.number, submitted_at=snapshot.submitted_at
+    )
+
+
+def _write_pdf(document) -> bytes:
     try:
         pdf = document.write_pdf()
     except Exception as exc:
@@ -121,6 +130,16 @@ def render_custody_sheet(snapshot) -> bytes:
     if len(pdf) > MAX_PDF_BYTES:
         raise CustodySheetTooLarge(TOO_LARGE)
     return pdf
+
+
+def render_custody_sheet(snapshot) -> bytes:
+    """Render one explicitly selected SubmissionSnapshot as a US Letter PDF."""
+    return _write_pdf(render_document(snapshot))
+
+
+def render_draft_worksheet(data, *, revision) -> bytes:
+    """Render draft declaration data as a US Letter worksheet for handwriting."""
+    return _write_pdf(_render_document(data, revision=revision))
 
 
 def custody_sheet_bytes(snapshot, *, persist: bool) -> bytes:
