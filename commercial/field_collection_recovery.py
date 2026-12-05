@@ -24,6 +24,7 @@ _COLLECTION_FIELDS = {
 }
 _MAX_ENTRIES = 50
 _MAX_BODY_BYTES = 128 * 1024
+_ENTRY_METADATA = {"submission_id", "sample_id", "delivery_id", "expected_revision"}
 
 
 def _positive_integer(value):
@@ -34,7 +35,7 @@ def _positive_integer(value):
     return value
 
 
-def parse_entries(body):
+def parse_status_request(body):
     if len(body) > _MAX_BODY_BYTES:
         raise ValueError
     payload = json.loads(body)
@@ -63,7 +64,12 @@ def parse_entries(body):
                 "fields": fields,
             }
         )
-    return parsed
+    clock_check = (
+        payload.get("clock_check") is True
+        and len(entries) == 1
+        and entries[0].keys() == _ENTRY_METADATA
+    )
+    return parsed, clock_check
 
 
 def _receipt_matches(receipt, submission, sample_id, expected_revision, fields):

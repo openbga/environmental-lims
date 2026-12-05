@@ -69,6 +69,20 @@
       <button type="button" class="btn btn-outline-secondary mb-3" data-field-print hidden>{% icon name="printer" %}Print saved collection</button>
     </div>
     {% form_page form=form cancel_url=cancel_url submit_label="Record collection" no_submit=plan.tests|yesno:",True" note="Enter the local date and time at the sampling site." %}
+      <fieldset class="vr-form-section">
+        {% for field in form.visible_fields %}{{ field.as_field_group }}{% endfor %}
+        {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+      </fieldset>
+      {% if plan.tests and form.collection_clock_check %}
+        <fieldset class="vr-form-section" data-field-collection-clock hidden>
+          <legend>Device clock check (optional)</legend>
+          <div role="status">
+            <p data-field-collection-clock-status>Compare this device’s clock with the laboratory server while connected.</p>
+            <p data-field-collection-clock-reading hidden></p>
+          </div>
+          <button type="button" class="btn btn-outline-secondary" data-field-collection-clock-check>Check device clock</button>
+        </fieldset>
+      {% endif %}
       {% fill actions %}
         <button type="button" class="btn btn-outline-danger order-first me-auto" data-field-discard hidden>Discard saved collection</button>
         <button type="button" class="btn btn-outline-secondary" data-field-save hidden>Save on this device</button>

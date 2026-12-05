@@ -32,6 +32,11 @@
   const PRINT_UNAVAILABLE = "Printing is unavailable here. Open the site in this browser’s full view and try again.";
   const PRINT_FAILED = "Could not print the saved collection. Check your browser settings and try again.";
   const CONNECTION_TIMEOUT = 8000;
+  const CLOCK_OFFLINE = "Reconnect to check the device clock.";
+  const CLOCK_FAILED = "Could not check the device clock. Check your connection and try again.";
+  const CLOCK_INCONSISTENT = "The device clock changed or its timers were too imprecise during the check. Try again.";
+  const CLOCK_CHECKING = "Checking the device clock…";
+  const CLOCK_UNSUPPORTED = "This browser cannot check the device clock.";
   const PREPARATION_EXPIRED = "Offline access has expired. Sign in again and prepare the samples again.";
   const PREPARATION_UNVERIFIED = "This browser registration could not be verified. Sign in again and reload Planned samples.";
   const PREPARATION_REVOKED = "This browser registration was revoked. Contact the laboratory.";
@@ -147,12 +152,12 @@
     return state === REVOKED ? revoke(scope).catch(() => {}) : reportDenial(scope, UNVERIFIED);
   }
 
-  async function readRegistration(root, csrf, entries, signal) {
+  async function readRegistration(root, csrf, entries, signal, clockCheck = false) {
     const { scope, collectionCheckUrl } = root.dataset;
     const response = await fetch(collectionCheckUrl, {
       method: "POST", credentials: "same-origin", redirect: "manual", cache: "no-store", signal,
       headers: { "Content-Type": "application/json", "X-CSRFToken": csrf, [SCOPE_HEADER]: scope },
-      body: JSON.stringify({ entries }),
+      body: JSON.stringify({ entries, ...(clockCheck ? { clock_check: true } : {}) }),
     });
     if (response.type === "opaqueredirect" || response.status === 401 || response.status === 403) {
       const result = await response.json().catch(() => null);
@@ -176,16 +181,30 @@
     return result.entries || result;
   }
 
+  function supportsClockCheck() {
+    return typeof window.performance?.now === "function" && typeof window.AbortController === "function" &&
+      typeof window.fetch === "function";
+  }
+
+  async function measureDeviceClock(root, csrf, signal, entry) {
+    const started = performance.now();
+    const sent_ms = Date.now();
+    const registration = await readRegistration(root, csrf, entry ? [entry] : [], signal, Boolean(entry));
+    const received_ms = Date.now();
+    const elapsed_ms = Math.ceil(performance.now() - started);
+    return { registration, sent_ms, received_ms, elapsed_ms };
+  }
+
   function clockReading(server, sent, received, elapsed) {
     // Privacy settings can round browser timers to 100 ms (or more). Allow for
     // that common resolution in the estimate and reject inconsistent readings.
     const roundingAllowance = 100;
     if (!Number.isSafeInteger(server) || !Number.isSafeInteger(sent) || !Number.isSafeInteger(received) ||
-        !Number.isFinite(elapsed) || elapsed < 0 || elapsed > CONNECTION_TIMEOUT) {
+        !Number.isSafeInteger(elapsed) || elapsed < 0 || elapsed > CONNECTION_TIMEOUT) {
       throw new Error("Clock reading unavailable");
     }
     if (received < sent || Math.abs(received - sent - elapsed) > roundingAllowance) {
-      return "The device clock changed or its timers were too imprecise during the check. Try again.";
+      return null;
     }
 
     // The server took its one reading between dispatch and receipt. Widen both
@@ -202,7 +221,7 @@
       difference = `The estimated clock readings overlap. This device could be up to ${ms(Math.abs(low))} ms behind or ${ms(high)} ms ahead of the laboratory server.`;
     }
     const checkedAt = new Date(server).toISOString().replace("T", " ").replace("Z", " UTC");
-    const roundTrip = elapsed ? `Round trip about ${ms(Math.ceil(elapsed))} ms.` : "Round trip below the timer’s resolution.";
+    const roundTrip = elapsed ? `Round trip about ${ms(elapsed)} ms.` : "Round trip below the timer’s resolution.";
     return `${difference} ${roundTrip} Checked at ${checkedAt}.`;
   }
 
@@ -211,8 +230,6 @@
     const status = root.querySelector("[role=status]");
     const ready = status.textContent;
     const csrf = root.querySelector("[name=csrfmiddlewaretoken]").value;
-    const offline = "Reconnect to check the device clock.";
-    const failed = "Could not check the device clock. Check your connection and try again.";
     let request;
     let revoked = false;
     root.hidden = false;
@@ -220,13 +237,12 @@
     function reset(message = ready) {
       request?.abort();
       request = null;
-      status.textContent = revoked ? PREPARATION_REVOKED : navigator.onLine ? message : offline;
+      status.textContent = revoked ? PREPARATION_REVOKED : navigator.onLine ? message : CLOCK_OFFLINE;
       button.setAttribute("aria-disabled", revoked || !navigator.onLine ? "true" : "false");
     }
 
-    if (typeof window.performance?.now !== "function" || typeof window.AbortController !== "function" ||
-        typeof window.fetch !== "function") {
-      status.textContent = "This browser cannot check the device clock.";
+    if (!supportsClockCheck()) {
+      status.textContent = CLOCK_UNSUPPORTED;
       button.hidden = true;
       return;
     }
@@ -236,19 +252,15 @@
       const current = new AbortController();
       request = current;
       button.setAttribute("aria-disabled", "true");
-      status.textContent = "Checking the device clock…";
+      status.textContent = CLOCK_CHECKING;
       const timeout = setTimeout(() => current.abort(), CONNECTION_TIMEOUT);
       try {
-        const start = performance.now();
-        const sent = Date.now();
-        const result = await readRegistration(root, csrf, [], current.signal);
-        const received = Date.now();
-        const elapsed = performance.now() - start;
+        const { registration, sent_ms, received_ms, elapsed_ms } = await measureDeviceClock(root, csrf, current.signal);
         if (request === current) {
-          status.textContent = clockReading(result.server_now, sent, received, elapsed);
+          status.textContent = clockReading(registration.server_now, sent_ms, received_ms, elapsed_ms) || CLOCK_INCONSISTENT;
         }
       } catch {
-        if (request === current) status.textContent = failed;
+        if (request === current) status.textContent = CLOCK_FAILED;
       } finally {
         clearTimeout(timeout);
         if (request === current) {
@@ -1012,10 +1024,10 @@
     };
   }
 
-  function rowFor(entryKey, fields, attempted, identity, optionalFields) {
+  function rowFor(entryKey, fields, attempted, identity, optionalFields, clockCheck) {
     const [scope, submission_id, sample_id] = entryKey;
     return {
-      scope, submission_id, sample_id, fields, attempted, identity, optionalFields,
+      scope, submission_id, sample_id, fields, attempted, identity, optionalFields, clockCheck,
       delivery_id: fields.delivery_id,
       expected_revision: fields.expected_revision,
       version: crypto.getRandomValues(new Uint32Array(4)).join("-"),
@@ -1229,6 +1241,13 @@
     const unconfirmed = delivery?.dataset.vrUnconfirmedMessage;
     const notice = root.querySelector("[data-field-collection-status]");
     const text = notice.querySelector("[data-vr-notice-text]");
+    const clockSection = form.querySelector("[data-field-collection-clock]");
+    const clockButton = clockSection?.querySelector("[data-field-collection-clock-check]");
+    const clockStatus = clockSection?.querySelector("[data-field-collection-clock-status]");
+    const clockDetails = clockSection?.querySelector("[data-field-collection-clock-reading]");
+    const clockInput = form.elements.namedItem("collection_clock_check");
+    const clockReady = clockStatus?.textContent;
+    const clockSupported = supportsClockCheck();
     const scope = root.dataset.scope;
     const entryKey = [scope, root.dataset.submissionId, root.dataset.sampleId];
     const planIdentity = {
@@ -1267,6 +1286,9 @@
     let printBlocked = false;
     let sent;
     let dispatched;
+    let clockCheck;
+    let clockRequest;
+    let clockMessage = "";
     const prepared = root.hasAttribute("data-field-prepared");
     let preparedOnline = !prepared;
     const isOffline = () => !navigator.onLine || !preparedOnline;
@@ -1280,14 +1302,60 @@
       return leaseExpired;
     };
     const markClean = () => form.dispatchEvent(new CustomEvent("vr:form-saved", { bubbles: true }));
+    const confirmationPending = () => current?.attempted || Boolean(dispatched);
+    const clockBlocked = () => !clockSupported || busy || clockRequest || revoked || unverified ||
+      conflicting || needsPlanCheck() || isOffline() || confirmationPending();
+
+    function attachClockCheck(check) {
+      if (!clockInput || !check?.proof?.token) {
+        return false;
+      }
+      const { token, sent_ms, received_ms, elapsed_ms } = check.proof;
+      const reading = clockReading(check.serverNow, sent_ms, received_ms, elapsed_ms);
+      if (!reading) {
+        return false;
+      }
+      clockCheck = check;
+      clockInput.value = JSON.stringify({ token, sent_ms, received_ms, elapsed_ms });
+      if (clockDetails) {
+        clockDetails.textContent = reading;
+        clockDetails.hidden = false;
+      }
+      return true;
+    }
+
+    function updateClock() {
+      if (!clockSection) {
+        return;
+      }
+      if (clockRequest && (isOffline() || revoked || unverified || conflicting)) {
+        clockRequest.abort();
+        clockRequest = undefined;
+      }
+      clockSection.hidden = revoked || unverified;
+      clockButton.hidden = !clockSupported;
+      clockButton.setAttribute("aria-disabled", String(Boolean(clockBlocked())));
+      const failure = clockMessage && (clockCheck ? clockMessage + " The previous check is still attached." : clockMessage);
+      const status = !clockSupported ? CLOCK_UNSUPPORTED :
+        clockRequest ? CLOCK_CHECKING :
+        isOffline() ? CLOCK_OFFLINE :
+        conflicting || needsPlanCheck() ? "Reopen the sample to check the device clock." :
+        confirmationPending() ? "The clock check cannot be changed while collection delivery is unconfirmed." :
+        failure || (clockCheck ? "Device clock check attached to this collection." : clockReady);
+      if (clockStatus.textContent !== status) {
+        clockStatus.textContent = status;
+      }
+    }
 
     function update() {
       if (root.closest("[inert]") || form.hasAttribute("data-field-transcription")) {
         return;
       }
+      updateClock();
       const offline = isOffline();
       const verifying = preparedOnline === null;
       const captureExpired = expired();
+      const working = busy || Boolean(clockRequest);
       const state = revoked ? "This browser registration was revoked. Contact the laboratory." :
         unverified ? "Sign in again with the account that opened this collection, then reopen the form." :
         conflicting ? "The saved collection changed in another tab. Reopen this form to review it." :
@@ -1305,14 +1373,14 @@
       text.textContent = state;
       notice.hidden = !state;
       save.hidden = !ready || !send;
-      save.disabled = busy || verifying || revoked || unavailable || conflicting || Boolean(needsPlanCheck()) || captureExpired;
+      save.disabled = working || verifying || revoked || unavailable || conflicting || Boolean(needsPlanCheck()) || captureExpired;
       discard.hidden = !current || revoked;
-      discard.disabled = busy || offline || conflicting;
+      discard.disabled = working || offline || conflicting;
       print.hidden = !current || revoked || unverified;
-      print.disabled = busy || verifying || unavailable || conflicting || printBlocked;
+      print.disabled = working || verifying || unavailable || conflicting || printBlocked;
       if (send) {
         send.textContent = current ? "Send saved collection" : "Record collection";
-        send.disabled = busy || offline || revoked || conflicting || Boolean(needsPlanCheck());
+        send.disabled = working || offline || revoked || conflicting || Boolean(needsPlanCheck());
       }
       if (unconfirmed) {
         delivery.dataset.vrUnconfirmedMessage = current ?
@@ -1337,8 +1405,8 @@
       if (!identity && sameRevision) {
         identity = current ? planIdentity : { ...planIdentity, classification: planClassification, plan };
       }
-      const next = current?.attempted === attempted && sameFields(current.fields, fields) ?
-        current : rowFor(entryKey, fields, attempted, identity, optionalFields);
+      const next = current?.attempted === attempted && current.clockCheck === clockCheck &&
+        sameFields(current.fields, fields) ? current : rowFor(entryKey, fields, attempted, identity, optionalFields, clockCheck);
       if (outcome(await replace(entryKey, current, next))) {
         current = next;
         return true;
@@ -1432,7 +1500,10 @@
         }
         update();
       },
-      dispatch() { dispatched = values(form); },
+      dispatch() {
+        dispatched = values(form);
+        updateClock();
+      },
       confirm() {
         current = undefined;
         busy = true;
@@ -1463,8 +1534,70 @@
     form.addEventListener("input", noteEdit);
     form.addEventListener("change", noteEdit);
 
+    if (clockInput?.dataset.fieldClockServerNow) {
+      try {
+        attachClockCheck({ proof: JSON.parse(clockInput.value), serverNow: Number(clockInput.dataset.fieldClockServerNow) });
+      } catch {
+        // The server still owns validation of the optional evidence.
+      }
+    }
+
+    clockButton?.addEventListener("click", async () => {
+      if (clockBlocked()) {
+        return;
+      }
+      const [, submission_id, sample_id] = entryKey;
+      const entry = collectionMetadata({
+        submission_id, sample_id,
+        expected_revision: form.elements.namedItem("expected_revision").value,
+        delivery_id: delivery.value,
+      });
+      const csrf = form.elements.namedItem("csrfmiddlewaretoken").value;
+      const request = new AbortController();
+      clockRequest = request;
+      clockMessage = "";
+      update();
+      const timeout = setTimeout(() => request.abort(), CONNECTION_TIMEOUT);
+      try {
+        const { registration, ...timestamps } = await measureDeviceClock(root, csrf, request.signal, entry);
+        if (clockRequest !== request || !root.isConnected || root.closest("[inert]")) {
+          return;
+        }
+        if (registration === REVOKED) {
+          revokedHere();
+        } else if (registration === UNVERIFIED) {
+          unverifiedHere();
+        } else {
+          const plan = collectionStatus(registration.entries, entry);
+          notePlanState(plan);
+          if (plan?.state !== "open") {
+            clockMessage = "This plan is unavailable for a clock check. Reopen the sample to review its collection plan.";
+          } else if (typeof registration.clock_token !== "string" || !registration.clock_token) {
+            clockMessage = CLOCK_FAILED;
+          } else {
+            const proof = { token: registration.clock_token, ...timestamps };
+            if (attachClockCheck({ proof, serverNow: registration.server_now })) {
+              clockInput.dispatchEvent(new Event("change", { bubbles: true }));
+            } else {
+              clockMessage = CLOCK_INCONSISTENT;
+            }
+          }
+        }
+      } catch {
+        if (clockRequest === request) {
+          clockMessage = CLOCK_FAILED;
+        }
+      } finally {
+        clearTimeout(timeout);
+        if (clockRequest === request) {
+          clockRequest = undefined;
+          update();
+        }
+      }
+    });
+
     save.addEventListener("click", async () => {
-      if (expired() || busy || revoked || unverified || preparedOnline === null || needsPlanCheck()) {
+      if (expired() || busy || clockRequest || revoked || unverified || preparedOnline === null || needsPlanCheck()) {
         update();
         return;
       }
@@ -1552,7 +1685,7 @@
     });
 
     confirmDiscard(discard, async () => {
-      if (busy || isOffline()) {
+      if (busy || clockRequest || isOffline()) {
         update();
         return;
       }
@@ -1594,12 +1727,12 @@
       }
       clearSaveErrors();
       clocks.refresh();
-      if (!busy && !isOffline() && !revoked && !unverified && !conflicting && !current) {
+      if (!busy && !clockRequest && !isOffline() && !revoked && !unverified && !conflicting && !current) {
         return; // The ordinary online workflow is independent of local storage.
       }
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (busy || isOffline() || revoked || unverified || conflicting || needsPlanCheck()) {
+      if (busy || clockRequest || isOffline() || revoked || unverified || conflicting || needsPlanCheck()) {
         update();
         return;
       }
@@ -1657,6 +1790,11 @@
         } else {
           restore(form, saved.fields);
           clocks.restore(saved.fields);
+          try {
+            attachClockCheck(saved.clockCheck);
+          } catch {
+            // An unreadable local clock check does not prevent restoring the observations.
+          }
           markClean();
           message = "Saved collection restored from this device.";
         }

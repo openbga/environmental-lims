@@ -40,6 +40,10 @@ The same list is shown in the application under What's new.
 
   While connected, samplers can check the clock on their registered field browser against the laboratory server. Field device shows a range for the difference in milliseconds and the time the round trip took.
 
+- **Added:** Keep a device clock check with a field collection (2026-12-05, Planned samples)
+
+  Samplers can check the device clock for a specific sample and save the reading with their observations, even if they send the collection later. After shipment submission, intake staff can see when the check took place, how far apart the clocks appeared to be and how long the round trip took.
+
 - **Added:** Check collection times before saving on a field device (2026-12-04, Field work)
 
   Samplers can catch a future collection time or a composite that ends before it starts while still at the site, even without a connection. Save on this device marks the time to correct and keeps the observations on the open form.

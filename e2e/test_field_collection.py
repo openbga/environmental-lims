@@ -195,6 +195,7 @@ def test_record_collection_on_the_existing_portal_draft(page: Page, demo: Lab, t
     page.goto(reverse("commercial:submission-detail", args=[submission.pk]))
     expect(page.get_by_role("heading", name="Submitted version 1")).to_be_visible()
     history = page.get_by_role("region", name="History")
+    expect(history.get_by_text("Collection device clock check", exact=True)).to_have_count(0)
     comparison = history.get_by_text("Field delivery clock comparison", exact=True)
     expect(comparison).to_be_visible()
     expect(history.get_by_text("Device dispatch", exact=True)).to_be_hidden()

@@ -1,3 +1,4 @@
+import json
 from datetime import UTC, date, datetime, timedelta
 from time import time
 from unittest.mock import patch
@@ -282,10 +283,13 @@ def _saved_entry(sample, *, include_fields=False, **values):
     return entry
 
 
-def _check_saved(client, scope, *entries):
+def _check_saved(client, scope, *entries, clock_check=False):
+    payload = {"entries": entries}
+    if clock_check:
+        payload["clock_check"] = True
     return client.post(
         reverse("field:collection-status"),
-        {"entries": entries},
+        payload,
         content_type="application/json",
         headers={SCOPE_HEADER: scope},
     )
@@ -306,9 +310,212 @@ def test_device_clock_uses_a_fresh_scoped_read_without_recording_a_collection(cl
             response = _check_saved(client, scope)
         assert response.json()["server_now"] == server_now
         assert response.json()["entries"] == []
+        assert "clock_token" not in response.json()
         assert "no-store" in response["Cache-Control"]
     assert AuditEvent.objects.count() == events
     assert not FieldCollectionDelivery.objects.exists()
+
+
+def test_collection_clock_reading_requires_one_eligible_owned_delivery(client, lab):
+    submission = _submission(lab["a"], "SUB-001", "COC-001")
+    sample = _sample(submission, "Sampling point")
+    foreign = _sample(_submission(lab["b"], "SUB-002", "COC-002"), "Another client's sample")
+    sample.tests.add(lab["tests"]["lead"])
+    foreign.tests.add(lab["tests"]["lead"])
+    device = _register_browser(client, lab["a"]["user"])
+    scope = client.get(_collection_form_path(sample)).context["field_scope"]
+    metadata = _saved_entry(sample)
+    events = AuditEvent.objects.count()
+
+    response = _check_saved(client, scope, metadata, clock_check=True)
+    assert response.json()["clock_token"]
+    assert response.json()["entries"][0]["state"] == "open"
+    assert "no-store" in response["Cache-Control"]
+
+    assert "clock_token" not in _check_saved(client, scope, metadata).json()
+    for entries in ((), (metadata, metadata), (_saved_entry(sample, include_fields=True),)):
+        assert "clock_token" not in _check_saved(client, scope, *entries, clock_check=True).json()
+    for entry, state in (
+        ({**metadata, "expected_revision": submission.revision + 1}, "stale"),
+        (_saved_entry(foreign), "blocked"),
+    ):
+        result = _check_saved(client, scope, entry, clock_check=True).json()
+        assert result["entries"][0]["state"] == state
+        assert "clock_token" not in result
+    sample.tests.clear()
+    result = _check_saved(client, scope, metadata, clock_check=True).json()
+    assert result["entries"][0]["state"] == "blocked" and "clock_token" not in result
+    assert AuditEvent.objects.count() == events
+    assert not FieldCollectionDelivery.objects.exists()
+
+    field_devices.revoke_device(actor=lab["admin"], pk=device.pk, reason="Retired tablet")
+    response = _check_saved(client, scope, metadata, clock_check=True)
+    assert response.status_code == 403 and response.json() == {"state": "registration-revoked"}
+
+
+def _collection_clock_packet(reading):
+    server_now = reading["server_now"]
+    return {
+        "token": reading["clock_token"],
+        "sent_ms": server_now - 5,
+        "received_ms": server_now + 7,
+        "elapsed_ms": 12,
+    }
+
+
+def test_collection_clock_evidence_survives_validation_and_freezes_on_first_delivery(client, lab):
+    submission = _submission(lab["a"], "SUB-001", "COC-001")
+    sample = _sample(submission, "Sampling point")
+    sample.tests.add(lab["tests"]["lead"])
+    _register_browser(client, lab["a"]["user"])
+    path = _collection_form_path(sample)
+    scope = client.get(path).context["field_scope"]
+    saved = _saved_entry(sample, include_fields=True)
+    metadata = {key: val for key, val in saved.items() if key != "fields"}
+    first_now, second_now = 1_791_638_910_001, 1_791_638_910_032
+    with patch(
+        "commercial.field_collection_access._current_time_ms", side_effect=[first_now, second_now]
+    ):
+        first = _check_saved(client, scope, metadata, clock_check=True).json()
+        second = _check_saved(client, scope, metadata, clock_check=True).json()
+    assert first["server_now"] == first_now and second["server_now"] == second_now
+    assert first["clock_token"] != second["clock_token"]
+    packet = _collection_clock_packet(first)
+    raw_check = json.dumps(packet)
+    fields = {**saved["fields"], "collection_clock_check": raw_check}
+    headers = {SCOPE_HEADER: scope}
+
+    invalid = client.post(path, {**fields, "collector_name": ""}, headers=headers)
+    form = invalid.context["form"]
+    assert "collector_name" in form.errors
+    assert form["collection_clock_check"].value() == raw_check
+    assert f'data-field-clock-server-now="{first_now}"'.encode() in invalid.content
+    assert not FieldCollectionDelivery.objects.exists()
+
+    recorded = client.post(path, fields, headers=headers)
+    assert recorded[RECORDED_HEADER] == saved["delivery_id"]
+    event = FieldCollectionDelivery.objects.get(delivery_id=saved["delivery_id"]).event
+    evidence = {
+        "server_now": first_now,
+        "sent_ms": first_now - 5,
+        "received_ms": first_now + 7,
+        "elapsed_ms": 12,
+        "low_ms": -105,
+        "high_ms": 107,
+    }
+    assert event.after["collection_clock_check"] == evidence
+    assert "collection_clock_check" not in event.before
+    assert "delivery_clock" not in event.after
+
+    retry = {**fields, "collection_clock_check": json.dumps(_collection_clock_packet(second))}
+    assert client.post(path, retry, headers=headers)[RECORDED_HEADER] == saved["delivery_id"]
+    assert _check_saved(client, scope, saved).json()["entries"][0]["state"] == "recorded"
+    assert "clock_token" not in _check_saved(client, scope, metadata, clock_check=True).json()
+
+    conflict = client.post(path, {**retry, "collection_location": "Other site"}, headers=headers)
+    assert RECORDED_HEADER not in conflict
+    refused = AuditEvent.objects.get(action=field_devices.COLLECTION_DELIVERY_CONFLICT)
+    assert (
+        "collection_clock_check" not in refused.before
+        and "collection_clock_check" not in refused.after
+    )
+    event.refresh_from_db()
+    assert event.after["collection_clock_check"] == evidence
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        "invalid JSON",
+        "oversize input",
+        "oversize token",
+        "tampered token",
+        "duplicate field",
+        "another delivery",
+        "another sample",
+        "another shipment",
+        "another registration",
+        "boolean",
+        "float",
+        "backward wall time",
+        "unrepresentable wall time",
+        "negative elapsed",
+        "long elapsed",
+        "inconsistent elapsed",
+    ],
+)
+def test_invalid_collection_clock_evidence_does_not_block_delivery(client, lab, invalid):
+    submission = _submission(lab["a"], "SUB-001", "COC-001")
+    sample = _sample(submission, "Sampling point")
+    sample.tests.add(lab["tests"]["lead"])
+    _register_browser(client, lab["a"]["user"])
+    path = _collection_form_path(sample)
+    scope = client.get(path).context["field_scope"]
+    saved = _saved_entry(sample, include_fields=True)
+    metadata = {key: val for key, val in saved.items() if key != "fields"}
+    good = _collection_clock_packet(_check_saved(client, scope, metadata, clock_check=True).json())
+    bad = good.copy()
+    if invalid in {
+        "another sample",
+        "another shipment",
+        "another registration",
+        "another delivery",
+    }:
+        checked_client, checked_scope, checked_metadata = client, scope, metadata.copy()
+        if invalid == "another sample":
+            other = _sample(submission, "Other sampling point")
+            other.tests.add(lab["tests"]["lead"])
+            checked_metadata["sample_id"] = other.pk
+        elif invalid == "another shipment":
+            other = _sample(_submission(lab["a"], "SUB-002", "COC-002"), "Other shipment sample")
+            other.tests.add(lab["tests"]["lead"])
+            checked_metadata.update(submission_id=other.submission_id, sample_id=other.pk)
+        elif invalid == "another registration":
+            checked_client = Client()
+            _register_browser(checked_client, lab["a"]["user"])
+            checked_scope = checked_client.get(path).context["field_scope"]
+        else:
+            checked_metadata["delivery_id"] = str(uuid4())
+        bad = _collection_clock_packet(
+            _check_saved(checked_client, checked_scope, checked_metadata, clock_check=True).json()
+        )
+    else:
+        bad.update(
+            {
+                "oversize token": {"token": "x" * 513},
+                "tampered token": {"token": f"x{good['token']}"},
+                "boolean": {"sent_ms": True},
+                "float": {"elapsed_ms": 12.0},
+                "backward wall time": {"received_ms": good["sent_ms"] - 1},
+                "unrepresentable wall time": {"sent_ms": -(10**15), "received_ms": -(10**15) + 12},
+                "negative elapsed": {"elapsed_ms": -1},
+                "long elapsed": {"elapsed_ms": 8001, "received_ms": good["sent_ms"] + 8001},
+                "inconsistent elapsed": {"elapsed_ms": 113},
+            }.get(invalid, {})
+        )
+    raw = json.dumps(bad)
+    raw = {
+        "invalid JSON": "{",
+        "oversize input": raw + " " * 1024,
+        "duplicate field": [raw, raw],
+    }.get(invalid, raw)
+    fields = {
+        **saved["fields"],
+        "device_sent_at": "2026-12-04T19:45:52.837Z",
+        "device_utc_offset_minutes": "0",
+    }
+    assert (
+        client.post(path, {**fields, "collection_clock_check": raw})[RECORDED_HEADER]
+        == saved["delivery_id"]
+    )
+    event = FieldCollectionDelivery.objects.get(delivery_id=saved["delivery_id"]).event
+    assert "collection_clock_check" not in event.after and "delivery_clock" in event.after
+    assert (
+        client.post(path, {**fields, "collection_clock_check": json.dumps(good)})[RECORDED_HEADER]
+        == saved["delivery_id"]
+    )
+    event.refresh_from_db()
+    assert "collection_clock_check" not in event.after
 
 
 def test_offline_capture_window_uses_this_sessions_sign_in(client, lab, settings):

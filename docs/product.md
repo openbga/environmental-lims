@@ -868,10 +868,13 @@ Rules:
   connected. The browser compares a fresh server timestamp with its own clock over the round
   trip. It shows a range for the difference because the server read its clock sometime between
   the request and the reply. The estimate includes a 100 ms allowance at each end for browser
-  timer rounding. A range spanning zero leaves the direction uncertain. The check is advisory and applies
-  to that moment. Linking a check to a collection and requiring the custodian to confirm
-  collection time when the difference exceeds the laboratory’s limit (default 5 minutes)
-  remain planned. Position timestamps come from the device clock.
+  timer rounding. A range spanning zero leaves the direction uncertain. On Record collection,
+  the sampler can run an optional check for that sample. A local save keeps the check across
+  a disconnect. The first successful delivery records the check with the collection. After
+  submission, intake staff can read the UTC check time, estimated difference and round-trip
+  duration in the shipment history. The estimate applies to the time of the check. Requiring
+  the custodian to confirm collection time when the difference exceeds the laboratory’s
+  limit (default 5 minutes) remains planned. Position timestamps come from the device clock.
 - **Becoming a pre-logged sample group.** The server creates a client submission in Submitted
   status with its samples, containers and frozen snapshot, marked as sent from the field app with
   the device and sampler, and a field custody log of collection and hand-over events. It creates no

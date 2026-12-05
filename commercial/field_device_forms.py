@@ -10,7 +10,7 @@ from django.utils.dateparse import parse_datetime
 
 from receipt.forms import StyledForm
 
-from . import field_devices
+from . import field_collection_clock, field_devices
 from .forms import DATETIME, FilterForm, SubmissionActionForm
 from .models import FieldDevice, SubmissionSample
 
@@ -78,6 +78,7 @@ def _occurrence_label(position, instant, zone):
 
 class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
     field_scope = forms.CharField(required=False, widget=forms.HiddenInput)
+    collection_clock_check = forms.CharField(required=False, widget=forms.HiddenInput)
     delivery_id = forms.UUIDField(
         required=False,
         widget=forms.HiddenInput(
@@ -118,7 +119,17 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
         "collected_at": "Collected time occurrence",
     }
 
-    def __init__(self, *args, sample, submission, original=None, scope=None, device=None, **kwargs):
+    def __init__(
+        self,
+        *args,
+        sample,
+        submission,
+        original=None,
+        scope=None,
+        device=None,
+        clock_server_now=None,
+        **kwargs,
+    ):
         self.device = device
         self.sample = sample
         self.original = original
@@ -145,6 +156,12 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
         )
         if scope is None or (self.is_bound and "field_scope" not in self.data):
             del self.fields["field_scope"]
+        clock_field = field_collection_clock.FIELD_NAME
+        if clock_server_now is not None:
+            self.fields[clock_field].widget.attrs["data-field-clock-server-now"] = clock_server_now
+        elif self.is_bound and clock_field in self.data:
+            self.data = self.data.copy()
+            self.data.pop(clock_field)
         # Keep the initial server UUID for browsers without JS. Validation responses already
         # carry the submitted identifier, including when the sampler must choose a UTC offset.
         if not self.is_bound:
@@ -254,6 +271,8 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
 
     def clean(self):
         data = super().clean()
+        # Validated separately as optional audit metadata, outside receipt equality.
+        data.pop(field_collection_clock.FIELD_NAME, None)
         # Report stale drafts alongside inline errors. Valid entries are checked under the
         # submission lock, where a concurrent first delivery can also be recognized.
         if (
