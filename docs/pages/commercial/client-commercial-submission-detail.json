@@ -37,6 +37,7 @@
     {
       "title": "Print paperwork for the field",
       "steps": [
+        "Select [[Download planned bottle labels]] in Samples. Match the code and draft revision printed on each label with the container in your field collection plan.",
         "For a draft or returned shipment with samples, select [[Download draft field worksheet]] in Samples. Check the draft revision printed on each page.",
         "For a submitted version, select [[Download paper custody sheet]] in its row under Submitted versions. Later downloads of that version use the same saved PDF.",
         "Print the PDF to enter actual collection details and sign handovers on paper."
@@ -89,7 +90,7 @@
         },
         {
           "label": "Not collected yet",
-          "description": "Count of samples without actual collection time. On a draft, Field device opens browser registration and access to Planned samples. Ask the laboratory for planned bottle labels while preparing. Staff confirm collection details at receipt."
+          "description": "Count of samples without actual collection time. On a draft, Field device opens browser registration and access to Planned samples. Use Download planned bottle labels while the shipment is editable. After submission, ask the laboratory for planned labels. Staff confirm collection details at receipt."
         }
       ]
     },
@@ -155,6 +156,10 @@
         {
           "label": "Lab status",
           "description": "Received as plus laboratory sample ID after physical receipt; Expected for an accepted unreceived sample; otherwise a dash. This is receipt status, not analysis or report status."
+        },
+        {
+          "label": "Download planned bottle labels",
+          "description": "On a draft or returned shipment, download one 4 × 2 inch label per declared bottle, up to 200 labels in one PDF. The download is disabled if no bottles are declared or if there are more than 200. Add a container for an empty plan or contact the laboratory about a larger shipment. Each label shows the draft revision and a PLN code you can match to its container on the field form. If the shipment changes before download, reload it and review the current bottles. Changes to quantities or container groups can change which bottle a code identifies. If the text will not fit on a label, contact the laboratory. If the PDF could not be created, try the download again. Printing leaves the shipment editable. Staff record physical receipt separately."
         },
         {
           "label": "Download draft field worksheet",
@@ -241,6 +246,8 @@
     "receipt/models.py",
     "commercial/field_devices.py",
     "commercial/custody_views.py",
+    "commercial/labels.py",
+    "receipt/labels.py",
     "commercial/custody_pdf.py",
     "commercial/templates/commercial/pdf/custody_sheet.html",
     "commercial/tests/test_custody_views.py"

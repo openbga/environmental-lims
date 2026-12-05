@@ -1091,7 +1091,7 @@
     fitHandoverDeclarations(sheet.querySelector("[data-field-print-handover]"));
   }
 
-  function printSavedPlan(sheet, plan) {
+  function printSavedPlan(sheet, plan, revision) {
     const template = sheet.querySelector("[data-field-print-plan]");
     if (!template || !plan) {
       return;
@@ -1111,12 +1111,21 @@
     const table = section.querySelector("[data-field-print-containers]");
     const rowTemplate = table.tBodies[0].rows[0];
     rowTemplate.remove();
+    let hasBottleCodes = false;
     for (const container of plan.containers) {
       const row = rowTemplate.cloneNode(true);
       row.cells[0].textContent = container.description;
       row.cells[1].textContent = container.quantity;
       row.cells[2].textContent = container.preservation || "Preservative not stated";
+      const codes = container.bottle_codes?.join(", ");
+      row.cells[3].textContent = codes || "Unavailable in this copy";
+      hasBottleCodes ||= Boolean(codes);
       table.tBodies[0].append(row);
+    }
+    if (hasBottleCodes) {
+      const note = section.querySelector("[data-field-print-bottle-revision]");
+      note.querySelector("span").textContent = revision;
+      note.hidden = false;
     }
     if (plan.containers.length) {
       section.querySelector("[data-field-print-no-containers]").remove();
@@ -1182,7 +1191,7 @@
     });
     document.querySelector("body > [data-field-print-sheet]")?.remove();
     printSavedShipment(sheet, plan?.shipment);
-    printSavedPlan(sheet, plan);
+    printSavedPlan(sheet, plan, row.expected_revision);
     const cleanup = () => {
       sheet.remove();
       restoreFocus();

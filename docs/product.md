@@ -916,11 +916,19 @@ Rules:
   submission. Programs that require original signatures, such as EPA's Contract Laboratory
   Program (Sampler's Guide 2020, section 4.3), get a printed copy to sign. The product makes no
   claim that a drawn or attributed signature satisfies any program.
-- **Labels.** A record made offline has no planned labels, because planned labels are printed
-  from a submission that exists on the server (`commercial/labels.py`). The laboratory prints sheets
-  of unique container codes in advance; the app ties a scanned code to a container, and the server
-  refuses a code already tied to another container. Kits (below) print labels tied to the kit's
-  expected containers instead.
+- **Labels.** As of 2026-12-05, a client can download planned bottle labels for a draft or
+  returned shipment from its Samples panel. Each declared bottle gets a label with its code and
+  the draft revision. If the shipment changes before download, the sampler reloads it to see
+  the current plan. The connected and prepared collection forms show the codes by container
+  description so the sampler can match the bottles at the site. The saved collection sheet
+  retains the codes from the first local save. Older copies identify unavailable codes.
+  Bottle numbers follow the order and quantities in the plan. A change to the bottles can
+  reassign a number, so samplers match the revision as well as the code. Physical receipt
+  remains a separate laboratory action.
+  For future collections started without a server plan, the laboratory will print sheets of
+  unassigned container codes in advance. The sampler will scan or type a code for each
+  container. The server will refuse a code already tied to another container. Planned kits
+  (below) will have labels tied to the kit’s expected containers.
 - **Location.** Latitude, longitude and the accuracy the device reports, with collection method
   "device position". EPA's Latitude/Longitude Data Standard (2006) names collection method and
   datum as mandatory for data exchange; it does not bind laboratory field records, and exports

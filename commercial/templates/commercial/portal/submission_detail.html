@@ -2,7 +2,8 @@
 {% load ui %}
 {% comment %}
 Client submission. Context: submission, samples (prefetched), snapshots, returned (latest returned snapshot),
-editable, declared_seal_numbers (live when editable, frozen otherwise), submit_form.
+editable, planned_label_count, planned_label_limit, declared_seal_numbers (live when editable,
+frozen otherwise), submit_form.
 Clients can edit draft and returned submissions.
 {% endcomment %}
 {% block breadcrumbs %}{% url 'client_commercial:submission-list' as list_url %}{% breadcrumbs section="Submissions" section_url=list_url current=submission.number %}{% endblock %}
@@ -32,7 +33,7 @@ Clients can edit draft and returned submissions.
 {% elif submission.status == "accepted" %}
 {% notice tone="success" label="Accepted" %}The laboratory accepted this submission and is expecting your samples. Receipt is recorded when they arrive.{% endnotice %}
 {% endif %}
-{% if uncollected %}{% notice tone="info" %}{{ uncollected }} sample{{ uncollected|pluralize }} not collected yet. {% if submission.status == "draft" %}Open <a href="{% url 'field:device' %}">Field device</a> to record collection on a registered browser.{% else %}The laboratory records the actual collection details when the samples arrive.{% endif %} Ask the laboratory for planned bottle labels while you prepare.{% endnotice %}{% endif %}
+{% if uncollected %}{% notice tone="info" %}{{ uncollected }} sample{{ uncollected|pluralize }} not collected yet. {% if submission.status == "draft" %}Open <a href="{% url 'field:device' %}">Field device</a> to record collection on a registered browser.{% elif not editable %}The laboratory records the actual collection details when the samples arrive.{% endif %} {% if editable %}Find planned bottle labels under Samples.{% else %}Ask the laboratory for planned bottle labels while you prepare.{% endif %}{% endnotice %}{% endif %}
 {% panel title="Shipment" heading_id="shipment-heading" class="mb-3" %}
     <dl class="vr-facts">
       {% fact label="Expected arrival" %}{{ submission.expected_arrival|date:"Y-m-d"|default:"Not stated" }}{% endfact %}
@@ -46,6 +47,12 @@ Clients can edit draft and returned submissions.
 {% panel title="Samples" heading_id="samples-heading" count=samples|length table=True flush=True class="mb-3" %}
   {% fill actions %}
     {% if editable %}
+      {% if planned_label_count and planned_label_count <= planned_label_limit %}
+        <a class="btn btn-outline-secondary btn-sm" href="{% url 'client_commercial:submission-draft-labels' submission.pk submission.revision %}">Download planned bottle labels</a>
+      {% else %}
+        <button type="button" class="btn btn-outline-secondary btn-sm" disabled aria-describedby="planned-labels-unavailable">Download planned bottle labels</button>
+        <span class="small vr-muted" id="planned-labels-unavailable">{% if planned_label_count %}Over {{ planned_label_limit }} bottles. Ask the laboratory for help printing labels.{% else %}Declare a container to download labels.{% endif %}</span>
+      {% endif %}
       {% if samples %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'client_commercial:submission-draft-worksheet' submission.pk submission.revision %}">Download draft field worksheet</a>
       {% else %}<button type="button" class="btn btn-outline-secondary btn-sm" disabled aria-describedby="worksheet-empty">Download draft field worksheet</button>
         <span class="small vr-muted" id="worksheet-empty">Add a sample to download the worksheet.</span>

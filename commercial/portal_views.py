@@ -7,6 +7,8 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+from receipt.labels import MAX_LABELS
+
 from . import quotes, submissions
 from .forms import (
     AcceptForm,
@@ -289,6 +291,8 @@ def submission_detail(request, pk):
             "snapshots": snaps,
             "returned": returned,
             "editable": editable,
+            "planned_label_count": sum(s.container_total for s in samples) if editable else 0,
+            "planned_label_limit": MAX_LABELS,
             "declared_seal_numbers": declared_seal_numbers,
             "submit_form": SubmissionActionForm(initial={"expected_revision": submission.revision}),
         },

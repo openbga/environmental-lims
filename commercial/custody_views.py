@@ -3,6 +3,7 @@
 import logging
 from functools import partial
 
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Count, Func, IntegerField, Sum
 from django.http import Http404, HttpResponse
@@ -10,7 +11,9 @@ from django.shortcuts import get_object_or_404
 from django.utils.http import content_disposition_header
 from django.views.decorators.http import require_safe
 
-from . import custody_pdf, submissions
+from receipt import labels as receipt_labels
+
+from . import custody_pdf, labels, submissions
 from .models import Submission, SubmissionSnapshot
 from .permissions import INTAKE_ROLES, client_required, staff_role_required
 
@@ -37,6 +40,10 @@ def _pdf_download(submission_id, filename, read_pdf):
     except custody_pdf.CustodySheetIntegrityError as exc:
         log.error("Stored paper custody sheet hash mismatch for submission %s", submission_id)
         return _download_error(str(exc), 500)
+    return _pdf_attachment(pdf, filename)
+
+
+def _pdf_attachment(pdf, filename):
     response = HttpResponse(pdf, content_type="application/pdf")
     response["Content-Disposition"] = content_disposition_header(True, filename)
     response["Cache-Control"] = "private, no-store"
@@ -105,6 +112,44 @@ def draft_worksheet(request, pk, revision):
         f"{data['number']}-draft-r{revision}-field-worksheet.pdf",
         partial(custody_pdf.render_draft_worksheet, data, revision=revision),
     )
+
+
+@client_required
+@require_safe
+def draft_labels(request, pk, revision):
+    # Freeze the label rows under the same parent lock as the draft edits.
+    with transaction.atomic():
+        submission = get_object_or_404(
+            Submission.objects.select_for_update().only("number", "revision"),
+            pk=pk,
+            client_id=request.user.client_id,
+            status__in=submissions.EDITABLE,
+        )
+        if submission.revision != revision:
+            return _download_error(
+                "This shipment changed. Reload the submission to download its current labels.",
+                409,
+            )
+        quantity = submission.samples.aggregate(total=Sum("containers__quantity", default=0))[
+            "total"
+        ]
+        if not quantity:
+            return _download_error("Declare a container before downloading labels.", 404)
+        if quantity > receipt_labels.MAX_LABELS:
+            return _download_error(
+                f"Print at most {receipt_labels.MAX_LABELS} labels at a time. "
+                "Ask the laboratory for help printing labels for this shipment.",
+                422,
+            )
+        rows = labels.planned_labels(submission, draft_revision=revision)
+    try:
+        pdf = receipt_labels.render_label_pdf(rows)
+    except ValidationError as exc:
+        return _download_error(" ".join(exc.messages), 422)
+    except Exception:
+        log.error("Planned bottle label rendering failed for submission %s", pk)
+        return _download_error("Could not create the labels. Try again in a moment.", 503)
+    return _pdf_attachment(pdf, f"{submission.number}-draft-r{revision}-planned-labels.pdf")
 
 
 @staff_role_required(*INTAKE_ROLES)

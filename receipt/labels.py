@@ -19,6 +19,7 @@ class Label:
     sample_id: str
     detail: str
     collected: str
+    draft_revision: int | None = None
 
 
 def barcode_svg(code):

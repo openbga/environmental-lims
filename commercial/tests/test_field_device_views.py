@@ -14,6 +14,7 @@ from psycopg.errors import LockNotAvailable
 from commercial import field_device_views, field_devices, submissions
 from commercial.field_collection_access import RECORDED_HEADER, SCOPE_HEADER, STATE_HEADER
 from commercial.field_device_views import BROWSER_COOKIE, BROWSER_COOKIE_MAX_AGE
+from commercial.labels import planned_labels
 from commercial.models import FieldCollectionDelivery, FieldDevice, Submission, SubmissionSample
 from core.models import AuditEvent
 
@@ -992,6 +993,48 @@ def test_registered_browser_lists_and_searches_only_its_clients_planned_samples(
     assert b"These filters cannot be applied" in response.content
 
 
+def test_collection_plan_uses_the_planned_pdf_bottle_codes_for_each_group(client, lab):
+    draft = _submission(lab["a"], "SUB-001", "COC-001", revision=3)
+    downstream = _sample(draft, "Downstream", position=2)
+    upstream = _sample(draft, "Upstream", position=1)
+    downstream.containers.create(description="Sterile plastic", quantity=2)
+    # Insert the upstream groups out of primary key order to check stable numbering.
+    upstream.containers.create(pk=9002, description="Amber glass", quantity=2)
+    upstream.containers.create(pk=9001, description="HDPE", quantity=3, preservation="On ice")
+    _register_browser(client, lab["a"]["user"])
+
+    expected_pdf_codes = []
+    for sample, groups in (
+        (upstream, [("HDPE", "On ice", range(1, 4)), ("Amber glass", "", range(4, 6))]),
+        (downstream, [("Sterile plastic", "", range(1, 3))]),
+    ):
+        sample.tests.add(lab["tests"]["lead"])
+        response = client.get(_collection_form_path(sample))
+        assert response.status_code == 200
+        assert b"Planned bottle label codes" in response.content
+        assert b"Draft revision 3. These codes identify planned bottles." in response.content
+        expected = []
+        for description, preservation, numbers in groups:
+            codes = [f"PLN-{draft.pk}-{sample.pk}-{number:02d}" for number in numbers]
+            expected.append(
+                {
+                    "description": description,
+                    "quantity": len(numbers),
+                    "preservation": preservation,
+                    "bottle_codes": codes,
+                }
+            )
+            expected_pdf_codes.extend(codes)
+            assert ", ".join(codes).encode() in response.content
+        assert response.context["plan"]["containers"] == expected
+        assert json.loads(response.context["plan_json"])["containers"] == expected
+
+    labels = planned_labels(draft, draft_revision=draft.revision)
+    assert [label.code for label in labels] == expected_pdf_codes
+    assert all(label.draft_revision == draft.revision for label in labels)
+    assert planned_labels(draft)[0].heading == f"PLANNED · {draft.number} · bottle 1 of 5"
+
+
 def test_composite_collection_uses_lab_local_times_and_returns_to_list(client, lab, settings):
     settings.TIME_ZONE = "America/Chicago"
     draft = _submission(lab["a"], "SUB-001", "COC-001")
@@ -1003,6 +1046,7 @@ def test_composite_collection_uses_lab_local_times_and_returns_to_list(client, l
     assert response.status_code == 200
     assert "no-store" in response["Cache-Control"]
     assert b"No containers declared." in response.content
+    assert response.context["plan"]["containers"] == []
     assert b"Enter the local date and time at the sampling site." in response.content
     assert b"Collection time zone" in response.content
     assert b'<option value="America/Chicago" selected' in response.content
