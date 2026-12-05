@@ -456,6 +456,16 @@ def _field_collection_clock_check(clock):
     }
 
 
+def _receipt_clock_confirmation(confirmation):
+    if not isinstance(confirmation, dict):
+        return None
+    clock = _field_collection_clock_check(confirmation.get("clock_check"))
+    threshold = confirmation.get("threshold_minutes")
+    if clock is None or type(threshold) is not int:
+        return None
+    return {**clock, "threshold_minutes": threshold}
+
+
 @staff_role_required(*INTAKE_ROLES)
 def submission_detail(request, pk):
     submission = _staff_submission(pk)
@@ -484,6 +494,9 @@ def submission_detail(request, pk):
                 (change["label"], change["declared"], change["received"])
                 for change in event.after.get("declaration_changes", [])
             ]
+            event.collection_time_confirmation = _receipt_clock_confirmation(
+                event.after.get("collection_time_confirmation")
+            )
     return render(
         request,
         "commercial/submission_detail.html",
@@ -585,8 +598,13 @@ def submission_receive(request, pk, sample_pk):
         return redirect("receipt:sample-detail", pk=expected.sample_id)
     order = submission.order
     initial, container_rows = submissions.prefill_receipt(expected)
+    confirmation = submissions.receipt_clock_confirmation(
+        actor=request.user, submission=submission, expected=expected
+    )
     form = ExpectedSampleReceiptForm(
-        request.POST or None, initial={**initial, "expected_revision": order.revision}
+        request.POST or None,
+        initial={**initial, "expected_revision": order.revision},
+        clock_confirmation_required=confirmation is not None,
     )
     containers = ContainerFormSet(
         request.POST or None,
@@ -628,6 +646,7 @@ def submission_receive(request, pk, sample_pk):
             "submission": submission,
             "expected": expected,
             "declared_seal_numbers": declared_seal_numbers or "",
+            "collection_time_confirmation": _receipt_clock_confirmation(confirmation),
             "now": timezone.now(),
             "cancel_url": reverse("commercial:submission-detail", args=[submission.pk]),
         },

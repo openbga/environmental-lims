@@ -640,6 +640,12 @@ saved entries. A revoked registration clears its saved entries when the browser 
 of the revocation. Protect field devices with disk encryption and a screen lock. Database
 backups cover only the entries the laboratory has received.
 
+`FIELD_CLOCK_CONFIRMATION_MINUTES` sets the device clock difference that requires a
+collection time check at receipt. It accepts whole minutes from zero upward and defaults to 5.
+Set it to 0 to require confirmation whenever the entire measured range is ahead of or behind
+the laboratory server. A change applies to subsequent receipts. Each confirmation keeps the
+limit in effect at the time.
+
 ## Browser security headers
 
 Every response carries a Content Security Policy that allows scripts, styles, images, fonts and

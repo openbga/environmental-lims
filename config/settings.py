@@ -167,6 +167,15 @@ SESSION_COOKIE_SECURE = not DEBUG
 FIELD_OFFLINE_CAPTURE_DAYS = int(os.environ.get("FIELD_OFFLINE_CAPTURE_DAYS", "7"))
 if FIELD_OFFLINE_CAPTURE_DAYS < 0:
     raise RuntimeError("FIELD_OFFLINE_CAPTURE_DAYS must be zero or a positive integer.")
+# Require receipt confirmation when the entire device clock offset range exceeds this limit.
+try:
+    FIELD_CLOCK_CONFIRMATION_MINUTES = int(os.environ.get("FIELD_CLOCK_CONFIRMATION_MINUTES", "5"))
+except ValueError as exc:
+    raise RuntimeError(
+        "FIELD_CLOCK_CONFIRMATION_MINUTES must be zero or a positive integer."
+    ) from exc
+if FIELD_CLOCK_CONFIRMATION_MINUTES < 0:
+    raise RuntimeError("FIELD_CLOCK_CONFIRMATION_MINUTES must be zero or a positive integer.")
 CSRF_COOKIE_SECURE = not DEBUG
 CSRF_FAILURE_VIEW = "core.views.csrf_failure"
 SECURE_SSL_REDIRECT = not DEBUG

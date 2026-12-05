@@ -574,6 +574,10 @@ class SubmissionSampleForm(StyledForm, forms.ModelForm):
 
 
 class ExpectedSampleReceiptForm(OrderSampleForm):
+    collection_time_confirmed = forms.BooleanField(
+        label="I checked the collection time against the field record",
+        error_messages={"required": "Confirm the collection time against the field record."},
+    )
     declaration_change_reason = forms.CharField(
         label="Reason for changing declared details",
         required=False,
@@ -589,8 +593,19 @@ class ExpectedSampleReceiptForm(OrderSampleForm):
     class Meta(OrderSampleForm.Meta):
         field_classes = {name: DeclaredCollectionTimeField for name in COLLECTION_TIME_FIELDS}
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, clock_confirmation_required=False, **kwargs):
         super().__init__(*args, **kwargs)
+        if not clock_confirmation_required:
+            del self.fields["collection_time_confirmed"]
+        elif self.is_bound:
+            name = self.add_prefix("collection_time_confirmed")
+            values = (
+                self.data.getlist(name) if hasattr(self.data, "getlist") else [self.data.get(name)]
+            )
+            if name in self.data and values != ["on"]:
+                # CheckboxInput would coerce nonempty strings such as "0" to True.
+                self.data = self.data.copy()
+                del self.data[name]
         for name in COLLECTION_TIME_FIELDS:
             self.fields[name].show_saved_time(self.initial.get(name), "Declared")
 

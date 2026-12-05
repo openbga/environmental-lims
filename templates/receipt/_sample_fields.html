@@ -3,12 +3,19 @@ Sample sections shared by the single-sample receive form (sample_form.html) and 
 continuation form (order_sample_form.html). Each placed field is guarded, so either form may omit
 it; any visible field not listed in `placed` renders at the end of "Receipt inspection", so a new
 form field is never silently dropped. Parameters: form, declared_seal_numbers (for an expected
-sample only, from the accepted submission version).
+sample only, from the accepted submission version) and collection_time_confirmation (for a
+field sample whose clock check requires confirmation).
 {% endcomment %}
 {% load ui %}
-{% with placed="|project|coc_reference|relinquished_by|client_sample_id|sample_type|matrix|source_type|collection_type|collection_started_at|collected_at|collection_location|collector_name|remarks|declaration_change_reason|received_at|cooler_temperature|temperature_instrument|coolant|seal_condition|preservation_check|container_description|container_condition|current_location|tests|discrepancy|disposition|disposition_note|" %}
+{% with placed="|project|coc_reference|relinquished_by|client_sample_id|sample_type|matrix|source_type|collection_type|collection_started_at|collected_at|collection_location|collector_name|remarks|declaration_change_reason|collection_time_confirmed|received_at|cooler_temperature|temperature_instrument|coolant|seal_condition|preservation_check|container_description|container_condition|current_location|tests|discrepancy|disposition|disposition_note|" %}
 <fieldset class="vr-form-section">
   <legend>Sample and collection</legend>
+  {% if form.collection_time_confirmed %}
+    {% notice tone="warning" label="Collection device clock outside the limit" blocking=True id="receipt-clock-confirmation" %}
+      {% include "commercial/_receipt_clock_check.html" with check=collection_time_confirmation only %}
+      This estimate applies at the time of the check. Compare the collection time (both times for a composite) with the field record. Enter any corrections and a reason before confirming the time used for receipt.
+    {% endnotice %}
+  {% endif %}
   <div class="row g-3">
     {% if form.client_sample_id %}<div class="col-md-6">{{ form.client_sample_id.as_field_group }}</div>{% endif %}
     {% if form.sample_type %}<div class="col-md-3 col-6">{{ form.sample_type.as_field_group }}</div>{% endif %}
@@ -21,6 +28,7 @@ sample only, from the accepted submission version).
     {% if form.collection_location %}<div class="col-md-6">{{ form.collection_location.as_field_group }}</div>{% endif %}
     {% if form.remarks %}<div class="col-md-6">{{ form.remarks.as_field_group }}</div>{% endif %}
     {% if form.declaration_change_reason %}<div class="col-12">{{ form.declaration_change_reason.as_field_group }}</div>{% endif %}
+    {% if form.collection_time_confirmed %}<div class="col-12">{{ form.collection_time_confirmed.as_field_group }}</div>{% endif %}
   </div>
 </fieldset>
 

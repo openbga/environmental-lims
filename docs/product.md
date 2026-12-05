@@ -872,9 +872,14 @@ Rules:
   the sampler can run an optional check for that sample. A local save keeps the check across
   a disconnect. The first successful delivery records the check with the collection. After
   submission, intake staff can read the UTC check time, estimated difference and round-trip
-  duration in the shipment history. The estimate applies to the time of the check. Requiring
-  the custodian to confirm collection time when the difference exceeds the laboratory’s
-  limit (default 5 minutes) remains planned. Position timestamps come from the device clock.
+  duration in the shipment history. The estimate applies to the time of the check.
+  At receipt, the custodian must confirm the collection time against the field record if the
+  entire estimated range was more than the laboratory’s limit ahead or behind (default five
+  minutes). The check must belong to that sample and match the collection times in the accepted
+  declaration, including both ends of a composite. A range that touches the limit or a delay
+  sending the collection does not trigger confirmation. The receipt records the staff member,
+  time, supporting check and limit used. Staff enter any correction separately with a reason.
+  Position timestamps come from the device clock.
 - **Becoming a pre-logged sample group.** The server creates a client submission in Submitted
   status with its samples, containers and frozen snapshot, marked as sent from the field app with
   the device and sampler, and a field custody log of collection and hand-over events. It creates no
