@@ -856,12 +856,17 @@ Rules:
   staff. Nothing sent from the field overwrites a laboratory record. A submitted field record is
   frozen; a later change is a correction with a reason. Photos follow the record one at a time,
   each with a SHA-256 the device computed, and count only when the stored file matches it.
-- **Time.** Collection time and time zone are declared by the sampler; footnote 4 of Table II
-  starts the holding-time clock there (end of collection for a composite). Each entry also keeps
-  the device time and offset, the server receipt time and the device clock offset measured at that
-  connection. Past a laboratory limit (default 5 minutes) the custodian must confirm the
-  collection time at receipt. The clock cannot be checked offline; position timestamps come from
-  the same clock.
+- **Time.** From 2026-12-04, the first successful delivery of a field collection can record
+  the browser's dispatch time and UTC offset alongside the server's receipt time. After the
+  shipment is submitted, intake staff can compare those timestamps to the millisecond. For a
+  collection saved offline, dispatch happens when the sampler sends it after reconnecting.
+  The difference includes travel time across the network. Resending preserves the first
+  comparison. Older records and browsers that supply no usable clock reading show the
+  comparison as unavailable. Collection time and time zone are declared by the sampler; footnote 4 of Table II
+  starts the holding-time clock there (end of collection for a composite). Measuring clock
+  offset at connection and requiring a custodian to confirm the collection time when it exceeds
+  the laboratory's limit (default 5 minutes) are planned. A clock check requires a connection.
+  Position timestamps come from the device clock.
 - **Becoming a pre-logged sample group.** The server creates a client submission in Submitted
   status with its samples, containers and frozen snapshot, marked as sent from the field app with
   the device and sampler, and a field custody log of collection and hand-over events. It creates no

@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from time import time
 from unittest.mock import patch
 from uuid import uuid4
@@ -10,7 +10,7 @@ from django.test import Client
 from django.urls import reverse
 from psycopg.errors import LockNotAvailable
 
-from commercial import field_devices, submissions
+from commercial import field_device_views, field_devices, submissions
 from commercial.field_collection_access import RECORDED_HEADER, SCOPE_HEADER, STATE_HEADER
 from commercial.field_device_views import BROWSER_COOKIE, BROWSER_COOKIE_MAX_AGE
 from commercial.models import FieldCollectionDelivery, FieldDevice, Submission, SubmissionSample
@@ -400,6 +400,101 @@ def test_status_confirms_only_exact_receipts_after_collection_leaves_planned_lis
     assert result["state"] == "blocked" and result["owned"] is False
     assert result["can_print_saved"] is False
     assert "label" not in result and "url" not in result
+
+
+def test_collection_delivery_keeps_the_original_clock_and_server_receipt(client, lab, monkeypatch):
+    submission = _submission(lab["a"], "SUB-001", "COC-001")
+    sample = _sample(submission, "Sampling point")
+    sample.tests.add(lab["tests"]["lead"])
+    _register_browser(client, lab["a"]["user"])
+    path = _collection_form_path(sample)
+    scope = client.get(path).context["field_scope"]
+    headers = {SCOPE_HEADER: scope, "X-VR-Form": "1"}
+    received = datetime(2026, 12, 4, 19, 45, 53, 986_879, tzinfo=UTC)
+    sampled = received
+    read_plan = field_device_views._read_collection_plan
+
+    def slow_read_plan(*args):
+        nonlocal sampled
+        sampled += timedelta(seconds=15)
+        return read_plan(*args)
+
+    monkeypatch.setattr(field_device_views, "now", lambda: sampled)
+    monkeypatch.setattr(field_device_views, "_read_collection_plan", slow_read_plan)
+    saved = _saved_entry(sample, include_fields=True)
+    data = {
+        **saved["fields"],
+        "device_sent_at": "2026-12-04T19:45:52.837Z",
+        "device_utc_offset_minutes": "-300",
+        "server_received_at": "2025-01-01T00:00:00.000Z",
+        "difference_ms": "0",
+    }
+    result = client.post(path, data, headers=headers)
+    assert result[RECORDED_HEADER] == saved["delivery_id"]
+    event = FieldCollectionDelivery.objects.get(delivery_id=saved["delivery_id"]).event
+    assert "delivery_clock" not in event.before
+    clock = {
+        "device_sent_at": "2026-12-04T19:45:52.837Z",
+        "device_utc_offset_minutes": -300,
+        "server_received_at": "2026-12-04T19:45:53.986Z",
+        "difference_ms": -1149,
+    }
+    assert event.after["delivery_clock"] == clock
+
+    retry = {
+        **data,
+        "device_sent_at": "2026-12-04T20:00:00.000Z",
+        "device_utc_offset_minutes": "345",
+    }
+    assert client.post(path, retry, headers=headers)[RECORDED_HEADER] == saved["delivery_id"]
+    assert _check_saved(client, scope, saved).json()["entries"][0]["state"] == "recorded"
+    assert not AuditEvent.objects.filter(action=field_devices.COLLECTION_DELIVERY_CONFLICT).exists()
+
+    conflict = client.post(path, {**retry, "collection_location": "Another point"}, headers=headers)
+    assert RECORDED_HEADER not in conflict
+    conflict_event = AuditEvent.objects.get(action=field_devices.COLLECTION_DELIVERY_CONFLICT)
+    assert "delivery_clock" not in conflict_event.after
+    assert "delivery_clock" not in conflict_event.before
+    event.refresh_from_db()
+    assert event.after["delivery_clock"] == clock
+    assert AuditEvent.objects.filter(action="submission.sample_collected").count() == 1
+
+
+@pytest.mark.parametrize(
+    "transport",
+    [
+        {},
+        {"device_sent_at": "2026-12-04T19:45:52.837Z"},
+        {"device_sent_at": "2026-12-32T19:45:52.837Z", "device_utc_offset_minutes": "0"},
+        {"device_sent_at": "2026-12-04T19:45:52.837+00:00", "device_utc_offset_minutes": "0"},
+        {"device_sent_at": "2026-12-04T19:45:52Z", "device_utc_offset_minutes": "0"},
+        {"device_sent_at": "2026-12-04T19:45:52.837Z", "device_utc_offset_minutes": "841"},
+        {"device_sent_at": "2026-12-04T19:45:52.837Z", "device_utc_offset_minutes": "1e2"},
+        {"device_sent_at": "2026-12-04T19:45:52.837Z", "device_utc_offset_minutes": "9" * 1000},
+        {"device_sent_at": "2026-12-04T19:45:52.837Z", "device_utc_offset_minutes": ["0", "0"]},
+        {"device_sent_at": "0001-01-01T00:00:00.000Z", "device_utc_offset_minutes": "-1"},
+        {"server_received_at": "2025-01-01T00:00:00.000Z", "difference_ms": "0"},
+    ],
+)
+def test_collection_omits_unavailable_clock_without_changing_delivery(client, lab, transport):
+    submission = _submission(lab["a"], "SUB-001", "COC-001")
+    sample = _sample(submission, "Sampling point")
+    sample.tests.add(lab["tests"]["lead"])
+    _register_browser(client, lab["a"]["user"])
+    path = _collection_form_path(sample)
+    entries = _collection_entries(submission, delivery_id=str(uuid4()))
+    assert client.post(path, {**entries, **transport})[RECORDED_HEADER] == entries["delivery_id"]
+    event = FieldCollectionDelivery.objects.get(delivery_id=entries["delivery_id"]).event
+    assert "delivery_clock" not in event.after
+
+    retry = {
+        **entries,
+        "device_sent_at": "2026-12-04T19:45:52.837Z",
+        "device_utc_offset_minutes": "840",
+    }
+    assert client.post(path, retry)[RECORDED_HEADER] == entries["delivery_id"]
+    event.refresh_from_db()
+    assert "delivery_clock" not in event.after
 
 
 def test_saved_status_preserves_identifiers_above_javascript_integer_precision(client, lab):

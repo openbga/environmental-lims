@@ -107,6 +107,9 @@ records; it does not certify compliance or accreditation.
   A sampler can send several samples from one draft in any order when the only changes
   since opening their plans were other collections recorded by that browser. The server
   recognizes repeat deliveries and keeps conflicting entries for staff to compare after submission.
+  In the submission history, intake staff can compare the time a field browser sent a collection
+  with the time the server received it. The comparison includes network transit. The declared
+  collection time stays separate.
   Internal draft invoices take received tests and an explicitly selected price list or matching
   accepted quote, preserve billing details and source identities, and keep reasoned edits and
   cancellations. Accepted quotes also carry their fees and discounts into the draft once, with
