@@ -1,6 +1,7 @@
-"""Client field browser registration and persistent storage."""
+"""Client field browser registration, storage and clock checks."""
 
 import json
+import re
 
 import pytest
 from conftest import Lab
@@ -68,6 +69,7 @@ def test_client_registration_and_intake_revocation(page: Page, demo: Lab):
     _open_field_device(page)
     expect(status).to_have_text("Not registered")
     expect(page.locator("[data-field-storage]")).to_have_count(0)
+    expect(page.get_by_role("button", name="Check device clock")).to_have_count(0)
     page.get_by_role("button", name="Register this browser").click()
     expect(field(page, "Device name")).to_have_attribute("aria-invalid", "true")
     field(page, "Device name").fill(name)
@@ -98,6 +100,7 @@ def test_client_registration_and_intake_revocation(page: Page, demo: Lab):
     _open_field_device(page)
     expect(status).to_have_text("Revoked")
     expect(page.locator("[data-field-storage]")).to_have_count(0)
+    expect(page.get_by_role("button", name="Check device clock")).to_have_count(0)
     expect(page.get_by_text("Contact the laboratory for help with this device.")).to_be_visible()
     expect(page.get_by_role("button", name="Register this browser")).to_have_count(0)
     expect(page.get_by_text(reason, exact=True)).to_have_count(0)
@@ -191,3 +194,98 @@ def test_field_storage_status_without_request_api(page: Page, demo: Lab, persist
     assert page.evaluate("window.storagePersistence.calls") == calls
     expect(page.get_by_role("region", name="Saved collections")).to_be_visible()
     _open_planned_samples(page)
+
+
+def test_registered_device_checks_its_clock_and_retries_after_disconnect(page: Page, demo: Lab):
+    _register_field_browser(page, demo)
+    clock = page.get_by_role("region", name="Device clock")
+    check = clock.get_by_role("button", name="Check device clock")
+    status = clock.get_by_role("status")
+    expect(page.get_by_role("region", name="Saved collections")).to_contain_text(
+        "No collections are saved on this device."
+    )
+    # Keep the clock running normally on either side of the real server's time.
+    page.evaluate("""() => {
+        const now = Date.now.bind(Date);
+        window.deviceOffset = 90000;
+        Date.now = () => now() + window.deviceOffset;
+    }""")
+    with page.expect_response("**/field/collection-status/") as reply:
+        check.press("Enter")
+    assert reply.value.ok
+    expect(status).to_contain_text(re.compile(r"ms ahead of the laboratory server"))
+    expect(status).to_contain_text("Round trip")
+    expect(status).to_contain_text("UTC")
+
+    page.context.set_offline(True)
+    expect(status).to_contain_text(re.compile("offline|connect", re.I))
+    expect(status).not_to_contain_text("ms ahead")
+    page.context.set_offline(False)
+    page.evaluate("window.deviceOffset = -90000")
+    check.press("Enter")
+    expect(status).to_contain_text(re.compile(r"ms behind the laboratory server"))
+    _open_planned_samples(page)
+
+
+def test_clock_check_accounts_for_round_trip_and_clock_changes(page: Page, demo: Lab):
+    _register_field_browser(page, demo)
+    clock = page.get_by_role("region", name="Device clock")
+    check = clock.get_by_role("button", name="Check device clock")
+    status = clock.get_by_role("status")
+    expect(page.get_by_role("region", name="Saved collections")).to_contain_text(
+        "No collections are saved on this device."
+    )
+    endpoint = "**/field/collection-status/"
+    page.route(endpoint, lambda route: route.fulfill(status=503, json={}), times=1)
+    check.click()
+    expect(status).to_contain_text("Could not check the device clock")
+    expect(check).to_be_enabled()
+
+    # A 400 ms round trip contains the server reading 150 ms after the device sent its request.
+    start = 1_800_000_000_000
+    page.evaluate(
+        """start => {
+        window.clockTest = {wall: start, monotonic: 1000};
+        Date.now = () => window.clockTest.wall;
+        performance.now = () => window.clockTest.monotonic;
+    }""",
+        start,
+    )
+
+    server_time = start + 150
+    wall_elapsed = monotonic_elapsed = 400
+
+    def finish_round_trip(route):
+        response = route.fetch()
+        assert response.ok
+        payload = response.json()
+        payload["server_now"] = server_time
+        page.evaluate(
+            """([wall, monotonic]) => {
+                window.clockTest.wall += wall;
+                window.clockTest.monotonic += monotonic;
+            }""",
+            [wall_elapsed, monotonic_elapsed],
+        )
+        route.fulfill(response=response, json=payload)
+
+    page.route(endpoint, finish_round_trip)
+    check.click()
+    expect(status).to_contain_text("overlap")
+    expect(status).to_contain_text("250 ms behind")
+    expect(status).to_contain_text("350 ms ahead")
+    expect(status).to_contain_text("Round trip about 400 ms")
+
+    # A browser rounding clocks to 100 ms can see the same tick at both ends even
+    # when its clock agrees with the server. A 75 ms gap cannot establish direction.
+    server_time = start + 475
+    wall_elapsed = monotonic_elapsed = 0
+    check.click()
+    expect(status).to_contain_text("below the timer")
+    expect(status).to_contain_text("overlap")
+
+    wall_elapsed, monotonic_elapsed = 60400, 400
+    check.click()
+    expect(status).to_contain_text("device clock changed")
+    expect(status).not_to_contain_text("overlap")
+    expect(check).to_be_enabled()
