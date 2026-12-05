@@ -39,6 +39,43 @@ def checked_at(server_now):
     return None
 
 
+def _check_readings(server_now, sent, received, elapsed):
+    if (
+        not all(_wall_milliseconds(value) for value in (server_now, sent, received))
+        or type(elapsed) is not int
+        or not 0 <= elapsed <= _MAX_ELAPSED_MS
+        or received < sent
+        or abs(received - sent - elapsed) > _ROUNDING_ALLOWANCE_MS
+    ):
+        return None
+    return {
+        "server_now": server_now,
+        "sent_ms": sent,
+        "received_ms": received,
+        "elapsed_ms": elapsed,
+        "low_ms": sent - server_now - _ROUNDING_ALLOWANCE_MS,
+        "high_ms": received - server_now + _ROUNDING_ALLOWANCE_MS,
+    }
+
+
+def validated_check(clock):
+    """Read stored evidence only when its bounds agree with the original readings."""
+    if not isinstance(clock, dict):
+        return None
+    check = _check_readings(
+        clock.get("server_now"),
+        clock.get("sent_ms"),
+        clock.get("received_ms"),
+        clock.get("elapsed_ms"),
+    )
+    if check is None or any(
+        type(clock.get(bound)) is not int or clock[bound] != check[bound]
+        for bound in ("low_ms", "high_ms")
+    ):
+        return None
+    return check
+
+
 def read_check(post, *, scope, submission_id, sample_id):
     """Accept optional timing only for the authorized delivery it was issued to."""
     values = post.getlist(FIELD_NAME)
@@ -67,23 +104,6 @@ def read_check(post, *, scope, submission_id, sample_id):
         or reading[:4] != _target(scope, submission_id, sample_id, delivery_id)
     ):
         return None
-    server_now = reading[4]
-    sent = payload["sent_ms"]
-    received = payload["received_ms"]
-    elapsed = payload["elapsed_ms"]
-    if (
-        not all(_wall_milliseconds(value) for value in (server_now, sent, received))
-        or type(elapsed) is not int
-        or not 0 <= elapsed <= _MAX_ELAPSED_MS
-        or received < sent
-        or abs(received - sent - elapsed) > _ROUNDING_ALLOWANCE_MS
-    ):
-        return None
-    return {
-        "server_now": server_now,
-        "sent_ms": sent,
-        "received_ms": received,
-        "elapsed_ms": elapsed,
-        "low_ms": sent - server_now - _ROUNDING_ALLOWANCE_MS,
-        "high_ms": received - server_now + _ROUNDING_ALLOWANCE_MS,
-    }
+    return _check_readings(
+        reading[4], payload["sent_ms"], payload["received_ms"], payload["elapsed_ms"]
+    )

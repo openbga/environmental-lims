@@ -10,6 +10,14 @@ The same list is shown in the application under What's new.
 
 ### High impact
 
+- **Added:** Confirm the collection time at receipt when the field clock exceeds the lab limit (2026-12-05, Submissions)
+
+  When a sample’s device clock check places it outside the laboratory’s limit, receiving staff must check the collection time against the field record. The submission history shows who confirmed the time, the original clock check and the limit used.
+
+  Technical notes:
+
+  > `FIELD_CLOCK_CONFIRMATION_MINUTES` sets the limit in whole minutes and defaults to 5. A range must lie wholly beyond the limit in either direction to require confirmation. Set it to 0 to require confirmation for any range wholly ahead or behind.
+
 - **Added:** Prepare planned samples before leaving coverage (2026-12-03, Field device)
 
   On Planned samples, client samplers can prepare the samples they expect to collect and keep the list open on their registered browser. After losing signal, they can open a prepared sample, check its tests and containers and save their observations for delivery when they reconnect.

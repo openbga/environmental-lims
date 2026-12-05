@@ -86,7 +86,10 @@ records; it does not certify compliance or accreditation.
   and local collection time on a sample in their client’s draft. On Record collection they can
   also check the device clock for that sample while connected. Saving on the device keeps the
   check for later delivery. Once the shipment is submitted, intake staff can see when the
-  sampler checked the clock and how far apart the readings were. Samplers choose the site’s time zone
+  sampler checked the clock and how far apart the readings were. If the whole range exceeds the
+  laboratory’s limit (five minutes by default), the receiver must check the collection time against
+  the field record. The shipment history shows who confirmed it and which limit applied.
+  Samplers choose the site’s time zone
   and can check the matrix, source, field designation and grab or composite collection type
   alongside the requested tests, field notes, bottle quantities and declared preservation.
   The submitted declaration and its paper custody sheet show those field times in the site’s

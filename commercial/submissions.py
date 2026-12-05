@@ -7,6 +7,7 @@ runs the normal receipt service with values entered by the receiving user."""
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
+from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
@@ -16,6 +17,7 @@ from core.models import AuditEvent
 from receipt import services as receipt
 from receipt.models import Order, Project, Sample
 
+from . import field_collection_clock
 from .models import (
     Submission,
     SubmissionContainer,
@@ -292,16 +294,18 @@ def discard_draft(*, actor, submission_id):
     submission.delete()
 
 
+def _submission_events(submission, action):
+    return AuditEvent.objects.filter(
+        action=action, object_type=submission._meta.label_lower, object_id=str(submission.pk)
+    )
+
+
 def _latest_field_collections(submission, samples):
     sample_ids = [sample.pk for sample in samples if sample.collected_at is not None]
     # The revision advances under the submission lock, even when audit timestamps are skewed.
     events = (
-        AuditEvent.objects.filter(
-            action="submission.sample_collected",
-            object_type=submission._meta.label_lower,
-            object_id=str(submission.pk),
-            after__sample_id__in=sample_ids,
-        )
+        _submission_events(submission, "submission.sample_collected")
+        .filter(after__sample_id__in=sample_ids)
         .order_by("after__sample_id", "-after__revision", "-occurred_at", "-id")
         .distinct("after__sample_id")
         .values_list("after", flat=True)
@@ -309,16 +313,22 @@ def _latest_field_collections(submission, samples):
     return {details["sample_id"]: details for details in events}
 
 
+def _collection_instant(recorded):
+    if not isinstance(recorded, str):
+        return None
+    try:
+        instant = datetime.fromisoformat(recorded)
+        if timezone.is_aware(instant):
+            return instant.astimezone(UTC)
+    except ValueError, OverflowError:
+        pass
+    return None
+
+
 def _matches_collection_instant(value, recorded):
     if value is None:
         return recorded is None
-    if not isinstance(recorded, str):
-        return False
-    try:
-        instant = datetime.fromisoformat(recorded)
-        return timezone.is_aware(instant) and instant.astimezone(UTC) == value.astimezone(UTC)
-    except ValueError, OverflowError:
-        return False
+    return _collection_instant(recorded) == value.astimezone(UTC)
 
 
 def _field_collection_zone(sample, details):
@@ -568,11 +578,94 @@ CHOICE_LABELS = {
 
 def _accepted_sample_declaration(submission, expected):
     snapshot = submission.snapshots.filter(outcome=SubmissionSnapshot.Outcome.ACCEPTED).last()
-    samples = snapshot.data["samples"] if snapshot else []
+    samples = snapshot.data.get("samples", []) if snapshot else []
     for row in samples:
         if row.get("id") == expected.pk:
             return snapshot, row
-    raise ValidationError("The expected sample could not be matched to its accepted declaration.")
+    return snapshot, None
+
+
+def _submitted_field_collection(submission, accepted, sample_id):
+    # The revision on the submit event is the boundary of this version, even if audit
+    # timestamps are skewed or a later collection repeats the same times.
+    revision = (
+        _submission_events(submission, "submission.submitted")
+        .filter(after__snapshot_id=str(accepted.pk))
+        .values_list("after__revision", flat=True)
+        .first()
+    )
+    if type(revision) is not int:
+        return None
+    # Take the latest collection first. A later collection without a check supersedes an
+    # earlier one, even if both report the same collection times.
+    return (
+        _submission_events(submission, "submission.sample_collected")
+        .filter(after__sample_id=sample_id, after__revision__lte=revision)
+        .order_by("-after__revision", "-occurred_at", "-id")
+        .first()
+    )
+
+
+def _declared_instant(value):
+    return _collection_instant(value.get("iso") if isinstance(value, dict) else value)
+
+
+def _matches_declared_collection(declaration, details):
+    collection_type = declaration.get("collection_type")
+    if declaration["collection_time_zone"] != details.get(
+        "time_zone"
+    ) or collection_type != details.get("collection_type"):
+        return False
+    end = _declared_instant(declaration.get("collected_at"))
+    if end is None or end != _collection_instant(details.get("collected_at")):
+        return False
+    if collection_type == "grab":
+        return (
+            "collection_started_at" in declaration
+            and declaration["collection_started_at"] is None
+            and "collection_started_at" in details
+            and details["collection_started_at"] is None
+        )
+    start = _declared_instant(declaration.get("collection_started_at"))
+    return (
+        collection_type == "composite"
+        and start is not None
+        and start <= end
+        and start == _collection_instant(details.get("collection_started_at"))
+    )
+
+
+def _receipt_clock_confirmation(submission, accepted, declaration):
+    # Submitted versions that could record a connected check already froze the site zone
+    # when the sample times matched a field collection.
+    if not declaration.get("collection_time_zone"):
+        return None
+    event = _submitted_field_collection(submission, accepted, declaration["id"])
+    if event is None or not _matches_declared_collection(declaration, event.after):
+        return None
+    check = field_collection_clock.validated_check(event.after.get("collection_clock_check"))
+    if check is None:
+        return None
+    threshold = settings.FIELD_CLOCK_CONFIRMATION_MINUTES
+    limit_ms = threshold * 60_000
+    if check["low_ms"] <= limit_ms and check["high_ms"] >= -limit_ms:
+        return None
+    if not hasattr(event, "fieldcollectiondelivery"):
+        return None
+    return {"source_event_id": str(event.pk), "threshold_minutes": threshold, "clock_check": check}
+
+
+def receipt_clock_confirmation(*, actor, submission, expected):
+    """Read the clock evidence that applies to this pending intake receipt, if any."""
+    require_role(actor, *INTAKE_ROLES)
+    if expected.submission_id != submission.pk:
+        raise PermissionDenied
+    if submission.status != Submission.Status.ACCEPTED or expected.sample_id is not None:
+        return None
+    accepted, declaration = _accepted_sample_declaration(submission, expected)
+    if declaration is None:
+        return None
+    return _receipt_clock_confirmation(submission, accepted, declaration)
 
 
 def _collection_time_difference(declared, received):
@@ -621,7 +714,13 @@ def _collection_differences(declaration, sample):
 
 @transaction.atomic
 def receive_expected_sample(
-    *, actor, submission_sample_id, expected_revision, declaration_change_reason="", **data
+    *,
+    actor,
+    submission_sample_id,
+    expected_revision,
+    declaration_change_reason="",
+    collection_time_confirmed=False,
+    **data,
 ):
     """Receive the custodian's entries and attribute changes to the accepted declaration."""
     require_role(actor, *INTAKE_ROLES)
@@ -637,6 +736,15 @@ def receive_expected_sample(
     if len(reason) > 4000:
         raise ValidationError({"declaration_change_reason": "Enter at most 4,000 characters."})
     accepted, declaration = _accepted_sample_declaration(submission, expected)
+    if declaration is None:
+        raise ValidationError(
+            "The expected sample could not be matched to its accepted declaration."
+        )
+    confirmation = _receipt_clock_confirmation(submission, accepted, declaration)
+    if confirmation is not None and collection_time_confirmed is not True:
+        raise ValidationError(
+            {"collection_time_confirmed": "Confirm the collection time against the field record."}
+        )
     sample = receipt.receive_order_sample(
         actor=actor,
         order_id=submission.order_id,
@@ -663,6 +771,7 @@ def receive_expected_sample(
             "lab_id": sample.lab_id,
             "snapshot": accepted.number,
             "declaration_changes": changes,
+            **({"collection_time_confirmation": confirmation} if confirmation is not None else {}),
         },
         reason=reason,
     )

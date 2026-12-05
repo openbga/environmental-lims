@@ -17,6 +17,14 @@
       ]
     },
     {
+      "title": "Check a collection time when the field device clock was outside the limit",
+      "steps": [
+        "Compare the prefilled collection time with the field record. For a composite, check the start and end.",
+        "Enter the verified time. If you change a declared time, enter the reason.",
+        "Select [[I checked the collection time against the field record]] before receiving the sample."
+      ]
+    },
+    {
       "title": "Record a problem found at receipt",
       "steps": [
         "Record a seal mismatch or another problem you find in [[Discrepancy]].",
@@ -99,6 +107,14 @@
         {
           "label": "Reason for changing declared details",
           "description": "Explain any change to a supplied client sample ID, matrix, sample source or type, collection type, composite start, collection end, collector or location. Staff see both values and the reason in the submission history. Completing a blank detail needs no reason. If you enter a reason anyway, staff can read it with the receipt. Confirm tests and containers separately and use Discrepancy and Disposition for problems found on arrival."
+        },
+        {
+          "label": "Collection device clock outside the limit",
+          "description": "The field clock check belongs to this sample and matches the times in its accepted declaration. Checked at (UTC) is when the sampler checked the clock. Estimated clock difference shows how far ahead or behind it could have been at that moment. Lab clock difference limit is the laboratory’s threshold in minutes. The warning appears when the whole range exceeds the limit in one direction. A delay in sending the sample does not trigger it."
+        },
+        {
+          "label": "I checked the collection time against the field record",
+          "description": "Required when the clock warning appears. Compare the time you are recording with the field record, including both times for a composite. If you correct a declared value, also enter the reason. The submission history keeps your confirmation, the clock check and the limit used at receipt."
         }
       ]
     },
@@ -272,6 +288,9 @@
     "receipt/vocabulary.py",
     "core/widgets.py",
     "templates/receipt/_account_hold.html",
-    "receipt/tests/test_account_hold.py"
+    "receipt/tests/test_account_hold.py",
+    "commercial/field_collection_clock.py",
+    "commercial/tests/test_receipt_clock_confirmation.py",
+    "commercial/templates/commercial/_receipt_clock_check.html"
   ]
 }
