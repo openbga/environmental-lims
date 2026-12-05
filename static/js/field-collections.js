@@ -611,6 +611,15 @@
     return FIELDS.every((name) => first[name] === second[name]);
   }
 
+  function setDeliveryClock(formData) {
+    const sentAt = new Date();
+    const offset = -sentAt.getTimezoneOffset();
+    if (Number.isFinite(sentAt.getTime()) && Number.isInteger(offset)) {
+      formData.set("device_sent_at", sentAt.toISOString());
+      formData.set("device_utc_offset_minutes", String(offset));
+    }
+  }
+
   function commitDates(form) {
     form.querySelectorAll("input[data-vr-date]").forEach((input) => input.vrDateField?.commit());
   }
@@ -1333,6 +1342,12 @@
         update();
       },
     });
+    form.addEventListener("formdata", (event) => {
+      if (!form.hasAttribute("hx-post")) {
+        setDeliveryClock(event.formData);
+      }
+    });
+
     function clearSaveErrors() {
       clocks.clearSaveErrors();
       if (message === REVIEW_COLLECTION_TIMES) {
@@ -1867,6 +1882,7 @@
     if (state) {
       event.detail.headers[SCOPE_HEADER] = state.scope;
       state.dispatch();
+      setDeliveryClock(event.detail.formData);
     }
   });
 

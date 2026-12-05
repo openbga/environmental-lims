@@ -1,6 +1,9 @@
 """Staff pages: price lists, quotes and submission review. Every view authorizes by role first;
 services enforce it again."""
 
+from datetime import UTC, datetime, timedelta
+from datetime import timezone as fixed_timezone
+
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.http import Http404, HttpResponse, HttpResponseBadRequest
@@ -397,6 +400,40 @@ def _field_delivery_comparisons(events, submission):
         ]
 
 
+def _field_delivery_clock(clock):
+    if not isinstance(clock, dict):
+        return None
+    offset_minutes = clock.get("device_utc_offset_minutes")
+    difference_ms = clock.get("difference_ms")
+    if type(offset_minutes) is not int or type(difference_ms) is not int:
+        return None
+    try:
+        dispatch = datetime.fromisoformat(clock["device_sent_at"])
+        receipt = datetime.fromisoformat(clock["server_received_at"])
+        if timezone.is_naive(dispatch) or timezone.is_naive(receipt):
+            return None
+        dispatch = dispatch.astimezone(fixed_timezone(timedelta(minutes=offset_minutes)))
+        receipt = receipt.astimezone(UTC)
+    except KeyError, TypeError, ValueError, OverflowError:
+        return None
+
+    if difference_ms == 0:
+        difference = "0 ms (same timestamp)"
+    else:
+        direction = "earlier" if difference_ms < 0 else "later"
+        difference = f"{abs(difference_ms):,} ms {direction} than server receipt"
+
+    dispatch_wall_time = dispatch.replace(tzinfo=None).isoformat(" ", timespec="milliseconds")
+    receipt_wall_time = receipt.replace(tzinfo=None).isoformat(" ", timespec="milliseconds")
+    return {
+        "dispatch_iso": dispatch.isoformat(timespec="milliseconds"),
+        "dispatch_display": f"{dispatch_wall_time} {dispatch.tzname()}",
+        "receipt_iso": receipt.isoformat(timespec="milliseconds"),
+        "receipt_display": f"{receipt_wall_time} UTC",
+        "difference": difference,
+    }
+
+
 @staff_role_required(*INTAKE_ROLES)
 def submission_detail(request, pk):
     submission = _staff_submission(pk)
@@ -411,8 +448,10 @@ def submission_detail(request, pk):
     events = list(history(submission))
     _field_delivery_comparisons(events, submission)
     for event in events:
-        if event.action == "submission.sample_collected" and (zone := event.after.get("time_zone")):
-            event.detail = f"{event.after['client_sample_id']} · Collection time zone · {zone}"
+        if event.action == "submission.sample_collected":
+            event.delivery_clock = _field_delivery_clock(event.after.get("delivery_clock"))
+            if zone := event.after.get("time_zone"):
+                event.detail = f"{event.after['client_sample_id']} · Collection time zone · {zone}"
         elif event.action == "submission.sample_received" and "snapshot" in event.after:
             number = event.after["snapshot"]
             event.detail = f"{event.after['lab_id']} · Received against submitted version {number}"

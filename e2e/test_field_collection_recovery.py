@@ -12,6 +12,7 @@ from django.urls import reverse
 from helpers import field, pdf_text, pick
 from playwright.sync_api import Locator, Page, Playwright, Route, expect
 from test_field_collection import (
+    assert_request_clock,
     open_planned_samples,
     save_collection_on_device,
     wait_for_local_collection_count,
@@ -264,8 +265,9 @@ def test_stale_tab_cannot_use_an_outdated_saved_collection(
     assert not FieldCollectionDelivery.objects.exists()
 
 
+@pytest.mark.parametrize("surface", ["page", "dialog", "native"])
 def test_online_collection_remains_available_when_site_storage_is_blocked(
-    page: Page, demo: Lab, planned_sample: SubmissionSample
+    page: Page, demo: Lab, planned_sample: SubmissionSample, surface: str
 ):
     page.add_init_script(
         """indexedDB.open = () => {
@@ -273,22 +275,40 @@ def test_online_collection_remains_available_when_site_storage_is_blocked(
         };"""
     )
     open_planned_samples(page, demo)
-    dialog = open_collection(page, planned_sample)
+    collect_url = reverse(
+        "field:collect-sample", args=[planned_sample.submission_id, planned_sample.pk]
+    )
+    if surface == "dialog":
+        form = open_collection(page, planned_sample)
+    else:
+        if surface == "native":
+            page.route("**/htmx.min.js", lambda route: route.abort())
+        page.goto(collect_url)
+        form = page
     expect(
-        dialog.get_by_text(
+        form.get_by_text(
             "Browser storage is unavailable. Check that this browser allows site storage.",
             exact=True,
         )
     ).to_be_visible()
-    expect(dialog.get_by_role("button", name="Save on this device")).to_be_disabled()
+    expect(form.get_by_role("button", name="Save on this device")).to_be_disabled()
 
-    pick(field(dialog, "Collection time zone"), "America/Phoenix")
-    field(dialog, "Collected at").fill("2025-01-15T08:45")
-    dialog.get_by_role("button", name="Record collection", exact=True).click()
+    pick(field(form, "Collection time zone"), "America/Phoenix")
+    field(form, "Collected at").fill("2025-01-15T08:45")
+    dispatch = datetime(2026, 1, 15, 16, 45, 37, 123000, tzinfo=UTC)
+    page.clock.set_fixed_time(dispatch)
+    with page.expect_request(
+        lambda request: request.method == "POST" and request.url.endswith(collect_url)
+    ) as attempted:
+        form.get_by_role("button", name="Record collection", exact=True).click()
+    assert_request_clock(parse_qs(attempted.value.post_data), dispatch)
+    assert (attempted.value.headers.get("x-vr-form") == "1") == (surface != "native")
     expect(page.get_by_text("Collection recorded.", exact=True)).to_be_visible()
     planned_sample.refresh_from_db()
     assert planned_sample.collected_at == datetime(2025, 1, 15, 15, 45, tzinfo=UTC)
-    assert FieldCollectionDelivery.objects.get().event.after["sample_id"] == planned_sample.pk
+    event = FieldCollectionDelivery.objects.get().event
+    assert event.after["sample_id"] == planned_sample.pk
+    assert datetime.fromisoformat(event.after["delivery_clock"]["device_sent_at"]) == dispatch
 
 
 def test_legacy_collection_can_be_corrected_in_the_browser_after_validation(

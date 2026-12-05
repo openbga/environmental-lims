@@ -3,6 +3,7 @@ from uuid import uuid4
 
 import pytest
 from django.urls import reverse
+from django.utils import timezone
 
 from commercial import field_devices
 from core.models import AuditEvent
@@ -46,6 +47,9 @@ def test_staff_compares_a_refused_retry_after_submission(client, lab, zone_only)
     assert response.status_code == 200
     text = response.content.decode()
     assert f"{sample.client_sample_id} · Collection time zone · America/New_York" in text
+    collection = text.split("Submission sample collected", 1)[1].split("</li>", 1)[0]
+    assert "Field delivery clock comparison unavailable." in collection
+    assert "Device dispatch" not in collection and "Server receipt (UTC)" not in collection
     history = text.split("Field collection retry refused", 1)[1].split("</li>", 1)[0]
     for value in (
         "Originally recorded",
@@ -71,6 +75,103 @@ def test_staff_compares_a_refused_retry_after_submission(client, lab, zone_only)
     assert client.get(staff_url).status_code == 403
     portal = client.get(reverse("client_commercial:submission-detail", args=[shipment.pk]))
     assert portal.status_code == 200 and b"North &lt;port&gt;" not in portal.content
+
+
+@pytest.mark.parametrize(
+    (
+        "offset_minutes",
+        "receipt_iso",
+        "difference_ms",
+        "expected_dispatch",
+        "expected_receipt",
+        "expected_difference",
+    ),
+    [
+        (
+            345,
+            "2025-01-07T00:00:00.359Z",
+            -1234,
+            "2025-01-07 05:44:59.125 UTC+05:45",
+            "2025-01-07 00:00:00.359 UTC",
+            "1,234 ms earlier than server receipt",
+        ),
+        (
+            -210,
+            "2025-01-06T23:59:57.891Z",
+            1234,
+            "2025-01-06 20:29:59.125 UTC-03:30",
+            "2025-01-06 23:59:57.891 UTC",
+            "1,234 ms later than server receipt",
+        ),
+        (
+            0,
+            "2025-01-06T23:59:59.125Z",
+            0,
+            "2025-01-06 23:59:59.125 UTC",
+            "2025-01-06 23:59:59.125 UTC",
+            "0 ms (same timestamp)",
+        ),
+    ],
+)
+def test_staff_compares_the_delivery_timestamps_in_their_recorded_zones(
+    client,
+    lab,
+    offset_minutes,
+    receipt_iso,
+    difference_ms,
+    expected_dispatch,
+    expected_receipt,
+    expected_difference,
+):
+    shipment = draft(lab)
+    sample = add_sample(lab, shipment, collected_at=None)
+    sampler = lab["a"]["user"]
+    device = field_devices.register_device(actor=sampler, browser_id=uuid4(), name="Field tablet")
+    field_devices.deliver_collection(
+        actor=sampler,
+        browser_id=device.browser_id,
+        delivery_id=uuid4(),
+        submission_id=shipment.pk,
+        sample_id=sample.pk,
+        expected_revision=current(shipment),
+        collected_at=datetime(2025, 1, 6, 15, tzinfo=UTC),
+        time_zone="America/New_York",
+        collector_name="River crew",
+        collection_location="South port",
+        delivery_clock={
+            "device_sent_at": "2025-01-06T23:59:59.125Z",
+            "device_utc_offset_minutes": offset_minutes,
+            "server_received_at": receipt_iso,
+            "difference_ms": difference_ms,
+        },
+    )
+    submit(lab, shipment)
+
+    client.force_login(lab["custodian"])
+    staff_url = reverse("commercial:submission-detail", args=[shipment.pk])
+    with timezone.override("America/Los_Angeles"):
+        response = client.get(staff_url)
+    assert response.status_code == 200
+    clock = response.content.decode().split("<summary>Field delivery clock comparison</summary>")[1]
+    clock = clock.split("</details>", 1)[0]
+    for text in (
+        "Device dispatch",
+        "Server receipt (UTC)",
+        "Timestamp difference",
+        expected_dispatch,
+        expected_receipt,
+        expected_difference,
+        "The difference includes network travel time.",
+        "Measuring device clock drift requires a separate clock check.",
+        "The sampler records collection times separately.",
+    ):
+        assert text in clock
+
+    client.force_login(sampler)
+    assert client.get(staff_url).status_code == 403
+    portal = client.get(reverse("client_commercial:submission-detail", args=[shipment.pk]))
+    assert portal.status_code == 200
+    assert b"Field delivery clock comparison" not in portal.content
 
 
 @pytest.mark.parametrize("declared_zone", [None, "America/Denver"])

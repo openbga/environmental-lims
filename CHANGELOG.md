@@ -48,6 +48,10 @@ The same list is shown in the application under What's new.
 
   When the site clock shows the same time twice, a sampler can choose which occurrence they observed before saving on the device. Composite samples keep separate choices for the start and end. The saved offsets appear on the local printout and are checked when the collection reaches the laboratory.
 
+- **Added:** Compare field collection delivery times (2026-12-04, Submissions)
+
+  Intake staff can open a field collection in the shipment history to compare the time the sampler’s browser sent it with the time the server received it. The comparison includes the browser’s UTC offset and the difference in milliseconds. Sending a saved collection again preserves its first delivery times.
+
 - **Added:** Print a field worksheet before submitting a shipment (2026-12-04, Submissions)
 
   Clients can download a worksheet for all samples on a draft or returned shipment. Each page identifies the draft revision and the worksheet includes space for collection details and handover signatures.

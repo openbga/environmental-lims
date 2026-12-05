@@ -4,6 +4,7 @@ import re
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 import pytest
 from conftest import Lab
@@ -62,6 +63,14 @@ def wait_for_local_collection_count(page: Page, count: int):
         })""",
         arg=count,
     )
+
+
+def assert_request_clock(payload, dispatch):
+    assert payload.pop("device_sent_at") == [
+        dispatch.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    ]
+    device_offset = dispatch.astimezone(ZoneInfo("America/New_York")).utcoffset()
+    assert payload.pop("device_utc_offset_minutes") == [str(device_offset // timedelta(minutes=1))]
 
 
 def test_record_collection_on_the_existing_portal_draft(page: Page, demo: Lab, tmp_path):
@@ -185,6 +194,14 @@ def test_record_collection_on_the_existing_portal_draft(page: Page, demo: Lab, t
     sign_in(page, "demo_custodian", demo.password)
     page.goto(reverse("commercial:submission-detail", args=[submission.pk]))
     expect(page.get_by_role("heading", name="Submitted version 1")).to_be_visible()
+    history = page.get_by_role("region", name="History")
+    comparison = history.get_by_text("Field delivery clock comparison", exact=True)
+    expect(comparison).to_be_visible()
+    expect(history.get_by_text("Device dispatch", exact=True)).to_be_hidden()
+    comparison.press("Enter")
+    expect(history.get_by_text("Device dispatch", exact=True)).to_be_visible()
+    expect(history.get_by_text("Server receipt (UTC)", exact=True)).to_be_visible()
+    expect(history.get_by_text("Timestamp difference", exact=True)).to_be_visible()
     declared = (
         page.get_by_role("region", name="Declared samples")
         .get_by_role("row")
@@ -253,6 +270,8 @@ def test_finish_a_collection_saved_offline_after_closing_the_tab(page: Page, dem
 
     context = page.context
     context.set_offline(True)
+    saved_at = timezone.now() - timedelta(minutes=1)
+    page.clock.set_fixed_time(saved_at)
     pick(field(dialog, "Collection time zone"), "America/Phoenix")
     field(dialog, "Collector").fill(collector)
     field(dialog, "Collection location").fill(location)
@@ -278,6 +297,9 @@ def test_finish_a_collection_saved_offline_after_closing_the_tab(page: Page, dem
     expect(field(restored, "Collected at")).to_have_value("")
     field(restored, "Collected at").fill("2025-01-15T08:45")
 
+    dispatch = timezone.now().replace(microsecond=321000) + timedelta(minutes=1)
+    reopened.clock.set_fixed_time(dispatch)
+    before_request = timezone.now()
     with reopened.expect_request(
         lambda request: request.method == "POST" and request.url.endswith(collect_url)
     ) as send:
@@ -286,7 +308,9 @@ def test_finish_a_collection_saved_offline_after_closing_the_tab(page: Page, dem
     assert payload["expected_revision"] == [str(original_revision)]
     assert payload["delivery_id"] == [delivery_id]
     assert payload["time_zone"] == ["America/Phoenix"]
+    assert_request_clock(payload, dispatch)
     expect(reopened.get_by_text("Collection recorded.", exact=True)).to_be_visible()
+    after_response = timezone.now()
     reopened.goto(reverse("field:device"))
     wait_for_local_collection_count(reopened, 0)
     expect(saved.get_by_role("link", name=sample.client_sample_id, exact=True)).to_have_count(0)
@@ -300,6 +324,11 @@ def test_finish_a_collection_saved_offline_after_closing_the_tab(page: Page, dem
     delivery = FieldCollectionDelivery.objects.get(delivery_id=delivery_id)
     assert delivery.event.action == "submission.sample_collected"
     assert delivery.event.after["sample_id"] == sample.pk
+    clock = delivery.event.after["delivery_clock"]
+    received = datetime.fromisoformat(clock["server_received_at"])
+    assert before_request - timedelta(milliseconds=1) <= received <= after_response
+    assert datetime.fromisoformat(clock["device_sent_at"]) == dispatch
+    assert clock["difference_ms"] == (dispatch - received) // timedelta(milliseconds=1)
 
 
 def test_saved_collection_stays_local_when_the_plan_changes(page: Page, demo: Lab):
@@ -451,6 +480,8 @@ def test_record_collection_after_lost_confirmation(
 
     page.route(post_url, lose_confirmation, times=1)
     submit = dialog.get_by_role("button", name="Record collection", exact=True)
+    dispatch = timezone.now().replace(microsecond=321000)
+    page.clock.set_fixed_time(dispatch)
     submit.click()
     expect(dialog).to_contain_text(
         "Your confirmation did not arrive. "
@@ -460,8 +491,14 @@ def test_record_collection_after_lost_confirmation(
     [(first_payload, first_status, first_headers)] = sent
     assert first_status == 204
     assert first_headers["hx-redirect"] == planned_url
-    assert parse_qs(first_payload)["delivery_id"] == [browser_delivery_id]
-    assert parse_qs(first_payload)["time_zone"] == [collection_zone]
+    first_fields = parse_qs(first_payload)
+    assert first_fields["delivery_id"] == [browser_delivery_id]
+    assert first_fields["time_zone"] == [collection_zone]
+    assert_request_clock(first_fields, dispatch)
+    clock = FieldCollectionDelivery.objects.get(delivery_id=browser_delivery_id).event.after[
+        "delivery_clock"
+    ]
+    assert datetime.fromisoformat(clock["device_sent_at"]) == dispatch
     sample.refresh_from_db()
     recorded_at = sample.collected_at
     assert recorded_at is not None
@@ -472,12 +509,15 @@ def test_record_collection_after_lost_confirmation(
     amended_location = "Synthetic Test Creek outfall 003"
     if change_location:
         location_field.fill(amended_location)
+    retry_dispatch = dispatch + timedelta(minutes=2)
+    page.clock.set_fixed_time(retry_dispatch)
     with page.expect_request(
         lambda request: request.method == "POST" and post_url.search(request.url)
     ) as retry:
         submit.click()
 
-    retry_payload = retry.value.post_data
+    retry_fields = parse_qs(retry.value.post_data)
+    assert_request_clock(retry_fields, retry_dispatch)
     conflicts = AuditEvent.objects.filter(
         action="submission.collection_delivery_conflict",
         object_id=str(submission.pk),
@@ -486,9 +526,8 @@ def test_record_collection_after_lost_confirmation(
     expect(page).to_have_url(re.compile(f"{re.escape(planned_url)}$"))
     expect(page.get_by_text("Collection recorded.", exact=True)).to_have_count(0)
     if change_location:
-        expected_fields = parse_qs(first_payload)
-        expected_fields["collection_location"] = [amended_location]
-        assert parse_qs(retry_payload) == expected_fields
+        first_fields["collection_location"] = [amended_location]
+        assert retry_fields == first_fields
         expect(
             page.get_by_text(
                 "This delivery was already used with different collection details. "
@@ -500,7 +539,7 @@ def test_record_collection_after_lost_confirmation(
         assert conflict.before["collection_location"] == location
         assert conflict.after["collection_location"] == amended_location
     else:
-        assert retry_payload == first_payload
+        assert retry_fields == first_fields
         expect(page.get_by_text("Collection already recorded.", exact=True)).to_be_visible()
         assert not conflicts.exists()
 
@@ -513,6 +552,7 @@ def test_record_collection_after_lost_confirmation(
         action="submission.sample_collected", object_id=str(submission.pk)
     )
     assert FieldCollectionDelivery.objects.get(event=event).delivery_id == UUID(browser_delivery_id)
+    assert event.after["delivery_clock"] == clock
 
 
 @pytest.mark.browser_context_args(java_script_enabled=False)
@@ -545,11 +585,15 @@ def test_record_collection_with_server_delivery_id(page: Page, demo: Lab):
     ) as request:
         page.get_by_role("button", name="Record collection", exact=True).click()
 
-    assert parse_qs(request.value.post_data)["delivery_id"] == [delivery_id]
-    assert parse_qs(request.value.post_data)["time_zone"] == [collection_zone]
+    payload = parse_qs(request.value.post_data)
+    assert payload["delivery_id"] == [delivery_id]
+    assert payload["time_zone"] == [collection_zone]
+    assert "device_sent_at" not in payload
+    assert "device_utc_offset_minutes" not in payload
     expect(page).to_have_url(re.compile(f"{re.escape(planned_url)}$"))
     expect(page.get_by_text("Collection recorded.", exact=True)).to_be_visible()
     sample.refresh_from_db()
     assert sample.collected_at == datetime(2024, 11, 3, 9, 45, tzinfo=UTC)
     delivery = FieldCollectionDelivery.objects.get(delivery_id=delivery_id)
     assert delivery.event.after["time_zone"] == collection_zone
+    assert "delivery_clock" not in delivery.event.after

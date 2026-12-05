@@ -371,6 +371,7 @@ def record_collection(
     collection_location,
     delivery_id=None,
     time_zone=None,
+    delivery_clock=None,
 ):
     """Record actual collection details, with a delivery outcome when a key is supplied."""
     actor = _lock_client_actor(actor)
@@ -473,6 +474,8 @@ def record_collection(
     submission.save(update_fields=["revision"])
     after = _collection_state(sample, device, submission.revision)
     after["time_zone"] = time_zone or timezone.get_default_timezone().key
+    if delivery_clock is not None:
+        after["delivery_clock"] = delivery_clock
     if delivery_id is not None:
         if expected_revision != before["revision"]:
             after["plan_revision"] = expected_revision

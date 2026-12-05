@@ -11,6 +11,7 @@
       "title": "Accept a submission into intake",
       "steps": [
         "Review the shipment and Declared samples of the latest submitted version.",
+        "To check when a field collection was sent, open [[Field delivery clock comparison]] on its History entry.",
         "Select [[Accept into intake]]. A chain of custody order opens with no samples received yet."
       ]
     },
@@ -227,6 +228,8 @@
       "paragraphs": [
         "Shows recorded events in oldest-first order. Each event identifies action, time, actor and any reason. Changes and their audit event save together. The timeline does not display every stored before-and-after value.",
         "After a draft is sent, its history includes collection events recorded from a registered field browser. The actor identifies the signed-in account that entered the collection. The event shows the collection time zone when it was recorded.",
+        "Open Field delivery clock comparison for the browser’s dispatch time in its reported UTC offset, the server’s receipt time in UTC and the difference in milliseconds. Earlier or later compares dispatch with receipt and includes network transit. For a save made offline, dispatch is the later send after reconnecting. The sampler enters the collection time separately.",
+        "A retry preserves the first successful delivery’s times. The comparison is unavailable for older records and when the browser supplied no usable clock reading.",
         "Field collection retry refused identifies a second delivery from a field browser that used the same identifier with different details. Compare Originally recorded with Refused retry for the client sample ID and each difference. The comparison shows collection instants in UTC. A change of named time zone can explain a refused retry even when the two entries describe the same instant. The original collection stays on record. If it belongs to another submission unavailable to intake staff, you see only the refused entry.",
         "When intake changes a declared collection detail, the receipt entry identifies the lab sample ID and accepted version. Each changed field shows its declared and received values. The reason, receiving staff member and time are recorded together. Earlier receipts have only the history recorded at the time."
       ]
@@ -248,6 +251,7 @@
     "commercial/templates/commercial/submission_detail.html",
     "commercial/templates/commercial/_snapshot.html",
     "commercial/templates/commercial/_field_delivery_comparison.html",
+    "commercial/templates/commercial/_field_delivery_clock.html",
     "commercial/tests/test_field_delivery_history.py",
     "templates/includes/history_panel.html",
     "commercial/tests/test_submissions.py",

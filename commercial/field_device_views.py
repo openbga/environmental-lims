@@ -1,6 +1,8 @@
 """Registered client browsers, planned sample collection and the intake device register."""
 
 import json
+import re
+from datetime import UTC, datetime, timedelta, timezone
 from uuid import UUID, uuid4
 
 from django.conf import settings
@@ -19,6 +21,7 @@ from django.http import (
 from django.shortcuts import get_object_or_404, redirect, render
 from django.templatetags.static import static
 from django.urls import reverse
+from django.utils.timezone import now
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
@@ -46,6 +49,10 @@ from .pricing import test_label
 
 BROWSER_COOKIE = "field_browser"
 BROWSER_COOKIE_MAX_AGE = 365 * 24 * 60 * 60
+_UTC_MILLISECONDS = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z")
+_OFFSET_MINUTES = re.compile(r"-?(?:0|[1-9][0-9]{0,2})")
+_MAX_OFFSET_MINUTES = 14 * 60
+_MILLISECOND = timedelta(milliseconds=1)
 
 _DEVICE_SORTS = {
     "name": "name",
@@ -249,9 +256,39 @@ def _read_collection_plan(actor, submission_id, sample_id):
     return submission, sample, plan
 
 
+def _delivery_clock(post, received_at):
+    sent = post.getlist("device_sent_at")
+    offsets = post.getlist("device_utc_offset_minutes")
+    if (
+        len(sent) != 1
+        or len(offsets) != 1
+        or not _UTC_MILLISECONDS.fullmatch(sent[0])
+        or not _OFFSET_MINUTES.fullmatch(offsets[0])
+    ):
+        return None
+    offset = int(offsets[0])
+    if abs(offset) > _MAX_OFFSET_MINUTES:
+        return None
+    try:
+        sent_at = datetime.fromisoformat(sent[0])
+        # Keep only timestamps that can also be displayed at the supplied device offset.
+        sent_at.astimezone(timezone(timedelta(minutes=offset)))
+    except ValueError, OverflowError:
+        return None
+    received_at = received_at.astimezone(UTC)
+    received_at = received_at.replace(microsecond=received_at.microsecond // 1000 * 1000)
+    return {
+        "device_sent_at": sent[0],
+        "device_utc_offset_minutes": offset,
+        "server_received_at": received_at.isoformat(timespec="milliseconds").replace("+00:00", "Z"),
+        "difference_ms": (sent_at - received_at) // _MILLISECOND,
+    }
+
+
 @never_cache
 @require_http_methods(["GET", "HEAD", "POST"])
 def collect_sample(request, submission_id, sample_id):
+    received_at = now() if request.method == "POST" else None
     scope_header = request.headers.get(SCOPE_HEADER)
     if not request.user.is_authenticated:
         if scope_header is not None:
@@ -305,6 +342,7 @@ def collect_sample(request, submission_id, sample_id):
                 browser_id=device.browser_id,
                 submission_id=submission_id,
                 sample_id=sample_id,
+                delivery_clock=_delivery_clock(request.POST, received_at),
                 **values,
             )
         except PermissionDenied:

@@ -1,0 +1,13 @@
+{% load ui %}{% if event.delivery_clock %}
+<details>
+  <summary>Field delivery clock comparison</summary>
+  <dl class="vr-facts">
+    {% fact label="Device dispatch" %}<time datetime="{{ event.delivery_clock.dispatch_iso }}">{{ event.delivery_clock.dispatch_display }}</time>{% endfact %}
+    {% fact label="Server receipt (UTC)" %}<time datetime="{{ event.delivery_clock.receipt_iso }}">{{ event.delivery_clock.receipt_display }}</time>{% endfact %}
+    {% fact label="Timestamp difference" value=event.delivery_clock.difference %}
+  </dl>
+  <div>The difference includes network travel time. Measuring device clock drift requires a separate clock check. The sampler records collection times separately.</div>
+</details>
+{% else %}
+<div>Field delivery clock comparison unavailable.</div>
+{% endif %}
