@@ -79,7 +79,9 @@ records; it does not certify compliance or accreditation.
   From Field device, samplers can add Field work to their home screen. Open it while connected
   and check the browser registration before preparing samples for the visit. On Field device,
   samplers can ask the browser to keep saved observations when storage space runs low.
-  The page shows whether the browser granted persistent storage.
+  The page shows whether the browser granted persistent storage. Before leaving coverage,
+  samplers can also check how far their device clock is ahead of or behind the laboratory
+  server. The check shows how much the round trip could affect the comparison.
   While online, a registered sampler can open Planned samples and record the collector, location
   and local collection time on a sample in their client’s draft. They choose the site’s time zone
   and can check the matrix, source, field designation and grab or composite collection type

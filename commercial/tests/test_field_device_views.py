@@ -37,6 +37,7 @@ def test_client_registers_the_current_browser_with_a_path_scoped_cookie(client, 
     assert cookie["max-age"] == BROWSER_COOKIE_MAX_AGE
     assert cookie["httponly"] and cookie["secure"] and cookie["samesite"] == "Lax"
     assert "no-store" in page["Cache-Control"]
+    assert b"data-field-clock" not in page.content
 
     invalid = client.post(path, {"name": "  "}, secure=True)
     assert "name" in invalid.context["form"].errors
@@ -99,6 +100,7 @@ def test_browser_scope_isolated_between_accounts_and_a_transferred_user(client, 
         client.force_login(user)
         response = client.get(path)
         assert response.context["device"] is None
+        assert b"data-field-clock" not in response.content
         assert b"Outfall crew tablet" not in response.content
         assert BROWSER_COOKIE not in response.cookies
 
@@ -192,6 +194,7 @@ def test_revocation_requires_a_reason_and_keeps_it_private_from_the_client(clien
     revoked = client.get(path)
     assert revoked.context["device"] == device
     assert b"Registration revoked" in revoked.content
+    assert b"data-field-clock" not in revoked.content
     assert b"Contact the laboratory" in revoked.content
     assert b'id="id_name"' not in revoked.content
     assert reason.encode() not in revoked.content
@@ -286,6 +289,26 @@ def _check_saved(client, scope, *entries):
         content_type="application/json",
         headers={SCOPE_HEADER: scope},
     )
+
+
+def test_device_clock_uses_a_fresh_scoped_read_without_recording_a_collection(client, lab):
+    _register_browser(client, lab["a"]["user"])
+    page = client.get(reverse("field:device"))
+    scope = page.context["field_scope"]
+    url = reverse("field:collection-status")
+    assert f'data-field-clock data-scope="{scope}" data-collection-check-url="{url}"'.encode() in (
+        page.content
+    )
+
+    events = AuditEvent.objects.count()
+    for server_now in (1_791_638_910_001, 1_791_638_910_032):
+        with patch("commercial.field_collection_access._current_time_ms", return_value=server_now):
+            response = _check_saved(client, scope)
+        assert response.json()["server_now"] == server_now
+        assert response.json()["entries"] == []
+        assert "no-store" in response["Cache-Control"]
+    assert AuditEvent.objects.count() == events
+    assert not FieldCollectionDelivery.objects.exists()
 
 
 def test_offline_capture_window_uses_this_sessions_sign_in(client, lab, settings):

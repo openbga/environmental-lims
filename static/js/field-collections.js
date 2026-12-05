@@ -176,6 +176,103 @@
     return result.entries || result;
   }
 
+  function clockReading(server, sent, received, elapsed) {
+    // Privacy settings can round browser timers to 100 ms (or more). Allow for
+    // that common resolution in the estimate and reject inconsistent readings.
+    const roundingAllowance = 100;
+    if (!Number.isSafeInteger(server) || !Number.isSafeInteger(sent) || !Number.isSafeInteger(received) ||
+        !Number.isFinite(elapsed) || elapsed < 0 || elapsed > CONNECTION_TIMEOUT) {
+      throw new Error("Clock reading unavailable");
+    }
+    if (received < sent || Math.abs(received - sent - elapsed) > roundingAllowance) {
+      return "The device clock changed or its timers were too imprecise during the check. Try again.";
+    }
+
+    // The server took its one reading between dispatch and receipt. Widen both
+    // ends for rounded timestamps without assuming symmetric network travel.
+    const low = sent - server - roundingAllowance;
+    const high = received - server + roundingAllowance;
+    const ms = (value) => value.toLocaleString("en-US");
+    let difference;
+    if (low > 0) {
+      difference = `This device appeared to be ${ms(low)} to ${ms(high)} ms ahead of the laboratory server.`;
+    } else if (high < 0) {
+      difference = `This device appeared to be ${ms(-high)} to ${ms(-low)} ms behind the laboratory server.`;
+    } else {
+      difference = `The estimated clock readings overlap. This device could be up to ${ms(Math.abs(low))} ms behind or ${ms(high)} ms ahead of the laboratory server.`;
+    }
+    const checkedAt = new Date(server).toISOString().replace("T", " ").replace("Z", " UTC");
+    const roundTrip = elapsed ? `Round trip about ${ms(Math.ceil(elapsed))} ms.` : "Round trip below the timer’s resolution.";
+    return `${difference} ${roundTrip} Checked at ${checkedAt}.`;
+  }
+
+  function deviceClock(root) {
+    const button = root.querySelector("button");
+    const status = root.querySelector("[role=status]");
+    const ready = status.textContent;
+    const csrf = root.querySelector("[name=csrfmiddlewaretoken]").value;
+    const offline = "Reconnect to check the device clock.";
+    const failed = "Could not check the device clock. Check your connection and try again.";
+    let request;
+    let revoked = false;
+    root.hidden = false;
+
+    function reset(message = ready) {
+      request?.abort();
+      request = null;
+      status.textContent = revoked ? PREPARATION_REVOKED : navigator.onLine ? message : offline;
+      button.setAttribute("aria-disabled", revoked || !navigator.onLine ? "true" : "false");
+    }
+
+    if (typeof window.performance?.now !== "function" || typeof window.AbortController !== "function" ||
+        typeof window.fetch !== "function") {
+      status.textContent = "This browser cannot check the device clock.";
+      button.hidden = true;
+      return;
+    }
+
+    button.addEventListener("click", async () => {
+      if (request || revoked || !navigator.onLine) return;
+      const current = new AbortController();
+      request = current;
+      button.setAttribute("aria-disabled", "true");
+      status.textContent = "Checking the device clock…";
+      const timeout = setTimeout(() => current.abort(), CONNECTION_TIMEOUT);
+      try {
+        const start = performance.now();
+        const sent = Date.now();
+        const result = await readRegistration(root, csrf, [], current.signal);
+        const received = Date.now();
+        const elapsed = performance.now() - start;
+        if (request === current) {
+          status.textContent = clockReading(result.server_now, sent, received, elapsed);
+        }
+      } catch {
+        if (request === current) status.textContent = failed;
+      } finally {
+        clearTimeout(timeout);
+        if (request === current) {
+          request = null;
+          button.setAttribute("aria-disabled", "false");
+        }
+      }
+    });
+
+    document.addEventListener("vr:field-access-denied", (event) => {
+      if (event.detail.scope === root.dataset.scope) {
+        revoked ||= event.detail.state === REVOKED;
+        reset(RECONNECT);
+      }
+    });
+    window.addEventListener("offline", () => reset());
+    window.addEventListener("online", () => reset());
+    window.addEventListener("pagehide", () => reset());
+    window.addEventListener("pageshow", (event) => {
+      if (event.persisted) reset();
+    });
+    reset();
+  }
+
   function collectionMetadata({ submission_id, sample_id, expected_revision, delivery_id }) {
     return { submission_id, sample_id, expected_revision, delivery_id };
   }
@@ -1863,6 +1960,10 @@
     document.querySelectorAll("[data-field-recovery]:not([data-field-ready])").forEach((root) => {
       root.dataset.fieldReady = "";
       recovery(root);
+    });
+    document.querySelectorAll("[data-field-clock]:not([data-field-ready])").forEach((root) => {
+      root.dataset.fieldReady = "";
+      deviceClock(root);
     });
     document.querySelectorAll("[data-field-revoked]:not([data-field-ready])").forEach((root) => {
       root.dataset.fieldReady = "";

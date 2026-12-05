@@ -34,6 +34,13 @@
     {% endfill %}
     {% if not device.revoked_at %}
       {% include "commercial/portal/_field_saved_collections.html" with field_scope=field_scope field_collection_check_url=field_collection_check_url csrf_token=csrf_token only %}
+      <div data-field-clock data-scope="{{ field_scope }}" data-collection-check-url="{{ field_collection_check_url }}" hidden>
+        {% panel title="Device clock" %}
+          {% csrf_token %}
+          <p role="status">Compare this device’s clock with the laboratory server while connected.</p>
+          <button type="button" class="btn btn-outline-secondary">Check device clock</button>
+        {% endpanel %}
+      </div>
       <div data-field-storage hidden>
         {% panel title="Browser storage" %}
           <p role="status" tabindex="-1">Checking browser storage…</p>

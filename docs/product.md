@@ -863,10 +863,15 @@ Rules:
   The difference includes travel time across the network. Resending preserves the first
   comparison. Older records and browsers that supply no usable clock reading show the
   comparison as unavailable. Collection time and time zone are declared by the sampler; footnote 4 of Table II
-  starts the holding-time clock there (end of collection for a composite). Measuring clock
-  offset at connection and requiring a custodian to confirm the collection time when it exceeds
-  the laboratory's limit (default 5 minutes) are planned. A clock check requires a connection.
-  Position timestamps come from the device clock.
+  starts the holding-time clock there (end of collection for a composite).
+  As of 2026-12-05, a registered sampler can check the device clock from Field device while
+  connected. The browser compares a fresh server timestamp with its own clock over the round
+  trip. It shows a range for the difference because the server read its clock sometime between
+  the request and the reply. The estimate includes a 100 ms allowance at each end for browser
+  timer rounding. A range spanning zero leaves the direction uncertain. The check is advisory and applies
+  to that moment. Linking a check to a collection and requiring the custodian to confirm
+  collection time when the difference exceeds the laboratory’s limit (default 5 minutes)
+  remain planned. Position timestamps come from the device clock.
 - **Becoming a pre-logged sample group.** The server creates a client submission in Submitted
   status with its samples, containers and frozen snapshot, marked as sent from the field app with
   the device and sampler, and a field custody log of collection and hand-over events. It creates no
