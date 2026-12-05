@@ -59,6 +59,7 @@ NON_PAGE_ROUTES = {
     "client_commercial:submission-submit": "POST action on portal submission detail",
     "client_commercial:submission-discard": "POST action on portal submission detail",
     "client_commercial:submission-draft-worksheet": "Draft field worksheet PDF from Samples",
+    "client_commercial:submission-draft-labels": "Draft planned bottle labels PDF from Samples",
     "client_commercial:submission-custody-sheet": "Paper custody sheet PDF from version row",
     "client_commercial:sample-delete": "POST action on portal submission detail",
     "field:manifest": "Public home-screen app metadata linked from the field pages",

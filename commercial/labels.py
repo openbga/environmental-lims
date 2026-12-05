@@ -19,26 +19,46 @@ def _collected(sample):
     return "not yet"
 
 
-def planned_labels(submission):
+def planned_bottle_groups(sample):
+    """Yield each container group with its bottle numbers and codes for the current plan."""
+    first = 1
+    for container in sorted(sample.containers.all(), key=lambda container: container.pk):
+        end = first + container.quantity
+        yield (
+            container,
+            [
+                (number, f"PLN-{sample.submission_id}-{sample.pk}-{number:02d}")
+                for number in range(first, end)
+            ],
+        )
+        first = end
+
+
+def planned_labels(submission, *, draft_revision=None):
     """One label per declared container, in sample order."""
     labels = []
-    samples = submission.samples.prefetch_related("containers").order_by("position", "pk")
+    samples = (
+        submission.samples.only(
+            "submission_id", "client_sample_id", "collected_at", "planned_collection_on"
+        )
+        .prefetch_related("containers")
+        .order_by("position", "pk")
+    )
     for sample in samples:
-        total = sum(c.quantity for c in sample.containers.all())
-        number = 0
-        for container in sample.containers.all():
-            for _ in range(container.quantity):
-                number += 1
-                detail = _short(container.description, 40)
-                if container.preservation:
-                    detail += f" · {_short(container.preservation, 40)}"
+        total = sample.container_total
+        for container, bottles in planned_bottle_groups(sample):
+            detail = _short(container.description, 40)
+            if container.preservation:
+                detail += f" · {_short(container.preservation, 40)}"
+            for number, code in bottles:
                 labels.append(
                     Label(
-                        code=f"PLN-{submission.pk}-{sample.pk}-{number:02d}",
+                        code=code,
                         heading=f"PLANNED · {submission.number} · bottle {number} of {total}",
                         sample_id=_short(sample.client_sample_id, 60),
                         detail=f"Not received, not a lab ID · {detail}",
                         collected=_collected(sample),
+                        draft_revision=draft_revision,
                     )
                 )
     if not labels:

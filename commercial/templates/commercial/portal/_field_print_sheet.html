@@ -27,17 +27,28 @@
       {% fact label="Collected time occurrence" %}<span data-field-print-value="collected_at_occurrence"></span>{% endfact %}
     </dl>
     {% include "commercial/portal/_field_print_shipment.html" only %}
-    <p data-field-print-plan-missing>The original requested tests, containers and field notes are unavailable in this copy.</p>
+    <p data-field-print-plan-missing>The original requested tests, containers and field notes are unavailable in this copy. Planned bottle label codes are unavailable.</p>
     <template data-field-print-plan>
       <h2 class="h5">Requested tests</h2>
       <ul data-field-print-tests></ul>
       <p data-field-print-no-tests>None requested</p>
       <table class="table vr-table" data-field-print-containers>
         <caption class="caption-top">Declared containers</caption>
-        <thead><tr><th scope="col">Container</th><th scope="col" class="text-end">Quantity</th><th scope="col">Preservation</th></tr></thead>
+        <thead>
+          <tr>
+            <th scope="col">Container</th>
+            <th scope="col" class="text-end">Quantity</th>
+            <th scope="col">Preservation</th>
+            <th scope="col" class="text-wrap">Planned bottle label codes</th>
+          </tr>
+          <tr data-field-print-bottle-revision hidden>
+            <td colspan="4" class="text-wrap">Draft revision <span></span>. These codes identify planned bottles. The laboratory records receipt separately.</td>
+          </tr>
+        </thead>
         <tbody><tr>
           <th scope="row" class="text-wrap text-break"></th>
           <td class="text-end"></td>
+          <td class="text-wrap text-break"></td>
           <td class="text-wrap text-break"></td>
         </tr></tbody>
       </table>

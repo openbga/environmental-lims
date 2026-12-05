@@ -30,7 +30,8 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 MISSING_CLASSIFICATION = "The original sample classification is unavailable in this copy."
 MISSING_PLAN = (
-    "The original requested tests, containers and field notes are unavailable in this copy."
+    "The original requested tests, containers and field notes are unavailable in this copy. "
+    "Planned bottle label codes are unavailable."
 )
 MISSING_SHIPMENT = "The original shipment declarations are unavailable in this copy."
 LOCAL_COPY = "Local copy. Delivery to the laboratory is unconfirmed."
@@ -634,6 +635,10 @@ def test_print_recovered_collection_from_saved_list(
             "planned_collection_on",
         ]
     )
+    sample.containers.filter(description="250 mL HDPE").update(quantity=2)
+    original_revision = submission.revision
+    code_prefix = f"PLN-{submission.pk}-{sample.pk}"
+    original_codes = [f"{code_prefix}-{number:02d}" for number in range(1, 4)]
     tests = list(sample.tests.select_related("analyte", "method"))
     test_labels = [requested_test_label(test) for test in tests]
     saved_location = "Synthetic sample location by the North gate"
@@ -648,6 +653,10 @@ def test_print_recovered_collection_from_saved_list(
     save_collection_on_device(dialog)
     [before] = _saved_rows(page)
     assert before["identity"]["plan"]["shipment"] == original_shipment
+    assert [row["bottle_codes"] for row in before["identity"]["plan"]["containers"]] == [
+        original_codes[:2],
+        original_codes[2:],
+    ]
     metadata = {
         name: before[name]
         for name in ("submission_id", "sample_id", "expected_revision", "delivery_id")
@@ -677,7 +686,7 @@ def test_print_recovered_collection_from_saved_list(
         expected_revision=submission.revision,
         sample_id=sample.pk,
         tests=tests[:1],
-        containers=[{"description": revised_container, "preservation": "", "quantity": 1}],
+        containers=[{"description": revised_container, "preservation": "", "quantity": 4}],
         client_sample_id=revised_id,
         matrix=sample.matrix,
         source_type=Sample.Source.GROUNDWATER,
@@ -687,6 +696,7 @@ def test_print_recovered_collection_from_saved_list(
         planned_collection_on=revised_date,
     )
     submission.refresh_from_db()
+    revised_revision = submission.revision
     if close_draft:
         submission = submissions.submit_submission(
             actor=submission.created_by,
@@ -743,6 +753,7 @@ def test_print_recovered_collection_from_saved_list(
         pdf, sample=sample_id, submission=submission.number, coc=submission.coc_reference
     )
     printed = "".join(pages[:-1])
+    assert "plannedbottlelabelcodes" in printed.lower()
     assert re.sub(r"\s+", "", restriction) in pages[-1]
     assert "Declaredcoolers/packages4" in printed
     assert "Declaredcoolers/packages4" in pages[-1]
@@ -766,6 +777,8 @@ def test_print_recovered_collection_from_saved_list(
         *test_labels,
         "250 mL HDPE",
         "HNO3 to pH < 2",
+        *original_codes,
+        f"Draft revision {original_revision}",
         original_notes,
         f"Planned collection date {sample.planned_collection_on.isoformat()}",
         original_shipment["special_instructions"],
@@ -781,6 +794,8 @@ def test_print_recovered_collection_from_saved_list(
         revised_date.isoformat(),
         revised_instructions,
         revised_container,
+        f"{code_prefix}-04",
+        f"Draft revision {revised_revision}",
         revised_carrier,
         "Declared coolers / packages 9",
         revised_seals,
@@ -1116,7 +1131,14 @@ def test_print_saved_collection_offline(
 
 @pytest.mark.parametrize(
     "format_saved",
-    ["shipment", "plan-without-shipment", "classification", "labels-only", "record-ids-only"],
+    [
+        "visit-plan",
+        "shipment",
+        "plan-without-shipment",
+        "classification",
+        "labels-only",
+        "record-ids-only",
+    ],
 )
 def test_legacy_print_retains_only_the_plan_details_originally_saved_after_a_local_edit(
     page: Page, demo: Lab, planned_sample: SubmissionSample, format_saved: str, tmp_path: Path
@@ -1142,11 +1164,14 @@ def test_legacy_print_retains_only_the_plan_details_originally_saved_after_a_loc
     [row] = _saved_rows(page)
     if format_saved == "record-ids-only":
         del row["identity"]
-    elif format_saved in {"shipment", "plan-without-shipment"}:
-        del row["identity"]["plan"]["planned_collection_on"]
+    elif format_saved in {"visit-plan", "shipment", "plan-without-shipment"}:
+        for container in row["identity"]["plan"]["containers"]:
+            del container["bottle_codes"]
+        if format_saved != "visit-plan":
+            del row["identity"]["plan"]["planned_collection_on"]
         if format_saved == "shipment":
             del row["identity"]["plan"]["shipment"]["special_instructions"]
-        else:
+        elif format_saved == "plan-without-shipment":
             del row["identity"]["plan"]["shipment"]
     else:
         del row["identity"]["plan"]
@@ -1194,15 +1219,26 @@ def test_legacy_print_retains_only_the_plan_details_originally_saved_after_a_loc
     page.emulate_media(media="print")
     sheet = page.locator("[data-field-print-sheet]")
     expect(sheet.get_by_text(LOCAL_COPY, exact=True)).to_have_count(2)
-    has_shipment = format_saved == "shipment"
+    has_shipment = format_saved in {"visit-plan", "shipment"}
     expect(sheet.get_by_text(MISSING_SHIPMENT, exact=True)).to_have_count(0 if has_shipment else 2)
     for value in (submission.carrier, submission.declared_seal_numbers):
         expect(sheet.get_by_text(value, exact=True)).to_have_count(2 if has_shipment else 0)
-    for label in ("Planned collection date", "Shipment instructions"):
+    for label, value in (
+        ("Planned collection date", sample.planned_collection_on.isoformat()),
+        ("Shipment instructions", submission.special_instructions),
+    ):
         fact = sheet.locator("dl > div").filter(has=page.get_by_text(label, exact=True))
-        expect(fact.locator("dd")).to_have_text("Unavailable in this copy")
-    if format_saved in {"shipment", "plan-without-shipment"}:
+        expected = value if format_saved == "visit-plan" else "Unavailable in this copy"
+        expect(fact.locator("dd")).to_have_text(expected)
+    if format_saved in {"visit-plan", "shipment", "plan-without-shipment"}:
         expect(sheet.get_by_text(MISSING_PLAN, exact=True)).to_be_hidden()
+        containers = sheet.get_by_role("table", name="Declared containers")
+        for container in sample.containers.all():
+            printed_row = containers.get_by_role("row").filter(has_text=container.description)
+            expect(
+                printed_row.get_by_role("cell", name="Unavailable in this copy", exact=True)
+            ).to_be_visible()
+        expect(containers.get_by_text(re.compile(r"PLN-\d"))).to_have_count(0)
         assert edited["identity"] == row["identity"]
     else:
         expect(sheet.get_by_text(MISSING_PLAN, exact=True)).to_be_visible()
@@ -1210,7 +1246,7 @@ def test_legacy_print_retains_only_the_plan_details_originally_saved_after_a_loc
             expect(sheet.get_by_text(requested_test_label(test), exact=True)).to_have_count(0)
         for container in sample.containers.all():
             expect(sheet.get_by_text(container.description, exact=True)).to_have_count(0)
-    if format_saved in {"shipment", "plan-without-shipment", "classification"}:
+    if format_saved in {"visit-plan", "shipment", "plan-without-shipment", "classification"}:
         expect(sheet.get_by_text(MISSING_CLASSIFICATION, exact=True)).to_be_hidden()
         expect(sheet.get_by_text("Water", exact=True)).to_be_visible()
     else:

@@ -100,6 +100,7 @@ def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: La
     sample.collection_type = "composite"
     sample.planned_collection_on = date(2024, 11, 2)
     sample.save(update_fields=["collection_type", "planned_collection_on"])
+    sample.containers.filter(description="250 mL HDPE").update(quantity=2)
     submission = sample.submission
     submission.refresh_from_db()
     submission.carrier = "Synthetic Courier / FIELD-0004"
@@ -116,6 +117,11 @@ def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: La
     ]
     location = "Synthetic offline location at the access gate"
     collection_zone = "America/Los_Angeles"
+    bottle_codes = [f"PLN-{submission.pk}-{sample.pk}-{number:02d}" for number in range(1, 4)]
+    containers_and_codes = (
+        ("250 mL HDPE", ", ".join(bottle_codes[:2])),
+        ("1 L amber glass", bottle_codes[2]),
+    )
     started_wall = "2024-11-03 01:50:37.123456"
     started_at = datetime(2024, 11, 3, 8, 50, 37, 123456, tzinfo=UTC)
 
@@ -181,6 +187,23 @@ def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: La
     for container in sample.containers.all():
         row = plan.get_by_role("row").filter(has_text=container.description)
         expect(row.get_by_role("cell", name=str(container.quantity), exact=True)).to_be_visible()
+    expect(plan.get_by_text(f"Draft revision {revision}.", exact=False)).to_be_visible()
+    for description, codes in containers_and_codes:
+        row = plan.get_by_role("row").filter(has_text=description)
+        expect(row.get_by_role("cell", name=codes, exact=True)).to_be_visible()
+    page.set_viewport_size({"width": 375, "height": 812})
+    for _, codes in containers_and_codes:
+        mobile_row = plan.locator("[data-field-mobile-bottle-codes]").filter(has_text=codes)
+        expect(mobile_row).to_be_visible()
+        assert mobile_row.evaluate("""row => {
+            const range = document.createRange();
+            range.selectNodeContents(row);
+            const rects = [...range.getClientRects()].filter(rect => rect.width);
+            return rects.length && rects.every(rect =>
+                rect.left >= 0 && rect.right <= window.innerWidth
+            );
+        }""")
+    page.set_viewport_size({"width": 1366, "height": 860})
     assert len(obtained) == 2
 
     zone = field(dialog, "Collection time zone")
@@ -244,6 +267,11 @@ def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: La
         fact = sheet.locator("dl > div").filter(has=page.get_by_text(label, exact=True))
         expect(fact.locator("dd")).to_have_text(value)
     expect(sheet.get_by_text(location, exact=True)).to_be_visible()
+    printed_containers = sheet.get_by_role("table", name="Declared containers")
+    expect(sheet.get_by_text(f"Draft revision {revision}.", exact=False)).to_be_visible()
+    for description, codes in containers_and_codes:
+        row = printed_containers.get_by_role("row").filter(has_text=description)
+        expect(row.get_by_role("cell", name=codes, exact=True)).to_be_visible()
     for name, value in (
         ("carrier", submission.carrier),
         ("cooler_count", "0"),
@@ -292,13 +320,16 @@ def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: La
         lambda request: request.method == "POST" and request.url.endswith(collect_url)
     ) as request:
         send.click()
+    body = request.value.post_data
+    assert not any(code in body for code in bottle_codes)
     assert {
+        "bottle_codes",
         "carrier",
         "cooler_count",
         "declared_seal_numbers",
         "planned_collection_on",
         "special_instructions",
-    }.isdisjoint(parse_qs(request.value.post_data))
+    }.isdisjoint(parse_qs(body))
     expect(reopened.get_by_text("Collection recorded.", exact=True)).to_be_visible()
     expect(sample_row(reopened, sample)).to_have_count(0)
     sample.refresh_from_db()

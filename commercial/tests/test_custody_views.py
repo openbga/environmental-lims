@@ -1,4 +1,6 @@
 import hashlib
+import shutil
+import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from threading import Barrier
@@ -6,16 +8,18 @@ from unittest.mock import Mock
 from uuid import uuid4
 
 import pytest
+from django.core.exceptions import ValidationError
 from django.db import connection
 from django.template.loader import render_to_string
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
-from pytest_django.asserts import assertContains, assertInHTML
+from pytest_django.asserts import assertContains, assertInHTML, assertNotContains
 
-from commercial import custody_pdf, field_devices, submissions
-from commercial.models import CustodySheetFile
+from commercial import custody_pdf, field_devices, labels, submissions
+from commercial.models import CustodySheetFile, Submission, SubmissionContainer
 from core.models import AuditEvent
+from receipt import labels as receipt_labels
 from receipt.models import CustodyEvent, Order, Sample
 
 from .conftest import make_user
@@ -139,6 +143,154 @@ def test_draft_worksheet_checks_client_and_method_before_rendering(client, lab, 
     client.force_login(lab["a"]["user"])
     assert client.post(url).status_code == 405
     render.assert_not_called()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_draft_bottle_labels_print_current_codes_and_revision_without_writes(
+    client, lab, monkeypatch
+):
+    sub = draft(lab)
+    sample = add_sample(lab, sub, collected_at=None)
+    revision = current(sub)
+    url = reverse("client_commercial:submission-draft-labels", args=[sub.pk, revision])
+    client.force_login(lab["a"]["user"])
+    events = AuditEvent.objects.count()
+    generate_rows = labels.planned_labels
+    render_pdf = receipt_labels.render_label_pdf
+
+    def collect_labels(submission, *, draft_revision):
+        assert connection.in_atomic_block
+        return generate_rows(submission, draft_revision=draft_revision)
+
+    def render(rows):
+        assert not connection.in_atomic_block
+        return render_pdf(rows)
+
+    monkeypatch.setattr(labels, "planned_labels", collect_labels)
+    monkeypatch.setattr(receipt_labels, "render_label_pdf", render)
+    response = client.get(url)
+    assert response.status_code == 200
+    assert response["Content-Type"] == "application/pdf"
+    assert response["Content-Disposition"] == (
+        f'attachment; filename="{sub.number}-draft-r{revision}-planned-labels.pdf"'
+    )
+    assert response["Cache-Control"] == "private, no-store"
+    assert response["X-Content-Type-Options"] == "nosniff"
+    assert response.content.startswith(b"%PDF-")
+    assert current(sub) == revision
+    assert AuditEvent.objects.count() == events
+    assert not sub.snapshots.exists()
+    assert not any(m.objects.exists() for m in (CustodySheetFile, Order, Sample, CustodyEvent))
+
+    if pdftotext := shutil.which("pdftotext"):
+        extracted = subprocess.run(
+            [pdftotext, "-layout", "-", "-"],
+            input=response.content,
+            capture_output=True,
+            check=True,
+        ).stdout.decode()
+        pages = extracted.strip().split("\f")
+        assert len(pages) == 2
+        for ordinal, page in enumerate(pages, start=1):
+            printed = " ".join(page.split())
+            assert f"PLN-{sub.pk}-{sample.pk}-{ordinal:02d}" in printed
+            assert f"Draft revision {revision}" in printed
+            assert "PLANNED" in printed
+            assert "Not received, not a lab ID" in printed
+
+
+def test_draft_bottle_labels_check_owner_method_current_revision_and_editable_state(
+    client, lab, monkeypatch
+):
+    sub = draft(lab)
+    empty_url = reverse("client_commercial:submission-draft-labels", args=[sub.pk, current(sub)])
+    add_sample(lab, sub, collected_at=None)
+    revision = current(sub)
+    url = reverse("client_commercial:submission-draft-labels", args=[sub.pk, revision])
+    detail = reverse("client_commercial:submission-detail", args=[sub.pk])
+    render = Mock(return_value=b"%PDF-test")
+    monkeypatch.setattr(receipt_labels, "render_label_pdf", render)
+
+    assert client.get(url).status_code == 302
+    for user, status in ((lab["b"]["user"], 404), (lab["custodian"], 403)):
+        client.force_login(user)
+        assert client.get(url).status_code == status
+    client.force_login(make_user("label_colleague", client=lab["a"]["client"]))
+    assert client.post(url).status_code == 405
+    assertContains(client.get(empty_url), "Reload the submission", status_code=409)
+    render.assert_not_called()
+    assertContains(client.get(detail), f'href="{url}"')
+    assert client.head(url).status_code == 200
+    assert client.get(url).status_code == 200
+    assert render.call_count == 2
+
+    sub = submit(lab, sub)
+    assert client.get(url).status_code == 404
+    assertNotContains(client.get(detail), f'href="{url}"')
+    assert render.call_count == 2
+    sub = submissions.return_submission(
+        actor=lab["custodian"], submission_id=sub.pk, snapshot_number=1, reason="Check bottles."
+    )
+    returned_url = reverse("client_commercial:submission-draft-labels", args=[sub.pk, sub.revision])
+    assertContains(client.get(detail), f'href="{returned_url}"')
+    assert client.get(returned_url).status_code == 200
+    assert client.get(url).status_code == 409
+    assert render.call_count == 3
+
+
+def test_draft_bottle_labels_check_quantity_before_generation(client, lab, monkeypatch):
+    sub = draft(lab)
+    detail = reverse("client_commercial:submission-detail", args=[sub.pk])
+    client.force_login(lab["a"]["user"])
+    assertContains(client.get(detail), "Declare a container to download labels.")
+    render = Mock(return_value=b"%PDF-test")
+    generate = Mock(wraps=labels.planned_labels)
+    monkeypatch.setattr(receipt_labels, "render_label_pdf", render)
+    monkeypatch.setattr(labels, "planned_labels", generate)
+
+    empty_url = reverse("client_commercial:submission-draft-labels", args=[sub.pk, current(sub)])
+    assertContains(client.get(empty_url), "Declare a container", status_code=404)
+    generate.assert_not_called()
+    render.assert_not_called()
+
+    samples = [add_sample(lab, sub, client_sample_id=f"BOTTLES-{index}") for index in range(10)]
+    containers = SubmissionContainer.objects.filter(sample__in=samples)
+    containers.update(quantity=20)
+    url = reverse("client_commercial:submission-draft-labels", args=[sub.pk, current(sub)])
+    assert client.get(url).status_code == 200
+    assert len(render.call_args.args[0]) == 200
+    generate.assert_called_once()
+    render.assert_called_once()
+
+    SubmissionContainer.objects.create(sample=samples[0], description="Spare bottle")
+    assertContains(client.get(detail), "Over 200 bottles.")
+    assertContains(client.get(url), "Print at most 200 labels", status_code=422)
+    generate.assert_called_once()
+    render.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("error", "status", "message"),
+    (
+        (ValidationError("Label text does not fit"), 422, "Label text does not fit"),
+        (RuntimeError("Rendering unavailable"), 503, "Could not create the labels"),
+    ),
+)
+def test_draft_bottle_label_render_failure_is_private(
+    client, lab, monkeypatch, error, status, message
+):
+    sub = draft(lab)
+    add_sample(lab, sub)
+    revision = current(sub)
+    url = reverse("client_commercial:submission-draft-labels", args=[sub.pk, revision])
+    client.force_login(lab["a"]["user"])
+    monkeypatch.setattr(receipt_labels, "render_label_pdf", Mock(side_effect=error))
+
+    response = client.get(url)
+    assertContains(response, message, status_code=status)
+    assert response["Cache-Control"] == "private, no-store"
+    assert "Content-Disposition" not in response
+    assert Submission.objects.get(pk=sub.pk).revision == revision
 
 
 def test_only_intake_staff_and_owning_client_can_download(client, lab, render_sheet):

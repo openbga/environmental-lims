@@ -33,16 +33,31 @@
     <div class="vr-table-wrap">
       <table class="table vr-table">
         <caption class="caption-top">Declared containers</caption>
-        <thead><tr><th scope="col">Container</th><th scope="col" class="text-end">Quantity</th><th scope="col">Preservation</th></tr></thead>
+        <thead>
+          <tr>
+            <th scope="col">Container</th>
+            <th scope="col" class="text-end">Quantity</th>
+            <th scope="col">Preservation</th>
+            <th scope="col" class="text-wrap d-none d-md-table-cell">Planned bottle label codes</th>
+          </tr>
+        </thead>
         <tbody>{% for container in plan.containers %}
           <tr>
-            <th scope="row" class="text-wrap text-break">{{ container.description }}</th>
+            <th scope="row" id="field-{{ sample.pk|unlocalize }}-container-{{ forloop.counter|unlocalize }}" class="text-wrap text-break">{{ container.description }}</th>
             <td class="text-end">{{ container.quantity }}</td>
             <td class="text-wrap text-break">{{ container.preservation|default:"Preservative not stated" }}</td>
+            <td class="text-wrap text-break d-none d-md-table-cell">{{ container.bottle_codes|join:", " }}</td>
+          </tr>
+          <tr class="d-md-none">
+            <td colspan="3" headers="field-{{ sample.pk|unlocalize }}-container-{{ forloop.counter|unlocalize }}" class="vr-subrow" data-field-mobile-bottle-codes>
+              <div class="vr-muted">Planned bottle label codes</div>
+              {% for code in container.bottle_codes %}<span class="d-inline-block text-break">{{ code }}{% if not forloop.last %},{% endif %}</span> {% endfor %}
+            </td>
           </tr>
         {% endfor %}</tbody>
       </table>
     </div>
+    <p class="vr-muted">Draft revision {{ sample.submission.revision|unlocalize }}. These codes identify planned bottles. The laboratory records receipt separately.</p>
   {% else %}<p class="vr-muted">No containers declared.</p>{% endif %}
   <section>
     <h3 class="h5">Shipment declarations</h3>

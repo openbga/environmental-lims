@@ -42,6 +42,7 @@ from .field_device_forms import (
     FieldSampleCollectionForm,
 )
 from .forms import FilterForm, apply_errors
+from .labels import planned_bottle_groups
 from .lists import grid_response
 from .models import FieldCollectionDelivery, FieldDevice, Submission, SubmissionSample
 from .permissions import INTAKE_ROLES, client_required, require_client_user, staff_role_required
@@ -252,9 +253,15 @@ def _read_collection_plan(actor, submission_id, sample_id):
         "tests": sorted(
             test_label(test) for test in sample.tests.select_related("method", "analyte")
         ),
-        "containers": list(
-            sample.containers.order_by("pk").values("description", "quantity", "preservation")
-        ),
+        "containers": [
+            {
+                "description": container.description,
+                "quantity": container.quantity,
+                "preservation": container.preservation,
+                "bottle_codes": [code for _, code in bottles],
+            }
+            for container, bottles in planned_bottle_groups(sample)
+        ],
         "notes": sample.field_notes,
         "shipment": {
             "carrier": submission.carrier,

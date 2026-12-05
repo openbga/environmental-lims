@@ -18,6 +18,11 @@ urlpatterns = [
         name="submission-draft-worksheet",
     ),
     path(
+        "submissions/<int:pk>/draft/<int:revision>/planned-labels.pdf",
+        custody_views.draft_labels,
+        name="submission-draft-labels",
+    ),
+    path(
         "submissions/<int:pk>/versions/<int:number>/custody-sheet.pdf",
         custody_views.client_download,
         name="submission-custody-sheet",

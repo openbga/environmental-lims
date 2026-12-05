@@ -98,6 +98,7 @@ def test_record_collection_on_the_existing_portal_draft(page: Page, demo: Lab, t
         collection_location=sample.collection_location,
         field_notes=field_notes,
     )
+    submission.refresh_from_db()
     planned_url = reverse("field:planned-samples")
     collect_url = reverse("field:collect-sample", args=[submission.pk, sample.pk])
     sample_url = reverse("client_commercial:sample-edit", args=[submission.pk, sample.pk])
@@ -107,6 +108,24 @@ def test_record_collection_on_the_existing_portal_draft(page: Page, demo: Lab, t
     expect(row).to_contain_text(submission.coc_reference)
     submission_link = row.get_by_role("link", name=submission.number, exact=True)
     submission_url = submission_link.get_attribute("href")
+    draft_page = page.context.new_page()
+    draft_page.goto(submission_url)
+    draft_labels = draft_page.get_by_role("region", name="Samples", exact=True).get_by_role(
+        "link", name="Download planned bottle labels", exact=True
+    )
+    labels_path = tmp_path / "draft-planned-labels.pdf"
+    assert save_download(draft_page, draft_labels.click, labels_path).startswith(b"%PDF-")
+    label_pages = [part for part in pdf_text(labels_path).split("\f") if part.strip()]
+    sample_labels = [
+        part for part in label_pages if f"Client sample: {sample.client_sample_id}" in part
+    ]
+    bottle_codes = [f"PLN-{submission.pk}-{sample.pk}-{number:02d}" for number in range(1, 4)]
+    assert re.findall(r"PLN-\d+-\d+-\d+", "".join(sample_labels)) == bottle_codes
+    assert all(
+        f"Draft revision {submission.revision}" in " ".join(part.split()) for part in label_pages
+    )
+    draft_page.close()
+
     sample_link = row.get_by_role("link", name=sample.client_sample_id, exact=True)
     expect(sample_link).to_have_attribute("href", collect_url)
     sample_link.click()
@@ -122,10 +141,16 @@ def test_record_collection_on_the_existing_portal_draft(page: Page, demo: Lab, t
         expect(plan).to_contain_text(test.analyte.name)
         expect(plan).to_contain_text(test.method.code)
     recorded_preservation = plan.get_by_role("row").filter(has_text="250 mL HDPE")
+    expect(plan.get_by_role("columnheader", name="Planned bottle label codes")).to_be_visible()
     expect(recorded_preservation.get_by_role("cell", name="2", exact=True)).to_be_visible()
     expect(recorded_preservation).to_contain_text("HNO3 to pH < 2")
+    expect(
+        recorded_preservation.get_by_role("cell", name=", ".join(bottle_codes[:2]), exact=True)
+    ).to_be_visible()
     unspecified_preservation = plan.get_by_role("row").filter(has_text="500 mL glass")
     expect(unspecified_preservation).to_contain_text("Preservative not stated")
+    expect(unspecified_preservation.get_by_role("cell", name=bottle_codes[2])).to_be_visible()
+    expect(plan.get_by_text(f"Draft revision {submission.revision}.", exact=False)).to_be_visible()
     expect(plan.get_by_text("1 L amber glass", exact=True)).to_have_count(0)
 
     collection_zone = "America/Los_Angeles"
