@@ -95,6 +95,108 @@ def open_sample(page, sample):
     sample_row(page, sample).get_by_role("link", name=sample.client_sample_id, exact=True).click()
 
 
+def test_lookup_opens_only_a_prepared_sample_with_the_full_bottle_code(
+    page: Page, demo: Lab, planned_samples
+):
+    first, target, unprepared, _ = planned_samples
+    submission = target.submission
+    submission.refresh_from_db()
+    code = f"PLN-{submission.pk}-{target.pk}-02"
+    open_planned_samples(page, demo)
+    toolbar = page.get_by_role("search", name="Filter planned samples")
+    bottle = toolbar.get_by_label("Planned bottle code", exact=True)
+    expect(toolbar.get_by_role("button", name="Apply", exact=True)).to_be_visible()
+    prepare_samples(page, first, target)
+    planned_url = page.url
+    disconnect(page)
+    open_prepared = toolbar.get_by_role("button", name="Open prepared sample", exact=True)
+    expect(open_prepared).to_be_enabled()
+    expect(toolbar.get_by_role("searchbox", name="Search")).to_be_disabled()
+
+    plan_requests = []
+
+    def record_request(request):
+        if request.is_navigation_request() or request.url.endswith("/collect/"):
+            plan_requests.append(request.url)
+
+    page.on("request", record_request)
+    open_prepared.click()
+    expect(page.get_by_text("Enter the full PLN code printed on the bottle label.")).to_be_visible()
+    no_match = page.get_by_text(
+        "No prepared sample matches this bottle code. Check the label or reconnect "
+        "to search all planned samples.",
+        exact=False,
+    )
+    for rejected in (
+        code[:-1],
+        f"PLN-{submission.pk}-{unprepared.pk}-02",
+        f"PLN-{submission.pk}-{target.pk}-99",
+    ):
+        bottle.fill(rejected)
+        bottle.press("Enter")
+        expect(no_match).to_be_visible()
+        expect(bottle).to_have_value(rejected)
+        expect(bottle).to_be_focused()
+        expect(page).to_have_url(planned_url)
+        expect(page.get_by_role("dialog")).to_be_hidden()
+
+    # A keyboard scanner sends the characters followed by Enter.
+    bottle.clear()
+    bottle.press_sequentially(code)
+    bottle.press("Enter")
+    dialog = page.get_by_role("dialog", name="Record collection")
+    plan = dialog.get_by_role("region", name="Collection plan")
+    expect(plan.get_by_role("cell", name=code, exact=True)).to_be_visible()
+    expect(plan).to_contain_text(f"Draft revision {submission.revision}.")
+    expect(field(dialog, "Collection location")).to_have_value(target.collection_location)
+    expect(dialog.get_by_role("button", name="Save on this device", exact=True)).to_be_enabled()
+    expect(page).to_have_url(planned_url)
+
+    dialog.get_by_role("button", name="Close form", exact=True).click()
+    expect(bottle).to_be_focused()
+    assert bottle.evaluate(
+        "input => input.selectionStart === 0 && input.selectionEnd === input.value.length"
+    )
+    first_code = f"PLN-{submission.pk}-{first.pk}-01"
+    bottle.press_sequentially(first_code)
+    bottle.press("Enter")
+    expect(plan.get_by_role("cell", name=first_code, exact=True)).to_be_visible()
+    expect(plan).to_contain_text(FIELD_NOTES)
+    assert plan_requests == []
+
+
+def test_lookup_without_prepared_samples_restores_live_filters_on_reconnect(
+    page: Page, demo: Lab, planned_samples
+):
+    sample = planned_samples[0]
+    open_planned_samples(page, demo)
+    toolbar = page.get_by_role("search", name="Filter planned samples")
+    bottle = toolbar.get_by_label("Planned bottle code", exact=True)
+    unassigned = f"PLN-{sample.submission_id}-{sample.pk}-99"
+    bottle.fill(unassigned)
+    bottle.press("Enter")
+    expect(page.get_by_text("No planned samples match these filters", exact=True)).to_be_visible()
+    empty_url = page.url
+
+    disconnect(page)
+    search = toolbar.get_by_role("searchbox", name="Search")
+    expect(search).to_be_disabled()
+    expect(bottle).to_be_disabled()
+    expect(toolbar.get_by_role("button", name="Open prepared sample", exact=True)).to_be_disabled()
+    expect(
+        page.get_by_text("Reconnect to prepare samples before looking up a bottle offline.")
+    ).to_be_visible()
+    expect(page).to_have_url(empty_url)
+
+    page.context.set_offline(False)
+    expect(search).to_be_enabled()
+    expect(toolbar.get_by_role("button", name="Apply", exact=True)).to_be_enabled()
+    bottle.clear()
+    search.fill(sample.client_sample_id)
+    search.press("Enter")
+    expect(sample_row(page, sample)).to_be_visible()
+
+
 def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: Lab, planned_samples):
     sample, second, unselected, missing_tests = planned_samples
     sample.collection_type = "composite"
@@ -749,6 +851,10 @@ def test_expired_offline_window_blocks_opening_a_prepared_plan(
     page.clock.fast_forward(timedelta(days=1, minutes=1) // timedelta(milliseconds=1))
 
     expect(sample_row(page, sample).get_by_text("Ready offline", exact=True)).to_be_hidden()
+    bottle = page.get_by_label("Planned bottle code", exact=True)
+    expect(page.get_by_role("button", name="Open prepared sample", exact=True)).to_be_disabled()
+    expect(page.get_by_text("Offline access has expired.", exact=False)).to_be_visible()
+    expect(bottle).to_be_visible()
     open_sample(page, sample)
     dialog = page.get_by_role("dialog", name="Form unavailable")
     expect(dialog.get_by_text("Offline access has expired.", exact=False)).to_be_visible()
@@ -788,6 +894,13 @@ def test_expired_observations_can_be_copied_until_registration_is_revoked(
     page.context.set_offline(False)
     expect(dialog).to_contain_text("This browser registration was revoked.")
     expect(location).to_be_hidden()
+    dialog.get_by_role("button", name="Close form", exact=True).click()
+    disconnect(page)
+    expect(page.get_by_role("button", name="Open prepared sample", exact=True)).to_be_disabled()
+    preparation = page.get_by_role("group", name="Prepare samples for offline use")
+    expect(preparation.get_by_role("status")).to_contain_text(
+        "This browser registration was revoked."
+    )
 
 
 def test_leaving_the_planned_samples_page_ends_preparation(page: Page, demo: Lab, planned_samples):
@@ -886,9 +999,15 @@ def test_prepared_plan_with_a_stale_revision_cannot_deliver_saved_collection(
         collection_type="composite",
         field_notes=revised_notes,
     )
-    open_sample(page, sample)
+    code = f"PLN-{submission.pk}-{sample.pk}-01"
+    bottle = page.get_by_label("Planned bottle code", exact=True)
+    bottle.fill(code)
+    bottle.press("Enter")
     dialog = page.get_by_role("dialog", name="Record collection")
-    expect(dialog.get_by_role("region", name="Collection plan")).to_contain_text(FIELD_NOTES)
+    prepared_plan = dialog.get_by_role("region", name="Collection plan")
+    expect(prepared_plan).to_contain_text(FIELD_NOTES)
+    expect(prepared_plan).to_contain_text(code)
+    expect(prepared_plan).to_contain_text(f"Draft revision {revision}.")
     field(dialog, "Collected at").fill("2025-01-15T08:45")
     field(dialog, "Collection location").fill(location)
     save_collection_on_device(dialog)

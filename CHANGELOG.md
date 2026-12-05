@@ -56,6 +56,10 @@ The same list is shown in the application under What's new.
 
   Samplers can check the device clock for a specific sample and save the reading with their observations, even if they send the collection later. After shipment submission, intake staff can see when the check took place, how far apart the clocks appeared to be and how long the round trip took.
 
+- **Added:** Open a prepared field sample by bottle code while offline (2026-12-05, Field work)
+
+  Keep Planned samples open after preparing samples for a visit. If the browser goes offline, type or keyboard-scan a bottle’s code to open the matching collection form and compare its draft revision with the printed label.
+
 - **Added:** Print and match planned bottle labels before a field visit (2026-12-05, Submissions)
 
   Clients can print a label for each declared bottle on a draft or returned shipment. Samplers can match the code and draft revision to the collection plan while offline. The saved collection sheet keeps the original bottle codes.

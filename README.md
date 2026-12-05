@@ -75,8 +75,9 @@ records; it does not certify compliance or accreditation.
   Before submitting, clients can download a draft field worksheet from the Samples panel of any
   draft or returned shipment with samples. Every page identifies the revision they printed.
   Clients can also print planned bottle labels before leaving for the site. While online, enter a
-  label’s code in Planned samples by hand or with a keyboard scanner to find the sample. Match its
-  code and printed draft revision to the declared container on the prepared field form. A saved collection
+  label’s code in Planned samples by hand or with a keyboard scanner to find the sample. If the
+  browser goes offline, enter the code in the same open list to open a sample you prepared
+  there. Match the code, printed revision and container description to the collection plan. A saved collection
   sheet keeps the codes from the plan the sampler used.
   From Submissions, a signed-in client can register a field browser by name. Intake staff can
   find that registration and revoke it with a reason when a device is lost or taken out of use.
