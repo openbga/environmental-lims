@@ -754,6 +754,8 @@ def test_print_recovered_collection_from_saved_list(
     )
     printed = "".join(pages[:-1])
     assert "plannedbottlelabelcodes" in printed.lower()
+    assert f"DRAFTREVISION{original_revision}" in printed.upper()
+    assert f"DRAFTREVISION{revised_revision}" not in printed.upper()
     assert re.sub(r"\s+", "", restriction) in pages[-1]
     assert "Declaredcoolers/packages4" in printed
     assert "Declaredcoolers/packages4" in pages[-1]
@@ -778,7 +780,6 @@ def test_print_recovered_collection_from_saved_list(
         "250 mL HDPE",
         "HNO3 to pH < 2",
         *original_codes,
-        f"Draft revision {original_revision}",
         original_notes,
         f"Planned collection date {sample.planned_collection_on.isoformat()}",
         original_shipment["special_instructions"],
@@ -795,7 +796,6 @@ def test_print_recovered_collection_from_saved_list(
         revised_instructions,
         revised_container,
         f"{code_prefix}-04",
-        f"Draft revision {revised_revision}",
         revised_carrier,
         "Declared coolers / packages 9",
         revised_seals,
@@ -933,6 +933,36 @@ def test_recovered_print_refuses_a_copy_changed_during_the_check(
     expect(saved.get_by_text(original_location, exact=True)).to_have_count(0)
     assert _saved_rows(page) == [edited]
     assert not FieldCollectionDelivery.objects.exists()
+
+
+def test_letter_collection_keeps_field_notes_before_handover(
+    page: Page, demo: Lab, planned_sample: SubmissionSample, tmp_path: Path
+):
+    sample = planned_sample
+    sample.containers.filter(description="250 mL HDPE").update(quantity=2)
+    page.add_init_script("window.print = () => { document.body.dataset.printInvoked = 'yes'; }")
+    open_planned_samples(page, demo)
+    dialog = open_collection(page, sample)
+    page.context.set_offline(True)
+    page.wait_for_function("!navigator.onLine")
+    field(dialog, "Collected at").fill("2025-01-15T08:45")
+    save_collection_on_device(dialog)
+    dialog.get_by_role("button", name="Print saved collection", exact=True).click()
+    expect(page.locator("body")).to_have_attribute("data-print-invoked", "yes")
+
+    pdf = tmp_path / "saved-field-collection.pdf"
+    page.pdf(
+        path=pdf, format="Letter", margin=dict.fromkeys(("top", "bottom", "left", "right"), "0.5in")
+    )
+    pages = _printed_handover_pages(
+        pdf,
+        sample=sample.client_sample_id,
+        submission=sample.submission.number,
+        coc=sample.submission.coc_reference,
+    )
+    assert len(pages) == 2
+    assert f"DRAFTREVISION{sample.submission.revision}" in pages[0].upper()
+    assert "FieldnotesNofieldnotes." in pages[0]
 
 
 def test_print_saved_collection_offline(

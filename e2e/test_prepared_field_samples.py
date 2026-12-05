@@ -268,7 +268,7 @@ def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: La
         expect(fact.locator("dd")).to_have_text(value)
     expect(sheet.get_by_text(location, exact=True)).to_be_visible()
     printed_containers = sheet.get_by_role("table", name="Declared containers")
-    expect(sheet.get_by_text(f"Draft revision {revision}.", exact=False)).to_be_visible()
+    expect(sheet.get_by_text(f"Draft revision {revision}", exact=False)).to_be_visible()
     for description, codes in containers_and_codes:
         row = printed_containers.get_by_role("row").filter(has_text=description)
         expect(row.get_by_role("cell", name=codes, exact=True)).to_be_visible()
