@@ -49,6 +49,7 @@ def test_staff_compares_a_refused_retry_after_submission(client, lab, zone_only)
     assert f"{sample.client_sample_id} · Collection time zone · America/New_York" in text
     collection = text.split("Submission sample collected", 1)[1].split("</li>", 1)[0]
     assert "Field delivery clock comparison unavailable." in collection
+    assert "Collection device clock check" not in collection
     assert "Device dispatch" not in collection and "Server receipt (UTC)" not in collection
     history = text.split("Field collection retry refused", 1)[1].split("</li>", 1)[0]
     for value in (
@@ -85,6 +86,7 @@ def test_staff_compares_a_refused_retry_after_submission(client, lab, zone_only)
         "expected_dispatch",
         "expected_receipt",
         "expected_difference",
+        "expected_range",
     ),
     [
         (
@@ -94,6 +96,7 @@ def test_staff_compares_a_refused_retry_after_submission(client, lab, zone_only)
             "2025-01-07 05:44:59.125 UTC+05:45",
             "2025-01-07 00:00:00.359 UTC",
             "1,234 ms earlier than server receipt",
+            "1,110 to 1,334 ms behind the laboratory server",
         ),
         (
             -210,
@@ -102,6 +105,7 @@ def test_staff_compares_a_refused_retry_after_submission(client, lab, zone_only)
             "2025-01-06 20:29:59.125 UTC-03:30",
             "2025-01-06 23:59:57.891 UTC",
             "1,234 ms later than server receipt",
+            "1,134 to 1,358 ms ahead of the laboratory server",
         ),
         (
             0,
@@ -110,6 +114,7 @@ def test_staff_compares_a_refused_retry_after_submission(client, lab, zone_only)
             "2025-01-06 23:59:59.125 UTC",
             "2025-01-06 23:59:59.125 UTC",
             "0 ms (same timestamp)",
+            "Up to 100 ms behind or 100 ms ahead of the laboratory server",
         ),
     ],
 )
@@ -122,11 +127,15 @@ def test_staff_compares_the_delivery_timestamps_in_their_recorded_zones(
     expected_dispatch,
     expected_receipt,
     expected_difference,
+    expected_range,
 ):
     shipment = draft(lab)
     sample = add_sample(lab, shipment, collected_at=None)
     sampler = lab["a"]["user"]
     device = field_devices.register_device(actor=sampler, browser_id=uuid4(), name="Field tablet")
+    server_now = 1_735_200_000_125  # 2024-12-26 08:00:00.125 UTC
+    sent = server_now + difference_ms
+    elapsed = 24 if difference_ms else 0
     field_devices.deliver_collection(
         actor=sampler,
         browser_id=device.browser_id,
@@ -144,6 +153,14 @@ def test_staff_compares_the_delivery_timestamps_in_their_recorded_zones(
             "server_received_at": receipt_iso,
             "difference_ms": difference_ms,
         },
+        collection_clock_check={
+            "server_now": server_now,
+            "sent_ms": sent,
+            "received_ms": sent + elapsed,
+            "elapsed_ms": elapsed,
+            "low_ms": difference_ms - 100,
+            "high_ms": difference_ms + elapsed + 100,
+        },
     )
     submit(lab, shipment)
 
@@ -152,7 +169,8 @@ def test_staff_compares_the_delivery_timestamps_in_their_recorded_zones(
     with timezone.override("America/Los_Angeles"):
         response = client.get(staff_url)
     assert response.status_code == 200
-    clock = response.content.decode().split("<summary>Field delivery clock comparison</summary>")[1]
+    history = response.content.decode()
+    clock = history.split("<summary>Field delivery clock comparison</summary>")[1]
     clock = clock.split("</details>", 1)[0]
     for text in (
         "Device dispatch",
@@ -166,12 +184,26 @@ def test_staff_compares_the_delivery_timestamps_in_their_recorded_zones(
         "The sampler records collection times separately.",
     ):
         assert text in clock
+    check = history.split("<summary>Collection device clock check</summary>")[1]
+    check = check.split("</details>", 1)[0]
+    for text in (
+        "Checked at (UTC)",
+        'datetime="2024-12-26T08:00:00.125+00:00"',
+        "2024-12-26 08:00:00.125 UTC",
+        "Estimated clock difference",
+        expected_range,
+        "Round trip",
+        "About 24 ms" if elapsed else "Below the timer’s resolution",
+    ):
+        assert text in check
+    assert "Device dispatch" not in check
 
     client.force_login(sampler)
     assert client.get(staff_url).status_code == 403
     portal = client.get(reverse("client_commercial:submission-detail", args=[shipment.pk]))
     assert portal.status_code == 200
     assert b"Field delivery clock comparison" not in portal.content
+    assert b"Collection device clock check" not in portal.content
 
 
 @pytest.mark.parametrize("declared_zone", [None, "America/Denver"])

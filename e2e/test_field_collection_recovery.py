@@ -1,7 +1,8 @@
 """Browser recovery when confirmation, concurrent edits, or site storage intervene."""
 
+import json
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode
 
@@ -9,7 +10,7 @@ import pytest
 from conftest import Lab
 from django.core.management import call_command
 from django.urls import reverse
-from helpers import field, pdf_text, pick
+from helpers import field, pdf_text, pick, sign_in, sign_out
 from playwright.sync_api import Locator, Page, Playwright, Route, expect
 from test_field_collection import (
     assert_request_clock,
@@ -90,6 +91,134 @@ def open_collection(page: Page, sample: SubmissionSample) -> Locator:
     dialog = page.get_by_role("dialog", name="Record collection")
     expect(dialog).to_be_visible()
     return dialog
+
+
+def test_collection_clock_check_survives_an_offline_save_and_reaches_intake(
+    page: Page, demo: Lab, planned_sample: SubmissionSample
+):
+    sample = planned_sample
+    submission = sample.submission
+    status_url = reverse("field:collection-status")
+    collect_url = reverse("field:collect-sample", args=[submission.pk, sample.pk])
+    open_planned_samples(page, demo)
+    dialog = open_collection(page, sample)
+    button = dialog.get_by_role("button", name="Check device clock", exact=True)
+    status = dialog.locator("[data-field-collection-clock-status]")
+    reading = dialog.locator("[data-field-collection-clock-reading]")
+    save = dialog.get_by_role("button", name="Save on this device", exact=True)
+    collected = field(dialog, "Collected at")
+    pick(field(dialog, "Collection time zone"), "America/Phoenix")
+    original_collected = "2025-01-15 08:45"
+    collected.fill(original_collected)
+    delivery_id = dialog.locator('input[name="delivery_id"]').input_value()
+    expect(reading).to_be_hidden()
+
+    # Advance only the wall clock. The monotonic timer still measures actual HTTP transit.
+    page.evaluate("""() => {
+        const deviceNow = Date.now.bind(Date);
+        Date.now = () => deviceNow() + 90_000;
+    }""")
+    with page.expect_response(
+        lambda response: (
+            response.url.endswith(status_url)
+            and response.request.post_data_json.get("clock_check") is True
+        )
+    ) as check:
+        button.press("Enter")
+    assert check.value.ok
+    request = check.value.request.post_data_json
+    assert request.keys() == {"clock_check", "entries"}
+    [target] = request["entries"]
+    assert target.keys() == {
+        "submission_id",
+        "sample_id",
+        "expected_revision",
+        "delivery_id",
+    }
+    assert int(target["submission_id"]) == submission.pk
+    assert int(target["sample_id"]) == sample.pk
+    assert int(target["expected_revision"]) == submission.revision
+    assert target["delivery_id"] == delivery_id
+    server = check.value.json()
+    assert server["clock_token"]
+    assert [entry["state"] for entry in server["entries"]] == ["open"]
+    expect(reading).to_contain_text("ahead of the laboratory server")
+    expect(reading).to_contain_text(re.compile(r"Round trip", re.I))
+    expect(collected).to_have_value(original_collected)
+    result = reading.inner_text()
+    assert not FieldCollectionDelivery.objects.exists()
+
+    def hold_second_check(route: Route):
+        if route.request.post_data_json.get("clock_check") is not True:
+            route.continue_()
+
+    # Leave the replacement request in flight until connectivity is lost.
+    page.route(f"**{status_url}", hold_second_check)
+    button.press("Enter")
+    expect(status).to_contain_text("Checking the device clock")
+    expect(save).to_be_disabled()
+    context = page.context
+    context.set_offline(True)
+    expect(button).to_have_attribute("aria-disabled", "true")
+    expect(status).to_contain_text("Reconnect to check the device clock.")
+    expect(reading).to_have_text(result)
+    expect(save).to_be_enabled()
+    save_collection_on_device(dialog)
+    wait_for_local_collection_count(page, 1)
+    page.close()
+
+    context.set_offline(False)
+    reopened = context.new_page()
+    reopened.goto(reverse("field:device"))
+    saved = reopened.get_by_role("region", name="Saved collections")
+    saved.get_by_role("link", name=sample.client_sample_id, exact=True).press("Enter")
+    restored = reopened.get_by_role("dialog", name="Record collection")
+    expect(restored.locator("[data-field-collection-clock-reading]")).to_have_text(result)
+    expect(field(restored, "Collected at")).to_have_value(original_collected)
+    with reopened.expect_request(
+        lambda request: request.method == "POST" and request.url.endswith(collect_url)
+    ) as send:
+        restored.get_by_role("button", name="Send saved collection", exact=True).press("Enter")
+    payload = parse_qs(send.value.post_data)
+    assert payload["delivery_id"] == [delivery_id]
+    evidence = json.loads(payload["collection_clock_check"][0])
+    assert evidence["token"] == server["clock_token"]
+    expect(reopened.get_by_text("Collection recorded.", exact=True)).to_be_visible()
+    wait_for_local_collection_count(reopened, 0)
+
+    sample.refresh_from_db()
+    assert sample.collected_at == datetime(2025, 1, 15, 15, 45, tzinfo=UTC)
+    event = FieldCollectionDelivery.objects.get(delivery_id=delivery_id).event
+    assert event.after["sample_id"] == sample.pk
+    clock = event.after["collection_clock_check"]
+    assert clock["server_now"] == server["server_now"]
+    for key in ("sent_ms", "received_ms", "elapsed_ms"):
+        assert clock[key] == evidence[key]
+    assert 0 < clock["low_ms"] <= clock["high_ms"]
+    assert "token" not in clock
+
+    reopened.goto(reverse("client_commercial:submission-detail", args=[submission.pk]))
+    reopened.get_by_role("button", name="Submit to laboratory").press("Enter")
+    expect(reopened.get_by_text("Submitted. The laboratory will review it")).to_be_visible()
+    sign_out(reopened, "^demo_client")
+    sign_in(reopened, "demo_custodian", demo.password)
+    reopened.goto(reverse("commercial:submission-detail", args=[submission.pk]))
+    history = reopened.get_by_role("region", name="History")
+    check_details = history.locator("details").filter(has_text="Collection device clock check")
+    history_item = check_details.locator("xpath=ancestor::li[1]")
+    expect(history_item).to_contain_text(sample.client_sample_id)
+    expect(history_item.get_by_text("Field delivery clock comparison", exact=True)).to_be_visible()
+    check_details.locator("summary").press("Enter")
+    expect(check_details.get_by_text("Checked at (UTC)", exact=True)).to_be_visible()
+    checked_at = datetime(1970, 1, 1, tzinfo=UTC) + timedelta(milliseconds=server["server_now"])
+    expect(check_details.locator("time")).to_have_attribute(
+        "datetime", checked_at.isoformat(timespec="milliseconds")
+    )
+    expect(check_details.get_by_text("Estimated clock difference", exact=True)).to_be_visible()
+    expect(check_details).to_contain_text(
+        f"{clock['low_ms']:,} to {clock['high_ms']:,} ms ahead of the laboratory server"
+    )
+    expect(check_details.get_by_text("Round trip", exact=True)).to_be_visible()
 
 
 def test_collection_plan_shows_sample_classification_and_blank_shipment_in_page_and_dialog(

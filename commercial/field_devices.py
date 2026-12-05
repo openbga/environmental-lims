@@ -372,6 +372,7 @@ def record_collection(
     delivery_id=None,
     time_zone=None,
     delivery_clock=None,
+    collection_clock_check=None,
 ):
     """Record actual collection details, with a delivery outcome when a key is supplied."""
     actor = _lock_client_actor(actor)
@@ -477,6 +478,8 @@ def record_collection(
     if delivery_clock is not None:
         after["delivery_clock"] = delivery_clock
     if delivery_id is not None:
+        if collection_clock_check is not None:
+            after["collection_clock_check"] = collection_clock_check
         if expected_revision != before["revision"]:
             after["plan_revision"] = expected_revision
         after.update(

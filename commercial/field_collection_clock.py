@@ -1,0 +1,89 @@
+"""Signed server readings and optional browser timing for a field collection."""
+
+import json
+from datetime import UTC, datetime, timedelta
+from uuid import UUID
+
+from django.core import signing
+
+FIELD_NAME = "collection_clock_check"
+_TOKEN_SALT = "commercial.field_collection_clock"
+_MAX_INPUT_LENGTH = 1024
+_MAX_TOKEN_LENGTH = 512
+# These limits also govern the connected browser's clock estimate.
+_MAX_ELAPSED_MS = 8000
+_ROUNDING_ALLOWANCE_MS = 100
+_EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
+_MILLISECOND = timedelta(milliseconds=1)
+_MIN_WALL_MS = (datetime.min.replace(tzinfo=UTC) - _EPOCH) // _MILLISECOND
+_MAX_WALL_MS = (datetime.max.replace(tzinfo=UTC) - _EPOCH) // _MILLISECOND
+
+
+def _target(scope, submission_id, sample_id, delivery_id):
+    return [scope, submission_id, sample_id, str(delivery_id)]
+
+
+def issue_token(*, scope, submission_id, sample_id, delivery_id, server_now):
+    return signing.Signer(salt=_TOKEN_SALT).sign_object(
+        [*_target(scope, submission_id, sample_id, delivery_id), server_now]
+    )
+
+
+def _wall_milliseconds(value):
+    return type(value) is int and _MIN_WALL_MS <= value <= _MAX_WALL_MS
+
+
+def checked_at(server_now):
+    if _wall_milliseconds(server_now):
+        return _EPOCH + timedelta(milliseconds=server_now)
+    return None
+
+
+def read_check(post, *, scope, submission_id, sample_id):
+    """Accept optional timing only for the authorized delivery it was issued to."""
+    values = post.getlist(FIELD_NAME)
+    delivery_ids = post.getlist("delivery_id")
+    if len(values) != 1 or len(values[0]) > _MAX_INPUT_LENGTH or len(delivery_ids) != 1:
+        return None
+    try:
+        delivery_id = UUID(delivery_ids[0])
+        payload = json.loads(values[0])
+        if not isinstance(payload, dict) or payload.keys() != {
+            "token",
+            "sent_ms",
+            "received_ms",
+            "elapsed_ms",
+        }:
+            return None
+        token = payload["token"]
+        if not isinstance(token, str) or len(token) > _MAX_TOKEN_LENGTH:
+            return None
+        reading = signing.Signer(salt=_TOKEN_SALT).unsign_object(token)
+    except signing.BadSignature, ValueError, RecursionError:
+        return None
+    if (
+        not isinstance(reading, list)
+        or len(reading) != 5
+        or reading[:4] != _target(scope, submission_id, sample_id, delivery_id)
+    ):
+        return None
+    server_now = reading[4]
+    sent = payload["sent_ms"]
+    received = payload["received_ms"]
+    elapsed = payload["elapsed_ms"]
+    if (
+        not all(_wall_milliseconds(value) for value in (server_now, sent, received))
+        or type(elapsed) is not int
+        or not 0 <= elapsed <= _MAX_ELAPSED_MS
+        or received < sent
+        or abs(received - sent - elapsed) > _ROUNDING_ALLOWANCE_MS
+    ):
+        return None
+    return {
+        "server_now": server_now,
+        "sent_ms": sent,
+        "received_ms": received,
+        "elapsed_ms": elapsed,
+        "low_ms": sent - server_now - _ROUNDING_ALLOWANCE_MS,
+        "high_ms": received - server_now + _ROUNDING_ALLOWANCE_MS,
+    }

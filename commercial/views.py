@@ -15,7 +15,7 @@ from django.views.decorators.http import require_POST
 from accounts.roles import has_role
 from receipt.forms import ContainerFormSet
 
-from . import pricing, quotes, submissions
+from . import field_collection_clock, pricing, quotes, submissions
 from .field_devices import COLLECTION_DELIVERY_CONFLICT
 from .forms import (
     ExpectedSampleReceiptForm,
@@ -434,6 +434,28 @@ def _field_delivery_clock(clock):
     }
 
 
+def _field_collection_clock_check(clock):
+    if not isinstance(clock, dict):
+        return None
+    checked_at = field_collection_clock.checked_at(clock.get("server_now"))
+    low, high, elapsed = (clock.get(key) for key in ("low_ms", "high_ms", "elapsed_ms"))
+    if checked_at is None or any(type(value) is not int for value in (low, high, elapsed)):
+        return None
+    if low > 0:
+        difference = f"{low:,} to {high:,} ms ahead of the laboratory server"
+    elif high < 0:
+        difference = f"{-high:,} to {-low:,} ms behind the laboratory server"
+    else:
+        difference = f"Up to {-low:,} ms behind or {high:,} ms ahead of the laboratory server"
+    checked_wall_time = checked_at.replace(tzinfo=None).isoformat(" ", timespec="milliseconds")
+    return {
+        "checked_iso": checked_at.isoformat(timespec="milliseconds"),
+        "checked_display": f"{checked_wall_time} UTC",
+        "difference": difference,
+        "round_trip": f"About {elapsed:,} ms" if elapsed else "Below the timer’s resolution",
+    }
+
+
 @staff_role_required(*INTAKE_ROLES)
 def submission_detail(request, pk):
     submission = _staff_submission(pk)
@@ -450,6 +472,9 @@ def submission_detail(request, pk):
     for event in events:
         if event.action == "submission.sample_collected":
             event.delivery_clock = _field_delivery_clock(event.after.get("delivery_clock"))
+            event.collection_clock_check = _field_collection_clock_check(
+                event.after.get("collection_clock_check")
+            )
             if zone := event.after.get("time_zone"):
                 event.detail = f"{event.after['client_sample_id']} · Collection time zone · {zone}"
         elif event.action == "submission.sample_received" and "snapshot" in event.after:

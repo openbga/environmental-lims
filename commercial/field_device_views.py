@@ -25,7 +25,7 @@ from django.utils.timezone import now
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
-from . import field_collection_recovery, field_devices
+from . import field_collection_clock, field_collection_recovery, field_devices
 from .field_collection_access import (
     RECORDED_HEADER,
     SCOPE_HEADER,
@@ -201,15 +201,21 @@ def collection_status(request):
     try:
         if request.content_type != "application/json":
             raise ValueError
-        entries = field_collection_recovery.parse_entries(request.body)
+        entries, clock_check = field_collection_recovery.parse_status_request(request.body)
     except ValueError, RecursionError:
         return JsonResponse({"state": "invalid-request"}, status=400)
-    return JsonResponse(
-        {
-            **collection_access(request, device),
-            "entries": field_collection_recovery.collection_statuses(request.user, device, entries),
-        }
-    )
+    statuses = field_collection_recovery.collection_statuses(request.user, device, entries)
+    access = collection_access(request, device)
+    if clock_check and statuses[0]["state"] == "open":
+        entry = entries[0]
+        access["clock_token"] = field_collection_clock.issue_token(
+            scope=access["scope"],
+            submission_id=entry["submission_id"],
+            sample_id=entry["sample_id"],
+            delivery_id=entry["delivery_id"],
+            server_now=access["server_now"],
+        )
+    return JsonResponse({**access, "entries": statuses})
 
 
 def _previous_collection(request, device):
@@ -326,13 +332,23 @@ def collect_sample(request, submission_id, sample_id):
         )
         return redirect("field:planned-samples")
 
+    scope = collection_scope(device)
+    post = request.POST if request.method == "POST" else None
+    collection_clock_check = (
+        field_collection_clock.read_check(
+            post, scope=scope, submission_id=submission_id, sample_id=sample_id
+        )
+        if post is not None
+        else None
+    )
     form = FieldSampleCollectionForm(
-        request.POST if request.method == "POST" else None,
+        post,
         sample=sample,
         submission=submission,
         original=previous_event.after if same_target else None,
-        scope=collection_scope(device),
+        scope=scope,
         device=device,
+        clock_server_now=collection_clock_check["server_now"] if collection_clock_check else None,
     )
     if request.method == "POST" and form.is_valid():
         values = {key: value for key, value in form.cleaned_data.items() if key != "field_scope"}
@@ -343,6 +359,7 @@ def collect_sample(request, submission_id, sample_id):
                 submission_id=submission_id,
                 sample_id=sample_id,
                 delivery_clock=_delivery_clock(request.POST, received_at),
+                collection_clock_check=collection_clock_check,
                 **values,
             )
         except PermissionDenied:
