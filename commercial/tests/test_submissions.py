@@ -218,14 +218,14 @@ def accepted(lab):
 
 
 def test_receipt_does_not_invent_seal_numbers_for_legacy_declaration(client, lab, monkeypatch):
-    snapshot_data = submissions._snapshot_data
+    snapshot_data = submissions.declaration_data
 
     def legacy_data(submission):
         data = snapshot_data(submission)
         del data["declared_seal_numbers"]
         return data
 
-    monkeypatch.setattr(submissions, "_snapshot_data", legacy_data)
+    monkeypatch.setattr(submissions, "declaration_data", legacy_data)
     sub = accepted(lab)
     Submission.objects.filter(pk=sub.pk).update(declared_seal_numbers="LIVE-ONLY-SEAL")
     client.force_login(lab["custodian"])
@@ -288,7 +288,7 @@ def test_changed_collection_facts_require_an_attributed_reason_in_the_receipt_tr
     )
     if legacy:
         # Recreate the stored representation before source and sample type had stable keys.
-        snapshot_data = submissions._snapshot_data
+        snapshot_data = submissions.declaration_data
 
         def legacy_data(submission):
             data = snapshot_data(submission)
@@ -296,7 +296,7 @@ def test_changed_collection_facts_require_an_attributed_reason_in_the_receipt_tr
             del sample["source_type"], sample["sample_type"], sample["collection_type_label"]
             return data
 
-        monkeypatch.setattr(submissions, "_snapshot_data", legacy_data)
+        monkeypatch.setattr(submissions, "declaration_data", legacy_data)
     submit(lab, sub)
     submissions.return_submission(
         actor=lab["pm"], submission_id=sub.pk, snapshot_number=1, reason="Confirm the declaration."

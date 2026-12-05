@@ -89,6 +89,7 @@ NON_PAGE_ROUTES = {
     "client_commercial:sample-delete",
     "commercial:submission-labels",
     "commercial:submission-custody-sheet",
+    "client_commercial:submission-draft-worksheet",
     "client_commercial:submission-custody-sheet",
     "field:manifest",
     "field:collection-status",

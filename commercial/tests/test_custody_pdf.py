@@ -12,18 +12,22 @@ from receipt.models import Project
 from .test_submissions import add_sample, draft, submit
 
 
+def declaration(*samples, **overrides):
+    return {
+        "number": "SUB-012345",
+        "coc_reference": "EXAMPLE-COC-12345",
+        "client": "Example Utilities",
+        "project": {"name": "Outfall 001 monthly monitoring"},
+        "samples": list(samples),
+        **overrides,
+    }
+
+
 def snapshot(*samples, **overrides):
     return SubmissionSnapshot(
         number=2,
         submitted_at=datetime(2026, 11, 1, 7, tzinfo=UTC),
-        data={
-            "number": "SUB-012345",
-            "coc_reference": "EXAMPLE-COC-12345",
-            "client": "Example Utilities",
-            "project": {"name": "Outfall 001 monthly monitoring"},
-            "samples": list(samples),
-            **overrides,
-        },
+        data=declaration(*samples, **overrides),
     )
 
 
@@ -164,6 +168,7 @@ def test_long_manifest_repeats_page_identity_and_preserves_all_evidence():
     )
     pages = list(map(page_text, custody_pdf.render_document(data).pages))
     assert len(pages) >= 4
+    assert all("Paper chain of custody" in text for text in pages)
     assert all("SUB-012345 | Declaration v2" in text for text in pages)
     assert all(f"Page {n} of {len(pages)}" in text for n, text in enumerate(pages, 1))
     for n in range(130):
@@ -176,6 +181,73 @@ def test_long_manifest_repeats_page_identity_and_preserves_all_evidence():
     # Repeat the precise ID for the collector to sign, even when the signature is on a later page.
     assert sum("".join(text.split()).count(long_id) for text in pages) == 2
     assert "Transfer 1" in pages[-1] and "Transfer 2" in pages[-1]
+
+
+def test_draft_prints_revision_on_collection_continuation_and_transfer_pages():
+    data = declaration(
+        sample(
+            client_sample_id="PLANNED-GRAB",
+            collection_type="grab",
+            collection_started_at=None,
+            collected_at=None,
+            planned_collection_on="2026-12-08",
+            field_notes="\n".join(f"Observation {n:03d}." for n in range(130)),
+        ),
+        sample(
+            client_sample_id="PLANNED-COMPOSITE",
+            collection_started_at=None,
+            collected_at=None,
+        ),
+        sample(client_sample_id="COLLECTED-COMPOSITE", collection_time_zone="America/New_York"),
+        carrier="Synthetic Courier / EXAMPLE-670",
+        cooler_count=2,
+        declared_seal_numbers="0007-A, 0008-B",
+    )
+    document = custody_pdf._render_document(data, revision=7)
+    pages = list(map(page_text, document.pages))
+    assert len(pages) >= 4
+    assert all("Draft field worksheet" in page for page in pages)
+    assert all("Submission SUB-012345 | Draft revision 7" in page for page in pages)
+    assert all(f"Page {n} of {len(pages)}" in page for n, page in enumerate(pages, 1))
+    assert all(
+        "Paper chain of custody" not in page and "Submitted (UTC)" not in page for page in pages
+    )
+    assert "Transfer 1" in pages[-1] and "Transfer 2" in pages[-1]
+    text = " ".join(pages)
+    for value in (
+        "Submit the declaration separately in the client portal.",
+        "Synthetic Courier / EXAMPLE-670",
+        "Declared coolers / packages 2",
+        "0007-A, 0008-B",
+        "Planned collection date 2026-12-08",
+        "Collection date and local time",
+        "Start date and local time",
+        "End time zone / UTC offset",
+        "Sign for collection | COLLECTED-COMPOSITE",
+        "2026-11-01 01:20:00-04:00",
+        "2026-11-01 01:30:00-05:00",
+        "Actual collection location",
+        "Lead · SYN-M (1) · Water · µg/L",
+        "2 × 250 mL HDPE · pH < 2",
+        "Observation 129.",
+        "Samples / containers transferred",
+        "Condition and seal numbers",
+        "Received time zone / UTC offset",
+        "Relinquishing signature",
+        "Tracking number",
+    ):
+        assert value in text
+    assert all((page.width, page.height) == (816, 1056) for page in document.pages)
+    assert custody_pdf.render_draft_worksheet(data, revision=7).startswith(b"%PDF-")
+
+
+def test_draft_distinguishes_missing_reference_tests_and_containers():
+    data = declaration(sample(tests=[], containers=[]), coc_reference="")
+    document = custody_pdf._render_document(data, revision=1)
+    text = " ".join(" ".join(map(page_text, document.pages)).split())
+    assert "Chain of custody reference Not entered" in text
+    assert "No tests specified." in text
+    assert "No containers specified." in text
 
 
 @pytest.mark.parametrize(
@@ -195,6 +267,10 @@ def test_oversized_source_fails_before_layout(monkeypatch, limit, maximum):
     monkeypatch.setattr(custody_pdf, "render_to_string", unexpected)
     with pytest.raises(custody_pdf.CustodySheetTooLarge, match="Contact the laboratory"):
         custody_pdf.render_custody_sheet(snapshot(sample(field_notes="First\nSecond\nThird")))
+    with pytest.raises(custody_pdf.CustodySheetTooLarge, match="Contact the laboratory"):
+        custody_pdf.render_draft_worksheet(
+            declaration(sample(field_notes="First\nSecond\nThird")), revision=1
+        )
 
 
 def test_oversized_pdf_fails_in_full(monkeypatch):
@@ -204,3 +280,9 @@ def test_oversized_pdf_fails_in_full(monkeypatch):
     )
     with pytest.raises(custody_pdf.CustodySheetTooLarge, match="Contact the laboratory"):
         custody_pdf.render_custody_sheet(snapshot(sample()))
+
+
+def test_oversized_draft_pdf_fails_in_full(monkeypatch):
+    monkeypatch.setattr(custody_pdf, "MAX_PDF_BYTES", 10)
+    with pytest.raises(custody_pdf.CustodySheetTooLarge, match="Contact the laboratory"):
+        custody_pdf.render_draft_worksheet(declaration(sample()), revision=1)

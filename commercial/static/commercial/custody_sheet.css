@@ -26,6 +26,17 @@
   @top-right { content: none; }
 }
 
+@page draft-worksheet {
+  @top-left {
+    content: string(draft-title);
+    font: bold 11pt sans-serif;
+  }
+}
+
+@page draft-worksheet:first {
+  @top-left { content: none; }
+}
+
 :root {
   --ink: #171717;
   --line: #676767;
@@ -38,6 +49,9 @@ body {
   font: 9.5pt/1.28 sans-serif;
   overflow-wrap: anywhere;
 }
+
+.draft-worksheet { page: draft-worksheet; }
+.draft-worksheet h1 { string-set: draft-title content(); }
 
 p, ul, dl, dd { margin: 0; }
 h1, h2, h3, h4 { break-after: avoid; margin: 0; }
@@ -76,6 +90,7 @@ dt { font-weight: bold; }
 .sample-number { string-set: sample-number content(); }
 .tests, .containers { padding-left: 15pt; margin-bottom: 4pt; }
 .tests li, .containers li { break-inside: avoid; }
+.empty-list { margin-bottom: 4pt; }
 
 .collection {
   break-inside: avoid;

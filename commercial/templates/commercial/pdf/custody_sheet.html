@@ -2,23 +2,24 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>Paper chain of custody | {{ declaration.number }} v{{ version }}</title>
+  <title>{{ title }} | {{ declaration.number }} {% if draft %}revision {{ revision }}{% else %}v{{ version }}{% endif %}</title>
 </head>
-<body>
+<body{% if draft %} class="draft-worksheet"{% endif %}>
   <header class="masthead">
-    <p class="submission-id">Submission {{ declaration.number }} | Declaration v{{ version }}</p>
-    <h1>Paper chain of custody</h1>
-    <p class="coc-reference">Chain of custody reference <strong>{{ declaration.coc_reference }}</strong></p>
+    <p class="submission-id">Submission {{ declaration.number }} | {% if draft %}Draft revision {{ revision }}{% else %}Declaration v{{ version }}{% endif %}</p>
+    <h1>{{ title }}</h1>
+    <p class="coc-reference">Chain of custody reference <strong>{{ coc_reference }}</strong></p>
     <p>Record actual collection and transfers by hand as they occur. Laboratory receipt is recorded separately.</p>
+    {% if draft %}<p>Submit the declaration separately in the client portal.</p>{% endif %}
   </header>
 
   <main>
     <section aria-labelledby="declaration-title">
-      <h2 id="declaration-title">Client declaration</h2>
+      <h2 id="declaration-title">{% if draft %}Shipment details{% else %}Client declaration{% endif %}</h2>
       <dl class="facts">
         <dt>Client</dt><dd>{{ declaration.client }}</dd>
         <dt>Project</dt><dd>{{ declaration.project.name }}</dd>
-        <dt>Submitted (UTC)</dt><dd>{{ submitted_at }}</dd>
+        {% if not draft %}<dt>Submitted (UTC)</dt><dd>{{ submitted_at }}</dd>{% endif %}
         {% if declaration.quote %}<dt>Quote</dt><dd>{{ declaration.quote }}</dd>{% endif %}
         {% if declaration.expected_arrival %}<dt>Expected arrival</dt><dd>{{ declaration.expected_arrival }}</dd>{% endif %}
         {% if declaration.carrier %}<dt>Declared carrier / tracking</dt><dd>{{ declaration.carrier }}</dd>{% endif %}
@@ -37,7 +38,7 @@
     </section>
 
     <section aria-labelledby="samples-title">
-      <h2 id="samples-title">Declared samples</h2>
+      <h2 id="samples-title">{% if draft %}Samples{% else %}Declared samples{% endif %}</h2>
       {% for sample in samples %}
         <article class="sample">
           <h3><span class="sample-number">Sample {{ forloop.counter }}</span> | {{ sample.client_sample_id }}</h3>
@@ -65,15 +66,23 @@
             <p class="notes">{{ sample.field_notes }}</p>
           {% endif %}
           <h4>Intended tests</h4>
-          <ul class="tests">
-            {% for label in sample.test_labels %}<li>{{ label }}</li>{% endfor %}
-          </ul>
+          {% if draft and not sample.test_labels %}
+            <p class="empty-list">No tests specified.</p>
+          {% else %}
+            <ul class="tests">
+              {% for label in sample.test_labels %}<li>{{ label }}</li>{% endfor %}
+            </ul>
+          {% endif %}
           <h4>Declared containers and preservatives</h4>
-          <ul class="containers">
-            {% for container in sample.containers %}
-              <li>{{ container.quantity }} × {{ container.description }} · {{ container.preservation|default:"Preservative not stated" }}</li>
-            {% endfor %}
-          </ul>
+          {% if draft and not sample.containers %}
+            <p class="empty-list">No containers specified.</p>
+          {% else %}
+            <ul class="containers">
+              {% for container in sample.containers %}
+                <li>{{ container.quantity }} × {{ container.description }} · {{ container.preservation|default:"Preservative not stated" }}</li>
+              {% endfor %}
+            </ul>
+          {% endif %}
 
           <section class="collection" aria-label="Collection record for {{ sample.client_sample_id }}">
             <h4>{% if sample.collected_at %}Sign for collection{% else %}Actual collection{% endif %} | {{ sample.client_sample_id }}</h4>
@@ -100,7 +109,7 @@
     <section class="transfer-log" aria-labelledby="transfers-title">
       <div class="transfer-intro">
         <h2 id="transfers-title">Custody transfers</h2>
-        <p class="transfer-reference">Chain of custody reference <strong>{{ declaration.coc_reference }}</strong></p>
+        <p class="transfer-reference">Chain of custody reference <strong>{{ coc_reference }}</strong></p>
         <p>Use client sample IDs and any container IDs or counts. For a common carrier, enter the carrier and tracking number and leave the recipient signature blank.</p>
       </div>
       {% for transfer in transfers %}

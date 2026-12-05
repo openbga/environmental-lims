@@ -1,17 +1,47 @@
-"""Authorized downloads of frozen client submissions for handwritten custody."""
+"""Authorized paper downloads for field collection and custody."""
 
 import logging
+from functools import partial
 
-from django.http import HttpResponse
+from django.db import transaction
+from django.db.models import Count, Func, IntegerField, Sum
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils.http import content_disposition_header
 from django.views.decorators.http import require_safe
 
-from . import custody_pdf
+from . import custody_pdf, submissions
 from .models import Submission, SubmissionSnapshot
 from .permissions import INTAKE_ROLES, client_required, staff_role_required
 
 log = logging.getLogger(__name__)
+
+
+def _download_error(message, status):
+    return HttpResponse(
+        message,
+        status=status,
+        content_type="text/plain",
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
+    )
+
+
+def _pdf_download(submission_id, filename, read_pdf):
+    try:
+        pdf = read_pdf()
+    except custody_pdf.CustodySheetTooLarge:
+        return _download_error(custody_pdf.TOO_LARGE, 422)
+    except custody_pdf.CustodySheetRenderError:
+        log.error("Paper custody document rendering failed for submission %s", submission_id)
+        return _download_error(custody_pdf.RENDER_FAILED, 503)
+    except custody_pdf.CustodySheetIntegrityError as exc:
+        log.error("Stored paper custody sheet hash mismatch for submission %s", submission_id)
+        return _download_error(str(exc), 500)
+    response = HttpResponse(pdf, content_type="application/pdf")
+    response["Content-Disposition"] = content_disposition_header(True, filename)
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 def _download(request, pk, number, **scope):
@@ -21,25 +51,60 @@ def _download(request, pk, number, **scope):
         number=number,
         **scope,
     )
-    try:
-        pdf = custody_pdf.custody_sheet_bytes(snapshot, persist=request.method == "GET")
-    except custody_pdf.CustodySheetTooLarge:
-        response = HttpResponse(custody_pdf.TOO_LARGE, status=422, content_type="text/plain")
-    except custody_pdf.CustodySheetRenderError:
-        log.error("Paper custody sheet rendering failed for submission snapshot %s", snapshot.pk)
-        response = HttpResponse(custody_pdf.RENDER_FAILED, status=503, content_type="text/plain")
-    except custody_pdf.CustodySheetIntegrityError as exc:
-        log.error(
-            "Stored paper custody sheet hash mismatch for submission snapshot %s", snapshot.pk
+    return _pdf_download(
+        pk,
+        f"{snapshot.data['number']}-v{snapshot.number}-paper-custody.pdf",
+        partial(custody_pdf.custody_sheet_bytes, snapshot, persist=request.method == "GET"),
+    )
+
+
+def _byte_length(field):
+    return Func(field, function="pg_catalog.octet_length", output_field=IntegerField())
+
+
+def _draft_too_large(submission):
+    # Notes are unbounded text fields. Count bytes and manifest rows in PostgreSQL
+    # before fetching them into the web process, with the parent still locked.
+    samples = submission.samples
+    sizes = samples.aggregate(
+        count=Count("pk"), note_bytes=Sum(_byte_length("field_notes"), default=0)
+    )
+    if not sizes["count"]:
+        raise Http404("Add a sample before downloading a field worksheet.")
+    if sizes["note_bytes"] + submission.instruction_bytes > custody_pdf.MAX_NOTE_BYTES:
+        return True
+    # Calculate the two counts separately to avoid multiplying tests by containers.
+    tests = samples.aggregate(count=Count("tests"))["count"]
+    containers = samples.aggregate(count=Count("containers"))["count"]
+    return tests + containers > custody_pdf.MAX_MANIFEST_ITEMS
+
+
+@client_required
+@require_safe
+def draft_worksheet(request, pk, revision):
+    # Sample and shipment edits take the same parent lock. Release it before PDF layout.
+    with transaction.atomic():
+        submission = get_object_or_404(
+            Submission.objects.select_for_update()
+            .defer("special_instructions")
+            .annotate(instruction_bytes=_byte_length("special_instructions")),
+            pk=pk,
+            client_id=request.user.client_id,
+            status__in=submissions.EDITABLE,
         )
-        response = HttpResponse(str(exc), status=500, content_type="text/plain")
-    else:
-        response = HttpResponse(pdf, content_type="application/pdf")
-        filename = f"{snapshot.data['number']}-v{snapshot.number}-paper-custody.pdf"
-        response["Content-Disposition"] = content_disposition_header(True, filename)
-    response["Cache-Control"] = "private, no-store"
-    response["X-Content-Type-Options"] = "nosniff"
-    return response
+        if submission.revision != revision:
+            return _download_error(
+                "This shipment changed. Reload the submission to download its current worksheet.",
+                409,
+            )
+        if _draft_too_large(submission):
+            return _download_error(custody_pdf.TOO_LARGE, 422)
+        data = submissions.declaration_data(submission)
+    return _pdf_download(
+        pk,
+        f"{data['number']}-draft-r{revision}-field-worksheet.pdf",
+        partial(custody_pdf.render_draft_worksheet, data, revision=revision),
+    )
 
 
 @staff_role_required(*INTAKE_ROLES)

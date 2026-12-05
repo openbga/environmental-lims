@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 
 import pytest
 from conftest import Lab
+from django.urls import reverse
 from helpers import (
     choose,
     choose_test,
@@ -32,6 +33,8 @@ from helpers import (
 )
 from playwright.sync_api import Page, expect
 
+from commercial.models import Submission
+
 pytestmark = pytest.mark.django_db(transaction=True)
 
 QUOTE = "Spring sludge and effluent characterization"  # issued, not yet accepted, by the seed
@@ -39,6 +42,7 @@ COC = "E2E-CLIENT-COC-1"
 CLIENT_SAMPLE = "E2E-CL-S1"
 SEAL_LABEL = "Declared custody seal numbers"
 SEAL_NUMBERS = "000041-AB,  000042\nCooler 2 / TAG-000043"
+DRAFT_WORKSHEET = "Download draft field worksheet"
 
 
 @pytest.fixture
@@ -106,6 +110,8 @@ def test_planned_quote_and_coc_become_an_actual_receipt_schedule_and_labels(
     draft_seals = page.get_by_text(SEAL_LABEL, exact=True).locator("xpath=following-sibling::dd")
     expect(draft_seals).to_be_visible()
     assert draft_seals.text_content() == SEAL_NUMBERS
+    expect(page.get_by_role("button", name=DRAFT_WORKSHEET, exact=True)).to_be_disabled()
+    expect(page.get_by_text("Add a sample to download the worksheet.", exact=True)).to_be_visible()
     draft_downloads = page.get_by_role("link", name=re.compile("^Download paper custody sheet"))
     expect(draft_downloads).to_have_count(0)
 
@@ -272,13 +278,75 @@ def test_planned_quote_and_coc_become_an_actual_receipt_schedule_and_labels(
     expect(page.get_by_text(COC)).to_have_count(0)
 
 
+def test_download_draft_field_worksheet_and_keep_the_submitted_sheet(
+    page: Page, commercial: Lab, tmp_path
+):
+    submission = Submission.objects.get(coc_reference="TC-COC-2026-0303")
+    client_path = reverse("client_commercial:submission-detail", args=[submission.pk])
+    worksheet = page.get_by_role("link", name=DRAFT_WORKSHEET, exact=True)
+    paper_sheet = page.get_by_role("link", name="Download paper custody sheet for version 1")
+
+    sign_in(page, "demo_client", commercial.password)
+    page.goto(client_path)
+    draft_pdf = tmp_path / "draft-worksheet.pdf"
+    assert save_download(page, worksheet.click, draft_pdf).startswith(b"%PDF-")
+    text = " ".join(pdf_text(draft_pdf).split())
+    for value in (
+        "Draft field worksheet",
+        f"Draft revision {submission.revision}",
+        submission.coc_reference,
+        submission.carrier,
+        "TC-OF001-PLAN",
+        "Planned collection date",
+        "Actual collection",
+        "Collector signature",
+        "Custody transfers",
+        "Relinquishing signature",
+    ):
+        assert value in text
+    expect(paper_sheet).to_have_count(0)
+
+    page.get_by_role("button", name="Submit to laboratory").click()
+    expect(page.get_by_text("Submitted. The laboratory will review it")).to_be_visible()
+    expect(worksheet).to_have_count(0)
+    submitted_pdf = tmp_path / "submitted-sheet.pdf"
+    submitted_bytes = save_download(page, paper_sheet.click, submitted_pdf)
+    assert "Paper chain of custody" in pdf_text(submitted_pdf)
+    sign_out(page, "^demo_client")
+
+    sign_in(page, "demo_custodian", commercial.password)
+    page.goto(reverse("commercial:submission-detail", args=[submission.pk]))
+    page.get_by_role("button", name="Return to client", exact=True).click()
+    dialog = page.get_by_role("dialog", name="Return submission for changes")
+    field(dialog, "What the client should correct").fill("Update the tracking number.")
+    dialog.get_by_role("button", name="Return to client", exact=True).click()
+    expect(page.get_by_text("Returned to the client for changes.")).to_be_visible()
+    sign_out(page)
+
+    sign_in(page, "demo_client", commercial.password)
+    page.goto(client_path)
+    expect(worksheet).to_be_visible()
+    page.get_by_role("link", name="Edit", exact=True).click()
+    new_carrier = "Synthetic Courier / NEW-00072"
+    field(page, "Carrier / tracking").fill(new_carrier)
+    field(page, SEAL_LABEL).fill(SEAL_NUMBERS)
+    page.get_by_role("button", name="Save changes").click()
+    expect(page.get_by_text("Details saved.")).to_be_visible()
+    submission.refresh_from_db()
+    returned_pdf = tmp_path / "revised-worksheet.pdf"
+    save_download(page, worksheet.click, returned_pdf)
+    revised_text = " ".join(pdf_text(returned_pdf).split())
+    assert f"Draft revision {submission.revision}" in revised_text
+    assert new_carrier in revised_text and "000041-AB, 000042" in revised_text
+    assert new_carrier not in pdf_text(submitted_pdf)
+    assert save_download(page, paper_sheet.click, tmp_path / "frozen-sheet.pdf") == submitted_bytes
+
+
 def test_expected_receipt_keeps_both_instants_during_a_repeated_hour(page: Page, commercial: Lab):
-    from django.urls import reverse
     from django.utils import timezone
 
     from accounts.models import User
     from commercial import submissions
-    from commercial.models import Submission
 
     sub = Submission.objects.get(coc_reference="TC-COC-2026-0303")
     expected = sub.samples.get(client_sample_id="TC-OF001-B")
