@@ -309,6 +309,10 @@
     const recovery = document.querySelector("[data-field-recovery]");
     const csrf = recovery.querySelector("[name=csrfmiddlewaretoken]").value;
     const scope = recovery.dataset.scope;
+    const filters = panel.querySelector("form[role=search]");
+    const bottle = filters.elements.namedItem("bottle_code");
+    const apply = filters.querySelector("button[type=submit]");
+    const applyLabel = apply.textContent;
     const select = panel.querySelector("[data-vr-select-all=field_samples]");
     const button = root.querySelector("[data-field-prepare]");
     const status = root.querySelector("[data-field-preparation-status]");
@@ -330,6 +334,7 @@
     let recheck = false;
     let blocked = "";
     let result = "";
+    let bottleMessage = "";
     let expiryTimer;
     let generation = 0;
 
@@ -348,8 +353,17 @@
     function render() {
       const count = available.size;
       const checked = selected().length;
-      const canSelect = !blocked && !pending && navigator.onLine;
-      select.disabled = !canSelect || !Array.from(items.values()).some(({ box }) => box);
+      const offline = !navigator.onLine;
+      const canSelect = !blocked && !pending && !offline;
+      filters.elements.namedItem("q").disabled = offline;
+      apply.textContent = offline ? "Open prepared sample" : applyLabel;
+      apply.disabled = offline && Boolean(blocked || pending || !count);
+      bottle.disabled = apply.disabled;
+      if (select) {
+        select.disabled = !canSelect || !Array.from(items.values()).some(({ box }) => box);
+      }
+      root.hidden = !items.size && !offline;
+      button.hidden = !items.size;
       button.disabled = !canSelect || !checked;
       for (const item of items.values()) {
         if (item.box) {
@@ -358,9 +372,11 @@
         }
       }
       const ready = count ? `${count} ${count === 1 ? "sample" : "samples"} ready offline.` : "";
-      const text = blocked || pending || [ready, result || (navigator.onLine ?
-        (count ? "" : "Select samples before disconnecting. Keep this tab open.") :
-        "Reconnect to prepare more samples.")].filter(Boolean).join(" ");
+      const offlineHint = count ? "Enter a planned bottle code to open a prepared sample." :
+        "Reconnect to prepare samples before looking up a bottle offline.";
+      const hint = offline ? bottleMessage || offlineHint :
+        result || (count ? "" : "Select samples before disconnecting. Keep this tab open.");
+      const text = blocked || pending || [ready, offline && result, hint].filter(Boolean).join(" ");
       if (status.textContent !== text) {
         status.textContent = text;
       }
@@ -462,8 +478,10 @@
       }
       // Keep the detached form only in this document. Reuse the list page's CSRF token on open.
       form.elements.namedItem("csrfmiddlewaretoken").removeAttribute("value");
+      const containers = JSON.parse(collection.dataset.savedPlan || "{}").containers || [];
       available.set(item, {
         page,
+        bottleCodes: new Set(containers.flatMap((container) => container.bottle_codes || [])),
         entry: { submission_id: item.submissionId, sample_id: item.sampleId,
           expected_revision: collection.dataset.revision, delivery_id: delivery },
       });
@@ -533,6 +551,35 @@
         }
       }
     }
+
+    filters.addEventListener("submit", (event) => {
+      if (navigator.onLine) return;
+      event.preventDefault();
+      watchExpiry();
+      if (blocked || pending || !available.size) return;
+      const code = bottle.value.trim().toUpperCase();
+      for (const [item, record] of available) {
+        if (record.bottleCodes.has(code)) {
+          bottleMessage = "";
+          render();
+          // Open through the guarded row link, then return the scanner to the code field.
+          document.getElementById("vr-form-dialog").addEventListener("hidden.bs.modal", () => {
+            if (bottle.isConnected && !bottle.disabled) {
+              bottle.focus();
+              bottle.select();
+            }
+          }, { once: true });
+          item.link.click();
+          return;
+        }
+      }
+      bottleMessage = code ?
+        "No prepared sample matches this bottle code. Check the label or reconnect to search all planned samples." :
+        "Enter the full PLN code printed on the bottle label.";
+      render();
+      bottle.focus();
+      bottle.select();
+    });
 
     button.addEventListener("click", async () => {
       watchExpiry();
@@ -659,6 +706,7 @@
     window.addEventListener("focus", verify);
     window.addEventListener("online", verify);
     window.addEventListener("offline", () => {
+      bottleMessage = "";
       refreshActive(false);
       watchExpiry();
       render();
@@ -680,7 +728,6 @@
       }
     });
     panel.querySelectorAll("[data-field-selection]").forEach((control) => { control.hidden = false; });
-    root.hidden = false;
     watchExpiry();
     render();
   }
