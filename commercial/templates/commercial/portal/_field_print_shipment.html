@@ -9,4 +9,9 @@
       {% fact label="Declared custody seal numbers" class="vr-preserve-space" %}<span data-field-print-shipment-value="declared_seal_numbers"></span>{% endfact %}
     </dl>
   </template>
+  {% if not handover %}
+    <dl class="vr-facts">
+      {% fact label="Shipment instructions" wide=True class="vr-preserve-space" %}<span data-field-print-value="special_instructions"></span>{% endfact %}
+    </dl>
+  {% endif %}
 </section>

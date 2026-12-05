@@ -17,6 +17,7 @@
 {% with source=sample.get_source_type_display|default:"Not stated" sample_type=sample.get_sample_type_display collection_type=sample.get_collection_type_display %}
 {% panel title="Collection plan" class="mb-3" %}
   <dl class="vr-facts">
+    {% fact label="Planned collection date" value=plan.planned_collection_on empty="Not stated" %}
     {% fact label="Matrix" %}{% matrix_tag matrix=sample.matrix %}{% endfact %}
     {% fact label="Sample source" value=source %}
     {% fact label="Sample type" value=sample_type %}
@@ -49,6 +50,7 @@
       {% fact label="Planned carrier / tracking" value=plan.shipment.carrier empty="Not stated" class="vr-preserve-space" %}
       {% fact label="Declared coolers / packages" value=plan.shipment.cooler_count empty="Not stated" %}
       {% fact label="Declared custody seal numbers" value=plan.shipment.declared_seal_numbers empty="Not stated" wide=True class="vr-preserve-space" %}
+      {% fact label="Shipment instructions" value=plan.shipment.special_instructions empty="Not stated" wide=True class="vr-preserve-space" %}
     </dl>
   </section>
 {% endpanel %}

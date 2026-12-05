@@ -1230,14 +1230,18 @@ def test_collection_form_reads_one_draft_revision_during_a_concurrent_edit(clien
         "carrier": "Synthetic north route",
         "cooler_count": 0,
         "declared_seal_numbers": "0007-A\nB&08",
+        "special_instructions": "North gate\nUse entrance A & B",
     }
     revised_shipment = {
         "carrier": "Synthetic south route",
         "cooler_count": 2,
         "declared_seal_numbers": "0099-C",
+        "special_instructions": "South gate",
     }
     draft = _submission(account, "SUB-001", "COC-001", **original_shipment)
-    sample = _sample(draft, "Grab-1", field_notes="North bank")
+    sample = _sample(
+        draft, "Grab-1", planned_collection_on=date(2025, 1, 6), field_notes="North bank"
+    )
     test = lab["tests"]["lead"]
     sample.tests.add(test)
     sample.containers.create(description="North bottle", quantity=1, preservation="On ice")
@@ -1262,6 +1266,7 @@ def test_collection_form_reads_one_draft_revision_during_a_concurrent_edit(clien
             collection_type=sample.collection_type,
             tests=[test],
             field_notes="South bank",
+            planned_collection_on=date(2025, 1, 8),
             containers=[{"description": "South bottle", "quantity": 2, "preservation": "On ice"}],
         )
 
@@ -1297,11 +1302,12 @@ def test_collection_form_reads_one_draft_revision_during_a_concurrent_edit(clien
     assert (
         response.context["form"]["expected_revision"].value(),
         plan["shipment"],
+        plan["planned_collection_on"],
         plan["notes"],
         plan["containers"][0]["description"],
     ) in [
-        (draft.revision, original_shipment, "North bank", "North bottle"),
-        (draft.revision + 2, revised_shipment, "South bank", "South bottle"),
+        (draft.revision, original_shipment, "2025-01-06", "North bank", "North bottle"),
+        (draft.revision + 2, revised_shipment, "2025-01-08", "South bank", "South bottle"),
     ]
 
 

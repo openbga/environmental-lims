@@ -5464,6 +5464,7 @@ details.card:not([open]) > summary.card-header {
 
   [data-field-print-sheet] > .vr-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: var(--vr-space-2);
   }
 
   [data-field-print-sheet] > .vr-facts > div {
@@ -5483,6 +5484,7 @@ details.card:not([open]) > summary.card-header {
     margin-top: var(--vr-space-2);
   }
 
+  [data-field-print-sheet] > h2,
   .vr-field-print-shipment > h2,
   .vr-field-print-shipment dt {
     break-after: avoid-page;

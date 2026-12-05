@@ -2,7 +2,7 @@
 
 import json
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode
 
@@ -226,12 +226,16 @@ def test_collection_plan_shows_sample_classification_and_blank_shipment_in_page_
 ):
     sample = planned_sample
     sample.sample_type = Sample.SampleType.FIELD_DUPLICATE
-    sample.save(update_fields=["sample_type"])
+    sample.planned_collection_on = None
+    sample.save(update_fields=["sample_type", "planned_collection_on"])
     submission = sample.submission
     submission.carrier = ""
     submission.cooler_count = None
     submission.declared_seal_numbers = ""
-    submission.save(update_fields=["carrier", "cooler_count", "declared_seal_numbers"])
+    submission.special_instructions = ""
+    submission.save(
+        update_fields=["carrier", "cooler_count", "declared_seal_numbers", "special_instructions"]
+    )
     open_planned_samples(page, demo)
     dialog = open_collection(page, sample)
     fragment_plan = dialog.get_by_role("region", name="Collection plan")
@@ -247,6 +251,8 @@ def test_collection_plan_shows_sample_classification_and_blank_shipment_in_page_
             ("Sample source", "Not stated"),
             ("Sample type", "Field duplicate"),
             ("Collection type", "Grab"),
+            ("Planned collection date", "Not stated"),
+            ("Shipment instructions", "Not stated"),
             ("Planned carrier / tracking", "Not stated"),
             ("Declared coolers / packages", "Not stated"),
             ("Declared custody seal numbers", "Not stated"),
@@ -609,15 +615,25 @@ def test_print_recovered_collection_from_saved_list(
         "carrier": "W" * 160 if close_draft else "Synthetic Parcel / REF-0004",
         "cooler_count": 4,
         "declared_seal_numbers": "\n".join(seals),
+        "special_instructions": "Call the North gate.\nUse the <east> locker.",
     }
     for field_name, value in original_shipment.items():
         setattr(submission, field_name, value)
     submission.save(update_fields=["number", "coc_reference", *original_shipment])
     original_notes = "Record the original access point at the <North> gate."
+    sample.planned_collection_on = date(2025, 1, 14)
     sample.field_notes = original_notes
     sample.source_type = Sample.Source.SURFACE_WATER
     sample.sample_type = Sample.SampleType.FIELD_DUPLICATE
-    sample.save(update_fields=["client_sample_id", "field_notes", "source_type", "sample_type"])
+    sample.save(
+        update_fields=[
+            "client_sample_id",
+            "field_notes",
+            "source_type",
+            "sample_type",
+            "planned_collection_on",
+        ]
+    )
     tests = list(sample.tests.select_related("analyte", "method"))
     test_labels = [requested_test_label(test) for test in tests]
     saved_location = "Synthetic sample location by the North gate"
@@ -637,6 +653,8 @@ def test_print_recovered_collection_from_saved_list(
         for name in ("submission_id", "sample_id", "expected_revision", "delivery_id")
     }
 
+    revised_date = date(2025, 1, 18)
+    revised_instructions = "Use the South gate instead."
     revised_id = "TC-OF001-REVISED"
     revised_notes = "Use the new access point at the South gate."
     revised_container = "500 mL glass"
@@ -648,6 +666,7 @@ def test_print_recovered_collection_from_saved_list(
         expected_revision=submission.revision,
         project=submission.project,
         quote=submission.quote,
+        special_instructions=revised_instructions,
         carrier=revised_carrier,
         cooler_count=9,
         declared_seal_numbers=revised_seals,
@@ -665,6 +684,7 @@ def test_print_recovered_collection_from_saved_list(
         sample_type=Sample.SampleType.SAMPLE,
         collection_type="grab",
         field_notes=revised_notes,
+        planned_collection_on=revised_date,
     )
     submission.refresh_from_db()
     if close_draft:
@@ -747,6 +767,8 @@ def test_print_recovered_collection_from_saved_list(
         "250 mL HDPE",
         "HNO3 to pH < 2",
         original_notes,
+        f"Planned collection date {sample.planned_collection_on.isoformat()}",
+        original_shipment["special_instructions"],
         saved_collector,
         saved_location,
         "America/Phoenix",
@@ -756,6 +778,8 @@ def test_print_recovered_collection_from_saved_list(
     for value in (
         revised_id,
         revised_notes,
+        revised_date.isoformat(),
+        revised_instructions,
         revised_container,
         revised_carrier,
         "Declared coolers / packages 9",
@@ -903,6 +927,7 @@ def test_print_saved_collection_offline(
     sample.source_type = Sample.Source.SURFACE_WATER
     sample.sample_type = Sample.SampleType.FIELD_DUPLICATE
     sample.collection_type = "composite"
+    sample.planned_collection_on = None
     sample.client_sample_id = "S-" + "S" * 118
     sample.field_notes = "\n".join(
         ["Meet at the <North> gate.", "Bring the field log & site map."]
@@ -915,6 +940,7 @@ def test_print_saved_collection_offline(
             "collection_type",
             "client_sample_id",
             "field_notes",
+            "planned_collection_on",
         ]
     )
     sample.containers.filter(description="250 mL HDPE").update(quantity=3)
@@ -925,8 +951,15 @@ def test_print_saved_collection_offline(
     submission.carrier = ""
     submission.cooler_count = None
     submission.declared_seal_numbers = ""
+    submission.special_instructions = ""
     submission.save(
-        update_fields=["coc_reference", "carrier", "cooler_count", "declared_seal_numbers"]
+        update_fields=[
+            "coc_reference",
+            "carrier",
+            "cooler_count",
+            "declared_seal_numbers",
+            "special_instructions",
+        ]
     )
     original_revision = submission.revision
     original_location = sample.collection_location
@@ -1027,6 +1060,8 @@ def test_print_saved_collection_offline(
         "Sample source Surface water",
         "Sample type Field duplicate",
         "Collection type Composite",
+        "Planned collection date Not stated",
+        "Shipment instructions Not stated",
         *test_labels,
         "250 mL HDPE",
         "HNO3 to pH < 2",
@@ -1080,7 +1115,8 @@ def test_print_saved_collection_offline(
 
 
 @pytest.mark.parametrize(
-    "format_saved", ["plan-without-shipment", "classification", "labels-only", "record-ids-only"]
+    "format_saved",
+    ["shipment", "plan-without-shipment", "classification", "labels-only", "record-ids-only"],
 )
 def test_legacy_print_retains_only_the_plan_details_originally_saved_after_a_local_edit(
     page: Page, demo: Lab, planned_sample: SubmissionSample, format_saved: str, tmp_path: Path
@@ -1106,8 +1142,12 @@ def test_legacy_print_retains_only_the_plan_details_originally_saved_after_a_loc
     [row] = _saved_rows(page)
     if format_saved == "record-ids-only":
         del row["identity"]
-    elif format_saved == "plan-without-shipment":
-        del row["identity"]["plan"]["shipment"]
+    elif format_saved in {"shipment", "plan-without-shipment"}:
+        del row["identity"]["plan"]["planned_collection_on"]
+        if format_saved == "shipment":
+            del row["identity"]["plan"]["shipment"]["special_instructions"]
+        else:
+            del row["identity"]["plan"]["shipment"]
     else:
         del row["identity"]["plan"]
         if format_saved == "labels-only":
@@ -1154,10 +1194,14 @@ def test_legacy_print_retains_only_the_plan_details_originally_saved_after_a_loc
     page.emulate_media(media="print")
     sheet = page.locator("[data-field-print-sheet]")
     expect(sheet.get_by_text(LOCAL_COPY, exact=True)).to_have_count(2)
-    expect(sheet.get_by_text(MISSING_SHIPMENT, exact=True)).to_have_count(2)
-    expect(sheet.get_by_text(submission.carrier, exact=True)).to_have_count(0)
-    expect(sheet.get_by_text(submission.declared_seal_numbers, exact=True)).to_have_count(0)
-    if format_saved == "plan-without-shipment":
+    has_shipment = format_saved == "shipment"
+    expect(sheet.get_by_text(MISSING_SHIPMENT, exact=True)).to_have_count(0 if has_shipment else 2)
+    for value in (submission.carrier, submission.declared_seal_numbers):
+        expect(sheet.get_by_text(value, exact=True)).to_have_count(2 if has_shipment else 0)
+    for label in ("Planned collection date", "Shipment instructions"):
+        fact = sheet.locator("dl > div").filter(has=page.get_by_text(label, exact=True))
+        expect(fact.locator("dd")).to_have_text("Unavailable in this copy")
+    if format_saved in {"shipment", "plan-without-shipment"}:
         expect(sheet.get_by_text(MISSING_PLAN, exact=True)).to_be_hidden()
         assert edited["identity"] == row["identity"]
     else:
@@ -1166,7 +1210,7 @@ def test_legacy_print_retains_only_the_plan_details_originally_saved_after_a_loc
             expect(sheet.get_by_text(requested_test_label(test), exact=True)).to_have_count(0)
         for container in sample.containers.all():
             expect(sheet.get_by_text(container.description, exact=True)).to_have_count(0)
-    if format_saved in {"plan-without-shipment", "classification"}:
+    if format_saved in {"shipment", "plan-without-shipment", "classification"}:
         expect(sheet.get_by_text(MISSING_CLASSIFICATION, exact=True)).to_be_hidden()
         expect(sheet.get_by_text("Water", exact=True)).to_be_visible()
     else:

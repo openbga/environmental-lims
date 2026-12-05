@@ -246,6 +246,9 @@ def _read_collection_plan(actor, submission_id, sample_id):
     if sample is None:
         return submission, None, None
     plan = {
+        "planned_collection_on": sample.planned_collection_on.isoformat()
+        if sample.planned_collection_on
+        else None,
         "tests": sorted(
             test_label(test) for test in sample.tests.select_related("method", "analyte")
         ),
@@ -257,6 +260,7 @@ def _read_collection_plan(actor, submission_id, sample_id):
             "carrier": submission.carrier,
             "cooler_count": submission.cooler_count,
             "declared_seal_numbers": submission.declared_seal_numbers,
+            "special_instructions": submission.special_instructions,
         },
     }
     return submission, sample, plan
