@@ -120,12 +120,21 @@ def test_record_collection_on_the_existing_portal_draft(page: Page, demo: Lab, t
         part for part in label_pages if f"Client sample: {sample.client_sample_id}" in part
     ]
     bottle_codes = [f"PLN-{submission.pk}-{sample.pk}-{number:02d}" for number in range(1, 4)]
-    assert re.findall(r"PLN-\d+-\d+-\d+", "".join(sample_labels)) == bottle_codes
+    printed_codes = re.findall(r"PLN-\d+-\d+-\d+", "".join(sample_labels))
+    assert printed_codes == bottle_codes
     assert all(
         f"Draft revision {submission.revision}" in " ".join(part.split()) for part in label_pages
     )
     draft_page.close()
 
+    bottle_filter = page.get_by_label("Planned bottle code", exact=True)
+    bottle_filter.fill(f"PLN-{submission.pk}-{sample.pk}-04")  # Only three bottles were declared.
+    bottle_filter.press("Enter")
+    expect(page.get_by_text("No planned samples match these filters", exact=True)).to_be_visible()
+    bottle_filter.fill(printed_codes[-1])
+    bottle_filter.press("Enter")
+    expect(page.locator("[data-field-plan]")).to_have_count(1)
+    expect(row).to_contain_text(f"Match the label to draft revision {submission.revision}.")
     sample_link = row.get_by_role("link", name=sample.client_sample_id, exact=True)
     expect(sample_link).to_have_attribute("href", collect_url)
     sample_link.click()

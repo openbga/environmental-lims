@@ -10,7 +10,7 @@ from django.contrib import messages
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import BigIntegerField, Exists, OuterRef, Q, Sum
 from django.http import (
     Http404,
     HttpResponse,
@@ -39,9 +39,10 @@ from .field_device_forms import (
     FieldDeviceFilter,
     FieldDeviceRegistrationForm,
     FieldDeviceRevocationForm,
+    FieldPlannedSampleFilter,
     FieldSampleCollectionForm,
 )
-from .forms import FilterForm, apply_errors
+from .forms import apply_errors
 from .labels import planned_bottle_groups
 from .lists import grid_response
 from .models import FieldCollectionDelivery, FieldDevice, Submission, SubmissionSample
@@ -166,6 +167,18 @@ def planned_samples(request):
     device = _current_device(request)
     if device is None or device.revoked_at is not None:
         return _registration_required(request)
+
+    def match_bottle(queryset, cleaned):
+        if not (code := cleaned["bottle_code"]):
+            return queryset
+        _, submission_id, sample_id, number = code.split("-")
+        # Planned bottle numbers run across all container groups on the sample.
+        return (
+            queryset.filter(submission_id=submission_id, pk=sample_id)
+            .alias(bottle_count=Sum("containers__quantity", output_field=BigIntegerField()))
+            .filter(bottle_count__gte=int(number))
+        )
+
     return grid_response(
         request,
         queryset=field_devices.collection_candidates(request.user)
@@ -177,7 +190,8 @@ def planned_samples(request):
         ),
         columns=_PLANNED_SAMPLE_SORTS,
         default_sort="planned",
-        form_class=FilterForm,
+        form_class=FieldPlannedSampleFilter,
+        refine=match_bottle,
         search_fields=(
             "client_sample_id",
             "submission__project__name",

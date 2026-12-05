@@ -918,8 +918,11 @@ Rules:
   claim that a drawn or attributed signature satisfies any program.
 - **Labels.** As of 2026-12-05, a client can download planned bottle labels for a draft or
   returned shipment from its Samples panel. Each declared bottle gets a label with its code and
-  the draft revision. If the shipment changes before download, the sampler reloads it to see
-  the current plan. The connected and prepared collection forms show the codes by container
+  the draft revision. Online, a registered client sampler can type or keyboard-scan the complete
+  code in Planned samples to find the uncollected draft sample. The lookup checks that the
+  numbered bottle exists in the current plan and shows its draft revision. The sampler compares
+  that revision with the one printed on the label before using it. If the shipment changes
+  before download, the sampler reloads it to see the current plan. The connected and prepared collection forms show the codes by container
   description so the sampler can match the bottles at the site. The saved collection sheet
   retains the codes from the first local save. Older copies identify unavailable codes.
   Bottle numbers follow the order and quantities in the plan. A change to the bottles can

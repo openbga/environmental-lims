@@ -48,6 +48,10 @@ The same list is shown in the application under What's new.
 
   While connected, samplers can check the clock on their registered field browser against the laboratory server. Field device shows a range for the difference in milliseconds and the time the round trip took.
 
+- **Added:** Find a planned sample by its bottle label (2026-12-05, Planned samples)
+
+  While online, field samplers can type a planned bottle code or scan it with a keyboard scanner in Planned samples. The matching sample shows its current draft revision so the sampler can compare it with the label before collecting.
+
 - **Added:** Keep a device clock check with a field collection (2026-12-05, Planned samples)
 
   Samplers can check the device clock for a specific sample and save the reading with their observations, even if they send the collection later. After shipment submission, intake staff can see when the check took place, how far apart the clocks appeared to be and how long the round trip took.

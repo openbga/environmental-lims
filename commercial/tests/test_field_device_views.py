@@ -993,6 +993,67 @@ def test_registered_browser_lists_and_searches_only_its_clients_planned_samples(
     assert b"These filters cannot be applied" in response.content
 
 
+def test_planned_bottle_lookup_matches_the_printed_code_against_the_current_plan(client, lab):
+    draft = _submission(lab["a"], "SUB-001", "COC-001", revision=7)
+    target = _sample(draft, "Upstream")
+    target.containers.create(description="Small glass bottles", quantity=2)
+    last_group = target.containers.create(description="Plastic bottle", quantity=1)
+    code = planned_labels(draft, draft_revision=7)[-1].code
+    # A sample ID can have the same text as a label. The two filters remain independent.
+    other = _sample(draft, code)
+    _register_browser(client, lab["a"]["user"])
+    path = reverse("field:planned-samples")
+
+    result = client.get(path, {"bottle_code": code.lower(), "q": draft.coc_reference})
+    assert list(result.context["page_obj"]) == [target]
+    assert b"Match the label to draft revision 7." in result.content
+    assert list(client.get(path, {"q": code}).context["page_obj"]) == [other]
+    assert not list(client.get(path, {"bottle_code": code, "q": code}).context["page_obj"])
+
+    last_group.delete()
+    missing = client.get(path, {"bottle_code": code})
+    assert b"No planned samples match these filters" in missing.content
+    assert not list(missing.context["page_obj"])
+    prefix = code.rsplit("-", 1)[0]
+    for malformed in ("PLN", f"{prefix}-00", f"{prefix}-1", f"{prefix}-003"):
+        invalid = client.get(path, {"bottle_code": malformed})
+        assert "bottle_code" in invalid.context["filter_form"].errors
+        assert not list(invalid.context["page_obj"])
+        assert b"Enter the full PLN code" in invalid.content
+
+
+def test_planned_bottle_lookup_respects_registration_client_and_collection_state(client, lab):
+    owner = lab["a"]["user"]
+    drafts = [
+        _submission(lab["a"], "SUB-001", "COC-001"),
+        _submission(lab["b"], "SUB-002", "COC-002"),
+        _submission(lab["a"], "SUB-003", "COC-003", status=Submission.Status.RETURNED),
+    ]
+    samples = [_sample(draft, "Field grab") for draft in drafts]
+    collected = _sample(drafts[0], "Collected", collected_at=datetime(2025, 1, 6, tzinfo=UTC))
+    for sample in [*samples, collected]:
+        sample.containers.create(description="Glass", quantity=1)
+
+    path = reverse("field:planned-samples")
+    own_code = planned_labels(drafts[0])[0].code
+    client.force_login(owner)
+    assert client.get(path, {"bottle_code": own_code}).url == reverse("field:device")
+    device = _register_browser(client, owner)
+    for code in (
+        planned_labels(drafts[1])[0].code,
+        planned_labels(drafts[2])[0].code,
+        planned_labels(drafts[0])[-1].code,
+        f"PLN-{drafts[1].pk}-{samples[0].pk}-01",
+        f"PLN-{drafts[0].pk}-{samples[0].pk}-9999999999999999999",
+    ):
+        response = client.get(path, {"bottle_code": code})
+        assert response.context["filter_form"].is_valid()
+        assert b"No planned samples match these filters" in response.content
+        assert not list(response.context["page_obj"])
+    field_devices.revoke_device(actor=lab["admin"], pk=device.pk, reason="Returned tablet")
+    assert client.get(path, {"bottle_code": own_code}).url == reverse("field:device")
+
+
 def test_collection_plan_uses_the_planned_pdf_bottle_codes_for_each_group(client, lab):
     draft = _submission(lab["a"], "SUB-001", "COC-001", revision=3)
     downstream = _sample(draft, "Downstream", position=2)
