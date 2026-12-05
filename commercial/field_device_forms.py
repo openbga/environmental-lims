@@ -1,5 +1,6 @@
 """Forms for client field devices and the intake register."""
 
+import re
 from datetime import UTC
 from uuid import uuid4
 from zoneinfo import ZoneInfo
@@ -27,6 +28,19 @@ class FieldDeviceFilter(FilterForm):
     status = forms.ChoiceField(
         required=False,
         choices=[("", "All statuses"), ("active", "Active"), ("revoked", "Revoked")],
+    )
+
+
+class FieldPlannedSampleFilter(FilterForm):
+    bottle_code = forms.RegexField(
+        re.compile(
+            r"\APLN-[1-9][0-9]{0,18}-[1-9][0-9]{0,18}-(?:0[1-9]|[1-9][0-9]{1,18})\Z",
+            re.I | re.ASCII,
+        ),
+        required=False,
+        label="Planned bottle code",
+        widget=forms.TextInput(attrs={"placeholder": "Scan or type the full code"}),
+        error_messages={"invalid": "Enter the full PLN code printed on the bottle label."},
     )
 
 
