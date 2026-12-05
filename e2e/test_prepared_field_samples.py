@@ -1,7 +1,7 @@
 """Select individual field plans online and open them from the list while disconnected."""
 
 import re
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from urllib.parse import parse_qs
 
 import pytest
@@ -98,13 +98,17 @@ def open_sample(page, sample):
 def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: Lab, planned_samples):
     sample, second, unselected, missing_tests = planned_samples
     sample.collection_type = "composite"
-    sample.save(update_fields=["collection_type"])
+    sample.planned_collection_on = date(2024, 11, 2)
+    sample.save(update_fields=["collection_type", "planned_collection_on"])
     submission = sample.submission
     submission.refresh_from_db()
     submission.carrier = "Synthetic Courier / FIELD-0004"
     submission.cooler_count = 0
     submission.declared_seal_numbers = "0007-A\n<B&08>"
-    submission.save(update_fields=["carrier", "cooler_count", "declared_seal_numbers"])
+    submission.special_instructions = "Use the <North> gate.\nPack the two bottles together."
+    submission.save(
+        update_fields=["carrier", "cooler_count", "declared_seal_numbers", "special_instructions"]
+    )
     revision = submission.revision
     collect_url = reverse("field:collect-sample", args=[submission.pk, sample.pk])
     selected_urls = [
@@ -163,6 +167,8 @@ def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: La
         ("Sample source", "Surface water"),
         ("Sample type", "Field duplicate"),
         ("Collection type", "Composite"),
+        ("Planned collection date", sample.planned_collection_on.isoformat()),
+        ("Shipment instructions", submission.special_instructions),
         ("Planned carrier / tracking", submission.carrier),
         ("Declared coolers / packages", "0"),
         ("Declared custody seal numbers", submission.declared_seal_numbers),
@@ -181,6 +187,8 @@ def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: La
     started = field(dialog, "Collection started at")
     collected = field(dialog, "Collected at")
     start_choices = dialog.get_by_role("group", name="Collection start occurrence")
+    expect(started).to_have_value("")
+    expect(collected).to_have_value("")
     end_choices = dialog.get_by_role("group", name="Collected time occurrence")
     first_start = start_choices.get_by_role(
         "radio", name=re.compile(r"First occurrence .*UTC-07:00")
@@ -225,6 +233,8 @@ def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: La
     expect(page.get_by_role("heading", name="Saved field collection", exact=True)).to_be_visible()
     sheet = page.locator("[data-field-print-sheet]")
     for label, value in (
+        ("Planned collection date", sample.planned_collection_on.isoformat()),
+        ("Shipment instructions", submission.special_instructions),
         ("Collection time zone", collection_zone),
         ("Collection started at", started_wall),
         ("Collection start occurrence", "UTC-07:00"),
@@ -282,9 +292,13 @@ def test_prepare_selected_plans_then_save_print_and_deliver(page: Page, demo: La
         lambda request: request.method == "POST" and request.url.endswith(collect_url)
     ) as request:
         send.click()
-    assert {"carrier", "cooler_count", "declared_seal_numbers"}.isdisjoint(
-        parse_qs(request.value.post_data)
-    )
+    assert {
+        "carrier",
+        "cooler_count",
+        "declared_seal_numbers",
+        "planned_collection_on",
+        "special_instructions",
+    }.isdisjoint(parse_qs(request.value.post_data))
     expect(reopened.get_by_text("Collection recorded.", exact=True)).to_be_visible()
     expect(sample_row(reopened, sample)).to_have_count(0)
     sample.refresh_from_db()

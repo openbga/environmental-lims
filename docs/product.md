@@ -797,6 +797,12 @@ form while disconnected. The first local save keeps those values with the sample
 in the field or after reconnecting. A later change to the shipment leaves the saved declarations
 intact. Older saves identify the original shipment declarations as unavailable.
 
+As of 2026-12-05, the collection plan also shows the sample’s planned collection date and the
+shipment instructions. Samplers can read both on a prepared form while disconnected. The
+saved collection sheet keeps the date and instructions from the first local save, alongside
+the actual observations. It distinguishes a blank declaration from information that an older
+save did not capture. Samplers still enter the actual collection time at the site.
+
 Each local printout includes a separate handover page identifying the sample and shipment.
 It repeats the saved declarations. If a carrier reference or seal list would crowd the space
 for handwriting, the handover directs the reader to the full entry on the collection copy.

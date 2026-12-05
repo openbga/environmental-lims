@@ -105,8 +105,9 @@ records; it does not certify compliance or accreditation.
   The printout identifies the sample and shows that delivery
   is unconfirmed. It includes the original classification, requested tests, declared containers
   with quantities and preservation, and field notes saved on the device. Samplers can check
-  the planned carrier or tracking reference, cooler count and declared seal numbers in the
-  field and on the saved printout. A separate page identifies the sample and shipment and
+  the sample’s planned collection date and the shipment instructions, carrier or tracking
+  reference, cooler count and declared seal numbers in the field. The printout keeps the plan
+  the sampler saw when they first saved their observations on the device. A separate page identifies the sample and shipment and
   has space to sign for the actual transfer or record a carrier and tracking number.
   After closing the tab, samplers can reconnect and sign in with the same account to send
   each saved collection.

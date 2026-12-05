@@ -1141,11 +1141,16 @@
   function printCollection(root, row, { state, restoreFocus, sameRevisionIdentity }) {
     const identity = row.identity || sameRevisionIdentity;
     const fields = row.fields;
+    const plan = row.identity?.plan;
+    const planText = (value) => value === undefined ? "Unavailable in this copy" :
+      value?.trim() ? value : "Not stated";
     const content = {
       ...row.identity?.classification,
       sample: identity?.sample || "Record " + row.sample_id,
       submission: identity?.submission || "Record " + row.submission_id,
       coc: identity?.coc,
+      planned_collection_on: planText(plan?.planned_collection_on),
+      special_instructions: planText(plan?.shipment?.special_instructions),
       collector_name: fields.collector_name,
       collection_location: fields.collection_location,
       time_zone: fields.time_zone,
@@ -1175,7 +1180,6 @@
       const value = content[name];
       target.textContent = value?.trim() ? value : "Not saved";
     });
-    const plan = row.identity?.plan;
     document.querySelector("body > [data-field-print-sheet]")?.remove();
     printSavedShipment(sheet, plan?.shipment);
     printSavedPlan(sheet, plan);
