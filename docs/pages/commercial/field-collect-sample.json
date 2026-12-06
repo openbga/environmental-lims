@@ -37,7 +37,7 @@
     "A local save exists only in this browser profile. Recording the collection on the server replaces the planned date with the actual collection details.",
     "Use the device’s screen lock and encryption. Losing the device or clearing its site data can cost you observations the laboratory has never received.",
     "When you send a collection, your browser can include its current time and UTC offset. After submission, intake staff can compare the time you sent it with the time the server received it.",
-    "The shipment remains a draft. Send it to the laboratory separately from its submission page."
+    "Recording one sample leaves the shipment in draft. After all samples are collected, reconnect and open Review shipment to send the complete declaration."
   ],
   "sections": [
     {"title": "Collection plan", "items": [

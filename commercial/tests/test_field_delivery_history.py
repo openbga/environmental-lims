@@ -13,6 +13,26 @@ from .test_submissions import add_sample, current, draft, submit
 pytestmark = pytest.mark.django_db
 
 
+def test_intake_sees_the_registration_that_submitted_the_version(client, lab):
+    shipment = draft(lab)
+    add_sample(lab, shipment)
+    actor = lab["a"]["user"]
+    device = field_devices.register_device(
+        actor=actor, browser_id=uuid4(), name="Field tablet <west>"
+    )
+    field_devices.submit_field_shipment(
+        actor=actor,
+        browser_id=device.browser_id,
+        submission_id=shipment.pk,
+        expected_revision=current(shipment),
+    )
+
+    client.force_login(lab["custodian"])
+    response = client.get(reverse("commercial:submission-detail", args=[shipment.pk]))
+    assert response.status_code == 200
+    assert b"Version 1 submitted from field device Field tablet &lt;west&gt;" in response.content
+
+
 @pytest.mark.parametrize("zone_only", [False, True])
 def test_staff_compares_a_refused_retry_after_submission(client, lab, zone_only):
     shipment = draft(lab)

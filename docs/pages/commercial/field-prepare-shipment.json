@@ -15,6 +15,10 @@
       "Check the printed draft revision and the container description against the collection plan.",
       "Enter the observations and choose [[Save on this device]]. Wait for confirmation before closing the form. You can reopen another ready sample from this page."
     ]},
+    {"title": "Send the completed shipment", "steps": [
+      "Reconnect and send any outstanding saved collections. Choose [[Review shipment]] to check all the samples together.",
+      "Check the collection details, tests and containers before submitting the shipment for laboratory review."
+    ]},
     {"title": "Finish an interrupted preparation", "steps": [
       "Check the ready count and the individual rows. Reconnect and select [[Prepare shipment for offline use]] again for the remaining eligible samples.",
       "If the draft changed, reload the page while connected, review its current revision and prepare it again."
@@ -29,6 +33,7 @@
     {"title": "Identify the shipment", "items": [
       {"label": "Access", "description": "Sign in with a client account and an active field registration in this browser. You can prepare a colleague’s draft from the same client. The shipment must still be a draft. The submission number in the breadcrumb opens its portal detail."},
       {"label": "Submission / Draft revision / Project / COC", "description": "Check the shipment number and its client chain of custody reference against the visit paperwork. Preparation loads the displayed revision. If a form comes from a different revision, reload while online and check the revised shipment."},
+      {"label": "Review shipment", "description": "Open the complete draft while connected, even when the preparation list is empty. If the browser is offline, the link is disabled and your ready forms stay open. Reconnect, check every sample and resolve missing details before sending."},
       {"label": "Uncollected samples", "description": "All samples on this draft still awaiting collection and laboratory receipt appear together. The heading counts these samples, including rows without requested tests. An empty list means there are no outstanding samples to prepare."},
       {"label": "Sample ID / Collection location / Planned collection", "description": "Select a sample ID to see its collection form. Check the planned location and date to identify the site. A dash means that detail was left blank. Record the actual location and time on the form."}
     ]},

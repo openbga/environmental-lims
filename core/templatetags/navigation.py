@@ -407,6 +407,7 @@ PORTAL_NAV = (
             "field:device",
             "field:planned-samples",
             "field:prepare-shipment",
+            "field:review-shipment",
             "field:collect-sample",
         ),
     ),

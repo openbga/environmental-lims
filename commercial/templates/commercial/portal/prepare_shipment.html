@@ -9,8 +9,14 @@
   <li>{{ shipment.project.name }}</li>
   <li>COC {{ shipment.coc_reference }}</li>
 {% endpage_meta %}{% endblock %}
-{% block page_intro %}<p class="vr-page-intro">Prepare the samples while connected. Keep this tab open to record collection offline. Closing or reloading it means preparing the samples again online.</p>{% endblock %}
+{% block page_intro %}{% if samples %}<p class="vr-page-intro">Prepare samples while connected and keep this tab open to record collection offline.</p>{% endif %}{% endblock %}
+{% block page_actions %}
+  {% url 'field:review-shipment' shipment.pk as review_url %}
+  <a class="btn {% if samples %}btn-outline-secondary{% else %}btn-primary{% endif %}" href="{{ review_url }}" data-field-review-url="{{ review_url }}" role="link" tabindex="0">Review shipment</a>
+  <p class="vr-form-note mb-0" id="field-review-offline" data-field-review-offline role="status" hidden>Reconnect to review this shipment.</p>
+{% endblock %}
 {% block content %}
+{% if samples %}{% notice tone="info" %}Closing or reloading this tab means preparing the samples again online.{% endnotice %}{% endif %}
 {% include "commercial/portal/_field_saved_collections.html" with field_scope=field_scope field_collection_check_url=field_collection_check_url csrf_token=csrf_token panel_class="mb-3" only %}
 {% panel title="Uncollected samples" heading_id="shipment-samples-heading" count=samples|length table=True %}
   {% if samples %}

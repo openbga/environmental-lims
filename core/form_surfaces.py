@@ -159,6 +159,8 @@ NOT_FORM_PAGES = {
     "account_logout": "the sign-out confirmation; the user menu's Sign out posts directly",
     "field:device": "the browser's registration status page, which sets its path-scoped cookie; "
     "the registration form is available only when this browser has no registration",
+    "field:review-shipment": "a complete preview of the shipment declaration with a one-button "
+    "submit action in the header",
     "analytical:result-detail": "a record; its correction form opens in the dialog from the "
     "page (form_page local=)",
     "receipt:sample-detail": "a record; Record transfer opens in the dialog from the page "

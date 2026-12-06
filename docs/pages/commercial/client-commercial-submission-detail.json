@@ -216,6 +216,10 @@
           "description": "Only while editable. Opens Remove sample confirmation. Confirm to remove that sample and its tests/containers; Cancel closes without removal. It can be added again before resubmitting. Stale removals are refused; a repeated already-completed removal is harmless."
         },
         {
+          "label": "Review shipment",
+          "description": "On a draft where every sample has a collection time, open the field review from the Shipment panel while connected on a registered browser. Check the collector, location, times, tests and bottles for the whole shipment before sending it. Drafts with samples still to collect offer Prepare shipment for offline use instead."
+        },
+        {
           "label": "Submit to laboratory",
           "description": "Only while editable. Requires an active client/project, nonblank COC reference and at least one sample, with tests and containers for each. Tests must still be active and match each sample’s matrix. Uncollected planned samples are allowed. Freeze a new numbered snapshot and lock client editing pending review. No physical receipt is recorded."
         },

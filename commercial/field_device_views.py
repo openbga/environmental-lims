@@ -25,7 +25,7 @@ from django.utils.timezone import now
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
-from . import field_collection_clock, field_collection_recovery, field_devices
+from . import field_collection_clock, field_collection_recovery, field_devices, submissions
 from .field_collection_access import (
     RECORDED_HEADER,
     SCOPE_HEADER,
@@ -43,7 +43,7 @@ from .field_device_forms import (
     FieldPreparedBottleLookupForm,
     FieldSampleCollectionForm,
 )
-from .forms import apply_errors
+from .forms import SubmissionActionForm, apply_errors
 from .labels import planned_bottle_groups
 from .lists import grid_response
 from .models import FieldCollectionDelivery, FieldDevice, Submission, SubmissionSample
@@ -111,8 +111,10 @@ def _current_device(request):
     return field_devices.current_device(request.user, _browser_id(request))
 
 
-def _registration_required(request):
-    messages.error(request, "An active browser registration is required to record collections.")
+def _registration_required(
+    request, message="An active browser registration is required to record collections."
+):
+    messages.error(request, message)
     return redirect("field:device")
 
 
@@ -169,6 +171,14 @@ def _planned_samples(actor):
     )
 
 
+def _locked_client_shipments(actor):
+    return (
+        Submission.objects.select_related("project")
+        .select_for_update(of=("self",), no_key=True)
+        .filter(client_id=actor.client_id, client__users=actor, client__users__is_active=True)
+    )
+
+
 @never_cache
 @client_required
 @require_safe
@@ -180,13 +190,8 @@ def prepare_shipment(request, submission_id):
     # Read the membership and revision together under the same lock draft edits acquire.
     with transaction.atomic():
         shipment = get_object_or_404(
-            Submission.objects.select_related("project").select_for_update(
-                of=("self",), no_key=True
-            ),
+            _locked_client_shipments(request.user),
             pk=submission_id,
-            client_id=request.user.client_id,
-            client__users=request.user,
-            client__users__is_active=True,
             status=Submission.Status.DRAFT,
         )
         samples = list(_planned_samples(request.user).filter(submission=shipment))
@@ -199,6 +204,66 @@ def prepare_shipment(request, submission_id):
             "samples": samples,
             "bottle_lookup_form": FieldPreparedBottleLookupForm(),
             **collection_context(request, device),
+        },
+    )
+
+
+@never_cache
+@client_required
+@require_http_methods(["GET", "HEAD", "POST"])
+def review_shipment(request, submission_id):
+    registration_message = (
+        "An active browser registration is required to review and submit a field shipment."
+    )
+    device = _current_device(request)
+    if device is None or device.revoked_at is not None:
+        return _registration_required(request, registration_message)
+
+    if request.method == "POST":
+        form = SubmissionActionForm(request.POST)
+        if not form.is_valid():
+            messages.error(request, "Review the current shipment before sending it.")
+            return redirect("field:review-shipment", submission_id=submission_id)
+        try:
+            submitted = field_devices.submit_field_shipment(
+                actor=request.user,
+                browser_id=device.browser_id,
+                submission_id=submission_id,
+                expected_revision=form.cleaned_data["expected_revision"],
+            )
+        except Submission.DoesNotExist as exc:
+            raise Http404 from exc
+        except PermissionDenied:
+            return _registration_required(request, registration_message)
+        except ValidationError as exc:
+            for message in exc.messages:
+                messages.error(request, message)
+            return redirect("field:review-shipment", submission_id=submission_id)
+        if submitted.status == Submission.Status.SUBMITTED:
+            messages.success(request, "Shipment submitted for laboratory review.")
+        else:
+            messages.info(
+                request, "This shipment was already submitted. Check its current status below."
+            )
+        return redirect("client_commercial:submission-detail", pk=submission_id)
+
+    # The declaration and the revision on the submit button must come from the same draft.
+    with transaction.atomic():
+        shipment = get_object_or_404(_locked_client_shipments(request.user), pk=submission_id)
+        if shipment.status != Submission.Status.DRAFT:
+            return redirect("client_commercial:submission-detail", pk=submission_id)
+        blocker = field_devices.field_shipment_blocker(shipment)
+        declaration = submissions.declaration_data(shipment)
+    return render(
+        request,
+        "commercial/portal/review_shipment.html",
+        {
+            "page_title": "Review shipment",
+            "shipment": shipment,
+            "declaration": declaration,
+            "browser_name": device.name,
+            "submit_blocker": blocker,
+            "submit_form": SubmissionActionForm(initial={"expected_revision": shipment.revision}),
         },
     )
 
@@ -288,11 +353,8 @@ def _read_collection_plan(actor, submission_id, sample_id):
     # Draft edits take this same parent lock so the saved sample, tests, bottles
     # and shipment declarations all belong to one revision.
     submission = get_object_or_404(
-        Submission.objects.select_related("project").select_for_update(of=("self",), no_key=True),
+        _locked_client_shipments(actor),
         pk=submission_id,
-        client_id=actor.client_id,
-        client__users=actor,
-        client__users__is_active=True,
     )
     sample = submission.samples.filter(pk=sample_id).first()
     if sample is None:

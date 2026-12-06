@@ -487,6 +487,11 @@ def submission_detail(request, pk):
             )
             if zone := event.after.get("time_zone"):
                 event.detail = f"{event.after['client_sample_id']} · Collection time zone · {zone}"
+        elif event.action == "submission.submitted" and event.after.get("field_device_name"):
+            event.detail = (
+                f"Version {event.after['snapshot']} submitted from field device "
+                f"{event.after['field_device_name']}"
+            )
         elif event.action == "submission.sample_received" and "snapshot" in event.after:
             number = event.after["snapshot"]
             event.detail = f"{event.after['lab_id']} · Received against submitted version {number}"
