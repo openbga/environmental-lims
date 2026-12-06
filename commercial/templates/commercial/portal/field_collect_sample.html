@@ -100,6 +100,20 @@
           <button type="button" class="btn btn-outline-secondary" data-field-collection-clock-check>Check device clock</button>
         </fieldset>
       {% endif %}
+      {% if form.device_position %}
+        <fieldset class="vr-form-section" data-field-position hidden>
+          <legend>Device position (optional)</legend>
+          <p role="status" tabindex="-1" data-field-position-status></p>
+          <div class="d-flex flex-column gap-3">
+            {% include "commercial/portal/_field_position_facts.html" only %}
+            <div class="d-flex flex-wrap gap-2">
+              <button type="button" class="btn btn-outline-secondary" data-field-position-capture>Capture device position</button>
+              <button type="button" class="btn btn-outline-secondary" data-field-position-remove hidden>Remove device position</button>
+              <button type="button" class="btn btn-outline-secondary" data-field-position-cancel hidden>Cancel position request</button>
+            </div>
+          </div>
+        </fieldset>
+      {% endif %}
       {% fill actions %}
         <button type="button" class="btn btn-outline-danger order-first me-auto" data-field-discard hidden>Discard saved collection</button>
         <button type="button" class="btn btn-outline-secondary" data-field-save hidden>Save on this device</button>

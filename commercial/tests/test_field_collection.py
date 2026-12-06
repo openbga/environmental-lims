@@ -227,6 +227,7 @@ def test_portal_edit_keeps_both_exact_collected_times_across_the_repeated_hour(p
         ("grab", "time_zone", "/etc/localtime"),
         ("grab", "time_zone", "posixrules"),
         ("grab", "time_zone", UTC),
+        ("grab", "device_position", {"latitude": "90"}),
     ],
 )
 def test_collection_rejects_invalid_actual_details(planned, collection_type, field, value):
@@ -441,6 +442,22 @@ def test_unkeyed_delivery_records_the_zone_without_a_receipt(planned, time_zone,
     assert "delivery_id" not in audit
     assert audit["time_zone"] == (time_zone or "Etc/GMT+5")
     assert not FieldCollectionDelivery.objects.exists()
+
+
+def test_legacy_receipt_remains_positionless_when_a_retry_adds_evidence(planned):
+    values = collection_values(planned, delivery_id=uuid4())
+    position = {
+        "latitude": "90",
+        "longitude": "-180",
+        "accuracy_m": "0",
+        "captured_at": "2025-01-06T14:15:06.789Z",
+    }
+    assert field_devices.deliver_collection(**values) == "recorded"
+    assert field_devices.deliver_collection(**values, device_position=position) == "conflict"
+    assert field_devices.deliver_collection(**values) == "replayed"
+    assert "device_position" not in FieldCollectionDelivery.objects.get().event.after
+    assert "device_position" not in delivery_conflicts().get().before
+    assert delivery_conflicts().get().after["device_position"] == position
 
 
 def test_delivery_keeps_the_original_outcome_after_its_sample_is_removed(planned, lab):
@@ -700,7 +717,13 @@ def test_delivery_checks_account_device_and_sample_ownership_before_comparing(pl
 
 def test_delivery_receipt_rolls_back_with_collection_and_audit(planned, monkeypatch):
     _, _, submission, sample = planned
-    values = collection_values(planned, delivery_id=uuid4())
+    position = {
+        "latitude": "-10.0123456789012345",
+        "longitude": "180",
+        "accuracy_m": "5e-324",
+        "captured_at": "2025-01-06T14:15:06.789Z",
+    }
+    values = collection_values(planned, delivery_id=uuid4(), device_position=position)
     create_receipt = FieldCollectionDelivery.objects.create
 
     def fail_after_receipt_write(**kwargs):
@@ -719,6 +742,7 @@ def test_delivery_receipt_rolls_back_with_collection_and_audit(planned, monkeypa
     assert not collection_events().exists()
     assert not FieldCollectionDelivery.objects.exists()
     assert field_devices.deliver_collection(**values) == "recorded"
+    assert FieldCollectionDelivery.objects.get().event.after["device_position"] == position
 
 
 @pytest.mark.django_db(transaction=True)

@@ -466,6 +466,14 @@ selected another zone. For new entries after rollback, reopen the form and use l
 time. If a save is still awaiting confirmation, keep its form open and retry only after a
 version that understands the selected zone has been restored.
 
+When moving between releases with and without field device position support, send
+collections with positions only when all serving instances understand the reading. An
+older instance can acknowledge a collection while omitting its coordinates. Keep
+unsent entries in their original browser profile until a compatible release is serving.
+For shipments with position readings, use compatible code to submit the declaration
+and generate each version’s first paper custody PDF. Those steps freeze the data and
+file that future downloads will use. A previously stored PDF keeps its original bytes.
+
 Keep the `commercial.0015_custody_sheet_file` table during code rollback. The migration
 refuses reversal once it contains a stored custody sheet. Earlier releases generate custody
 sheets from the frozen submission on each download. To retrieve the saved PDF, use a
@@ -652,9 +660,9 @@ limit in effect at the time.
 
 Every response carries a Content Security Policy that allows scripts, styles, images, fonts and
 connections from the deployment's own origin only (images also from `data:` URLs), with no inline
-scripts or styles, and a
-Permissions-Policy that turns off camera, microphone, geolocation, payment and USB access. The
-application's own pages need nothing more. If a deployment adds approved sources of its own, set
+scripts or styles. The default Permissions-Policy disables camera, microphone, geolocation,
+payment and USB access. Field pages that host a registered sampler’s collection form allow
+same-origin geolocation so the sampler can request a reading on that device. If a deployment adds approved sources of its own, set
 `CONTENT_SECURITY_POLICY` to the complete replacement policy; it is sent as given, so keep
 `frame-ancestors 'none'` and avoid `'unsafe-inline'` and `'unsafe-eval'`.
 

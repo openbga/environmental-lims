@@ -19,6 +19,7 @@ _COLLECTION_FIELDS = {
     "collected_at_occurrence",
     "collector_name",
     "collection_location",
+    "device_position",
     "delivery_id",
     "expected_revision",
 }

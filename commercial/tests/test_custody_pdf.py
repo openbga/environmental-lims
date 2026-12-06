@@ -9,6 +9,7 @@ from commercial import custody_pdf
 from commercial.models import Submission, SubmissionSnapshot
 from receipt.models import Project
 
+from .test_submission_collection_times import POSITION, record_collection
 from .test_submissions import add_sample, draft, submit
 
 
@@ -56,7 +57,15 @@ def page_text(page):
 def test_render_uses_frozen_names_and_no_live_data(lab, django_assert_num_queries):
     seal_numbers = "0007-a / 00Bb#08"
     submission = draft(lab, declared_seal_numbers=seal_numbers)
-    add_sample(lab, submission, field_notes="Declared text <strong>with angle brackets</strong>")
+    collected = add_sample(
+        lab,
+        submission,
+        collected_at=None,
+        field_notes="Declared text <strong>with angle brackets</strong>",
+    )
+    record_collection(
+        lab, collected, end=datetime(2020, 11, 1, 6, 5, tzinfo=UTC), position=POSITION
+    )
     snapshot = submit(lab, submission).snapshots.get()
     Submission.objects.filter(pk=submission.pk).update(declared_seal_numbers="LIVE-SEALS")
     definition = lab["tests"]["lead"]
@@ -77,6 +86,11 @@ def test_render_uses_frozen_names_and_no_live_data(lab, django_assert_num_querie
         "250 mL HDPE",
         "HNO3 to pH < 2",
         "Declared text <strong>with angle brackets</strong>",
+        "Position method Device position",
+        "Latitude (°) 41.123456789012340",
+        "Longitude (°) -73.123456789012340",
+        "Reported accuracy (m) 4.5700",
+        "Device capture time (UTC) 2020-11-01T06:05:14.017Z",
     ):
         assert evidence in text
     assert "RENAMED" not in text and "Renamed" not in text and "LIVE-SEALS" not in text
@@ -136,6 +150,7 @@ def test_legacy_declaration_uses_only_its_recorded_labels_and_time():
     assert "Planned bottle codes" not in text and "PLN-" not in text
     assert "Draft revision" not in text
     assert "Collection time zone" not in text
+    assert "Device position" not in text
     assert "2026-11-01 01:20 EDT" in text and "2026-11-01 01:30 EST" in text
     assert all(label in text for label in ("Test ID 17", "Test ID 23", "SYN-T (2)"))
 

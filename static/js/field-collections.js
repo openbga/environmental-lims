@@ -8,7 +8,7 @@
   const FIELDS = [
     "delivery_id", "expected_revision", "time_zone", "collection_started_at",
     "collection_started_at_occurrence", "collected_at", "collected_at_occurrence",
-    "collector_name", "collection_location",
+    "collector_name", "collection_location", "device_position",
   ];
   const FIELD_LABELS = {
     time_zone: "Collection time zone",
@@ -37,6 +37,10 @@
   const CLOCK_INCONSISTENT = "The device clock changed or its timers were too imprecise during the check. Try again.";
   const CLOCK_CHECKING = "Checking the device clock…";
   const CLOCK_UNSUPPORTED = "This browser cannot check the device clock.";
+  const POSITION_TIMEOUT = 10000;
+  const POSITION_UNAVAILABLE = "The device could not provide a position.";
+  const POSITION_NUMBER = /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
+  const POSITION_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
   const PREPARATION_EXPIRED = "Offline access has expired. Sign in again and prepare the samples again.";
   const PREPARATION_UNVERIFIED = "This browser registration could not be verified. Sign in again and reload this page.";
   const PREPARATION_REVOKED = "This browser registration was revoked. Contact the laboratory.";
@@ -881,6 +885,7 @@
           control.tomselect?.disable();
         }
       });
+      forms.get(form)?.update();
     }
     return form;
   }
@@ -889,7 +894,7 @@
     const data = new FormData(form);
     const fields = {};
     for (const name of FIELDS) {
-      if (data.has(name)) {
+      if (data.has(name) && (name !== "device_position" || data.get(name))) {
         fields[name] = data.get(name);
       }
     }
@@ -934,6 +939,178 @@
         }
       }
     }
+  }
+
+  function readDevicePosition(value) {
+    if (!value) {
+      return null;
+    }
+    try {
+      const { latitude, longitude, accuracy_m, captured_at } = JSON.parse(value);
+      const numbers = [latitude, longitude, accuracy_m];
+      if (numbers.every((number) => typeof number === "string" && POSITION_NUMBER.test(number) &&
+          Number.isFinite(Number(number))) &&
+          Math.abs(Number(latitude)) <= 90 && Math.abs(Number(longitude)) <= 180 && Number(accuracy_m) >= 0 &&
+          typeof captured_at === "string" && POSITION_TIMESTAMP.test(captured_at) &&
+          Number.isFinite(Date.parse(captured_at)) && new Date(captured_at).toISOString() === captured_at) {
+        return { latitude, longitude, accuracy_m, captured_at };
+      }
+    } catch {
+      // Keep the original value in the form so it can be removed or replaced.
+    }
+    return null;
+  }
+
+  function showDevicePosition(reading, position) {
+    if (!reading) {
+      return;
+    }
+    reading.hidden = !position;
+    reading.querySelectorAll("[data-field-position-value]").forEach((target) => {
+      const name = target.dataset.fieldPositionValue;
+      const value = position?.[name] || "";
+      if (name === "captured_at") {
+        target.textContent = value.replace("T", " ").replace(/Z$/, "");
+        if (value) {
+          target.dateTime = value;
+        } else {
+          target.removeAttribute("datetime");
+        }
+      } else {
+        target.textContent = value;
+      }
+    });
+  }
+
+  function collectionPosition(form, blocked, refreshForm) {
+    const section = form.querySelector("[data-field-position]");
+    const input = form.elements.namedItem("device_position");
+    if (!section || !input) {
+      return null;
+    }
+    const capture = section.querySelector("[data-field-position-capture]");
+    const remove = section.querySelector("[data-field-position-remove]");
+    const cancel = section.querySelector("[data-field-position-cancel]");
+    const status = section.querySelector("[data-field-position-status]");
+    const reading = section.querySelector("[data-field-position-reading]");
+    const canLocate = window.isSecureContext && typeof navigator.geolocation?.getCurrentPosition === "function";
+    const active = () => form.isConnected && !form.hidden && !form.closest("[inert], [data-field-transcription]");
+    let pending;
+    let message = "";
+
+    function update() {
+      const inactive = !active();
+      const locked = blocked() || inactive;
+      const position = readDevicePosition(input.value);
+      if (locked && pending) {
+        pending = undefined;
+        if (!inactive) {
+          message = position ? "Position capture interrupted. The previous reading is still attached." :
+            "Position capture interrupted. Try again when the collection is ready.";
+        }
+      }
+      section.hidden = form.hidden || (form.hasAttribute("data-field-transcription") && !input.value);
+      capture.hidden = inactive || !canLocate;
+      capture.textContent = input.value ? "Replace device position" : "Capture device position";
+      capture.setAttribute("aria-disabled", String(locked || Boolean(pending)));
+      remove.hidden = inactive || !input.value;
+      remove.disabled = locked || Boolean(pending);
+      cancel.hidden = !pending;
+      showDevicePosition(reading, position);
+      const text = pending ? "Getting device position…" : message ||
+        (position ? "Device position attached to this collection." :
+          input.value ? (canLocate ? "Replace or remove the unreadable device position." :
+            "Remove the unreadable device position.") :
+          canLocate ? "Attach this device’s position to the collection and its custody sheet." :
+            "Position is unavailable in this browser. You can continue without it.");
+      if (status.textContent !== text) {
+        status.textContent = text;
+      }
+    }
+
+    function setReading(value) {
+      input.value = value;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      refreshForm();
+    }
+
+    capture.addEventListener("click", () => {
+      if (!canLocate || pending || blocked() || !active()) {
+        return;
+      }
+      const request = Symbol();
+      pending = request;
+      message = "";
+      refreshForm();
+
+      function finish(value, failure) {
+        if (pending !== request) {
+          return;
+        }
+        pending = undefined;
+        if (!active() || blocked()) {
+          refreshForm();
+          return;
+        }
+        const returnFocus = document.activeElement === cancel;
+        if (readDevicePosition(value)) {
+          setReading(value);
+        } else {
+          message = failure + (readDevicePosition(input.value) ?
+            " The previous reading is still attached." :
+            input.value ? " Remove the unreadable position before continuing." : " You can continue without a position.");
+          refreshForm();
+        }
+        if (returnFocus) {
+          capture.focus();
+        }
+      }
+
+      try {
+        navigator.geolocation.getCurrentPosition(({ coords, timestamp }) => {
+          const capturedAt = new Date(timestamp);
+          if (!Number.isFinite(timestamp) || !Number.isFinite(capturedAt.getTime()) ||
+              ![coords.latitude, coords.longitude, coords.accuracy].every(Number.isFinite)) {
+            finish("", POSITION_UNAVAILABLE);
+            return;
+          }
+          finish(JSON.stringify({
+            latitude: String(coords.latitude),
+            longitude: String(coords.longitude),
+            accuracy_m: String(coords.accuracy),
+            captured_at: capturedAt.toISOString(),
+          }), POSITION_UNAVAILABLE);
+        }, ({ code }) => {
+          const failure = code === 1 ? "Location permission was denied." :
+            code === 3 ? "The device position request timed out." : POSITION_UNAVAILABLE;
+          finish("", failure);
+        }, { maximumAge: 0, timeout: POSITION_TIMEOUT, enableHighAccuracy: true });
+      } catch {
+        finish("", POSITION_UNAVAILABLE);
+      }
+    });
+
+    remove.addEventListener("click", () => {
+      if (pending || blocked() || !active()) {
+        return;
+      }
+      message = "Device position removed.";
+      setReading("");
+      (canLocate ? capture : status).focus();
+    });
+
+    cancel.addEventListener("click", () => {
+      if (!pending) {
+        return;
+      }
+      pending = undefined;
+      message = "Position capture canceled." + (readDevicePosition(input.value) ?
+        " The previous reading is still attached." : "");
+      refreshForm();
+      capture.focus();
+    });
+
+    return { get pending() { return Boolean(pending); }, update };
   }
 
   function wallTime(value) {
@@ -1369,6 +1546,7 @@
       const value = content[name];
       target.textContent = value?.trim() ? value : "Not saved";
     });
+    showDevicePosition(sheet.querySelector("[data-field-position-reading]"), readDevicePosition(fields.device_position));
     document.querySelector("body > [data-field-print-sheet]")?.remove();
     printSavedShipment(sheet, plan?.shipment);
     printSavedPlan(sheet, plan, row.expected_revision);
@@ -1496,7 +1674,10 @@
     };
     const markClean = () => form.dispatchEvent(new CustomEvent("vr:form-saved", { bubbles: true }));
     const confirmationPending = () => current?.attempted || Boolean(dispatched);
-    const clockBlocked = () => !clockSupported || busy || clockRequest || revoked || unverified ||
+    const position = collectionPosition(form, () => busy || revoked || unverified || conflicting ||
+      clockRequest || preparedOnline === null || needsPlanCheck() || confirmationPending() ||
+      (isOffline() && expired()), update);
+    const clockBlocked = () => !clockSupported || busy || clockRequest || position?.pending || revoked || unverified ||
       conflicting || needsPlanCheck() || isOffline() || confirmationPending();
 
     function attachClockCheck(check) {
@@ -1542,13 +1723,15 @@
 
     function update() {
       if (root.closest("[inert]") || form.hasAttribute("data-field-transcription")) {
+        position?.update();
         return;
       }
       updateClock();
+      position?.update();
       const offline = isOffline();
       const verifying = preparedOnline === null;
       const captureExpired = expired();
-      const working = busy || Boolean(clockRequest);
+      const working = busy || Boolean(clockRequest) || position?.pending;
       const state = revoked ? "This browser registration was revoked. Contact the laboratory." :
         unverified ? "Sign in again with the account that opened this collection, then reopen the form." :
         conflicting ? "The saved collection changed in another tab. Reopen this form to review it." :
@@ -1696,6 +1879,7 @@
       dispatch() {
         dispatched = values(form);
         updateClock();
+        position?.update();
       },
       confirm() {
         current = undefined;
@@ -1790,7 +1974,8 @@
     });
 
     save.addEventListener("click", async () => {
-      if (expired() || busy || clockRequest || revoked || unverified || preparedOnline === null || needsPlanCheck()) {
+      if (expired() || busy || clockRequest || position?.pending || revoked || unverified ||
+          preparedOnline === null || needsPlanCheck()) {
         update();
         return;
       }
@@ -1878,7 +2063,7 @@
     });
 
     confirmDiscard(discard, async () => {
-      if (busy || clockRequest || isOffline()) {
+      if (busy || clockRequest || position?.pending || isOffline()) {
         update();
         return;
       }
@@ -1920,12 +2105,14 @@
       }
       clearSaveErrors();
       clocks.refresh();
-      if (!busy && !clockRequest && !isOffline() && !revoked && !unverified && !conflicting && !current) {
+      if (!busy && !clockRequest && !position?.pending && !isOffline() &&
+          !revoked && !unverified && !conflicting && !current) {
         return; // The ordinary online workflow is independent of local storage.
       }
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (busy || clockRequest || isOffline() || revoked || unverified || conflicting || needsPlanCheck()) {
+      if (busy || clockRequest || position?.pending || isOffline() || revoked || unverified ||
+          conflicting || needsPlanCheck()) {
         update();
         return;
       }
@@ -1971,7 +2158,9 @@
         revoked = true;
       } else if (saved) {
         current = saved;
-        if (root.dataset.bound === "true") {
+        if (saved.fields.device_position && !position) {
+          conflicting = true;
+        } else if (root.dataset.bound === "true") {
           // A bound response with the same identifier is a server validation
           // response. Keep the echoed input and any newly shown clock choices.
           conflicting = !sameFields(saved.fields, clocks.submittedFields());
@@ -2008,6 +2197,7 @@
     const list = root.querySelector("[data-field-recovery-list]");
     const csrf = root.querySelector("[name=csrfmiddlewaretoken]").value;
     const printTemplate = root.querySelector("[data-field-print-template]");
+    const positionTemplate = root.querySelector("[data-field-recovery-position]");
     let checking = false;
     let printing = false;
     let denied;
@@ -2116,6 +2306,12 @@
         facts.append(fact);
       }
       details.append(summary, facts);
+      const position = readDevicePosition(entry.fields.device_position);
+      if (position && positionTemplate) {
+        const reading = positionTemplate.content.firstElementChild.cloneNode(true);
+        showDevicePosition(reading, position);
+        details.append(reading);
+      }
       return details;
     }
 

@@ -5484,6 +5484,10 @@ details.card:not([open]) > summary.card-header {
     margin-top: var(--vr-space-2);
   }
 
+  [data-field-print-containers] {
+    break-inside: avoid-page;
+  }
+
   [data-field-print-sheet] > h2,
   .vr-field-print-shipment > h2,
   .vr-field-print-shipment dt {

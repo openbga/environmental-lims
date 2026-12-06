@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from django.test import Client
 from django.urls import reverse
@@ -47,6 +49,14 @@ def test_review_lists_the_whole_draft_before_explicit_send(client, lab):
             "collected_at": "2025-01-06 09:15",
             "collector_name": "Jordan Sampler",
             "collection_location": "Outfall grab point",
+            "device_position": json.dumps(
+                {
+                    "latitude": "0.123456789",
+                    "longitude": "-0.23456789",
+                    "accuracy_m": "4.25",
+                    "captured_at": "2025-01-06T17:14:55.400Z",
+                }
+            ),
         },
     )
     assert recorded.status_code == 302
@@ -64,6 +74,10 @@ def test_review_lists_the_whole_draft_before_explicit_send(client, lab):
         "2025-01-06 09:15 UTC-08:00",
         "Jordan Sampler",
         "Outfall grab point",
+        "0.123456789",
+        "-0.23456789",
+        "4.25",
+        "2025-01-06T17:14:55.400Z",
         "250 mL HDPE",
         f"PLN-{shipment.pk}-{pending.pk}-02",
         "Nitrate · SYN-M (1)",

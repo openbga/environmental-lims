@@ -22,7 +22,8 @@ from core.models import AuditEvent
 from receipt import labels as receipt_labels
 from receipt.models import CustodyEvent, Order, Sample
 
-from .conftest import make_user
+from .conftest import CONTAINERS, make_user, sample_data
+from .test_submission_collection_times import POSITION, record_collection
 from .test_submissions import add_sample, current, draft, submit
 
 pytestmark = pytest.mark.django_db
@@ -47,12 +48,13 @@ def test_draft_worksheet_uses_only_current_editable_revision(client, lab, monkey
 
     empty = worksheet_url()
     assert client.get(empty).status_code == 404
-    sample = add_sample(lab, sub)
+    sample = add_sample(lab, sub, collected_at=None)
     stale = client.get(empty)
     assert stale.status_code == 409
     assert b"Reload the submission" in stale.content
     render.assert_not_called()
 
+    record_collection(lab, sample, end=datetime(2020, 11, 1, 6, 5, tzinfo=UTC), position=POSITION)
     url = worksheet_url()
     revision = current(sub)
     events = AuditEvent.objects.count()
@@ -65,6 +67,7 @@ def test_draft_worksheet_uses_only_current_editable_revision(client, lab, monkey
     data = render.call_args.args[0]
     assert render.call_args.kwargs == {"revision": revision}
     assert data["samples"][0]["client_sample_id"] == sample.client_sample_id
+    assert data["samples"][0]["device_position"] == POSITION
     assert data["declared_seal_numbers"] == "SEAL-0017"
     assert current(sub) == revision
     assert AuditEvent.objects.count() == events
@@ -392,7 +395,9 @@ def test_download_targets_exact_frozen_version_and_keeps_history(client, lab, re
     first_pdf, second_pdf = b"%PDF-original-sheet", b"%PDF-updated-sheet"
     render_sheet.side_effect = [first_pdf, second_pdf]
     sub = draft(lab, declared_seal_numbers=first_seals)
-    add_sample(lab, sub)
+    sample = add_sample(lab, sub, collected_at=None)
+    collected_at = datetime(2020, 11, 1, 6, 5, tzinfo=UTC)
+    record_collection(lab, sample, end=collected_at, position=POSITION)
     sub = submit(lab, sub)
     first = sub.snapshots.get(number=1)
     submissions.return_submission(
@@ -428,6 +433,7 @@ def test_download_targets_exact_frozen_version_and_keeps_history(client, lab, re
     returned = render_sheet.call_args.args[0]
     assert returned.pk == first.pk and returned.data["coc_reference"] == "COC-2026-0412"
     assert returned.data["declared_seal_numbers"] == first_seals
+    assert returned.data["samples"][0]["device_position"] == POSITION
     assert sub.status == "returned"
     initial_revision = sub.revision
     sub.refresh_from_db()
@@ -435,6 +441,15 @@ def test_download_targets_exact_frozen_version_and_keeps_history(client, lab, re
     assert AuditEvent.objects.count() == events
     assert not Order.objects.exists()
 
+    submissions.save_sample(
+        actor=lab["a"]["user"],
+        submission_id=sub.pk,
+        sample_id=sample.pk,
+        expected_revision=current(sub),
+        tests=[lab["tests"]["lead"]],
+        containers=CONTAINERS,
+        **sample_data(lab, collected_at=collected_at, collection_location="Corrected location"),
+    )
     sub = submit(lab, sub)
     second = sub.snapshots.get(number=2)
     portal_v2 = reverse("client_commercial:submission-custody-sheet", args=[sub.pk, 2])
@@ -446,6 +461,7 @@ def test_download_targets_exact_frozen_version_and_keeps_history(client, lab, re
     assert client.get(portal_v2).content == second_pdf
     rendered = render_sheet.call_args.args[0]
     assert rendered.pk == second.pk and rendered.data["declared_seal_numbers"] == second_seals
+    assert "device_position" not in rendered.data["samples"][0]
     no_version = reverse("client_commercial:submission-custody-sheet", args=[sub.pk, 3])
     assert client.get(no_version).status_code == 404
 

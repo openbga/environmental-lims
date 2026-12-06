@@ -398,6 +398,18 @@ def _field_delivery_comparisons(events, submission):
             or (key != "time_zone" and not event.original_visible)
             or original.get(key) != event.after.get(key)
         ]
+        original_position = original.get("device_position") or {}
+        attempted_position = event.after.get("device_position") or {}
+        event.delivery_rows.extend(
+            (label, original_position.get(key), attempted_position.get(key))
+            for key, label in (
+                ("latitude", "Device latitude (°)"),
+                ("longitude", "Device longitude (°)"),
+                ("accuracy_m", "Device position reported accuracy (m)"),
+                ("captured_at", "Position captured at (device clock, UTC)"),
+            )
+            if original_position.get(key) != attempted_position.get(key)
+        )
 
 
 def _field_delivery_clock(clock):
@@ -481,6 +493,7 @@ def submission_detail(request, pk):
     _field_delivery_comparisons(events, submission)
     for event in events:
         if event.action == "submission.sample_collected":
+            event.device_position = event.after.get("device_position")
             event.delivery_clock = _field_delivery_clock(event.after.get("delivery_clock"))
             event.collection_clock_check = _field_collection_clock_check(
                 event.after.get("collection_clock_check")

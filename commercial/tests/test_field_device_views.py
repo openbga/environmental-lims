@@ -17,6 +17,7 @@ from commercial.field_device_views import BROWSER_COOKIE, BROWSER_COOKIE_MAX_AGE
 from commercial.labels import planned_labels
 from commercial.models import FieldCollectionDelivery, FieldDevice, Submission, SubmissionSample
 from core.models import AuditEvent
+from core.security_headers import DEFAULT_PERMISSIONS_POLICY
 
 from .conftest import make_user
 from .test_concurrency import in_other_connection
@@ -294,6 +295,140 @@ def _check_saved(client, scope, *entries, clock_check=False):
         content_type="application/json",
         headers={SCOPE_HEADER: scope},
     )
+
+
+def test_position_policy_allows_only_authorized_collection_surfaces(client, lab):
+    submission = _submission(lab["a"], "SUB-001", "COC-001")
+    sample = _sample(submission, "Pending grab")
+    path = _collection_form_path(sample)
+    registration = reverse("field:device")
+    planned = reverse("field:planned-samples")
+    prepare = reverse("field:prepare-shipment", args=[submission.pk])
+    review = reverse("field:review-shipment", args=[submission.pk])
+    client.force_login(lab["a"]["user"])
+    for url in (registration, planned, prepare, review, path):
+        assert client.get(url)["Permissions-Policy"] == DEFAULT_PERMISSIONS_POLICY
+
+    device = _register_browser(client, lab["a"]["user"])
+    for url in (review, path):
+        assert client.get(url)["Permissions-Policy"] == DEFAULT_PERMISSIONS_POLICY
+
+    sample.tests.add(lab["tests"]["lead"])
+    for url in (registration, planned, prepare, review, path):
+        assert client.get(url)["Permissions-Policy"] == (
+            "camera=(), microphone=(), geolocation=(self), payment=(), usb=()"
+        )
+    assert b'name="device_position"' in client.get(path, headers={"X-VR-Form": "1"}).content
+
+    scope = client.get(path).context["field_scope"]
+    other = _sample(_submission(lab["b"], "SUB-002", "COC-002"), "Other")
+    other.tests.add(lab["tests"]["lead"])
+    denied = client.get(_collection_form_path(other))
+    assert denied.status_code == 404 and denied["Permissions-Policy"] == DEFAULT_PERMISSIONS_POLICY
+    for url in (
+        reverse("field:manifest"),
+        reverse("client_commercial:submission-detail", args=[submission.pk]),
+    ):
+        assert client.get(url)["Permissions-Policy"] == DEFAULT_PERMISSIONS_POLICY
+    assert _check_saved(client, scope)["Permissions-Policy"] == DEFAULT_PERMISSIONS_POLICY
+    field_devices.revoke_device(
+        actor=make_user("position-policy-revoker", "custodian"), pk=device.pk, reason="Retired"
+    )
+    for url in (registration, planned, prepare, review, path):
+        assert client.get(url)["Permissions-Policy"] == DEFAULT_PERMISSIONS_POLICY
+
+
+_DEVICE_POSITION = {
+    "latitude": "-90",
+    "longitude": "179.123456789012345678901",
+    "accuracy_m": "1e-7",
+    "captured_at": "2025-01-06T14:15:06.789Z",
+}
+
+
+def test_position_survives_form_validation_delivery_and_saved_recovery(client, lab):
+    submission = _submission(lab["a"], "SUB-001", "COC-001")
+    sample = _sample(submission, "Pending grab")
+    sample.tests.add(lab["tests"]["lead"])
+    device = _register_browser(client, lab["a"]["user"])
+    path = _collection_form_path(sample)
+    scope = client.get(path).context["field_scope"]
+    saved = _saved_entry(sample, include_fields=True, device_position=json.dumps(_DEVICE_POSITION))
+    fields = saved["fields"]
+    headers = {SCOPE_HEADER: scope, "X-VR-Form": "1"}
+
+    invalid = client.post(path, {**fields, "collector_name": ""}, headers=headers)
+    assert invalid.context["form"]["device_position"].value() == fields["device_position"]
+    assert not FieldCollectionDelivery.objects.exists()
+
+    posted = client.post(path, fields, headers=headers)
+    assert posted[RECORDED_HEADER] == fields["delivery_id"]
+    receipt = FieldCollectionDelivery.objects.get(device=device, delivery_id=fields["delivery_id"])
+    assert receipt.event.after["device_position"] == _DEVICE_POSITION
+    sample.refresh_from_db()
+    assert sample.collection_location == fields["collection_location"]
+    assert sample.collected_at == datetime(2025, 1, 6, 9, 15, tzinfo=UTC)
+
+    reordered = json.dumps(_DEVICE_POSITION, sort_keys=True)
+    replay = client.post(path, {**fields, "device_position": reordered}, headers=headers)
+    assert replay[RECORDED_HEADER] == fields["delivery_id"]
+    different = {**_DEVICE_POSITION, "accuracy_m": "0.25"}
+    changed = {**fields, "device_position": json.dumps(different)}
+    absent = {key: value for key, value in fields.items() if key != "device_position"}
+    assert [
+        entry["state"]
+        for entry in _check_saved(
+            client, scope, saved, {**saved, "fields": changed}, {**saved, "fields": absent}
+        ).json()["entries"]
+    ] == ["recorded", "blocked", "blocked"]
+    for attempt in (changed, absent, changed, absent):
+        assert RECORDED_HEADER not in client.post(path, attempt, headers=headers)
+    conflicts = AuditEvent.objects.filter(action=field_devices.COLLECTION_DELIVERY_CONFLICT)
+    assert conflicts.count() == 2
+    assert all(conflict.before["device_position"] == _DEVICE_POSITION for conflict in conflicts)
+    assert conflicts.get(after__device_position__isnull=False).after["device_position"] == different
+    assert FieldCollectionDelivery.objects.count() == 1
+    assert AuditEvent.objects.filter(action="submission.sample_collected").count() == 1
+    receipt.event.refresh_from_db()
+    assert receipt.event.after["device_position"] == _DEVICE_POSITION
+
+
+@pytest.mark.parametrize(
+    "position",
+    [
+        "null",
+        "[]",
+        " " * 513,
+        json.dumps({**_DEVICE_POSITION, "longitude": "180.000000000000000000001"}),
+        json.dumps({**_DEVICE_POSITION, "latitude": "-91"}),
+        json.dumps({**_DEVICE_POSITION, "accuracy_m": "-1e-7"}),
+        json.dumps({**_DEVICE_POSITION, "accuracy_m": "NaN"}),
+        json.dumps({**_DEVICE_POSITION, "accuracy_m": "1e309"}),
+        json.dumps({**_DEVICE_POSITION, "accuracy_m": "1e-1000000"}),
+        json.dumps({**_DEVICE_POSITION, "accuracy_m": 1.5}),
+        json.dumps({**_DEVICE_POSITION, "captured_at": "2025-02-30T14:15:06.789Z"}),
+        json.dumps({**_DEVICE_POSITION, "captured_at": "2025-01-06T14:15:06.789-05:00"}),
+        json.dumps({**_DEVICE_POSITION, "method": "claimed GPS"}),
+        json.dumps(_DEVICE_POSITION)[:-1] + ', "latitude": "0"}',
+        [json.dumps(_DEVICE_POSITION), ""],
+    ],
+)
+def test_invalid_device_position_keeps_the_draft_and_declared_values(client, lab, position):
+    submission = _submission(lab["a"], "SUB-001", "COC-001")
+    sample = _sample(submission, "Pending grab")
+    sample.tests.add(lab["tests"]["lead"])
+    _register_browser(client, lab["a"]["user"])
+    path = _collection_form_path(sample)
+    fields = _collection_entries(
+        submission, delivery_id=str(uuid4()), time_zone="UTC", device_position=position
+    )
+    response = client.post(path, fields)
+    assert response.status_code == 200
+    assert "device_position" in response.context["form"].errors
+    assert response.context["form"]["collection_location"].value() == fields["collection_location"]
+    sample.refresh_from_db()
+    assert sample.collected_at is None
+    assert not FieldCollectionDelivery.objects.exists()
 
 
 def test_device_clock_uses_a_fresh_scoped_read_without_recording_a_collection(client, lab):

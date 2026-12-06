@@ -45,8 +45,8 @@
       {"label": "Expired or revoked registration", "description": "If the offline period has expired, reconnect and sign in again. If staff revoked this registration, contact the laboratory. The browser clears locally held entries for a registration when it learns it was revoked."}
     ]},
     {"title": "Saved collections", "items": [
-      {"label": "Saved collections / View saved details", "description": "This panel covers entries saved under this browser registration, including other shipments. Reconnect to check whether the laboratory received an entry. Open available entries to finish or send them. If a plan changed, compare the saved details with the current record."},
-      {"label": "Print saved collection", "description": "While connected, print the saved observations, original plan and handover page when the shipment still belongs to your client and delivery remains unconfirmed. The printout preserves the local copy."},
+      {"label": "Saved collections / View saved details", "description": "This panel covers entries saved under this browser registration, including other shipments. Reconnect to check whether the laboratory received an entry. Open available entries to finish or send them. Saved details include the coordinates, accuracy and reading time when the sampler captured a device position. If a plan changed, compare the saved details with the current record."},
+      {"label": "Print saved collection", "description": "While connected, print the saved observations, including any device position, the original plan and handover page when the shipment still belongs to your client and delivery remains unconfirmed. The printout preserves the local copy."},
       {"label": "Discard saved collection / Keep saved collection / Discard", "description": "While connected, review the sample identity before confirming Discard to remove the local entry. Keep saved collection cancels. Discarding a local copy leaves previously delivered collection records in the laboratory."}
     ]}
   ],

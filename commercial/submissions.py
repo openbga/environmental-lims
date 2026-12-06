@@ -376,7 +376,13 @@ def declaration_data(submission):
     )
     field_collections = _latest_field_collections(submission, declared_samples)
     for sample in declared_samples:
-        site_zone = _field_collection_zone(sample, field_collections.get(sample.pk))
+        field_collection = field_collections.get(sample.pk, {})
+        site_zone = _field_collection_zone(sample, field_collection)
+        # Keep the device observation with the collection it describes. Portal edits to the
+        # location or times leave the original event available in history.
+        position = None
+        if site_zone and field_collection.get("collection_location") == sample.collection_location:
+            position = field_collection.get("device_position")
         samples.append(
             {
                 "id": sample.pk,
@@ -392,6 +398,7 @@ def declaration_data(submission):
                 "collection_started_at": when(sample.collection_started_at, site_zone),
                 "collected_at": when(sample.collected_at, site_zone),
                 **({"collection_time_zone": site_zone.key} if site_zone else {}),
+                **({"device_position": position} if position else {}),
                 "planned_collection_on": sample.planned_collection_on.isoformat()
                 if sample.planned_collection_on
                 else "",
