@@ -49,8 +49,7 @@ test contributes one line; missing prices prevent creation. The draft records it
 prices at creation, so changes to the order, client, requested tests or price list do not silently
 change its amounts. Sample disposition is evidence for the preparer to consider, not a billing
 decision. Staff can change billing details and line descriptions, quantities and prices with a
-reason, or cancel a draft while preserving its history. Only one active draft is allowed per
-order. An accepted quote must belong to the same client and this project or no project. Its
+reason, or cancel a draft while preserving its history. An accepted quote must belong to the same client and this project or no project. Its
 entire set of test definitions and quantities must match the received order, one quote line per
 test definition; ambiguous or incomplete test coverage is refused. Each quoted fee or discount
 is copied once after the test lines, with its quantity and signed whole-cent USD price. Test
@@ -134,7 +133,8 @@ their method.
 Use **Correct sample details** for reasoned receipt corrections: identity, collector, location,
 collection times, receipt observations, requested tests (add, or withdraw when no result, external
 dispatch or QC parent depends on it) and matrix. Each change needs a reason and keeps earlier values.
-Collection clocks, observations and matrix lock once analytical, QC or external work exists. Tests
+Collection clocks and matrix lock once analytical, preparation, QC or external work exists; receipt
+observations stay correctable until an issued report lists the sample. Tests
 added after report issue are reported separately; issued reports never change. Corrections are
 refused after physical disposal and never rewrite custody or source observations. Reprint affected
 labels as needed. Correct a mistyped COC reference from the order page until an issued report lists
@@ -430,7 +430,7 @@ rewriting prior revisions or issued PDFs. External results remain as supplied.
 
 ## Electronic record retention
 
-Staff can read **Electronic record retention** at `/lab/record-retention/`. It starts as **Not
+Staff can read **Record retention** at `/lab/record-retention/`. It starts as **Not
 recorded**. A deployment administrator with the `admin` role records or clears the laboratory's
 statement under **Administration → Core → Lab**, with a required reason and stale-edit protection.
 Changes preserve the prior statement and attribution. No duration or automatic deletion is inferred.
