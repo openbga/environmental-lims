@@ -146,15 +146,14 @@ def test_offline_device_position_reaches_recovery_print_and_delivery(
     expect(reopened.locator("body")).to_have_attribute("data-print-invoked", "yes")
     sheet = tmp_path / "saved-field-position.pdf"
     reopened.pdf(path=sheet)
-    sheet_text = pdf_text(sheet)
+    # PDF readers can infer different word spacing from the same positioned glyphs.
+    pages = ["".join(part.split()) for part in pdf_text(sheet).split("\f")]
     first_bottle = f"PLN-{submission.pk}-{sample.pk}-01"
-    assert any(
-        "Declared containers" in part and first_bottle in part for part in sheet_text.split("\f")
-    )
-    printed = " ".join(sheet_text.split())
-    for value in ("Browser geolocation", position["latitude"], position["longitude"], "6.25"):
+    assert any("Declaredcontainers" in part and first_bottle in part for part in pages)
+    printed = "".join(pages)
+    for value in ("Browsergeolocation", position["latitude"], position["longitude"], "6.25"):
         assert value in printed
-    timestamp = position["captured_at"].replace("T", " ").removesuffix("Z")
+    timestamp = position["captured_at"].replace("T", "").removesuffix("Z")
     assert timestamp in printed
     reopened.evaluate("window.dispatchEvent(new Event('afterprint'))")
 
