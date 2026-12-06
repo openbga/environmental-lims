@@ -18,6 +18,7 @@ from receipt import services as receipt
 from receipt.models import Order, Project, Sample
 
 from . import field_collection_clock
+from .labels import planned_bottle_groups
 from .models import (
     Submission,
     SubmissionContainer,
@@ -403,16 +404,18 @@ def declaration_data(submission):
                 ],
                 "containers": [
                     {
-                        "description": c.description,
-                        "preservation": c.preservation,
-                        "quantity": c.quantity,
+                        "description": container.description,
+                        "preservation": container.preservation,
+                        "quantity": container.quantity,
+                        "bottle_codes": [code for _, code in bottles],
                     }
-                    for c in sample.containers.all()
+                    for container, bottles in planned_bottle_groups(sample)
                 ],
             }
         )
     return {
         "number": submission.number,
+        "draft_revision": submission.revision,
         "client": submission.client.name,
         "project": {"id": submission.project_id, "name": submission.project.name},
         "quote": submission.quote.number if submission.quote_id else "",

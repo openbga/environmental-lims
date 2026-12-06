@@ -74,6 +74,8 @@ records; it does not certify compliance or accreditation.
   Samplers can take the sheet into the field to record collection details and sign container handovers.
   Before submitting, clients can download a draft field worksheet from the Samples panel of any
   draft or returned shipment with samples. Every page identifies the revision they printed.
+  The worksheet lists the planned bottle codes beside each container description and preservative.
+  Newly submitted custody sheets keep those codes and the draft revision they came from.
   Clients can also print planned bottle labels before leaving for the site. While online, enter a
   label’s code in Planned samples by hand or with a keyboard scanner to find the sample. If the
   browser goes offline, enter the code in the same open list to open a sample you prepared

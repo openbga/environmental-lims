@@ -1,4 +1,4 @@
-<!doctype html>
+{% load l10n %}<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -6,10 +6,11 @@
 </head>
 <body{% if draft %} class="draft-worksheet"{% endif %}>
   <header class="masthead">
-    <p class="submission-id">Submission {{ declaration.number }} | {% if draft %}Draft revision {{ revision }}{% else %}Declaration v{{ version }}{% endif %}</p>
+    <p class="submission-id">Submission {{ declaration.number }} | {% if draft %}Draft revision {{ revision|unlocalize }}{% else %}Declaration v{{ version|unlocalize }}{% if declaration.draft_revision != None %} | Draft revision {{ declaration.draft_revision|unlocalize }}{% endif %}{% endif %}</p>
     <h1>{{ title }}</h1>
     <p class="coc-reference">Chain of custody reference <strong>{{ coc_reference }}</strong></p>
     <p>Record actual collection and transfers by hand as they occur. Laboratory receipt is recorded separately.</p>
+    {% if declaration.draft_revision != None %}<p>If a bottle label shows a different draft revision, check the bottle and preservative against this plan.</p>{% endif %}
     {% if draft %}<p>Submit the declaration separately in the client portal.</p>{% endif %}
   </header>
 
@@ -79,7 +80,11 @@
           {% else %}
             <ul class="containers">
               {% for container in sample.containers %}
-                <li>{{ container.quantity }} × {{ container.description }} · {{ container.preservation|default:"Preservative not stated" }}</li>
+                <li>{{ container.quantity }} × {{ container.description }} · {{ container.preservation|default:"Preservative not stated" }}
+                  {% if container.bottle_codes %}
+                    · Planned bottle codes: {% for code in container.bottle_codes %}<span class="bottle-code">{{ code }}</span>{% if not forloop.last %}, {% endif %}{% endfor %}
+                  {% endif %}
+                </li>
               {% endfor %}
             </ul>
           {% endif %}

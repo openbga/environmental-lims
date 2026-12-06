@@ -87,16 +87,22 @@ def test_create_and_submit_are_idempotent(lab):
 
 def test_submitted_snapshot_is_frozen_and_content_locked(lab):
     sub = draft(lab)
-    add_sample(lab, sub)
+    sample = add_sample(lab, sub)
     with pytest.raises(ValidationError, match="changed"):  # page loaded before the sample was added
         submissions.submit_submission(
             actor=lab["a"]["user"], submission_id=sub.pk, expected_revision=1
         )
     sub = submit(lab, sub)
     snap = sub.snapshots.get()
+    assert snap.data["draft_revision"] == sub.revision
     assert snap.data["samples"][0]["tests"][0]["label"].startswith("Lead · SYN-M (1)")
     assert snap.data["samples"][0]["containers"] == [
-        {"description": "250 mL HDPE", "preservation": "HNO3 to pH < 2", "quantity": 2}
+        {
+            "description": "250 mL HDPE",
+            "preservation": "HNO3 to pH < 2",
+            "quantity": 2,
+            "bottle_codes": [f"PLN-{sub.pk}-{sample.pk}-01", f"PLN-{sub.pk}-{sample.pk}-02"],
+        }
     ]
     with pytest.raises(ValidationError, match="can no longer be edited"):
         add_sample(lab, sub, client_sample_id="LATE-1")
@@ -107,18 +113,34 @@ def test_submitted_snapshot_is_frozen_and_content_locked(lab):
         snapshot_number=1,
         reason="Add collection time",
     )
-    sample = sub.samples.get()
     submissions.save_sample(
         actor=lab["a"]["user"],
         submission_id=sub.pk,
         expected_revision=current(sub),
         sample_id=sample.pk,
         tests=[lab["tests"]["lead"], lab["tests"]["copper"]],
-        containers=CONTAINERS,
+        containers=[
+            {"description": "1 L amber glass", "preservation": "", "quantity": 1},
+            *CONTAINERS,
+        ],
         **sample_data(lab, client_sample_id="OF001-0001-FIXED"),
     )
     sub = submit(lab, sub)
     first, second = sub.snapshots.order_by("number")
+    assert first.data == snap.data
+    assert second.data["draft_revision"] == sub.revision > first.data["draft_revision"]
+    assert second.data["samples"][0]["containers"] == [
+        {
+            "description": "1 L amber glass",
+            "preservation": "",
+            "quantity": 1,
+            "bottle_codes": [f"PLN-{sub.pk}-{sample.pk}-01"],
+        },
+        {
+            **CONTAINERS[0],
+            "bottle_codes": [f"PLN-{sub.pk}-{sample.pk}-02", f"PLN-{sub.pk}-{sample.pk}-03"],
+        },
+    ]
     assert first.data["samples"][0]["client_sample_id"] == "OF001-0001"
     assert second.data["samples"][0]["client_sample_id"] == "OF001-0001-FIXED"
     assert (first.outcome, first.decision_note, second.outcome) == (
