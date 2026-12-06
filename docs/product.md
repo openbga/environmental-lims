@@ -726,14 +726,14 @@ release, and app store usage terms that the FSF held in 2010 to conflict with th
 including the AGPL, so every contributor's consent would be needed for an added permission.
 Current store terms were not reviewed.
 
-What the platform allows, read 2026-12-01:
+Browser capabilities reviewed 2026-12-01, with the barcode lookup updated 2026-12-06.
 
 | Fact | Consequence | Source |
 |---|---|---|
 | Safari deletes script-writable storage of a site not used for 7 days of browser use. Home-screen web apps keep their own count and are not meant to lose first-party data | Samplers install the app to the home screen; the app asks for persistent storage and sends records at the first chance | [WebKit, 2020](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/); [WebKit storage policy, Safari 17](https://webkit.org/blog/14403/updates-to-storage-policy/) |
 | Safari and iOS Safari do not support Background Sync | The app sends when it is open and connected and shows what is waiting; no record depends on background sending | [MDN browser compat data](https://raw.githubusercontent.com/mdn/browser-compat-data/main/api/ServiceWorkerRegistration.json) |
-| The Barcode Detection API is available in Chrome for Android but only behind a flag in Safari | Scanning uses the built-in detector where present and a bundled open-source decoder otherwise, with typed entry as the fallback | [MDN browser compat data](https://raw.githubusercontent.com/mdn/browser-compat-data/main/api/BarcodeDetector.json) |
-| Camera and geolocation need a secure context and the person's permission; position accuracy is reported in metres | Field pages that host a registered sampler’s collection form allow same-origin geolocation. Camera capture, local image previews and a WebAssembly decoder remain planned | [MDN getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia); [MDN accuracy](https://developer.mozilla.org/en-US/docs/Web/API/GeolocationCoordinates/accuracy) |
+| Supported barcode formats depend on the browser and platform | For planned bottle labels, offer the camera when the browser reports native Code 128 support. Typed entry and keyboard scanners also work. A bundled decoder for other browsers is planned | [WICG Shape Detection, consulted 2026-12-06](https://wicg.github.io/shape-detection-api/#barcode-detection-api) |
+| Camera and geolocation need a secure context and the person's permission; position accuracy is reported in metres | Field pages that host a registered sampler’s collection form allow same-origin geolocation. Planned samples and shipment preparation also allow same-origin camera access for bottle lookup. Custody photos and a bundled barcode decoder remain planned | [MDN getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia); [MDN accuracy](https://developer.mozilla.org/en-US/docs/Web/API/GeolocationCoordinates/accuracy) |
 | `Clear-Site-Data` is supported on current Safari and Chrome for Android | Revoking a device clears its stored data at its next contact; a device that never reconnects keeps what it held | [MDN browser compat data](https://raw.githubusercontent.com/mdn/browser-compat-data/main/http/headers/Clear-Site-Data.json) |
 
 Rules:
@@ -822,8 +822,11 @@ Rules:
   use the prepared copy. The sampler compares the printed label with the prepared revision.
   An unknown or unprepared bottle leaves the other plans available. On Planned samples,
   reconnecting restores the search across the client’s draft shipments.
-  If the shipment changes
-  before download, the sampler reloads it to see the current plan. The connected and prepared collection forms show the codes by container
+  As of 2026-12-06, a registered sampler whose browser can read Code 128 can select
+  Scan with camera from either lookup. A single planned bottle label runs the same search
+  as a typed code. The camera preview stays on the device. The printed draft revision
+  must still be checked against the plan. If the shipment changes before download, the sampler
+  reloads it to see the current plan. The connected and prepared collection forms show the codes by container
   description so the sampler can match the bottles at the site. The saved collection sheet
   retains the codes from the first local save. Older copies identify unavailable codes.
   Bottle numbers follow the order and quantities in the plan. A change to the bottles can

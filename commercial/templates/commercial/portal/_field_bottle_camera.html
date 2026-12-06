@@ -1,0 +1,11 @@
+{% comment %}Progressively enhanced by field-collections.js. The launch button joins the existing bottle lookup form.{% endcomment %}
+<div class="vr-field-camera" data-field-bottle-camera>
+  <button type="button" class="btn btn-outline-secondary" aria-controls="field-camera-preview"
+          aria-expanded="false" data-field-camera-start hidden>Scan with camera</button>
+  <p class="vr-form-note vr-field-camera-status" role="status" data-field-camera-status></p>
+  <div class="vr-field-camera-preview" role="group" aria-label="Bottle barcode camera"
+       id="field-camera-preview" data-field-camera-preview hidden>
+    <button type="button" class="btn btn-outline-secondary" data-field-camera-cancel>Cancel scan</button>
+    <video aria-label="Bottle barcode camera preview" data-field-camera-video muted playsinline hidden></video>
+  </div>
+</div>

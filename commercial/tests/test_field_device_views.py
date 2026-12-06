@@ -297,7 +297,7 @@ def _check_saved(client, scope, *entries, clock_check=False):
     )
 
 
-def test_position_policy_allows_only_authorized_collection_surfaces(client, lab):
+def test_field_capture_policy_allows_only_authorized_collection_and_lookup_pages(client, lab):
     submission = _submission(lab["a"], "SUB-001", "COC-001")
     sample = _sample(submission, "Pending grab")
     path = _collection_form_path(sample)
@@ -310,21 +310,33 @@ def test_position_policy_allows_only_authorized_collection_surfaces(client, lab)
         assert client.get(url)["Permissions-Policy"] == DEFAULT_PERMISSIONS_POLICY
 
     device = _register_browser(client, lab["a"]["user"])
+    empty = _submission(lab["a"], "SUB-EMPTY", "COC-EMPTY")
+    empty_prepare = client.get(reverse("field:prepare-shipment", args=[empty.pk]))
+    assert "camera=()" in empty_prepare["Permissions-Policy"]
     for url in (review, path):
         assert client.get(url)["Permissions-Policy"] == DEFAULT_PERMISSIONS_POLICY
 
     sample.tests.add(lab["tests"]["lead"])
-    for url in (registration, planned, prepare, review, path):
+    for url in (registration, review, path):
         assert client.get(url)["Permissions-Policy"] == (
             "camera=(), microphone=(), geolocation=(self), payment=(), usb=()"
+        )
+    for url in (planned, prepare):
+        assert client.get(url)["Permissions-Policy"] == (
+            "camera=(self), microphone=(), geolocation=(self), payment=(), usb=()"
         )
     assert b'name="device_position"' in client.get(path, headers={"X-VR-Form": "1"}).content
 
     scope = client.get(path).context["field_scope"]
     other = _sample(_submission(lab["b"], "SUB-002", "COC-002"), "Other")
     other.tests.add(lab["tests"]["lead"])
-    denied = client.get(_collection_form_path(other))
-    assert denied.status_code == 404 and denied["Permissions-Policy"] == DEFAULT_PERMISSIONS_POLICY
+    for url in (
+        _collection_form_path(other),
+        reverse("field:prepare-shipment", args=[other.submission_id]),
+    ):
+        denied = client.get(url)
+        assert denied.status_code == 404
+        assert denied["Permissions-Policy"] == DEFAULT_PERMISSIONS_POLICY
     for url in (
         reverse("field:manifest"),
         reverse("client_commercial:submission-detail", args=[submission.pk]),

@@ -121,10 +121,13 @@ def _registration_required(
     return redirect("field:device")
 
 
-def _allow_position_capture(response, *, enabled=True):
+def _allow_field_capture(response, *, enabled=True, bottle_camera=False):
     # Dialogs load into the top-level page, whose permissions policy applies to the form.
     if enabled and response.status_code == 200:
-        response["Permissions-Policy"] = _FIELD_POSITION_POLICY
+        policy = _FIELD_POSITION_POLICY
+        if bottle_camera:
+            policy = policy.replace("camera=()", "camera=(self)")
+        response["Permissions-Policy"] = policy
     return response
 
 
@@ -170,9 +173,7 @@ def client_device(request):
             httponly=True,
             samesite="Lax",
         )
-    return _allow_position_capture(
-        response, enabled=device is not None and device.revoked_at is None
-    )
+    return _allow_field_capture(response, enabled=device is not None and device.revoked_at is None)
 
 
 def _planned_samples(actor):
@@ -218,7 +219,7 @@ def prepare_shipment(request, submission_id):
             **collection_context(request, device),
         },
     )
-    return _allow_position_capture(response)
+    return _allow_field_capture(response, bottle_camera=bool(samples))
 
 
 @never_cache
@@ -279,7 +280,7 @@ def review_shipment(request, submission_id):
             "submit_form": SubmissionActionForm(initial={"expected_revision": shipment.revision}),
         },
     )
-    return _allow_position_capture(
+    return _allow_field_capture(
         response,
         enabled=any(
             not sample["collected_at"] and sample["tests"] for sample in declaration["samples"]
@@ -323,7 +324,7 @@ def planned_samples(request):
         title="Planned samples",
         extra=collection_context(request, device),
     )
-    return _allow_position_capture(response)
+    return _allow_field_capture(response, bottle_camera=True)
 
 
 @never_cache
@@ -552,7 +553,7 @@ def collect_sample(request, submission_id, sample_id):
             **collection_context(request, device),
         },
     )
-    return _allow_position_capture(response, enabled=bool(plan["tests"]))
+    return _allow_field_capture(response, enabled=bool(plan["tests"]))
 
 
 def _intake_devices():

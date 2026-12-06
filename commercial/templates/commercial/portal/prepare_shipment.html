@@ -27,6 +27,7 @@
     <button class="btn btn-outline-secondary" type="submit" disabled>Open prepared sample</button>
   </form>
   <p class="vr-form-note" id="prepared-bottle-hint" data-field-shipment-bottle-hint hidden>Scan or type the full code. Compare the printed label revision with the draft revision in the form.</p>
+  {% include "commercial/portal/_field_bottle_camera.html" only %}
   <p class="vr-form-note" id="prepared-bottle-status" role="status" tabindex="-1" data-field-shipment-bottle-status hidden></p>
   {% endif %}
   {% list_results items=samples noun="uncollected samples" empty_title="No samples awaiting collection" empty_body="This draft has no uncollected samples to prepare." %}
