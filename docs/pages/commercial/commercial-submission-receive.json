@@ -17,6 +17,14 @@
       ]
     },
     {
+      "title": "Match a labeled bottle to its laboratory container",
+      "steps": [
+        "Compare the code and draft revision with the accepted bottle plan. If the revision differs or is missing, check the container type and preservative against the custody paperwork.",
+        "Type or scan the label into [[Planned bottle code]] on the row for the bottle in hand. Leave it blank if you cannot match the bottle, and record any discrepancy.",
+        "After receipt, open the submission history to find the assigned laboratory container label."
+      ]
+    },
+    {
       "title": "Check a collection time when the field device clock was outside the limit",
       "steps": [
         "Compare the prefilled collection time with the field record. For a composite, check the start and end.",
@@ -197,6 +205,10 @@
       "title": "Containers",
       "items": [
         {
+          "label": "Accepted bottle plan",
+          "description": "For samples with planned codes in the accepted declaration, compare the draft revision and the codes for each declared container group with the labels and paperwork. Older declarations have no recorded codes to match."
+        },
+        {
           "label": "Container type",
           "description": "Required for each physical container, prefilled from the declaration. List: Select…, ten common vial, bottle and jar types (for example 40 mL VOA vial, 1 L plastic (HDPE), 1 L amber glass, 8 oz glass jar) or Other…, up to 160 characters; verify it."
         },
@@ -207,6 +219,10 @@
         {
           "label": "Condition at receipt",
           "description": "Required observed physical condition for each container. List: Select…, Intact, Leaking, Broken or cracked, Lid loose, Headspace or bubbles, Insufficient volume, Label missing or illegible or Other…, up to 160 characters."
+        },
+        {
+          "label": "Planned bottle code",
+          "description": "Optional when the accepted version recorded codes for this sample. This field starts blank. Type the full code or use a keyboard scanner. Letter case and surrounding spaces are ignored. Each code must match the accepted sample and can appear on only one received container. If a bottle has no matching label, leave the field blank and record any discrepancy. A successful receipt links each entered code to that row’s assigned laboratory label."
         },
         {
           "label": "Remove this container",
@@ -291,6 +307,7 @@
     "receipt/tests/test_account_hold.py",
     "commercial/field_collection_clock.py",
     "commercial/tests/test_receipt_clock_confirmation.py",
-    "commercial/templates/commercial/_receipt_clock_check.html"
+    "commercial/templates/commercial/_receipt_clock_check.html",
+    "commercial/tests/test_receipt_bottle_code_views.py"
   ]
 }

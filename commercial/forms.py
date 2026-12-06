@@ -9,7 +9,7 @@ from django.utils import timezone
 from catalog.models import TestDefinition
 from core.lookups import RemoteSelect
 from core.widgets import ListOrOtherField
-from receipt.forms import OrderSampleForm, StyledForm
+from receipt.forms import ContainerForm, ContainerFormSet, OrderSampleForm, StyledForm
 from receipt.models import Client, Project, Sample
 from receipt.vocabulary import CONTAINER_TYPES, PRESERVATIVES
 from receipt.widgets import RequestedTestsField
@@ -17,6 +17,7 @@ from receipt.widgets import RequestedTestsField
 from .models import PriceList, Quote, QuoteLine, Submission, SubmissionSample
 from .pricing import offered_tests, test_label
 from .quotes import MAX_QUANTITY
+from .submissions import validate_planned_bottle_code
 
 MONEY_INPUT = {"inputmode": "decimal", "step": "0.01", "min": "0"}
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
@@ -608,6 +609,65 @@ class ExpectedSampleReceiptForm(OrderSampleForm):
                 del self.data[name]
         for name in COLLECTION_TIME_FIELDS:
             self.fields[name].show_saved_time(self.initial.get(name), "Declared")
+
+
+class ExpectedContainerForm(ContainerForm):
+    planned_bottle_code = forms.CharField(
+        label="Planned bottle code",
+        required=False,
+        widget=forms.TextInput(
+            attrs={
+                "autocomplete": "off",
+                "spellcheck": "false",
+                "data-vr-prevent-enter-submit": "",
+            }
+        ),
+    )
+
+    def __init__(self, *args, show_planned_bottle_code, **kwargs):
+        super().__init__(*args, **kwargs)
+        if not show_planned_bottle_code:
+            del self.fields["planned_bottle_code"]
+
+
+class ExpectedContainerFormSet(ContainerFormSet):
+    form = ExpectedContainerForm
+
+    def __init__(self, *args, planned_bottle_codes, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.planned_bottle_codes = planned_bottle_codes
+
+    def get_form_kwargs(self, index):
+        return {
+            **super().get_form_kwargs(index),
+            "show_planned_bottle_code": bool(self.planned_bottle_codes),
+        }
+
+    def clean(self):
+        super().clean()
+        seen_codes = set()
+        for form in self.forms:
+            if self._should_delete_form(form):
+                continue
+            if not self.planned_bottle_codes:
+                # A stale or crafted request can include the field even when the accepted
+                # declaration offers no codes. Refuse it rather than losing the entry silently.
+                if self.data.get(form.add_prefix("planned_bottle_code"), "").strip():
+                    form.add_error(
+                        None,
+                        "The accepted declaration has no planned bottle codes. "
+                        "Reload the receipt form to continue.",
+                    )
+                continue
+            data = form.cleaned_data
+            if "planned_bottle_code" not in data:
+                continue
+            try:
+                data["planned_bottle_code"] = validate_planned_bottle_code(
+                    data["planned_bottle_code"], self.planned_bottle_codes, seen_codes
+                )
+            except forms.ValidationError as exc:
+                form.add_error("planned_bottle_code", exc)
 
 
 class SubmissionContainerForm(StyledForm, forms.Form):

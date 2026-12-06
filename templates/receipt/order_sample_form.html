@@ -46,6 +46,7 @@ without JavaScript the extra rows rendered by the formset still work.
 
   <fieldset class="vr-form-section" id="containers">
     <legend>Containers</legend>
+    {% block container_reference %}{% endblock %}
     {{ formset.management_form }}
     {% if formset.non_form_errors %}
     <ul class="vr-field-errors mb-2">{% for error in formset.non_form_errors %}<li>{{ error }}</li>{% endfor %}</ul>

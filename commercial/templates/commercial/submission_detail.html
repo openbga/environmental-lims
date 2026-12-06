@@ -119,8 +119,8 @@ Accepting opens an order in intake only. Physical receipt is recorded per sample
       {% history_item title="Field collection retry refused" at=event.occurred_at actor=event.actor reason=event.reason extra="commercial/_field_delivery_comparison.html" %}
     {% elif event.action == "submission.sample_collected" %}
       {% history_item title=event.action|action_label at=event.occurred_at actor=event.actor reason=event.reason detail=event.detail extra="commercial/_field_delivery_clock.html" %}
-    {% elif event.collection_time_confirmation %}
-      {% history_item title=event.action|action_label at=event.occurred_at actor=event.actor reason=event.reason changes=event.changes detail=event.detail extra="commercial/_receipt_clock_confirmation.html" %}
+    {% elif event.collection_time_confirmation or event.planned_bottle_links %}
+      {% history_item title=event.action|action_label at=event.occurred_at actor=event.actor reason=event.reason changes=event.changes detail=event.detail extra="commercial/_sample_receipt_history.html" %}
     {% else %}
       {% history_item title=event.action|action_label at=event.occurred_at actor=event.actor reason=event.reason changes=event.changes detail=event.detail %}
     {% endif %}

@@ -935,7 +935,14 @@ Rules:
   custody sheet identifies both the declaration version and the draft revision. Recording collection
   advances the revision even when the bottles stay the same. If the printed label has an earlier
   revision, the sampler and intake staff reconcile its container details with the submitted plan. Older declarations only
-  show the details they recorded. Physical receipt remains a separate laboratory action.
+  show the details they recorded.
+  As of 2026-12-06, the custodian can enter the planned code observed on each bottle at physical
+  receipt. The accepted declaration supplies the list for that sample. The custodian checks the
+  printed revision, container type and preservative, especially when an earlier label could have
+  been reassigned. Each entered code must occur in the accepted plan and can be used once.
+  Receiving the sample records each matched code with its assigned laboratory container label
+  in staff submission history. A bottle can still be received without a code, including when an
+  older declaration has none. Staff record unresolved differences in the receipt discrepancy.
   For future collections started without a server plan, the laboratory will print sheets of
   unassigned container codes in advance. The sampler will scan or type a code for each
   container. The server will refuse a code already tied to another container. Planned kits

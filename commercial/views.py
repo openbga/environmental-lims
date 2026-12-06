@@ -13,11 +13,11 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.roles import has_role
-from receipt.forms import ContainerFormSet
 
 from . import field_collection_clock, pricing, quotes, submissions
 from .field_devices import COLLECTION_DELIVERY_CONFLICT
 from .forms import (
+    ExpectedContainerFormSet,
     ExpectedSampleReceiptForm,
     PriceListFilter,
     PriceListForm,
@@ -35,7 +35,7 @@ from .forms import (
 )
 from .labels import planned_labels
 from .lists import grid_response
-from .models import PriceList, Quote, Submission, SubmissionSample, SubmissionSnapshot
+from .models import PriceList, Quote, Submission, SubmissionSample
 from .permissions import INTAKE_ROLES, PRICING_ROLES, QUOTE_ROLES, staff_role_required
 from .selectors import (
     history,
@@ -497,6 +497,7 @@ def submission_detail(request, pk):
             event.collection_time_confirmation = _receipt_clock_confirmation(
                 event.after.get("collection_time_confirmation")
             )
+            event.planned_bottle_links = event.after.get("planned_bottle_links")
     return render(
         request,
         "commercial/submission_detail.html",
@@ -598,18 +599,22 @@ def submission_receive(request, pk, sample_pk):
         return redirect("receipt:sample-detail", pk=expected.sample_id)
     order = submission.order
     initial, container_rows = submissions.prefill_receipt(expected)
-    confirmation = submissions.receipt_clock_confirmation(
+    declaration = submissions.receipt_declaration_context(
         actor=request.user, submission=submission, expected=expected
     )
+    confirmation = declaration["collection_time_confirmation"]
+    post = request.POST if request.method == "POST" else None
     form = ExpectedSampleReceiptForm(
-        request.POST or None,
+        post,
         initial={**initial, "expected_revision": order.revision},
         clock_confirmation_required=confirmation is not None,
     )
-    containers = ContainerFormSet(
-        request.POST or None,
-        initial=None if request.POST else container_rows,
+    codes = declaration["planned_bottle_codes"]
+    containers = ExpectedContainerFormSet(
+        post,
+        initial=container_rows if post is None else None,
         prefix="containers",
+        planned_bottle_codes=codes,
     )
     if request.method == "POST":
         if form.is_valid() & containers.is_valid():
@@ -630,11 +635,6 @@ def submission_receive(request, pk, sample_pk):
             else:
                 messages.success(request, f"Received {sample.lab_id}.")
                 return redirect("commercial:submission-detail", pk=pk)
-    declared_seal_numbers = (
-        submission.snapshots.filter(outcome=SubmissionSnapshot.Outcome.ACCEPTED)
-        .values_list("data__declared_seal_numbers", flat=True)
-        .last()
-    )
     return render(
         request,
         "commercial/receive_sample.html",
@@ -645,7 +645,8 @@ def submission_receive(request, pk, sample_pk):
             "container_formset": containers,
             "submission": submission,
             "expected": expected,
-            "declared_seal_numbers": declared_seal_numbers or "",
+            "declared_seal_numbers": declaration["declared_seal_numbers"],
+            "bottle_plan": declaration if codes else None,
             "collection_time_confirmation": _receipt_clock_confirmation(confirmation),
             "now": timezone.now(),
             "cancel_url": reverse("commercial:submission-detail", args=[submission.pk]),

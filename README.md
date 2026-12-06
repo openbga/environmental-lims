@@ -76,6 +76,8 @@ records; it does not certify compliance or accreditation.
   draft or returned shipment with samples. Every page identifies the revision they printed.
   The worksheet lists the planned bottle codes beside each container description and preservative.
   Newly submitted custody sheets keep those codes and the draft revision they came from.
+  At receipt, staff can type or scan a planned code from a bottle label. The submission history
+  pairs that code with the laboratory label assigned to the container that arrived.
   Clients can also print planned bottle labels before leaving for the site. While online, enter a
   label’s code in Planned samples by hand or with a keyboard scanner to find the sample. If the
   browser goes offline, enter the code in the same open list to open a sample you prepared

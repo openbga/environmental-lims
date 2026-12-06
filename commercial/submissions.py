@@ -658,17 +658,52 @@ def _receipt_clock_confirmation(submission, accepted, declaration):
     return {"source_event_id": str(event.pk), "threshold_minutes": threshold, "clock_check": check}
 
 
-def receipt_clock_confirmation(*, actor, submission, expected):
-    """Read the clock evidence that applies to this pending intake receipt, if any."""
+def _planned_bottle_codes(containers):
+    return tuple(code for group in containers for code in group.get("bottle_codes", ()))
+
+
+def validate_planned_bottle_code(value, allowed_codes, seen_codes):
+    """Validate one physical row against the frozen codes and earlier rows in this receipt."""
+    if value is None:
+        return ""
+    code = value.strip().upper() if isinstance(value, str) else None
+    if code == "":
+        return ""
+    if code not in allowed_codes:
+        raise ValidationError(
+            "Enter a planned bottle code from this sample's accepted declaration."
+        )
+    if code in seen_codes:
+        raise ValidationError("This planned bottle code was already entered for another container.")
+    seen_codes.add(code)
+    return code
+
+
+def receipt_declaration_context(*, actor, submission, expected):
+    """Read the accepted bottle plan, seals and clock evidence for pending intake."""
     require_role(actor, *INTAKE_ROLES)
     if expected.submission_id != submission.pk:
         raise PermissionDenied
-    if submission.status != Submission.Status.ACCEPTED or expected.sample_id is not None:
-        return None
-    accepted, declaration = _accepted_sample_declaration(submission, expected)
-    if declaration is None:
-        return None
-    return _receipt_clock_confirmation(submission, accepted, declaration)
+    accepted = declaration = None
+    if submission.status == Submission.Status.ACCEPTED and expected.sample_id is None:
+        accepted, declaration = _accepted_sample_declaration(submission, expected)
+    data = accepted.data if accepted else {}
+    containers = declaration.get("containers", []) if declaration else []
+    return {
+        "declared_seal_numbers": data.get("declared_seal_numbers") or "",
+        "draft_revision": data.get("draft_revision"),
+        "containers": containers,
+        "planned_bottle_codes": _planned_bottle_codes(containers),
+        "collection_time_confirmation": (
+            _receipt_clock_confirmation(submission, accepted, declaration) if declaration else None
+        ),
+    }
+
+
+def receipt_clock_confirmation(*, actor, submission, expected):
+    return receipt_declaration_context(actor=actor, submission=submission, expected=expected)[
+        "collection_time_confirmation"
+    ]
 
 
 def _collection_time_difference(declared, received):
@@ -721,6 +756,7 @@ def receive_expected_sample(
     actor,
     submission_sample_id,
     expected_revision,
+    containers,
     declaration_change_reason="",
     collection_time_confirmed=False,
     **data,
@@ -748,10 +784,18 @@ def receive_expected_sample(
         raise ValidationError(
             {"collection_time_confirmed": "Confirm the collection time against the field record."}
         )
+    containers = list(containers)
+    allowed_codes = _planned_bottle_codes(declaration.get("containers", []))
+    seen_codes = set()
+    codes = [
+        validate_planned_bottle_code(row.get("planned_bottle_code"), allowed_codes, seen_codes)
+        for row in containers
+    ]
     sample = receipt.receive_order_sample(
         actor=actor,
         order_id=submission.order_id,
         expected_revision=expected_revision,
+        containers=containers,
         **data,
     )
     # Compare the values actually saved, including receipt defaults and normalized fields.
@@ -762,6 +806,15 @@ def receive_expected_sample(
         raise ValidationError(
             {"declaration_change_reason": f"Explain the changes to the declared fields ({fields})."}
         )
+    planned_bottle_links = []
+    if seen_codes:
+        # Receipt saves one Container per physical row in input order.
+        labels = sample.containers.order_by("pk").values_list("label", flat=True)
+        planned_bottle_links = [
+            {"planned_code": code, "lab_label": label}
+            for code, label in zip(codes, labels, strict=True)
+            if code
+        ]
     expected.sample = sample
     expected.save(update_fields=["sample"])
     record_event(
@@ -774,6 +827,7 @@ def receive_expected_sample(
             "lab_id": sample.lab_id,
             "snapshot": accepted.number,
             "declaration_changes": changes,
+            "planned_bottle_links": planned_bottle_links,
             **({"collection_time_confirmation": confirmation} if confirmation is not None else {}),
         },
         reason=reason,

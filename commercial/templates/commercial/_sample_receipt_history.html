@@ -1,0 +1,12 @@
+{% if event.collection_time_confirmation %}
+<div>Collection time confirmed</div>
+{% include "commercial/_receipt_clock_check.html" with check=event.collection_time_confirmation only %}
+{% endif %}
+{% if event.planned_bottle_links %}
+<div>Planned bottle links</div>
+<ul class="list-unstyled mb-0">
+  {% for link in event.planned_bottle_links %}
+  <li><span class="vr-id">{{ link.planned_code }}</span> linked to lab label <span class="vr-id">{{ link.lab_label }}</span></li>
+  {% endfor %}
+</ul>
+{% endif %}

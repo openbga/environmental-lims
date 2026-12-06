@@ -10,7 +10,7 @@ from django.utils import timezone
 from commercial import submissions
 from commercial.models import Submission
 from core.models import AuditEvent
-from receipt.models import CustodyEvent, Order, Sample
+from receipt.models import Container, CustodyEvent, Order, Sample
 
 from .conftest import CONTAINERS, sample_data
 
@@ -265,6 +265,7 @@ def test_physical_receipt_uses_receiver_entries_and_links_once(lab):
     initial, rows = submissions.prefill_receipt(expected)
     assert initial["collector_name"] == "J. Sampler" and "received_at" not in initial
     assert [r["description"] for r in rows] == ["250 mL HDPE"] * 2  # two bottles, condition unset
+    assert all("planned_bottle_code" not in row for row in rows)
     with pytest.raises(PermissionDenied):
         submissions.receive_expected_sample(
             actor=lab["analyst"],
@@ -291,6 +292,112 @@ def test_physical_receipt_uses_receiver_entries_and_links_once(lab):
             **receipt_data(lab),
         )
     assert Sample.objects.count() == 1
+
+
+def test_scanned_codes_link_only_the_entered_physical_rows_to_their_assigned_labels(lab):
+    sub = accepted(lab)
+    expected = sub.samples.get()
+    snapshot = sub.snapshots.get()
+    before_receipt = snapshot.data
+    first, second = before_receipt["samples"][0]["containers"][0]["bottle_codes"]
+    expected.containers.update(quantity=1)  # The accepted second bottle is still eligible.
+    sample = submissions.receive_expected_sample(
+        actor=lab["custodian"],
+        submission_sample_id=expected.pk,
+        expected_revision=sub.order.revision,
+        **receipt_data(
+            lab,
+            containers=[
+                {"description": "Glass", "condition": "Good", "planned_bottle_code": second},
+                {"description": "Unlabelled", "condition": "Good"},
+                {"description": "Extra", "condition": "Good", "planned_bottle_code": "  "},
+                {
+                    "description": "HDPE",
+                    "condition": "Dented",
+                    "planned_bottle_code": f"  {first.lower()} ",
+                },
+            ],
+        ),
+    )
+    event = AuditEvent.objects.get(action="submission.sample_received", object_id=str(sub.pk))
+    assert event.actor == lab["custodian"]
+    assert event.after["snapshot"] == snapshot.number
+    assert event.after["planned_bottle_links"] == [
+        {"planned_code": second, "lab_label": sample.containers.get(description="Glass").label},
+        {"planned_code": first, "lab_label": sample.containers.get(description="HDPE").label},
+    ]
+    assert sample.containers.count() == 4
+    snapshot.refresh_from_db()
+    assert snapshot.data == before_receipt
+
+
+def test_invalid_bottle_codes_leave_the_receipt_and_order_untouched(lab):
+    sub = draft(lab)
+    expected = add_sample(lab, sub)
+    other = add_sample(lab, sub, client_sample_id="SECOND")
+    submit(lab, sub)
+    sub = submissions.accept_submission(actor=lab["pm"], submission_id=sub.pk, snapshot_number=1)
+    codes = {
+        row["id"]: row["containers"][0]["bottle_codes"][0]
+        for row in sub.snapshots.get().data["samples"]
+    }
+    order_revision = sub.order.revision
+    bottle = {"description": "HDPE", "condition": "Good"}
+    for invalid, message in (
+        (codes[other.pk], "accepted declaration"),
+        (codes[expected.pk].removesuffix("01") + "1", "accepted declaration"),
+        (f"  {codes[expected.pk].lower()}  ", "already entered"),
+    ):
+        with pytest.raises(ValidationError, match=message):
+            submissions.receive_expected_sample(
+                actor=lab["custodian"],
+                submission_sample_id=expected.pk,
+                expected_revision=order_revision,
+                **receipt_data(
+                    lab,
+                    containers=[
+                        {**bottle, "planned_bottle_code": codes[expected.pk]},
+                        {**bottle, "planned_bottle_code": invalid},
+                    ],
+                ),
+            )
+        sub.order.refresh_from_db()
+        expected.refresh_from_db()
+        assert sub.order.revision == order_revision and expected.sample_id is None
+        assert not Sample.objects.exists() and not Container.objects.exists()
+        assert not CustodyEvent.objects.exists()
+        assert not AuditEvent.objects.filter(
+            action__in=("sample.received", "submission.sample_received")
+        ).exists()
+
+
+def test_legacy_snapshot_without_bottle_codes_allows_only_unlinked_receipt(lab, monkeypatch):
+    declaration_data = submissions.declaration_data
+
+    def legacy_data(submission):
+        data = declaration_data(submission)
+        del data["samples"][0]["containers"][0]["bottle_codes"]
+        return data
+
+    monkeypatch.setattr(submissions, "declaration_data", legacy_data)
+    sub = accepted(lab)
+    expected = sub.samples.get()
+    receipt = dict(
+        actor=lab["custodian"],
+        submission_sample_id=expected.pk,
+        expected_revision=sub.order.revision,
+    )
+    data = receipt_data(lab)
+    data["containers"][0]["planned_bottle_code"] = f"PLN-{sub.pk}-{expected.pk}-01"
+    with pytest.raises(ValidationError, match="accepted declaration"):
+        submissions.receive_expected_sample(**receipt, **data)
+    del data["containers"][0]["planned_bottle_code"]
+    sample = submissions.receive_expected_sample(**receipt, **data)
+    assert sample.containers.count() == 1
+    assert (
+        AuditEvent.objects.get(action="submission.sample_received").after["planned_bottle_links"]
+        == []
+    )
 
 
 @pytest.mark.parametrize("legacy", [False, True])

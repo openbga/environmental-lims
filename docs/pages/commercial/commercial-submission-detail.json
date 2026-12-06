@@ -27,7 +27,8 @@
       "title": "Receive a sample that arrived",
       "steps": [
         "Under Receive samples, select [[Receive]] on that sample and record the actual receipt.",
-        "In History, check any collection time confirmation, changed values and the reason for each correction."
+        "In History, check any collection time confirmation, changed values and the reason for each correction.",
+        "To trace a labeled bottle after receipt, find the receipt entry in History and read the laboratory container label beside the planned bottle code."
       ]
     },
     {
@@ -234,7 +235,8 @@
         "A retry preserves the first successful delivery’s times. The comparison is unavailable for older records and when the browser supplied no usable clock reading.",
         "Field collection retry refused identifies a second delivery from a field browser that used the same identifier with different details. Compare Originally recorded with Refused retry for the client sample ID and each difference. The comparison shows collection instants in UTC. A change of named time zone can explain a refused retry even when the two entries describe the same instant. The original collection stays on record. If it belongs to another submission unavailable to intake staff, you see only the refused entry.",
         "When intake changes a declared collection detail, the receipt entry identifies the lab sample ID and accepted version. Each changed field shows its declared and received values. The reason, receiving staff member and time are recorded together. Earlier receipts have only the history recorded at the time.",
-        "Collection time confirmed identifies a receipt where staff checked the collection time against the field record because the device clock was outside the laboratory’s limit. The receipt event identifies who confirmed it and when. The UTC check time and estimated difference come from the sample’s field check. The limit shown is the one used at receipt."
+        "Collection time confirmed identifies a receipt where staff checked the collection time against the field record because the device clock was outside the laboratory’s limit. The receipt event identifies who confirmed it and when. The UTC check time and estimated difference come from the sample’s field check. The limit shown is the one used at receipt.",
+        "Under Planned bottle links, each code the receiver entered appears beside the laboratory container label assigned to that bottle. Only matched bottles appear. Receipts without recorded links have no list."
       ]
     }
   ],
@@ -271,6 +273,7 @@
     "commercial/templates/commercial/pdf/custody_sheet.html",
     "commercial/tests/test_receipt_clock_confirmation.py",
     "commercial/templates/commercial/_receipt_clock_check.html",
-    "commercial/templates/commercial/_receipt_clock_confirmation.html"
+    "commercial/templates/commercial/_sample_receipt_history.html",
+    "commercial/tests/test_receipt_bottle_code_views.py"
   ]
 }
