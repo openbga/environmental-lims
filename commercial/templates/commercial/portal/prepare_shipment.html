@@ -16,7 +16,7 @@
   {% if samples %}
   <noscript>{% notice tone="info" %}Enable JavaScript to prepare samples for offline use. You can open a sample to record collection while connected.{% endnotice %}</noscript>
   {% include "commercial/portal/_field_preparation.html" with shipment=shipment field_server_now=field_server_now field_verified_at=field_verified_at field_offline_until=field_offline_until only %}
-  <form class="vr-bulkbar" role="search" aria-label="Find a prepared sample by bottle code" data-field-shipment-lookup hidden novalidate>
+  {# form: filter — look up a prepared form in this shipment #}<form class="vr-bulkbar" role="search" aria-label="Find a prepared sample by bottle code" data-field-shipment-lookup hidden novalidate>
     {% field field=bottle_lookup_form.bottle_code %}
     <button class="btn btn-outline-secondary" type="submit" disabled>Open prepared sample</button>
   </form>
