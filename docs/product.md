@@ -930,8 +930,12 @@ Rules:
   description so the sampler can match the bottles at the site. The saved collection sheet
   retains the codes from the first local save. Older copies identify unavailable codes.
   Bottle numbers follow the order and quantities in the plan. A change to the bottles can
-  reassign a number, so samplers match the revision as well as the code. Physical receipt
-  remains a separate laboratory action.
+  reassign a number, so samplers match the revision as well as the code. The draft field worksheet lists the same codes by container group.
+  Each new submitted version freezes the codes and the draft revision they came from. Its paper
+  custody sheet identifies both the declaration version and the draft revision. Recording collection
+  advances the revision even when the bottles stay the same. If the printed label has an earlier
+  revision, the sampler and intake staff reconcile its container details with the submitted plan. Older declarations only
+  show the details they recorded. Physical receipt remains a separate laboratory action.
   For future collections started without a server plan, the laboratory will print sheets of
   unassigned container codes in advance. The sampler will scan or type a code for each
   container. The server will refuse a code already tied to another container. Planned kits

@@ -56,6 +56,10 @@ The same list is shown in the application under What's new.
 
   Samplers can check the device clock for a specific sample and save the reading with their observations, even if they send the collection later. After shipment submission, intake staff can see when the check took place, how far apart the clocks appeared to be and how long the round trip took.
 
+- **Added:** Match planned bottle labels to paper custody documents (2026-12-05, Client submissions)
+
+  Draft field worksheets list the planned bottle codes beside each container group. Newly submitted paper custody sheets keep those codes and the draft revision, so samplers and intake staff can compare a printed label with the plan the client submitted.
+
 - **Added:** Open a prepared field sample by bottle code while offline (2026-12-05, Field work)
 
   Keep Planned samples open after preparing samples for a visit. If the browser goes offline, type or keyboard-scan a bottle’s code to open the matching collection form and compare its draft revision with the printed label.

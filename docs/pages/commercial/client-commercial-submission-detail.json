@@ -38,7 +38,7 @@
       "title": "Print paperwork for the field",
       "steps": [
         "Select [[Download planned bottle labels]] in Samples. Match the code and draft revision printed on each label with the container in your field collection plan.",
-        "For a draft or returned shipment with samples, select [[Download draft field worksheet]] in Samples. Check the draft revision printed on each page.",
+        "For a draft or returned shipment with samples, select [[Download draft field worksheet]] in Samples. Match the bottle codes and draft revision on the worksheet to your printed labels.",
         "For a submitted version, select [[Download paper custody sheet]] in its row under Submitted versions. Later downloads of that version use the same saved PDF.",
         "Print the PDF to enter actual collection details and sign handovers on paper."
       ]
@@ -163,7 +163,7 @@
         },
         {
           "label": "Download draft field worksheet",
-          "description": "Print all samples on the displayed draft revision, including their tests, containers, shipment details and space for collection and handover signatures. This action is available on a draft or returned shipment with at least one sample. Add a sample to enable the download on an empty shipment. If the shipment changes before download, reload it and review the latest details. If printing temporarily fails, try again. Contact the laboratory if the shipment is too large for one PDF. Your entries on paper stay on paper, and you can continue editing the shipment."
+          "description": "Print all samples on the displayed draft revision, including their tests, shipment details and space for collection and handover signatures. Each declared container group lists its quantity, preservative and planned bottle codes. This action is available on a draft or returned shipment with at least one sample. Add a sample to enable the download on an empty shipment. If the shipment changes before download, reload it and review the latest details. If printing temporarily fails, try again. Contact the laboratory if the shipment is too large for one PDF. Your entries on paper stay on paper, and you can continue editing the shipment."
         }
       ]
     },
@@ -191,7 +191,7 @@
         },
         {
           "label": "Download paper custody sheet",
-          "description": "Download the PDF for that row. The first download saves a PDF of the frozen declaration, including any shipment seal numbers. Clients and intake staff get that same file on later downloads. For older submissions, the first download after the upgrade saves the copy. When the version preserves the sampler’s site zone, the sheet prints that zone and each collection time with its UTC offset. You can print it after a return, resubmission, acceptance or cancellation. Use the paper spaces for collection details, the containers transferred and signatures. Printing creates no electronic receipt or custody event. If the sheet is too large to print, contact the laboratory to arrange a paper chain of custody. If generation temporarily fails, try again. If the saved file fails its integrity check, contact the laboratory."
+          "description": "Download the PDF for that row. The first download saves a PDF of the frozen declaration, including any shipment seal numbers. Newer sheets show the submitted draft revision and list planned codes by container. A label printed before collection or a draft edit may show an earlier revision. A change to the plan can reassign a code. If the revisions differ, check the bottle description, quantity and preservative with the laboratory before relying on the label. Earlier versions omit the codes. Clients and intake staff get that same file on later downloads. When the version preserves the sampler’s site zone, the sheet prints that zone and each collection time with its UTC offset. You can print it after a return, resubmission, acceptance or cancellation. Use the paper spaces for collection details, the containers transferred and signatures. Printing creates no electronic receipt or custody event. If the sheet is too large to print, contact the laboratory to arrange a paper chain of custody. If generation temporarily fails, try again. If the saved file fails its integrity check, contact the laboratory."
         }
       ]
     },
@@ -249,6 +249,7 @@
     "commercial/labels.py",
     "receipt/labels.py",
     "commercial/custody_pdf.py",
+    "commercial/tests/test_custody_pdf.py",
     "commercial/templates/commercial/pdf/custody_sheet.html",
     "commercial/tests/test_custody_views.py"
   ]

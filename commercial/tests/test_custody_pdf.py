@@ -133,6 +133,8 @@ def test_legacy_declaration_uses_only_its_recorded_labels_and_time():
     text = " ".join(map(page_text, custody_pdf.render_document(snapshot(legacy)).pages))
     assert "Matrix / source Water" in text
     assert "Declared custody seal numbers" not in text
+    assert "Planned bottle codes" not in text and "PLN-" not in text
+    assert "Draft revision" not in text
     assert "Collection time zone" not in text
     assert "2026-11-01 01:20 EDT" in text and "2026-11-01 01:30 EST" in text
     assert all(label in text for label in ("Test ID 17", "Test ID 23", "SYN-T (2)"))
@@ -160,16 +162,18 @@ def test_long_manifest_repeats_page_identity_and_preserves_all_evidence():
                     "quantity": 1,
                     "description": f"Container {n:02d} " + "W" * 135,
                     "preservation": f"Preservative {n:02d} " + "M" * 180,
+                    "bottle_codes": [f"PLN-12345-67890-{n + 1:02d}"],
                 }
                 for n in range(20)
             ],
         ),
         coc_reference=long_ref,
+        draft_revision=1200,
     )
     pages = list(map(page_text, custody_pdf.render_document(data).pages))
     assert len(pages) >= 4
     assert all("Paper chain of custody" in text for text in pages)
-    assert all("SUB-012345 | Declaration v2" in text for text in pages)
+    assert all("SUB-012345 | Declaration v2 | Draft revision 1200" in text for text in pages)
     assert all(f"Page {n} of {len(pages)}" in text for n, text in enumerate(pages, 1))
     for n in range(130):
         assert sum(f"Observation {n:03d}." in text for text in pages) == 1
@@ -178,6 +182,7 @@ def test_long_manifest_repeats_page_identity_and_preserves_all_evidence():
     for n in range(20):
         content_page = next(text for text in pages if f"Container {n:02d}" in text)
         assert "Sample 1" in content_page and f"Preservative {n:02d}" in content_page
+        assert f"PLN-12345-67890-{n + 1:02d}" in content_page
     # Repeat the precise ID for the collector to sign, even when the signature is on a later page.
     assert sum("".join(text.split()).count(long_id) for text in pages) == 2
     assert "Transfer 1" in pages[-1] and "Transfer 2" in pages[-1]

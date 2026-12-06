@@ -43,6 +43,7 @@ CLIENT_SAMPLE = "E2E-CL-S1"
 SEAL_LABEL = "Declared custody seal numbers"
 SEAL_NUMBERS = "000041-AB,  000042\nCooler 2 / TAG-000043"
 DRAFT_WORKSHEET = "Download draft field worksheet"
+PLANNED_CODE = re.compile(r"\bPLN-\d+-\d+-\d+\b")
 
 
 @pytest.fixture
@@ -66,6 +67,20 @@ def inspect_shipment(page):
     for number in (1, 2):
         bottle = page.get_by_role("group", name=f"Container {number}", exact=True)
         choose(field(bottle, "Condition at receipt"), "Intact")
+
+
+def download_planned_codes(page, path, revision):
+    labels = page.get_by_role("link", name="Download planned bottle labels", exact=True)
+    save_download(page, labels.click, path)
+    pages = [part for part in pdf_text(path).split("\f") if part.strip()]
+    assert pages
+    codes = []
+    for part in pages:
+        text = " ".join(part.split())
+        assert re.search(rf"\bDraft revision {revision}\b", text)
+        (code,) = PLANNED_CODE.findall(text)
+        codes.append(code)
+    return codes
 
 
 def test_planned_quote_and_coc_become_an_actual_receipt_schedule_and_labels(
@@ -285,18 +300,21 @@ def test_download_draft_field_worksheet_and_keep_the_submitted_sheet(
     client_path = reverse("client_commercial:submission-detail", args=[submission.pk])
     worksheet = page.get_by_role("link", name=DRAFT_WORKSHEET, exact=True)
     paper_sheet = page.get_by_role("link", name="Download paper custody sheet for version 1")
+    original_revision = submission.revision
 
     sign_in(page, "demo_client", commercial.password)
     page.goto(client_path)
+    original_codes = download_planned_codes(page, tmp_path / "draft-labels.pdf", original_revision)
     draft_pdf = tmp_path / "draft-worksheet.pdf"
     assert save_download(page, worksheet.click, draft_pdf).startswith(b"%PDF-")
     text = " ".join(pdf_text(draft_pdf).split())
     for value in (
         "Draft field worksheet",
-        f"Draft revision {submission.revision}",
+        f"Draft revision {original_revision}",
         submission.coc_reference,
         submission.carrier,
         "TC-OF001-PLAN",
+        "Planned bottle codes",
         "Planned collection date",
         "Actual collection",
         "Collector signature",
@@ -304,6 +322,7 @@ def test_download_draft_field_worksheet_and_keep_the_submitted_sheet(
         "Relinquishing signature",
     ):
         assert value in text
+    assert PLANNED_CODE.findall(text) == original_codes
     expect(paper_sheet).to_have_count(0)
 
     page.get_by_role("button", name="Submit to laboratory").click()
@@ -311,14 +330,19 @@ def test_download_draft_field_worksheet_and_keep_the_submitted_sheet(
     expect(worksheet).to_have_count(0)
     submitted_pdf = tmp_path / "submitted-sheet.pdf"
     submitted_bytes = save_download(page, paper_sheet.click, submitted_pdf)
-    assert "Paper chain of custody" in pdf_text(submitted_pdf)
+    submitted_text = " ".join(pdf_text(submitted_pdf).split())
+    assert "Paper chain of custody" in submitted_text
+    assert f"Declaration v1 | Draft revision {original_revision}" in submitted_text
+    assert PLANNED_CODE.findall(submitted_text) == original_codes
     sign_out(page, "^demo_client")
 
     sign_in(page, "demo_custodian", commercial.password)
     page.goto(reverse("commercial:submission-detail", args=[submission.pk]))
+    staff_sheet = page.get_by_role("link", name="Download paper custody sheet", exact=True)
+    assert save_download(page, staff_sheet.click, tmp_path / "staff-sheet.pdf") == submitted_bytes
     page.get_by_role("button", name="Return to client", exact=True).click()
     dialog = page.get_by_role("dialog", name="Return submission for changes")
-    field(dialog, "What the client should correct").fill("Update the tracking number.")
+    field(dialog, "What the client should correct").fill("Update the tracking and bottle count.")
     dialog.get_by_role("button", name="Return to client", exact=True).click()
     expect(page.get_by_text("Returned to the client for changes.")).to_be_visible()
     sign_out(page)
@@ -332,13 +356,33 @@ def test_download_draft_field_worksheet_and_keep_the_submitted_sheet(
     field(page, SEAL_LABEL).fill(SEAL_NUMBERS)
     page.get_by_role("button", name="Save changes").click()
     expect(page.get_by_text("Details saved.")).to_be_visible()
+    page.get_by_role("link", name="TC-OF001-PLAN", exact=True).click()
+    container = page.get_by_role("group", name="Container type 1", exact=True)
+    field(container, "Quantity").fill("2")
+    page.get_by_role("button", name="Save changes").click()
+    expect(page.get_by_text("Saved TC-OF001-PLAN.")).to_be_visible()
     submission.refresh_from_db()
+    assert submission.revision > original_revision
+    revised_codes = download_planned_codes(
+        page, tmp_path / "revised-labels.pdf", submission.revision
+    )
+    assert len(revised_codes) == len(original_codes) + 1
     returned_pdf = tmp_path / "revised-worksheet.pdf"
     save_download(page, worksheet.click, returned_pdf)
     revised_text = " ".join(pdf_text(returned_pdf).split())
     assert f"Draft revision {submission.revision}" in revised_text
     assert new_carrier in revised_text and "000041-AB, 000042" in revised_text
-    assert new_carrier not in pdf_text(submitted_pdf)
+    assert PLANNED_CODE.findall(revised_text) == revised_codes
+    assert new_carrier not in submitted_text
+
+    page.get_by_role("button", name="Submit to laboratory").click()
+    expect(page.get_by_text("Submitted. The laboratory will review it")).to_be_visible()
+    second_sheet = page.get_by_role("link", name="Download paper custody sheet for version 2")
+    second_pdf = tmp_path / "submitted-sheet-v2.pdf"
+    save_download(page, second_sheet.click, second_pdf)
+    second_text = " ".join(pdf_text(second_pdf).split())
+    assert f"Declaration v2 | Draft revision {submission.revision}" in second_text
+    assert PLANNED_CODE.findall(second_text) == revised_codes
     assert save_download(page, paper_sheet.click, tmp_path / "frozen-sheet.pdf") == submitted_bytes
 
 
