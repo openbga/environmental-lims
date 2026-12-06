@@ -12,7 +12,8 @@
       "steps": [
         "Select [[Add sample]] and enter its collection details, intended tests and containers.",
         "Repeat for each sample. Use [[Edit]] to change the shipment or project details.",
-        "For field collection, open [[Prepare shipment for offline use]] while connected. On a registered browser you can prepare every draft sample that still needs collection and has a requested test."
+        "While connected, open [[Prepare shipment for offline use]] and load the eligible samples on your registered browser.",
+        "Keep the shipment page open to find a prepared sample by its bottle label at the site."
       ]
     },
     {

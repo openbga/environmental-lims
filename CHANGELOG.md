@@ -48,6 +48,10 @@ The same list is shown in the application under What's new.
 
   When receiving an expected sample, staff can type or scan the planned code on each bottle that arrived. The submission history shows the laboratory container label assigned to each matched bottle.
 
+- **Added:** Open a prepared shipment sample by its bottle label (2026-12-06, Submissions)
+
+  On the shipment preparation page, enter a planned bottle code by hand or with a keyboard scanner to open its sample. The lookup works online or offline for samples prepared in that tab. Check the printed draft revision and container against the collection plan before recording observations.
+
 - **Added:** Prepare all outstanding samples on a draft shipment for offline collection (2026-12-06, Submissions)
 
   Open a draft shipment on your registered field browser and choose Prepare shipment for offline use. You can load the plans for every uncollected sample with a requested test in one go. Check which samples show Ready offline and keep the page open while collecting.

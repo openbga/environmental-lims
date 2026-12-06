@@ -40,6 +40,7 @@ from .field_device_forms import (
     FieldDeviceRegistrationForm,
     FieldDeviceRevocationForm,
     FieldPlannedSampleFilter,
+    FieldPreparedBottleLookupForm,
     FieldSampleCollectionForm,
 )
 from .forms import apply_errors
@@ -196,6 +197,7 @@ def prepare_shipment(request, submission_id):
             "page_title": "Prepare shipment for offline use",
             "shipment": shipment,
             "samples": samples,
+            "bottle_lookup_form": FieldPreparedBottleLookupForm(),
             **collection_context(request, device),
         },
     )
