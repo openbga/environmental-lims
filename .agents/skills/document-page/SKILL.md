@@ -45,15 +45,15 @@ Production reads the files once per release.
 - `id`: unique across all files. Use `<app>-<page>[-<variant>]`.
 - `routes`: one or more Django route names (`namespace:name`) that show this help.
 - `match` (optional): URL arguments, as strings, that narrow a shared route to one variant. For
-  example `{"action": "return"}` for `laboratory:nc-step`, or `{"section": "custody"}` for
+  example `{"action": "return"}` for `laboratory:nc-step`, or `{"section": "tests"}` for
   `receipt:sample-correct`. The entry with the most matching keys wins. Two entries for one
   route with the same number of keys must not both match the same URL.
 - `title`: the page's visible title. `purpose`: one sentence on what the page is for, used in
   the page header and search. The drawer shows `summary` and falls back to `purpose`.
 - `summary`, `tasks`, `good_to_know`: the friendly layer, with the sizes in the table above.
   A task is `{"title": "...", "steps": ["...", ...]}`. All three are present, or none: a partial
-  layer is rejected. An entry without them still renders, with its reference sections open, but
-  every new or rewritten entry gets the layer.
+  layer is rejected. Every entry except `core-shared` needs the layer
+  (`test_every_page_has_the_friendly_layer`).
 - `[[Label]]` inside `steps` and `good_to_know` marks an exact on-screen label, rendered as a
   quiet chip after the text is escaped (`core/templatetags/documentation.py`, `help_text`). A
   `[[` without its `]]` and nested markers are rejected at load time. The summary is plain text

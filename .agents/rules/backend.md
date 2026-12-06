@@ -62,5 +62,5 @@ Reuse it; don't write a second version.
 - **Tests** go in `<app>/tests/` (cross-cutting ones in `tests/`), using the app's `conftest.py`
   fixtures. Cover the allowed and the refused role, another client's user, the audit event and
   the stale-edit path. List pages keep a query budget with more rows than one page
-  (`CaptureQueriesContext`, as in `reporting/tests/test_query_counts.py` and
-  `tests/test_dashboard.py`).
+  (`CaptureQueriesContext` in `reporting/tests/test_query_counts.py`,
+  `django_assert_max_num_queries` in `tests/test_dashboard.py`).

@@ -112,7 +112,7 @@ Every page is one of these. The type fixes its header, layout and navigation beh
 
 ## 4. Page header
 
-Top to bottom, all through the blocks of `templates/base.html`:
+Top to bottom, all through the blocks of `templates/layouts/document.html` (which `base.html` extends):
 
 | Part | Block | Rule |
 | --- | --- | --- |
@@ -383,10 +383,8 @@ client's point of view needs another ("Your sample ID").
 
 ## 12. Visual language
 
-Evergreen, approved by the owner 2026-11-13 (Transit · Evergreen, field treatment A; mockups and
-the value table in `.local/mockups/evergreen/`). It replaces the 2026-11-09 "field notebook" and
-settles the earlier conflict between rounded and square shapes: everything is rounded and
-borderless. `static/css/app.css` holds the one definition of each token and component for light,
+Evergreen, approved by the owner 2026-11-13 (Transit · Evergreen, field treatment A): everything
+is rounded and borderless. `static/css/app.css` holds the one definition of each token and component for light,
 dark and print; this section states the intent and the rules.
 
 **Separation by surface, never by lines.** The shell, the content ground, panels, raised layers

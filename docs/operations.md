@@ -23,10 +23,12 @@ users out and invalidates outstanding password-reset and email-confirmation link
 and CSRF tokens. It does not make MFA enrolments unusable, because allauth does not derive MFA
 secrets from it. Keep the same key when recovering unless you intend those effects.
 
-**Immutability protection, exactly.** Row triggers on the history tables (audit and custody
-events, result revisions, issued reports and files, stored custody sheets, EDD exports,
-subcontract and external results, MDL records, uploaded laboratory logos) raise an error on
-`UPDATE` or `DELETE`. They do not block `INSERT`, so `pg_restore` works. They do not block
+**Immutability protection, exactly.** Row triggers named `*_immutable` on the history tables
+(among them audit and custody events, result revisions, issued reports, invoices and files,
+stored custody sheets, EDD exports, subcontract and external results, MDL records and uploaded
+laboratory logos; `verify_history_triggers` inventories all of them) raise an error on
+`UPDATE` or `DELETE`. Two of them, on analytical batches and QC measurements, reject only an
+`UPDATE` that changes identity columns. They do not block `INSERT`, so `pg_restore` works. They do not block
 `TRUNCATE`, `DROP TABLE` or schema changes, and the table owner or a superuser can disable them
 (`ALTER TABLE ... DISABLE TRIGGER`, `session_replication_role`). Runtime and migration use
 the same database role today. Do not repair history in place; restore into a new database
@@ -214,7 +216,7 @@ union all select 'issued_invoices', count(*), max(id)::text from commercial_issu
    `_immutable` on an application table, it compares the firing mode and fingerprints of
    the trigger definition and its directly called function. A match means the restored definitions and
    modes agree with the source, including any protection already disabled there. The
-   rehearsal separately exercises history protections on disposable records.
+   rehearsal separately exercises history protections on its disposable restored copy.
    For a separately managed dump, capture `source-triggers.json` with the shared
    snapshot procedure above. Older backups can still use
    the file and record comparisons for which they have references. A trigger comparison
@@ -649,7 +651,8 @@ limit in effect at the time.
 ## Browser security headers
 
 Every response carries a Content Security Policy that allows scripts, styles, images, fonts and
-connections from the deployment's own origin only, with no inline scripts or styles, and a
+connections from the deployment's own origin only (images also from `data:` URLs), with no inline
+scripts or styles, and a
 Permissions-Policy that turns off camera, microphone, geolocation, payment and USB access. The
 application's own pages need nothing more. If a deployment adds approved sources of its own, set
 `CONTENT_SECURITY_POLICY` to the complete replacement policy; it is sent as given, so keep

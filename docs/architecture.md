@@ -2,7 +2,7 @@
 
 Baseline: 2026-11-08. Product policy: `docs/product.md`; installed versions: manifests/lockfiles.
 Confirmed: commercial US water/wastewater and soil lab, one lab organization per deployment.
-Modest volume and online operation are assumptions. No shared tenancy. The one planned offline
+Modest volume and online operation are assumptions. No shared tenancy. The one offline
 part is the field chain of custody app (`docs/product.md`, Next): an installable web app served by
 this application that sends append-only records; the server stays the system of record.
 
@@ -43,8 +43,9 @@ This is a judgment about this project, not a framework benchmark. Evidence:
 A React/API split adds contracts and deployment/testing surface without a demonstrated need.
 Use DataTables with its Bootstrap adapter and ColReorder for column presentation only. Keep
 Django-rendered rows, full-queryset filtering/sort links and pagination; disable client sorting,
-search and paging. Browser preferences store column IDs/order/visibility only, with keyboard
-controls and reset. No Ajax row API, server preference model, or second table/query framework.
+search and paging. Per-user preferences (`core/preferences.py`) store column IDs/order/visibility,
+page size and sort on the server, never in the browser, with keyboard controls and reset. No Ajax
+row API or second table/query framework.
 
 ## Application boundaries and integrity
 
@@ -129,7 +130,8 @@ serve pinned assets locally. Django admin is restricted maintenance tooling only
 
 Page help is versioned plain-text content selected from the authorized response's resolved route,
 including distinct form variants. It introduces no record API or database state. The browser keeps
-per-account panel visibility and width preferences, as it does table presentation preferences.
+per-account panel visibility and width preferences; table presentation preferences are per-user
+records on the server.
 Route-coverage checks require help for every HTML page; downloads and transitions are documented
 on their invoking pages. The document-page skill defines the authoring and maintenance standard.
 

@@ -45,7 +45,9 @@ Block tags end with `{% end<name> %}`. Parts are filled with `{% fill <part> %}�
 | Brand and footers | `brand`, `record_foot`, `source_footer` | Shell and page foot |
 
 Shell and page includes that are not registered tags (plain `{% include %}`) include
-`includes/section_tabs.html` (section tabs), `includes/messages.html` and `includes/form_dialog.html`.
+`includes/section_tabs.html` (section tabs built by a view; a set declared in
+`core/templatetags/navigation.py` renders through `{% load navigation %}{% section_tabs "<name>" %}`),
+`includes/messages.html` and `includes/form_dialog.html`.
 
 ## 2. Form controls (ui-standards §8, Form controls)
 
@@ -54,7 +56,7 @@ Shell and page includes that are not registered tags (plain `{% include %}`) inc
 | Choice (few options) | `forms.ChoiceField` / `ModelChoiceField`: Tom Select via the select widget template; up to eight options without a search box | A raw `<select>` in a template |
 | Large or growing model choice | `ModelChoiceField(queryset=…, widget=core.lookups.RemoteSelect("<lookup>"))` and `register(Lookup("<name>", staff(lambda request: …), SEARCH_FIELDS, ("name", "pk")))` in `core/lookups.py` (fields: name, queryset(request), search_fields, ordering, label, page_size) | Rendering every option inline; a lookup queryset that skips the page's authorization |
 | Multiple choice | `SelectMultiple` (Tom Select chips); short lists `CheckboxSelectMultiple` | |
-| Free text with suggestions | `core.widgets.SuggestInput(values)` | `<datalist>` |
+| Free text with suggestions | `core.widgets.SuggestInput(suggestions=values)` | `<datalist>` |
 | Date, date and time | The project's date field widgets (typed `YYYY-MM-DD[ HH:MM]`, calendar popover, lab-local time) | `type="date"` / `datetime-local` |
 | Number | Text input with `inputmode`; unit via `attrs={"unit": "…"}` | `type="number"`, spinners, float conversion |
 | File | The file widget (drop zone) | A bare file input |
