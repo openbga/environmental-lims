@@ -22,7 +22,7 @@ body:
       description: Page or command, the role you were signed in as, and the exact steps.
       placeholder: |
         1. Sign in as demo_custodian
-        2. Open Orders, then ...
+        2. Open Chains of custody, then ...
     validations:
       required: true
   - type: input

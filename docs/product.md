@@ -115,137 +115,15 @@ Rules that follow:
 | 3. Quality system and operations | Standards, reagents and inventory with expiry, instrument calibration and maintenance, analyst training and demonstrations of capability, nonconformance and corrective action, sample storage and disposal, retention policies, laboratory announcements for staff, client users and the sign-in page | Lab can show equipment and personnel records beside sample data |
 | 4. Programs and breadth | Program certification or accreditation scope register and marking (drinking water first), more deliverable formats (federal and state), permit-reporting exports, additional disciplines such as microbiology, multi-lab | Chosen later by the project |
 
-Status, 2026-11-15: milestones 1 to 3 are implemented, with the limits in [Workflow rules and limits](workflows.md). What comes after them is the public [roadmap](../website/about/roadmap/index.html), published at <https://openbga.github.io/environmental-lims/roadmap/>. It carries no dates and sorts the remaining work into Next (since 2026-12-01 first a field chain of custody, bottle kits and pickups with OpenBGA Lab Ops, and equipment calibration and use checks, described under Next below; then what a laboratory needs for daily use: a stable release, instrument data, invoicing, notifications and deliverables), Later (quality system records, management view, sampling plans and locations, and milestone 4's programs and disciplines) and Exploring. From its first Next area these are implemented (2026-11-12): the laboratory's address, logo and certificate numbers on reports; import of clients, projects, methods, tests, limits and rules from spreadsheets saved as CSV; starter files for common methods, each rule naming its public source; and acceptance scripts a laboratory runs on its own installation, which record what passed on synthetic data and make no validation claim. Holding-time limits per analyte, added to that area when the starter files showed the gap, are implemented (2026-11-14): a rule may name one analyte of its method, and the starter files give EPA 300.0 and EPA 365.1 their Table II limits per analyte. Versioned releases remain. From the second Next area, calculated results at the bench, these are implemented (2026-11-14): versioned calculations whose readings, version and rounding are kept with each result so the reported value can be worked out again; rounding rules set by the laboratory per test; a dilution factor applied to the result and the reporting limit; and a worksheet for solids by weight. A second increment the same day added preparation factors applied to results and reporting limits (by volume and by weight), percent solids and percent moisture by weight, and a dry-weight correction for soil that keeps the percent solids on the worksheet. A third increment (2026-11-15) added alkalinity titrations (pH 4.5 and the low-alkalinity two-endpoint equation) and total hardness by EDTA, with burette readings and actual titrant normality retained. A fourth increment (2026-11-15) added BOD bottle worksheets: initial and final dissolved oxygen, actual sample and bottle volumes, entered seed correction with its source, and explicit bottle selection. The reported value is the equally weighted mean of selected bottle concentrations, multiplied by the common preliminary dilution and rounded once. Seed-control calculations, automatic bottle eligibility, CBOD-specific records and other titrations are outside the implemented set. The roadmap is the one list of planned work: change it in the same increment when an area ships or the order changes, and keep this document for the requirements and domain rules of work being built. Its order rests on the public rules cited here and on its own page, on public laboratory system requirements and on the gaps recorded in these documents, reviewed on that date.
+Milestones 1 to 3 are implemented, with the limits in [Workflow rules and limits](workflows.md). What comes after them is the public [roadmap](../website/about/roadmap/index.html), published at <https://openbga.github.io/environmental-lims/roadmap/>. It carries no dates and sorts the remaining work into Next, Later and Exploring. Of calculated results at the bench, seed-control calculations, automatic bottle eligibility, CBOD-specific records and other titrations are not built. The roadmap is the one list of planned work: change it in the same increment when an area ships or the order changes, and keep this document for the requirements and domain rules of work being built. Its order rests on the public rules cited here and on its own page, on public laboratory system requirements and on the gaps recorded in these documents, reviewed 2026-11-15.
 
-For the first stable release, CI rehearses the upgrade of a synthetic installation from
-`main` (added 2026-11-18). As of 2026-11-23 the rehearsal restores a logical PostgreSQL
-backup into a separate empty database. The baseline application must verify its captured
-records and downloads on the restored copy before the candidate migrates it. The
-upgrade report identifies both stages and requires matching counts across them.
-The candidate must preserve custody and audit events, result
-revisions and worksheet readings, the prepared invoice draft and its charges, and issued
-report snapshots and files. The method catalog must retain each baseline method version,
-analyte and test definition, including its matrix, unit and exact reporting limit. An approved
-result must still lead through its requested test to the original definition when a newer
-method version carries a different limit. Receipt checks cover every baseline order, sample and container.
-After a client sample ID correction and a custody transfer, the sample must retain its corrected
-ID and current location. The original receipt, correction and transfer must remain traceable
-to that sample. It must also preserve QC samples and their observation history,
-including the original failed measurement, the corrective action recorded against it and
-the correction that superseded it. For subcontracted tests, the upgrade must preserve the
-dispatch record and both the original and corrected source PDFs. Each issued report version
-must retain its link to the independently reviewed transcription it cited. A client must be
-able to download the same original and amended PDFs after the upgrade. The rehearsal also
-covers a stored exploratory electronic data deliverable (EDD). Its frozen recipient mappings
-and report-version link must survive the restore and migration. The owning client must
-receive the exact ZIP generated on the baseline at both stages. Equipment event, staff training
-and nonconformance event attachments must retain their contents, metadata and record links.
-At both stages a staff reviewer must receive the original files and a signed-in client must
-be refused access. At each stage PostgreSQL must
-also reject updates and deletions on a baseline audit event, custody event, issued report
-version and stored report PDF. A result worksheet and one of its original readings must also
-retain their database protections against edits and deletion. For a result revision still in
-draft or submitted for review, PostgreSQL must reject a change to the original observation
-text. For an approved revision, it must reject a change to the review note. Neither revision
-may be deleted. The rehearsal tests these
-protections on the disposable copy.
-
-Since 2026-11-19, the successful rehearsal provides upgrade notes for
-the two commits it tested. Deployers can inspect the migrations, changes to locked package
-versions and recovery instructions for that candidate. A downloadable copy of the summary
-records how many baseline rows matched in each category after the preservation and download
-checks passed. The notes include new or revised
-technical guidance from the candidate changelog, with links to the tested revision. When
-the baseline predates changelog entries, all candidate technical notes are available for
-reference. A deployer can also check the files in a restored database from the command line.
-Every issued report version and every issued or voided invoice must retain its PDF.
-For each invoice, the number and PDF checksum must agree with the single issue event
-recorded for its draft, including after the invoice is voided. The original issue event
-must also give the exact issue time stored on the invoice. The issuing staff member
-must match both the event actor and the issuer recorded in the event. An issue event
-whose target no longer identifies a draft with an issued invoice must fail verification.
-A retained invoice must belong to an issued or voided draft. A voided draft must have
-exactly one void event recording the change from issued to voided, the original invoice
-number and PDF checksum, the person who voided it and the reason. The invoice identity
-recorded before and after the void must preserve its original issuer and issue time. A void event on an
-invoice still marked issued, or one left without its target, must fail verification.
-Each electronic data deliverable (EDD) ZIP must have exactly one export event. Its ZIP
-checksum, report number, version number and report content checksum must agree with
-the event. An export event left behind without its ZIP record must also fail verification.
-For each original and amended report, deployers can verify the frozen content used in
-client exports against both copies of its release checksum, on the issued version and
-in the stored snapshot. The PDF and frozen results must also match the checksums on the
-single release or amendment event for that version. The recorded issuer, report number,
-version, predecessor and PDF byte count must agree. A surviving event whose issued
-version is missing must fail verification. If the frozen report names a laboratory logo,
-its checksum, image type and dimensions must identify the stored image used at issue.
-Reports issued without a logo and reports that predate laboratory profiles remain valid.
-For each subcontract result, its entry event must identify the same
-dispatch, source revision and staff member and record the same PDF size and checksum.
-This applies to original and corrected sources. An entry whose source is missing must
-also fail verification. For staff training evidence, the attachment name and checksum must
-agree with the original training or correction event. The event must identify the record,
-trainee, recording staff member and any record being corrected. An event recording an attachment
-must reveal a missing file even if the training record itself is gone. Training records may
-be created without evidence. For equipment calibration and maintenance attachments, the
-recording or correction entry must identify the equipment, event, kind of work, recording
-staff member and any corrected event. The filename and checksum must match. An audit entry
-that records an attachment must reveal a missing file or equipment event. Staff may still
-record equipment work without a file. For a file attached to a nonconformance note, the
-note ID, nonconformance, staff member and checksum must agree with the single audit entry
-made when the note was added. A surviving entry with a checksum must reveal the loss of
-the attachment or the note. New audit entries for opening a nonconformance or changing
-its status, including returning or reopening it, record the timeline entry ID and any
-attachment checksum alongside the status. A surviving entry recording a file must
-identify the same nonconformance, timeline step, staff member and attachment after restore.
-For older opening and status entries, deployers can compare the file inventory saved with
-the backup. The populated upgrade rehearsal must preserve both an opening
-attachment and a later note attachment on the same nonconformance.
-Stored custody sheets and report, invoice and subcontract PDFs,
-electronic deliverables, laboratory logos, original result import files and attached
-laboratory evidence must match their recorded hashes and any recorded byte counts. The check reports discrepancies by
-record ID and leaves the restored records intact. A standalone check must read every file
-category and its audit history at one point in time, including when staff commit files
-while it runs. The same snapshot must contain every migration the application requires and
-no recorded migration unknown to that version. A mismatch must stop verification before
-the command reports counts or compares inventories. Deployers can save the counts in JSON. The upgrade rehearsal report records how many stored files
-passed the candidate check in each category, including categories with zero files.
-Deployers can save a file inventory alongside a backup and compare it with the restored
-copy. Each category has a count and a digest that identifies the set of file records
-and their contents. This comparison detects a missing record even when every remaining
-file passes its own integrity check. A deployer can supply a saved version 1 inventory
-to the restore check and use its exit status in a recovery script. A comparison must
-identify differences in the restored application’s file categories, including a substitution
-that preserves its file count. A different category set must fail comparison. Recovery
-scripts can request a JSON comparison. It must distinguish a verified match, differences
-between two verified inventories, and a scan that found damaged files. An interrupted
-scan must leave no completed comparison report.
-For a logical backup taken while staff are working,
-a deployer can create a database archive and its verified version 1 file inventory in
-one command. Both must describe the same committed state. The destination must be new,
-and a failed dump or scan must leave no completed pair. A deployer can choose the number
-of parallel dump jobs for a larger database. The default remains a single archive file.
-Parallel jobs produce a directory archive with the same restore checks. The backup also captures counts
-of audit events, custody events, result revisions, report versions, report files and issued
-invoices from that snapshot. For each group except report files it records the greatest
-primary key. On the restored copy a deployer can compare these figures before upgrading.
-Any difference must identify the affected group and fail the comparison.
-With the schema stable during backup, the same command captures the database triggers
-that protect history on application tables.
-A deployer can compare their firing modes and the definitions of the triggers and their
-directly called functions after restoring. The check must name missing, added and changed
-triggers and leave laboratory records untouched.
-For a separately managed dump, the deployer can supply the same exported PostgreSQL
-snapshot to the file, recovery record and history trigger checks. With the schema stable,
-all three produce the same inventory formats as a paired backup. Files and records
-committed later are excluded. Each check must reject an unavailable snapshot before
-it produces an inventory.
-After a restore, deployers can compare all three saved inventories in one command. It
-must read the restored database at a single point in time and report success only after
-stored file verification and all three comparisons pass. A failed comparison must identify
-the reference and preserve the details needed to investigate.
-Publishing the first tagged release and its maintainer-reviewed notes remains on
-the roadmap.
+For the first stable release, CI rehearses the upgrade of a populated synthetic installation from
+`main` on a restored PostgreSQL backup, and a deployer can check a restored database's stored
+files, record counts and history protections against inventories saved with the backup.
+[CONTRIBUTING](../CONTRIBUTING.md#continuous-integration) lists what the rehearsal checks;
+[Operations](operations.md) holds the backup, restore and verification commands and how to read
+the published upgrade notes. Publishing the first tagged release and its maintainer-reviewed
+notes remains on the roadmap.
 
 Instrument-file support uses explicit long/wide CSV/TSV mappings and, from 2026-11-15,
 plain XLSX worksheets. An analyst names the visible worksheet for each upload and previews

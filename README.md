@@ -253,64 +253,21 @@ passwords, existing roles and revoked permissions. `--update-lab` explicitly ren
 for new input and new reports; changing it does not reinterpret stored timestamps or issued reports.
 Keep demo seeding separate from a real laboratory database.
 
-CI backs up a populated synthetic installation from the distribution branch and restores it
-into an empty PostgreSQL database. It checks laboratory history and downloads on the
-restored copy before and after applying the candidate migrations. At both stages, PostgreSQL must
-reject updates and deletions on a baseline audit event, custody event, issued report version
-and stored report PDF. It must also reject changes and deletions on a result worksheet and
-one of the original readings used in its calculation. The rehearsal checks two result revisions:
-PostgreSQL must reject a change to the observation text on an open revision, a change to the
-review note on an approved revision, and deletion of either revision. Receipt checks cover
-orders, samples and containers, including the history of a corrected sample ID and a custody
-transfer. The rehearsal also compares every baseline method version, analyte and test definition.
-An approved result must still use its original definition after the method is retired and the
-replacement version receives a different reporting limit. For quality control (QC),
-the rehearsal checks that a failed observation, its corrective action and the corrected
-observation retain their values and links. For subcontracted work, it checks the external
-laboratory’s original and corrected source PDFs and the transcription cited by each issued
-report version. It also checks that the owning client can download the original electronic
-data deliverable (EDD) ZIP for an issued report after restore and again after migration.
-At both stages, staff must be able to download the original files attached to a synthetic
-equipment event and training record, plus the files attached when a nonconformance was opened
-and when a staff member added a note. The rehearsal also checks that
-a client account is denied access to each attachment.
-Open the successful GitHub Actions `checks` run and read the application
-job summary for the two tested commits, verified record counts, database migrations,
-changes to locked package versions and technical notes added or revised in the candidate
-changelog. To keep a copy, download the upgrade rehearsal artifact from that run.
-The report also lists how many files of each kind passed integrity checks on the migrated
-copy. A zero identifies a category the synthetic database did not exercise. The downloadable
-report links to the candidate’s changelog entries, recovery instructions and acceptance checks.
+CI rehearses each upgrade on a populated synthetic installation. It restores a backup of the
+distribution branch into an empty PostgreSQL database and checks laboratory history and
+downloads on the restored copy before and after applying the candidate migrations
+([what it checks](CONTRIBUTING.md#continuous-integration)). Before deploying a revision, read the
+upgrade notes its `checks` run publishes; see
+[Check the rehearsed upgrade](docs/operations.md#check-the-rehearsed-upgrade).
 
 After restoring a backup, run `python manage.py verify_stored_files` against the restored
-database to check stored documents, attachments and original result import files. The command
-checks the database’s migration history before scanning files. Missing or unknown migrations
-stop the check. Use the application version that created the backup to verify a restore.
-The command checks all categories as of its first database read. Files committed during the scan appear on
-the next run. For each
-issued report version, the command checks the PDF and frozen results against the original
-release or amendment event. If the version names a laboratory logo, the original image must
-still be present with the image type and dimensions recorded at issue, even after the
-laboratory changes its logo. The command also flags an event whose issued version is missing. For issued
-and voided invoices, it checks the PDF, invoice number, issuer and issue time against the original
-issue event. A void must preserve that issue time and issuer, and record who voided the invoice
-and why. A surviving issue or void event can also identify an invoice lost along with its draft.
-For an electronic data deliverable, it checks that the original export event identifies
-the same ZIP and issued report version. For subcontracted tests, it checks each original
-and corrected source PDF against the history of the external result entered by staff.
-For equipment and staff training attachments, it compares the filename and checksum with the
-original recording or correction event. A surviving audit entry can identify a missing file
-even when the restored database has also lost the equipment event or training record. For
-nonconformance notes, the check compares the attachment checksum, note ID, nonconformance
-and staff member with the audit entry made when the note was added. New opening and status entries also
-identify any file attached to that step. For earlier attachments on those steps, use the
-file inventory saved with the backup.
-Add `--format json` to save a machine-readable summary. To detect a file and its record
-disappearing together, save a file inventory with `--format manifest` when you take the backup
-and pass it to `--compare-manifest source-files.json` on the restored database before upgrading.
-Use the application version that produced the inventory. Add `--format json` to save a
-comparison report for a recovery script. It identifies categories with changed counts or
-digests and reports when a file failed verification. Only a match exits successfully.
+database, using the application version that created the backup. It checks stored documents,
+attachments and original result import files against their recorded checksums and audit
+history. To detect a file and its record disappearing together, save a file inventory with
+`--format manifest` when you take the backup and pass it to
+`--compare-manifest source-files.json` on the restored database before upgrading. Add
+`--format json` for a machine-readable report. What each category checks and how to read a
+failure are in [Verify the restore](docs/operations.md#verify-the-restore).
 
 On a backup host with the source application and PostgreSQL 17 client tools installed, run
 `python manage.py backup_with_inventory --output /private/backups/new-directory`.
@@ -359,7 +316,8 @@ Before the first receipt:
 3. Have a project manager create the client and project, then receive the COC and its samples.
    Assign independent review and explicit release authority to the appropriate staff first.
 
-Steps 1 to 3 can also be loaded from spreadsheets under **Setup → Spreadsheet import**: one CSV
+Steps 1 and 2, and the client and project of step 3, can also be loaded from spreadsheets under
+**Setup → Spreadsheet import**: one CSV
 file per record type, previewed row by row and saved all or nothing through the same checks as
 manual entry. The page offers starter files for common EPA, Standard Methods and SW-846 entries,
 read from 40 CFR 136.3, EPA method documents and SW-846 on the date each file states. They are
