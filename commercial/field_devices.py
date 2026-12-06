@@ -17,7 +17,7 @@ from django.utils import timezone
 from core.audit import record_event
 from core.models import AuditEvent
 
-from . import submissions
+from . import field_position, submissions
 from .models import FieldCollectionDelivery, FieldDevice, Submission, SubmissionSample
 from .permissions import INTAKE_ROLES, require_client_user, require_role
 
@@ -287,6 +287,7 @@ def _retry_details(
     collector_name,
     collection_location,
     time_zone,
+    device_position=None,
     sample=None,
 ):
     # A retry describes the original submission revision. The sample may have been edited,
@@ -308,6 +309,10 @@ def _retry_details(
     original = {
         field: event.after[field] for field in attempt.keys() - {"submission_id", "revision"}
     }
+    if device_position is not None:
+        attempt["device_position"] = device_position
+    if "device_position" in event.after:
+        original["device_position"] = event.after["device_position"]
     original_zone = event.after.get("time_zone")
     original_zone_key = historical_zone_key(original_zone) or original_zone
     original.update(
@@ -364,6 +369,8 @@ def _retry_collection(*, delivery, actor, submission, sample, **collection):
             after__time_zone__isnull=True,
             after__contains={key: value for key, value in after.items() if key != "time_zone"},
         )
+    if "device_position" not in after:
+        matching_conflict &= Q(after__device_position__isnull=True)
     # The device lock serializes the existence check and append across repeated conflicts.
     if not AuditEvent.objects.filter(
         matching_conflict,
@@ -415,6 +422,7 @@ def record_collection(
     time_zone=None,
     delivery_clock=None,
     collection_clock_check=None,
+    device_position=None,
 ):
     """Record actual collection details, with a delivery outcome when a key is supplied."""
     actor = _lock_client_actor(actor)
@@ -454,6 +462,10 @@ def record_collection(
         not isinstance(time_zone, str) or time_zone not in collection_time_zones()
     ):
         raise ValidationError({"time_zone": "Choose a valid collection time zone."})
+    try:
+        device_position = field_position.validate_device_position(device_position)
+    except ValidationError as exc:
+        raise ValidationError({field_position.FIELD_NAME: exc}) from exc
     if delivery is not None:
         return _retry_collection(
             delivery=delivery,
@@ -466,6 +478,7 @@ def record_collection(
             collector_name=collector_name,
             collection_location=collection_location,
             time_zone=time_zone,
+            device_position=device_position,
         )
 
     sample.submission = submission
@@ -509,6 +522,10 @@ def record_collection(
     after["time_zone"] = time_zone or timezone.get_default_timezone().key
     if delivery_clock is not None:
         after["delivery_clock"] = delivery_clock
+    if device_position is not None or delivery_id is not None:
+        after["collection_type"] = sample.collection_type
+    if device_position is not None:
+        after["device_position"] = device_position
     if delivery_id is not None:
         if collection_clock_check is not None:
             after["collection_clock_check"] = collection_clock_check
@@ -516,7 +533,6 @@ def record_collection(
             after["plan_revision"] = expected_revision
         after.update(
             delivery_id=str(delivery_id),
-            collection_type=sample.collection_type,
             submission_number=submission.number,
         )
     event = record_event(

@@ -1,0 +1,8 @@
+{% load ui %}
+<dl class="vr-facts" data-field-position-reading hidden>
+  {% fact label="Position method" value="Browser geolocation" %}
+  {% fact label="Latitude (degrees)" %}<span data-field-position-value="latitude"></span>{% endfact %}
+  {% fact label="Longitude (degrees)" %}<span data-field-position-value="longitude"></span>{% endfact %}
+  {% fact label="Accuracy (m)" %}<span data-field-position-value="accuracy_m"></span>{% endfact %}
+  {% fact label="Captured at (UTC)" %}<time data-field-position-value="captured_at"></time>{% endfact %}
+</dl>

@@ -1,4 +1,10 @@
-{% load ui %}{% if event.collection_clock_check %}
+{% load ui %}
+{% if event.device_position %}
+<dl class="vr-facts">
+  {% include "commercial/_field_position.html" with position=event.device_position only %}
+</dl>
+{% endif %}
+{% if event.collection_clock_check %}
 <details>
   <summary>Collection device clock check</summary>
   <dl class="vr-facts">

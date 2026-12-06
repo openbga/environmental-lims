@@ -1,0 +1,7 @@
+{% load ui %}
+{% comment %}Read-only device observation. Context: position from the recorded collection.{% endcomment %}
+{% fact label="Device position" wide=True %}
+  <div>Latitude {{ position.latitude }}° · Longitude {{ position.longitude }}°</div>
+  <div>Reported accuracy {{ position.accuracy_m }} m</div>
+  <div>Captured at (device clock, UTC) <time datetime="{{ position.captured_at }}">{{ position.captured_at }}</time></div>
+{% endfact %}

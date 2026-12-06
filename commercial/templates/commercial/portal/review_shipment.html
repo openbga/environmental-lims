@@ -52,6 +52,7 @@
           {% fact label="Collection type" value=sample.collection_type_label %}
           {% fact label="Collector" value=sample.collector_name empty="Not recorded" %}
           {% fact label="Collection location" value=sample.collection_location empty="Not recorded" %}
+          {% if sample.device_position %}{% include "commercial/_field_position.html" with position=sample.device_position only %}{% endif %}
           {% if sample.collection_started_at %}
             {% fact label="Collection started" %}<time datetime="{{ sample.collection_started_at.iso }}">{{ sample.collection_started_at.display }}</time>{% endfact %}
           {% endif %}

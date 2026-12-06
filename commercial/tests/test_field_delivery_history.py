@@ -8,6 +8,7 @@ from django.utils import timezone
 from commercial import field_devices
 from core.models import AuditEvent
 
+from .test_submission_collection_times import POSITION
 from .test_submissions import add_sample, current, draft, submit
 
 pytestmark = pytest.mark.django_db
@@ -96,6 +97,43 @@ def test_staff_compares_a_refused_retry_after_submission(client, lab, zone_only)
     assert client.get(staff_url).status_code == 403
     portal = client.get(reverse("client_commercial:submission-detail", args=[shipment.pk]))
     assert portal.status_code == 200 and b"North &lt;port&gt;" not in portal.content
+
+
+def test_staff_sees_position_of_record_and_different_refused_retry(client, lab):
+    shipment = draft(lab)
+    sample = add_sample(lab, shipment, collected_at=None)
+    sampler = lab["a"]["user"]
+    device = field_devices.register_device(actor=sampler, browser_id=uuid4(), name="Field tablet")
+    original = {
+        "actor": sampler,
+        "browser_id": device.browser_id,
+        "delivery_id": uuid4(),
+        "submission_id": shipment.pk,
+        "sample_id": sample.pk,
+        "expected_revision": current(shipment),
+        "collected_at": datetime(2020, 11, 1, 6, 5, tzinfo=UTC),
+        "collector_name": sample.collector_name,
+        "collection_location": sample.collection_location,
+        "device_position": POSITION,
+    }
+    assert field_devices.deliver_collection(**original) == "recorded"
+    submit(lab, shipment)
+    assert field_devices.deliver_collection(**original) == "replayed"
+    refused = {**original, "device_position": {**POSITION, "latitude": "-0.230000"}}
+    assert field_devices.deliver_collection(**refused) == "conflict"
+
+    client.force_login(lab["custodian"])
+    url = reverse("commercial:submission-detail", args=[shipment.pk])
+    text = client.get(url).content.decode()
+    collection = text.split("Submission sample collected", 1)[1].split("</li>", 1)[0]
+    assert f"Latitude {POSITION['latitude']}° · Longitude {POSITION['longitude']}°" in collection
+    assert f"Reported accuracy {POSITION['accuracy_m']} m" in collection
+    assert f'datetime="{POSITION["captured_at"]}">{POSITION["captured_at"]}</time>' in collection
+    conflict = text.split("Field collection retry refused", 1)[1].split("</li>", 1)[0]
+    assert "Device latitude (°)" in conflict
+    assert POSITION["latitude"] in conflict and "-0.230000" in conflict
+    assert POSITION["longitude"] not in conflict and "-0.230000" not in collection
+    assert text.count("Submission sample collected") == 1
 
 
 @pytest.mark.parametrize(
@@ -246,6 +284,7 @@ def test_another_shipments_collection_is_visible_only_after_it_is_sent(
         "time_zone": "Pacific/Honolulu",
         "collector_name": "Original crew",
         "collection_location": "Private site",
+        "device_position": POSITION,
     }
     assert field_devices.deliver_collection(**values) == "recorded"
 
@@ -257,6 +296,7 @@ def test_another_shipments_collection_is_visible_only_after_it_is_sent(
         sample_id=sample.pk,
         expected_revision=current(second),
         collection_location="Attempted site",
+        device_position={**POSITION, "latitude": "-0.230000"},
     )
     if declared_zone is None:
         del attempt["time_zone"]
@@ -276,6 +316,7 @@ def test_another_shipments_collection_is_visible_only_after_it_is_sent(
         b"The original collection belongs to a submission unavailable to intake staff." in history
     )
     assert b"Private site" not in history and original_shipment.number.encode() not in history
+    assert POSITION["latitude"].encode() not in history and b"-0.230000" in history
     assert b"Pacific/Honolulu" not in history and attempted_zone.encode() in history
     assert (
         b"Attempted site" in history and b'<th scope="col">Originally recorded</th>' not in history
@@ -283,5 +324,6 @@ def test_another_shipments_collection_is_visible_only_after_it_is_sent(
     submit(lab, original_shipment)
     history = client.get(url).content
     assert b"Private site" in history and original_shipment.number.encode() in history
+    assert POSITION["latitude"].encode() in history and b"-0.230000" in history
     assert b"Pacific/Honolulu" in history and attempted_zone.encode() in history
     assert b"Attempted site" in history and b'<th scope="col">Originally recorded</th>' in history

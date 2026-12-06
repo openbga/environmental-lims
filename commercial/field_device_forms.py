@@ -11,7 +11,7 @@ from django.utils.dateparse import parse_datetime
 
 from receipt.forms import StyledForm
 
-from . import field_collection_clock, field_devices
+from . import field_collection_clock, field_devices, field_position
 from .forms import DATETIME, FilterForm, SubmissionActionForm
 from .models import FieldDevice, SubmissionSample
 
@@ -109,6 +109,7 @@ def _occurrence_label(position, instant, zone):
 class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
     field_scope = forms.CharField(required=False, widget=forms.HiddenInput)
     collection_clock_check = forms.CharField(required=False, widget=forms.HiddenInput)
+    device_position = forms.CharField(required=False, widget=forms.HiddenInput, strip=False)
     delivery_id = forms.UUIDField(
         required=False,
         widget=forms.HiddenInput(
@@ -298,6 +299,12 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
                     },
                 )
         self.order_fields(self.field_order)
+
+    def clean_device_position(self):
+        name = self.add_prefix(field_position.FIELD_NAME)
+        if hasattr(self.data, "getlist") and len(self.data.getlist(name)) > 1:
+            raise forms.ValidationError("Capture the position again or clear it.")
+        return field_position.read_device_position(self.cleaned_data[field_position.FIELD_NAME])
 
     def clean(self):
         data = super().clean()

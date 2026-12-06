@@ -25,6 +25,8 @@ from django.utils.timezone import now
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
+from core.security_headers import DEFAULT_PERMISSIONS_POLICY
+
 from . import field_collection_clock, field_collection_recovery, field_devices, submissions
 from .field_collection_access import (
     RECORDED_HEADER,
@@ -56,6 +58,7 @@ _UTC_MILLISECONDS = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0
 _OFFSET_MINUTES = re.compile(r"-?(?:0|[1-9][0-9]{0,2})")
 _MAX_OFFSET_MINUTES = 14 * 60
 _MILLISECOND = timedelta(milliseconds=1)
+_FIELD_POSITION_POLICY = DEFAULT_PERMISSIONS_POLICY.replace("geolocation=()", "geolocation=(self)")
 
 _DEVICE_SORTS = {
     "name": "name",
@@ -118,6 +121,13 @@ def _registration_required(
     return redirect("field:device")
 
 
+def _allow_position_capture(response, *, enabled=True):
+    # Dialogs load into the top-level page, whose permissions policy applies to the form.
+    if enabled and response.status_code == 200:
+        response["Permissions-Policy"] = _FIELD_POSITION_POLICY
+    return response
+
+
 @never_cache
 @client_required
 @require_http_methods(["GET", "HEAD", "POST"])
@@ -160,7 +170,9 @@ def client_device(request):
             httponly=True,
             samesite="Lax",
         )
-    return response
+    return _allow_position_capture(
+        response, enabled=device is not None and device.revoked_at is None
+    )
 
 
 def _planned_samples(actor):
@@ -195,7 +207,7 @@ def prepare_shipment(request, submission_id):
             status=Submission.Status.DRAFT,
         )
         samples = list(_planned_samples(request.user).filter(submission=shipment))
-    return render(
+    response = render(
         request,
         "commercial/portal/prepare_shipment.html",
         {
@@ -206,6 +218,7 @@ def prepare_shipment(request, submission_id):
             **collection_context(request, device),
         },
     )
+    return _allow_position_capture(response)
 
 
 @never_cache
@@ -254,7 +267,7 @@ def review_shipment(request, submission_id):
             return redirect("client_commercial:submission-detail", pk=submission_id)
         blocker = field_devices.field_shipment_blocker(shipment)
         declaration = submissions.declaration_data(shipment)
-    return render(
+    response = render(
         request,
         "commercial/portal/review_shipment.html",
         {
@@ -265,6 +278,12 @@ def review_shipment(request, submission_id):
             "submit_blocker": blocker,
             "submit_form": SubmissionActionForm(initial={"expected_revision": shipment.revision}),
         },
+    )
+    return _allow_position_capture(
+        response,
+        enabled=any(
+            not sample["collected_at"] and sample["tests"] for sample in declaration["samples"]
+        ),
     )
 
 
@@ -287,7 +306,7 @@ def planned_samples(request):
             .filter(bottle_count__gte=int(number))
         )
 
-    return grid_response(
+    response = grid_response(
         request,
         queryset=_planned_samples(request.user).select_related("submission__project"),
         columns=_PLANNED_SAMPLE_SORTS,
@@ -304,6 +323,7 @@ def planned_samples(request):
         title="Planned samples",
         extra=collection_context(request, device),
     )
+    return _allow_position_capture(response)
 
 
 @never_cache
@@ -520,7 +540,7 @@ def collect_sample(request, submission_id, sample_id):
             request, "This sample was removed from the shipment. Check the original submission."
         )
         return redirect("field:planned-samples")
-    return render(
+    response = render(
         request,
         "commercial/portal/field_collect_sample.html",
         {
@@ -532,6 +552,7 @@ def collect_sample(request, submission_id, sample_id):
             **collection_context(request, device),
         },
     )
+    return _allow_position_capture(response, enabled=bool(plan["tests"]))
 
 
 def _intake_devices():

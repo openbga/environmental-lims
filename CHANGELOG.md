@@ -48,6 +48,14 @@ The same list is shown in the application under What's new.
 
 ### Medium impact
 
+- **Added:** Capture device position at sample collection (2026-12-06, Field work)
+
+  Samplers can attach a device position to a collection, including when working offline. The saved reading includes coordinates, accuracy in metres and the time the device took the reading. Intake staff can trace it in shipment history, and clients and staff can read it on the matching paper custody sheet.
+
+  Technical notes:
+
+  > Field pages that host a registered sampler’s collection form allow same-origin geolocation. The browser asks for location permission when needed. Use a release that supports position readings to send saved positions, submit affected shipments and generate their first paper custody PDFs.
+
 - **Added:** Match planned bottle labels to received containers (2026-12-06, Client submissions)
 
   When receiving an expected sample, staff can type or scan the planned code on each bottle that arrived. The submission history shows the laboratory container label assigned to each matched bottle.

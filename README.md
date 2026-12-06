@@ -93,7 +93,10 @@ records; it does not certify compliance or accreditation.
   server. The check shows how much the round trip could affect the comparison.
   While online, a registered sampler can open Planned samples and record the collector, location
   and local collection time on a sample in their client’s draft. On Record collection they can
-  also check the device clock for that sample while connected. Saving on the device keeps the
+  also capture the device’s position at the site. The optional reading keeps latitude,
+  longitude, accuracy in metres and the device’s reading time with the collection, including
+  when saved offline. Matching readings appear on the shipment review and paper custody sheet.
+  Samplers can check the device clock for that sample while connected. Saving on the device keeps the
   check for later delivery. Once the shipment is submitted, intake staff can see when the
   sampler checked the clock and how far apart the readings were. If the whole range exceeds the
   laboratory’s limit (five minutes by default), the receiver must check the collection time against

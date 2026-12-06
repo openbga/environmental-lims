@@ -60,6 +60,13 @@
               {% if sample.planned_collection_on %}<dt>Planned collection date</dt><dd>{{ sample.planned_collection_on }}</dd>{% endif %}
             {% endif %}
             <dt>Declared location</dt><dd>{{ sample.collection_location }}</dd>
+            {% if sample.device_position %}
+              <dt>Position method</dt><dd>Device position</dd>
+              <dt>Latitude (°)</dt><dd>{{ sample.device_position.latitude }}</dd>
+              <dt>Longitude (°)</dt><dd>{{ sample.device_position.longitude }}</dd>
+              <dt>Reported accuracy (m)</dt><dd>{{ sample.device_position.accuracy_m }}</dd>
+              <dt>Device capture time (UTC)</dt><dd>{{ sample.device_position.captured_at }}</dd>
+            {% endif %}
             <dt>Declared collector</dt><dd>{{ sample.collector_name }}</dd>
           </dl>
           {% if sample.field_notes %}

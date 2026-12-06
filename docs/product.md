@@ -733,7 +733,7 @@ What the platform allows, read 2026-12-01:
 | Safari deletes script-writable storage of a site not used for 7 days of browser use. Home-screen web apps keep their own count and are not meant to lose first-party data | Samplers install the app to the home screen; the app asks for persistent storage and sends records at the first chance | [WebKit, 2020](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/); [WebKit storage policy, Safari 17](https://webkit.org/blog/14403/updates-to-storage-policy/) |
 | Safari and iOS Safari do not support Background Sync | The app sends when it is open and connected and shows what is waiting; no record depends on background sending | [MDN browser compat data](https://raw.githubusercontent.com/mdn/browser-compat-data/main/api/ServiceWorkerRegistration.json) |
 | The Barcode Detection API is available in Chrome for Android but only behind a flag in Safari | Scanning uses the built-in detector where present and a bundled open-source decoder otherwise, with typed entry as the fallback | [MDN browser compat data](https://raw.githubusercontent.com/mdn/browser-compat-data/main/api/BarcodeDetector.json) |
-| Camera and geolocation need a secure context and the person's permission; position accuracy is reported in metres | The field app's pages, and only they, allow camera and geolocation in Permissions-Policy, images from device storage (`blob:`) and the WebAssembly decoder in the content security policy (`core/security_headers.py` denies all of these today) | [MDN getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia); [MDN accuracy](https://developer.mozilla.org/en-US/docs/Web/API/GeolocationCoordinates/accuracy) |
+| Camera and geolocation need a secure context and the person's permission; position accuracy is reported in metres | Field pages that host a registered sampler’s collection form allow same-origin geolocation. Camera capture, local image previews and a WebAssembly decoder remain planned | [MDN getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia); [MDN accuracy](https://developer.mozilla.org/en-US/docs/Web/API/GeolocationCoordinates/accuracy) |
 | `Clear-Site-Data` is supported on current Safari and Chrome for Android | Revoking a device clears its stored data at its next contact; a device that never reconnects keeps what it held | [MDN browser compat data](https://raw.githubusercontent.com/mdn/browser-compat-data/main/http/headers/Clear-Site-Data.json) |
 
 Rules:
@@ -844,8 +844,17 @@ Rules:
   unassigned container codes in advance. The sampler will scan or type a code for each
   container. The server will refuse a code already tied to another container. Planned kits
   (below) will have labels tied to the kit’s expected containers.
-- **Location.** Latitude, longitude and the accuracy the device reports, with collection method
-  "device position". EPA's Latitude/Longitude Data Standard (2006) names collection method and
+- **Location.** As of 2026-12-06, a registered client sampler can request one device position
+  for a sample on its collection form, including a prepared form used offline. The sampler can
+  replace or remove it before recording collection. The named collection location remains required
+  even when the sampler includes coordinates. Saving on the browser keeps the reading for recovery,
+  printing and delivery. The field record preserves the latitude and longitude in WGS84 degrees,
+  the accuracy radius in metres and the time the device acquired the position. A retry with a
+  different reading leaves the first delivery intact. Shipment review, the draft field worksheet
+  and the frozen custody sheet include the reading when the field collection matches the declared
+  location, collection type and times. Intake staff can trace the original reading in shipment
+  history. See the [W3C Geolocation specification](https://www.w3.org/TR/geolocation/#coordinates_interface)
+  (consulted 2026-12-06). EPA's Latitude/Longitude Data Standard (2006) names collection method and
   datum as mandatory for data exchange; it does not bind laboratory field records, and exports
   that need it state the datum the device reports.
 - **Sending the record to the client.** After sending, the server renders the custody record as a

@@ -15,8 +15,17 @@ from .test_submissions import add_sample, current, draft, receipt_data, submit
 
 pytestmark = pytest.mark.django_db
 
+POSITION = {
+    "latitude": "41.123456789012340",
+    "longitude": "-73.123456789012340",
+    "accuracy_m": "4.5700",
+    "captured_at": "2020-11-01T06:05:14.017Z",
+}
 
-def record_collection(lab, sample, *, end, start=None, zone="America/New_York", keyed=True):
+
+def record_collection(
+    lab, sample, *, end, start=None, zone="America/New_York", keyed=True, position=None
+):
     actor = lab["a"]["user"]
     device = field_devices.register_device(actor=actor, browser_id=uuid4(), name="Field tablet")
     field_devices.record_collection(
@@ -31,6 +40,7 @@ def record_collection(lab, sample, *, end, start=None, zone="America/New_York", 
         collection_location=sample.collection_location,
         delivery_id=uuid4() if keyed else None,
         time_zone=zone,
+        device_position=position,
     )
 
 
@@ -41,7 +51,7 @@ def test_site_offsets_are_frozen_per_instant_and_receipt_compares_instants(lab):
     started = datetime.fromisoformat("2020-11-01T05:55:30.123456+00:00")
     ended = datetime.fromisoformat("2020-11-01T06:05:00+00:00")
     portal = add_sample(lab, submission, client_sample_id="PORTAL-01", collected_at=ended)
-    record_collection(lab, composite, start=started, end=ended)
+    record_collection(lab, composite, start=started, end=ended, position=POSITION)
     # The unkeyed event has both times and the zone, but lacks collection_type.
     record_collection(lab, grab, end=ended, zone="Asia/Kathmandu", keyed=False)
 
@@ -56,6 +66,7 @@ def test_site_offsets_are_frozen_per_instant_and_receipt_compares_instants(lab):
     assert len(audit_reads) == 1
     declared = {row["id"]: row for row in submission.snapshots.get().data["samples"]}
     assert declared[composite.pk]["collection_time_zone"] == "America/New_York"
+    assert declared[composite.pk]["device_position"] == POSITION
     assert declared[composite.pk]["collection_started_at"] == {
         "iso": "2020-11-01T01:55:30.123456-04:00",
         "display": "2020-11-01 01:55:30.123456 UTC-04:00",
@@ -65,12 +76,14 @@ def test_site_offsets_are_frozen_per_instant_and_receipt_compares_instants(lab):
         "display": "2020-11-01 01:05 UTC-05:00",
     }
     assert declared[grab.pk]["collection_time_zone"] == "Asia/Kathmandu"
+    assert "device_position" not in declared[grab.pk]
     assert declared[grab.pk]["collection_started_at"] is None
     assert declared[grab.pk]["collected_at"] == {
         "iso": "2020-11-01T11:50:00+05:45",
         "display": "2020-11-01 11:50 UTC+05:45",
     }
     assert "collection_time_zone" not in declared[portal.pk]
+    assert "device_position" not in declared[portal.pk]
     assert declared[portal.pk]["collected_at"]["display"] == "2020-10-31 23:05 PDT"
 
     with timezone.override("America/Chicago"):
@@ -99,7 +112,7 @@ def test_corrected_collection_falls_back_to_lab_zone_and_prior_version_keeps_sit
     submission = draft(lab)
     sample = add_sample(lab, submission, collected_at=None)
     ended = datetime.fromisoformat("2020-11-01T06:05:00+00:00")
-    record_collection(lab, sample, end=ended)
+    record_collection(lab, sample, end=ended, position=POSITION)
     submit(lab, submission)
     prior = submission.snapshots.get()
 
@@ -123,17 +136,46 @@ def test_corrected_collection_falls_back_to_lab_zone_and_prior_version_keeps_sit
 
     corrected = submission.snapshots.get(number=2).data["samples"][0]
     assert "collection_time_zone" not in corrected
+    assert "device_position" not in corrected
     assert corrected["collected_at"]["display"] == "2020-10-31 23:10 PDT"
     first = submission.snapshots.get(number=1).data["samples"][0]
     assert first == prior.data["samples"][0]
     assert first["collection_time_zone"] == "America/New_York"
+    assert first["device_position"] == POSITION
+
+
+def test_location_edit_omits_device_position_without_changing_the_collection_time(lab):
+    submission = draft(lab)
+    sample = add_sample(lab, submission, collected_at=None)
+    ended = datetime.fromisoformat("2020-11-01T06:05:00+00:00")
+    record_collection(lab, sample, end=ended, position=POSITION)
+
+    submissions.save_sample(
+        actor=lab["a"]["user"],
+        submission_id=submission.pk,
+        sample_id=sample.pk,
+        expected_revision=current(submission),
+        tests=[lab["tests"]["lead"]],
+        containers=CONTAINERS,
+        **sample_data(lab, collected_at=ended, collection_location="North port"),
+    )
+    submit(lab, submission)
+
+    declared = submission.snapshots.get().data["samples"][0]
+    assert declared["collection_time_zone"] == "America/New_York"
+    assert declared["collection_location"] == "North port"
+    assert "device_position" not in declared
+    assert (
+        AuditEvent.objects.get(action="submission.sample_collected").after["device_position"]
+        == POSITION
+    )
 
 
 def test_latest_collection_uses_revision_when_audit_timestamps_are_reversed(lab, monkeypatch):
     submission = draft(lab)
     sample = add_sample(lab, submission, collected_at=None)
     ended = datetime.fromisoformat("2020-11-01T06:05:00+00:00")
-    record_collection(lab, sample, end=ended)
+    record_collection(lab, sample, end=ended, position=POSITION)
     earlier = AuditEvent.objects.get(action="submission.sample_collected")
     submissions.save_sample(
         actor=lab["a"]["user"],
@@ -154,6 +196,7 @@ def test_latest_collection_uses_revision_when_audit_timestamps_are_reversed(lab,
     row = submission.snapshots.get().data["samples"][0]
     assert row["collection_time_zone"] == "Asia/Kathmandu"
     assert row["collected_at"]["iso"] == "2020-11-01T11:50:00+05:45"
+    assert "device_position" not in row
 
 
 @pytest.mark.parametrize(
