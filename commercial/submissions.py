@@ -89,7 +89,7 @@ def create_submission(*, actor, token, project, quote=None, **header):
         if existing.client_id != actor.client_id:
             raise PermissionDenied("This submission belongs to another client.")
         return existing
-    _check_project(actor, project)
+    _check_project(actor.client_id, project)
     _check_quote(actor, quote)
     header = {k: v for k, v in header.items() if k in HEADER_FIELDS}
     obj = Submission(
@@ -108,8 +108,8 @@ def create_submission(*, actor, token, project, quote=None, **header):
     return obj
 
 
-def _check_project(actor, project):
-    if project.client_id != actor.client_id:
+def _check_project(client_id, project):
+    if project.client_id != client_id:
         raise PermissionDenied("This project belongs to another client.")
     if not project.is_active or not project.client.is_active:
         raise ValidationError({"project": "This project is inactive; contact the laboratory."})
@@ -125,7 +125,7 @@ def update_submission(*, actor, submission_id, expected_revision, project, quote
     submission = client_submission(actor, submission_id)
     check_revision(submission, expected_revision)
     _editable(submission)
-    _check_project(actor, project)
+    _check_project(actor.client_id, project)
     _check_quote(actor, quote)
     before = _state(submission)
     for name, value in header.items():
@@ -433,15 +433,33 @@ def declaration_data(submission):
     }
 
 
-@transaction.atomic
-def submit_submission(*, actor, submission_id, expected_revision):
-    submission = client_submission(actor, submission_id)
-    if submission.revision != expected_revision:
-        raise ValidationError("This submission changed. Reload it and review it before sending.")
-    if submission.status == Submission.Status.SUBMITTED:
-        return submission  # already sent: a retried request
+def _validate_actual_collection(sample):
+    sample_label = f"Sample {sample.client_sample_id}"
+    if sample.sample_id is not None:
+        raise ValidationError(f"{sample_label} has already been received by the laboratory.")
+    if not sample.collector_name.strip() or not sample.collection_location.strip():
+        raise ValidationError(f"{sample_label} needs the actual collector and collection location.")
+    end, start = sample.collected_at, sample.collection_started_at
+    if end is None or timezone.is_naive(end):
+        raise ValidationError(f"{sample_label} needs an actual collection time with a time zone.")
+    if start is not None and (sample.collection_type == "grab" or timezone.is_naive(start)):
+        raise ValidationError(f"{sample_label} has an invalid collection start time.")
+    try:
+        validate_collection_times(
+            collection_type=sample.collection_type, collection_started_at=start, collected_at=end
+        )
+    except ValidationError as exc:
+        raise ValidationError(
+            f"Check the collection times for sample {sample.client_sample_id}. "
+            + " ".join(exc.messages)
+        ) from exc
+
+
+def _validate_submission_for_sending(submission, *, from_field=False):
+    if from_field and submission.status != Submission.Status.DRAFT:
+        raise ValidationError("Only draft shipments can be sent from the field.")
     _editable(submission)
-    _check_project(actor, submission.project)
+    _check_project(submission.client_id, submission.project)
     if not submission.coc_reference.strip():
         raise ValidationError("Enter the chain of custody reference before submitting.")
     samples = list(submission.samples.prefetch_related("tests__method", "containers"))
@@ -458,14 +476,47 @@ def submit_submission(*, actor, submission_id, expected_revision):
                 f"Sample {sample.client_sample_id} lists a test that is no longer offered. "
                 "Edit the sample and choose current tests."
             )
+        if from_field:
+            _validate_actual_collection(sample)
+
+
+def _submit_locked_submission(*, actor, submission, expected_revision, field_device=None):
+    """Submit after the caller has locked and authorized the shipment and any field device."""
+    if field_device is not None and submission.status != Submission.Status.DRAFT:
+        # Intake can advance the current revision after sending. The latest frozen version
+        # still confirms its original field request until another version supersedes it.
+        latest = submission.snapshots.last()
+        if (
+            latest is not None
+            and latest.submitted_by_id == actor.pk
+            and latest.data.get("draft_revision") == expected_revision
+            and latest.data.get("field_submission", {}).get("field_device_id") == field_device.pk
+        ):
+            return submission
+    if submission.revision != expected_revision:
+        raise ValidationError("This submission changed. Reload it and review it before sending.")
+    if submission.status == Submission.Status.SUBMITTED:
+        if field_device is not None:
+            raise ValidationError("This shipment has already been sent to the laboratory.")
+        return submission  # already sent: a retried portal request
+
+    _validate_submission_for_sending(submission, from_field=field_device is not None)
     number = submission.snapshots.count() + 1
     now = timezone.now()
+    data = declaration_data(submission)
+    field_submission = {}
+    if field_device is not None:
+        field_submission = {
+            "field_device_id": field_device.pk,
+            "field_device_name": field_device.name,
+        }
+        data["field_submission"] = field_submission
     snap = SubmissionSnapshot.objects.create(
         submission=submission,
         number=number,
         submitted_at=now,
         submitted_by=actor,
-        data=declaration_data(submission),
+        data=data,
     )
     before = _state(submission)
     # Revision tracks content, which a submit does not change; a retried request therefore still
@@ -477,9 +528,22 @@ def submit_submission(*, actor, submission_id, expected_revision):
         action="submission.submitted",
         obj=submission,
         before=before,
-        after={**_state(submission), "snapshot": number, "snapshot_id": str(snap.pk)},
+        after={
+            **_state(submission),
+            "snapshot": number,
+            "snapshot_id": str(snap.pk),
+            **field_submission,
+        },
     )
     return submission
+
+
+@transaction.atomic
+def submit_submission(*, actor, submission_id, expected_revision):
+    submission = client_submission(actor, submission_id)
+    return _submit_locked_submission(
+        actor=actor, submission=submission, expected_revision=expected_revision
+    )
 
 
 def _review_target(actor, submission_id, snapshot_number):

@@ -1,0 +1,91 @@
+{% extends "layouts/portal.html" %}
+{% load ui l10n %}
+{% block breadcrumbs %}
+  {% url 'client_commercial:submission-list' as list_url %}{% url 'client_commercial:submission-detail' shipment.pk as detail_url %}
+  {% breadcrumbs section="Submissions" section_url=list_url record=shipment.number record_url=detail_url current=page_title %}
+{% endblock %}
+{% block page_meta %}{% page_meta %}
+  <li>{% status label="Draft" tone="neutral" %} · Revision {{ shipment.revision|unlocalize }}</li>
+  <li class="vr-id">{{ declaration.number }}</li>
+  <li>{{ declaration.project.name }}</li>
+  <li>COC <span class="vr-id">{{ declaration.coc_reference|default:"Not stated" }}</span></li>
+{% endpage_meta %}{% endblock %}
+{% block page_intro %}<p class="vr-page-intro">Check the shipment and sample details before submitting them for laboratory review.</p>{% endblock %}
+{% block page_actions %}
+  {% if submit_blocker %}
+    <button class="btn btn-primary" type="button" disabled aria-describedby="shipment-submit-blocker">Submit to laboratory</button>
+  {% else %}
+    {% url 'field:review-shipment' shipment.pk as submit_url %}
+    {% post_button action=submit_url label="Submit to laboratory" variant="primary" fields=submit_form %}
+  {% endif %}
+{% endblock %}
+{% block content %}
+  {% if submit_blocker %}{% notice tone="warning" label="Submission blocked" blocking=True id="shipment-submit-blocker" %}{{ submit_blocker }}{% endnotice %}{% endif %}
+  {% panel title="Shipment" class="mb-3" %}
+    {% fill actions %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'client_commercial:submission-edit' shipment.pk %}">Edit shipment</a>{% endfill %}
+    <p class="vr-muted">Use the paper custody sheet to document physical handover. The laboratory records receipt when your samples arrive.</p>
+    <dl class="vr-facts">
+      {% fact label="Client" value=declaration.client %}
+      {% fact label="Registered browser" value=browser_name %}
+      {% if declaration.quote %}{% fact label="Quote" value=declaration.quote %}{% endif %}
+      {% fact label="Expected arrival" %}{% if declaration.expected_arrival %}<time datetime="{{ declaration.expected_arrival }}">{{ declaration.expected_arrival }}</time>{% else %}Not stated{% endif %}{% endfact %}
+      {% fact label="Carrier / tracking" value=declaration.carrier empty="Not stated" %}
+      {% fact label="Declared coolers / packages" value=declaration.cooler_count empty="Not stated" %}
+      {% fact label="Declared custody seal numbers" value=declaration.declared_seal_numbers empty="Not stated" class="vr-preserve-space" wide=True %}
+      {% fact label="Contact" %}{{ declaration.contact_name|default:"Not stated" }}{% if declaration.contact_phone %} · {{ declaration.contact_phone }}{% endif %}{% endfact %}
+      {% fact label="Instructions" value=declaration.special_instructions empty="Not stated" class="vr-preserve-space" wide=True %}
+    </dl>
+  {% endpanel %}
+  {% panel title="Samples" count=declaration.samples|length flush=True %}
+    {% for sample in declaration.samples %}
+      {% panel_section rule=forloop.counter0 %}
+        <div class="d-flex align-items-start justify-content-between flex-wrap gap-2">
+          <h3 class="h5 vr-id text-break">{{ sample.client_sample_id }}</h3>
+          <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-sm btn-outline-secondary" href="{% url 'client_commercial:sample-edit' shipment.pk sample.id %}">Edit sample<span class="visually-hidden"> {{ sample.client_sample_id }}</span></a>
+            {% if not sample.collected_at and sample.tests %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'field:collect-sample' shipment.pk sample.id %}">Record collection<span class="visually-hidden"> for {{ sample.client_sample_id }}</span></a>{% endif %}
+          </div>
+        </div>
+        <dl class="vr-facts">
+          {% fact label="Matrix" %}{% matrix_tag matrix=sample.matrix source=sample.source_label %}{% endfact %}
+          {% fact label="Sample type" value=sample.sample_type_label %}
+          {% fact label="Collection type" value=sample.collection_type_label %}
+          {% fact label="Collector" value=sample.collector_name empty="Not recorded" %}
+          {% fact label="Collection location" value=sample.collection_location empty="Not recorded" %}
+          {% if sample.collection_started_at %}
+            {% fact label="Collection started" %}<time datetime="{{ sample.collection_started_at.iso }}">{{ sample.collection_started_at.display }}</time>{% endfact %}
+          {% endif %}
+          {% fact label="Collected" %}
+            {% if sample.collected_at %}<time datetime="{{ sample.collected_at.iso }}">{{ sample.collected_at.display }}</time>
+            {% else %}{% status label="Not collected yet" tone="neutral" plain=True %}{% endif %}
+          {% endfact %}
+          {% if sample.collection_time_zone %}{% fact label="Collection time zone" value=sample.collection_time_zone %}{% endif %}
+          {% if not sample.collected_at and sample.planned_collection_on %}
+            {% fact label="Planned collection" %}<time datetime="{{ sample.planned_collection_on }}">{{ sample.planned_collection_on }}</time>{% endfact %}
+          {% endif %}
+          {% fact label="Requested tests" wide=True %}
+            {% if sample.tests %}<ul class="list-unstyled mb-0">{% for test in sample.tests %}<li>{{ test.label }}</li>{% endfor %}</ul>{% else %}None requested{% endif %}
+          {% endfact %}
+          {% fact label="Declared containers" wide=True %}
+            {% if sample.containers %}
+              <ul class="list-unstyled mb-0">
+                {% for container in sample.containers %}
+                  <li>
+                    {{ container.quantity }} × {{ container.description }} · {{ container.preservation|default:"Preservative not stated" }}
+                    {% if container.bottle_codes %}<div class="vr-muted">Planned bottle codes
+                      {% for code in container.bottle_codes %}<span class="d-inline-block text-break">{{ code }}{% if not forloop.last %},{% endif %}</span> {% endfor %}
+                    </div>{% endif %}
+                  </li>
+                {% endfor %}
+              </ul>
+            {% else %}None declared{% endif %}
+          {% endfact %}
+          {% if sample.field_notes %}{% fact label="Field notes" value=sample.field_notes class="vr-preserve-space" wide=True %}{% endif %}
+        </dl>
+      {% endpanel_section %}
+    {% empty %}
+      {% url 'client_commercial:sample-create' shipment.pk as add_url %}
+      {% empty_state title="No samples yet" body="Add the samples you want to send to the laboratory." action_url=add_url action_label="Add sample" %}
+    {% endfor %}
+  {% endpanel %}
+{% endblock %}

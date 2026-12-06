@@ -10,6 +10,10 @@ The same list is shown in the application under What's new.
 
 ### High impact
 
+- **Added:** Submit a collected shipment from Field work (2026-12-06, Submissions)
+
+  Once every sample has collection details, a registered sampler can reconnect, review the whole draft and send it to the laboratory. Intake staff can see which account and field browser submitted that version.
+
 - **Added:** Confirm the collection time at receipt when the field clock exceeds the lab limit (2026-12-05, Submissions)
 
   When a sample’s device clock check places it outside the laboratory’s limit, receiving staff must check the collection time against the field record. The submission history shows who confirmed the time, the original clock check and the limit used.

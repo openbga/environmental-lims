@@ -14,7 +14,7 @@ Clients can edit draft and returned submissions.
   <li>COC <span class="vr-id">{{ submission.coc_reference }}</span></li>
   {% if submission.quote %}<li>Quote <a class="vr-id" href="{% url 'client_commercial:quote-detail' submission.quote_id %}">{{ submission.quote.number }}</a></li>{% endif %}
 {% endpage_meta %}{% endblock %}
-{% block page_intro %}{% if editable %}<p class="vr-page-intro">Submitting freezes what you entered for the laboratory's review; you can still correct it if the laboratory returns it.</p>{% endif %}{% endblock %}
+{% block page_intro %}{% if editable %}<p class="vr-page-intro">Submitting freezes what you entered for laboratory review, and you can correct it if the laboratory returns it.</p>{% endif %}{% endblock %}
 {% block page_actions %}
 {% if editable %}
 {% if submission.status == "draft" and not snapshots %}<button class="btn btn-outline-danger" type="button" data-bs-toggle="modal" data-bs-target="#discard-dialog">Delete draft</button>{% endif %}
@@ -33,8 +33,17 @@ Clients can edit draft and returned submissions.
 {% elif submission.status == "accepted" %}
 {% notice tone="success" label="Accepted" %}The laboratory accepted this submission and is expecting your samples. Receipt is recorded when they arrive.{% endnotice %}
 {% endif %}
-{% if uncollected %}{% notice tone="info" %}{{ uncollected }} sample{{ uncollected|pluralize }} not collected yet. {% if submission.status == "draft" %}<a href="{% url 'field:prepare-shipment' submission.pk %}">Prepare shipment for offline use</a> on a registered field browser.{% elif not editable %}The laboratory records the actual collection details when the samples arrive.{% endif %} {% if editable %}Find planned bottle labels under Samples.{% else %}Ask the laboratory for planned bottle labels while you prepare.{% endif %}{% endnotice %}{% endif %}
+{% if uncollected %}{% notice tone="info" %}{{ uncollected }} sample{{ uncollected|pluralize }} not collected yet. {% if editable %}Find planned bottle labels under Samples.{% else %}The laboratory records the actual collection details when the samples arrive. Ask the laboratory for planned bottle labels while you prepare.{% endif %}{% endnotice %}{% endif %}
 {% panel title="Shipment" heading_id="shipment-heading" class="mb-3" %}
+  {% fill actions %}
+    {% if submission.status == "draft" and samples %}
+      {% if uncollected %}
+        <a class="btn btn-sm btn-outline-secondary" href="{% url 'field:prepare-shipment' submission.pk %}">Prepare shipment for offline use</a>
+      {% else %}
+        <a class="btn btn-sm btn-outline-secondary" href="{% url 'field:review-shipment' submission.pk %}">Review shipment</a>
+      {% endif %}
+    {% endif %}
+  {% endfill %}
     <dl class="vr-facts">
       {% fact label="Expected arrival" %}{{ submission.expected_arrival|date:"Y-m-d"|default:"Not stated" }}{% endfact %}
       {% fact label="Carrier / tracking" %}{{ submission.carrier|default:"—" }}{% endfact %}

@@ -1,0 +1,43 @@
+{
+  "id": "field-review-shipment",
+  "routes": ["field:review-shipment"],
+  "title": "Review shipment",
+  "purpose": "Review the complete field declaration and submit this draft shipment to the laboratory.",
+  "summary": "Check what the laboratory will receive for every sample on your shipment. A signed-in sampler with an active registration can send the reviewed version while connected.",
+  "tasks": [
+    {"title": "Review and send the shipment", "steps": [
+      "Check the shipment number, project and COC reference. Check each sample’s collector, actual location and collection times against your field notes.",
+      "Compare the requested tests and declared containers with the shipment. For a composite, check both the start and end of collection.",
+      "Select [[Submit to laboratory]]. On the portal submission, find the frozen declaration under Submitted versions."
+    ]},
+    {"title": "Complete a shipment that is not ready", "steps": [
+      "Read the reason on the review page. Reconnect and send any collections still saved only on a field browser.",
+      "Choose [[Edit shipment]], [[Edit sample]] or [[Record collection]] as appropriate. Return to the review and check the new revision before sending."
+    ]}
+  ],
+  "good_to_know": [
+    "The review uses collection details already delivered to the laboratory. Send any observations saved only on a device before reviewing.",
+    "You can submit a draft that another sampler for your client helped complete. The submitted version records the account and field browser that sent the shipment.",
+    "Intake staff accept the declaration separately and record physical receipt when the samples arrive."
+  ],
+  "sections": [
+    {"title": "Identify the declaration", "items": [
+      {"label": "Access / Registered browser", "description": "Open a draft for your client while signed in on an active registered field browser. You need a connection to review and send. The registered browser name will be recorded with your account. If the registration was revoked, contact the laboratory."},
+      {"label": "Shipment, client, project and draft revision", "description": "Match the submission number, client, project and COC reference with your visit paperwork. Every sample belongs to the displayed revision. If anyone changes the draft before sending, reopen the review and check the updated details."},
+      {"label": "Expected arrival / Carrier / tracking / Declared coolers / packages / Declared custody seal numbers", "description": "Compare the planned arrival, carrier reference, package count and declared seals with what is leaving the site. Not stated means the draft has no entry for that detail."},
+      {"label": "Quote / Contact / Instructions", "description": "Check the linked quote when present, the shipment contact and phone, and the instructions for the laboratory. Edit shipment opens the draft header for corrections."}
+    ]},
+    {"title": "Check each sample", "items": [
+      {"label": "Matrix / Sample type / Collection type / Field notes", "description": "Check the material and source, how the sample is designated, and whether it is a grab or composite. Field notes accompany the individual sample."},
+      {"label": "Collector / Collection location / Collection started / Collected / Collection time zone", "description": "Check the sample ID, collector, actual location and collection time. A composite needs both start and end. The declaration retains matching field times in the site time zone. Details entered in the portal can also complete a sample."},
+      {"label": "Not collected yet / Planned collection", "description": "A planned date is a scheduling detail. When a sample still needs an actual collection and has requested tests, Record collection opens its field form. Edit sample opens the draft sample to correct details, tests or bottles."},
+      {"label": "Requested tests / Declared containers", "description": "Each sample needs a requested test and at least one declared container. Match the tests, bottle quantities and preservation with the shipment. Compare each printed bottle code and draft revision with its container group. Resolve missing details before sending."}
+    ]},
+    {"title": "Send to the laboratory", "items": [
+      {"label": "Submission blocked / No samples yet", "description": "Read the reason above the shipment. You need an active client and project, a COC reference and at least one sample. Add sample opens the first sample on an empty shipment. Each test must still be offered for its sample’s matrix. A collection time in the future or a composite ending before its start also needs correction."},
+      {"label": "Submit to laboratory", "description": "Send the complete, reviewed draft once while connected. This freezes a numbered version with the sending account and registered browser. Client editing closes for laboratory review. If confirmation is interrupted, check the portal submission. Retrying the latest version from the same active registration confirms the earlier send, including after staff have acted on that version."},
+      {"label": "Submitted versions", "description": "After submission, open the version’s paper custody sheet from its row on the portal submission. Record physical handovers separately."}
+    ]}
+  ],
+  "sources": ["commercial/templates/commercial/portal/review_shipment.html", "commercial/field_urls.py", "commercial/field_device_views.py", "commercial/field_devices.py", "commercial/submissions.py", "commercial/tests/test_field_shipment_submission.py", "commercial/tests/test_field_shipment_views.py", "e2e/test_field_shipment_submission.py", "commercial/templates/commercial/portal/prepare_shipment.html", "commercial/templates/commercial/portal/submission_detail.html"]
+}

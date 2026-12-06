@@ -1,4 +1,4 @@
-"""Register client browsers, revoke registrations and record field collections."""
+"""Manage browser registrations, record field collections and send field shipments."""
 
 import re
 from collections import defaultdict
@@ -103,6 +103,21 @@ def _lock_client_actor(actor):
     return actor
 
 
+def _lock_active_device(actor, browser_id):
+    try:
+        browser_id = UUID(str(browser_id))
+    except ValueError as exc:
+        raise PermissionDenied("An active field device registration is required.") from exc
+    device = (
+        FieldDevice.objects.select_for_update()
+        .filter(owner=actor, client_id=actor.client_id, browser_id=browser_id)
+        .first()
+    )
+    if device is None or device.revoked_at is not None:
+        raise PermissionDenied("An active field device registration is required.")
+    return device
+
+
 def _device_state(device):
     return {
         "owner": device.owner_id,
@@ -141,6 +156,33 @@ def register_device(*, actor, browser_id, name):
     elif device.name != name:
         raise ValidationError({"name": "This browser is already registered with a different name."})
     return device
+
+
+def field_shipment_blocker(submission):
+    """Check readiness for field sending on a shipment the caller has already authorized."""
+    try:
+        submissions._validate_submission_for_sending(submission, from_field=True)
+    except ValidationError as exc:
+        return " ".join(exc.messages)
+    except PermissionDenied as exc:
+        return str(exc)
+    return None
+
+
+@transaction.atomic
+def submit_field_shipment(*, actor, browser_id, submission_id, expected_revision):
+    """Freeze and send the reviewed draft from the caller's active field registration."""
+    actor = _lock_client_actor(actor)
+    device = _lock_active_device(actor, browser_id)
+    submission = Submission.objects.select_for_update().get(
+        pk=submission_id, client_id=actor.client_id
+    )
+    return submissions._submit_locked_submission(
+        actor=actor,
+        submission=submission,
+        expected_revision=expected_revision,
+        field_device=device,
+    )
 
 
 def _collection_time(field, value):
@@ -376,17 +418,7 @@ def record_collection(
 ):
     """Record actual collection details, with a delivery outcome when a key is supplied."""
     actor = _lock_client_actor(actor)
-    try:
-        browser_id = UUID(str(browser_id))
-    except ValueError as exc:
-        raise PermissionDenied("An active field device registration is required.") from exc
-    device = (
-        FieldDevice.objects.select_for_update()
-        .filter(owner=actor, client_id=actor.client_id, browser_id=browser_id)
-        .first()
-    )
-    if device is None or device.revoked_at is not None:
-        raise PermissionDenied("An active field device registration is required.")
+    device = _lock_active_device(actor, browser_id)
 
     # Use the same parent-first lock order as the portal's save and submit paths.
     submission = Submission.objects.select_for_update().get(

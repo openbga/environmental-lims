@@ -634,7 +634,17 @@ and preservation. A missing preservation entry is shown as unspecified. Recordin
 requires at least one requested test. If it is missing, the sampler can edit the draft sample
 and return to collection. Its intended tests and declared containers stay linked. The
 change history identifies the sampler and device. A changed draft needs a fresh review before
-saving. Sending the declaration to the laboratory remains a separate portal action.
+saving. Sending the completed shipment is a separate action.
+
+As of 2026-12-06, a registered client sampler can review a whole draft while connected and
+send it to the laboratory once every sample has its actual collection time, collector and
+location. A composite also needs its start time. Samplers can submit a draft completed by
+colleagues for the same client and review details entered in the portal. The action uses
+the reviewed draft revision and the usual project, test and container checks. It freezes
+one submitted version with the sending account and registered browser. Intake staff can
+see the version and browser in the submission history. If confirmation is lost, the same active registration can confirm its latest submitted version
+even after staff have accepted or returned it. The portal also continues to support planned submissions
+before collection. Staff acceptance, physical receipt and signed handovers are separate steps.
 If the online form loses confirmation, the sampler can resend the same entry from the same
 registered browser. The original collection and its draft revision are recorded once. A retry
 with different details is refused, including a change of named zone that describes the same

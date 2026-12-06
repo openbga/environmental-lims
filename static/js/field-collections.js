@@ -2274,7 +2274,25 @@
     refresh();
   }
 
+  function updateShipmentReview() {
+    const link = document.querySelector("[data-field-review-url]");
+    const note = document.querySelector("[data-field-review-offline]");
+    if (!link || !note) return;
+    const offline = !navigator.onLine;
+    if (offline) {
+      link.removeAttribute("href");
+      link.setAttribute("aria-describedby", note.id);
+    } else {
+      link.setAttribute("href", link.dataset.fieldReviewUrl);
+      link.removeAttribute("aria-describedby");
+    }
+    link.classList.toggle("disabled", offline);
+    link.setAttribute("aria-disabled", String(offline));
+    note.hidden = !offline;
+  }
+
   function init() {
+    updateShipmentReview();
     document.querySelectorAll("[data-field-preparation]:not([data-field-ready])").forEach((root) => {
       root.dataset.fieldReady = "";
       preparation(root);
@@ -2357,6 +2375,7 @@
   }
 
   function refresh(verify = false) {
+    updateShipmentReview();
     refreshForms(verify);
     document.querySelectorAll("[data-field-recovery]").forEach((root) => {
       root.dispatchEvent(new Event("vr:field-refresh"));
