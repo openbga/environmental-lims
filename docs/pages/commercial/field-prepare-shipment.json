@@ -1,0 +1,47 @@
+{
+  "id": "field-prepare-shipment",
+  "routes": ["field:prepare-shipment"],
+  "title": "Prepare shipment for offline use",
+  "purpose": "Prepare the uncollected samples on one draft shipment before a field visit.",
+  "summary": "Load collection forms for a whole draft shipment while you have a connection. Check which samples are ready and keep this page open to record observations at the site.",
+  "tasks": [
+    {"title": "Prepare the shipment before leaving coverage", "steps": [
+      "Open the draft in the client portal and choose [[Prepare shipment for offline use]]. If prompted, register the browser at [[Field device]], then return to the draft.",
+      "Check the submission number, project, COC reference and draft revision. Select [[Prepare shipment for offline use]] to load the forms.",
+      "Check for [[Ready offline]] beside each sample you plan to collect. Keep the page open in this tab."
+    ]},
+    {"title": "Collect a prepared sample in the field", "steps": [
+      "Under [[Uncollected samples]], select the sample ID and check its collection plan.",
+      "Enter the observations and choose [[Save on this device]]. Wait for confirmation before closing the form. You can reopen another ready sample from this page."
+    ]},
+    {"title": "Finish an interrupted preparation", "steps": [
+      "Check the ready count and the individual rows. Reconnect and select [[Prepare shipment for offline use]] again for the remaining eligible samples.",
+      "If the draft changed, reload the page while connected, review its current revision and prepare it again."
+    ]}
+  ],
+  "good_to_know": [
+    "A sample marked [[No tests requested]] needs a test on the draft before you can prepare it.",
+    "Reloading or leaving this page clears prepared forms. Observations you explicitly saved on the device remain available.",
+    "Preparing the shipment leaves its draft, collection history and laboratory receipt unchanged."
+  ],
+  "sections": [
+    {"title": "Identify the shipment", "items": [
+      {"label": "Access", "description": "Sign in with a client account and an active field registration in this browser. You can prepare a colleague’s draft from the same client. The shipment must still be a draft. The submission number in the breadcrumb opens its portal detail."},
+      {"label": "Submission / Draft revision / Project / COC", "description": "Check the shipment number and its client chain of custody reference against the visit paperwork. Preparation loads the displayed revision. If a form comes from a different revision, reload while online and check the revised shipment."},
+      {"label": "Uncollected samples", "description": "All samples on this draft still awaiting collection and laboratory receipt appear together. The heading counts these samples, including rows without requested tests. An empty list means there are no outstanding samples to prepare."},
+      {"label": "Sample ID / Collection location / Planned collection", "description": "Select a sample ID to see its collection form. Check the planned location and date to identify the site. A dash means that detail was left blank. Record the actual location and time on the form."}
+    ]},
+    {"title": "Prepare and open forms", "items": [
+      {"label": "Prepare shipment for offline use", "description": "While connected, load the collection forms for all eligible samples on the draft. Each one must have a requested test. JavaScript and the laboratory’s offline saving period must be available. You can still open a sample online to review its plan."},
+      {"label": "Ready offline", "description": "The count shows how many eligible samples have loaded. Each ready row opens from this tab during the offline period. If the connection fails, check which rows are ready and retry the rest online. Closing or reloading this page ends preparation."},
+      {"label": "No tests requested", "description": "Open the sample online to review its plan and add a test on the draft. Return to the current shipment and prepare it again."},
+      {"label": "Expired or revoked registration", "description": "If the offline period has expired, reconnect and sign in again. If staff revoked this registration, contact the laboratory. The browser clears locally held entries for a registration when it learns it was revoked."}
+    ]},
+    {"title": "Saved collections", "items": [
+      {"label": "Saved collections / View saved details", "description": "This panel covers entries saved under this browser registration, including other shipments. Reconnect to check whether the laboratory received an entry. Open available entries to finish or send them. If a plan changed, compare the saved details with the current record."},
+      {"label": "Print saved collection", "description": "While connected, print the saved observations, original plan and handover page when the shipment still belongs to your client and delivery remains unconfirmed. The printout preserves the local copy."},
+      {"label": "Discard saved collection / Keep saved collection / Discard", "description": "While connected, review the sample identity before confirming Discard to remove the local entry. Keep saved collection cancels. Discarding a local copy leaves previously delivered collection records in the laboratory."}
+    ]}
+  ],
+  "sources": ["commercial/field_urls.py", "commercial/field_devices.py", "commercial/field_device_views.py", "commercial/field_collection_access.py", "commercial/field_collection_recovery.py", "commercial/templates/commercial/portal/submission_detail.html", "commercial/templates/commercial/portal/prepare_shipment.html", "commercial/templates/commercial/portal/_field_preparation.html", "commercial/templates/commercial/portal/_field_saved_collections.html", "commercial/templates/commercial/portal/field_collect_sample.html", "static/js/field-collections.js", "commercial/tests/test_field_device_views.py", "e2e/test_prepared_field_samples.py"]
+}

@@ -406,6 +406,7 @@ PORTAL_NAV = (
             "client_commercial:sample-edit",
             "field:device",
             "field:planned-samples",
+            "field:prepare-shipment",
             "field:collect-sample",
         ),
     ),

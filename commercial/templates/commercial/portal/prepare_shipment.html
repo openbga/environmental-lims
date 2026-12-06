@@ -1,0 +1,39 @@
+{% extends "layouts/portal.html" %}
+{% load ui l10n %}
+{% block breadcrumbs %}
+{% url 'client_commercial:submission-list' as list_url %}{% url 'client_commercial:submission-detail' shipment.pk as detail_url %}
+{% breadcrumbs section="Submissions" section_url=list_url record=shipment.number record_url=detail_url current=page_title %}
+{% endblock %}
+{% block page_meta %}{% page_meta %}
+  <li>{{ shipment.number }} · Draft revision {{ shipment.revision|unlocalize }}</li>
+  <li>{{ shipment.project.name }}</li>
+  <li>COC {{ shipment.coc_reference }}</li>
+{% endpage_meta %}{% endblock %}
+{% block page_intro %}<p class="vr-page-intro">Prepare the samples while connected. Keep this tab open to record collection offline. Closing or reloading it means preparing the samples again online.</p>{% endblock %}
+{% block content %}
+{% include "commercial/portal/_field_saved_collections.html" with field_scope=field_scope field_collection_check_url=field_collection_check_url csrf_token=csrf_token panel_class="mb-3" only %}
+{% panel title="Uncollected samples" heading_id="shipment-samples-heading" count=samples|length table=True %}
+  {% if samples %}
+  <noscript>{% notice tone="info" %}Enable JavaScript to prepare samples for offline use. You can open a sample to record collection while connected.{% endnotice %}</noscript>
+  {% include "commercial/portal/_field_preparation.html" with shipment=shipment field_server_now=field_server_now field_verified_at=field_verified_at field_offline_until=field_offline_until only %}
+  {% endif %}
+  {% list_results items=samples noun="uncollected samples" empty_title="No samples awaiting collection" empty_body="This draft has no uncollected samples to prepare." %}
+  <div class="vr-table-wrap">
+    <table class="table table-hover vr-table" aria-labelledby="shipment-samples-heading">
+      <thead><tr><th scope="col">Sample ID</th><th scope="col">Collection location</th><th scope="col">Planned collection</th></tr></thead>
+      <tbody>
+        {% for sample in samples %}
+        <tr data-field-plan data-submission-id="{{ shipment.pk|unlocalize }}" data-sample-id="{{ sample.pk|unlocalize }}">
+          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'field:collect-sample' shipment.pk sample.pk %}">{{ sample.client_sample_id }}</a>
+            {% if sample.has_requested_tests %}<span class="vr-form-note" data-field-plan-ready hidden>Ready offline</span>{% else %}<span class="vr-form-note">No tests requested</span>{% endif %}
+          </th>
+          <td>{{ sample.collection_location|default:"—" }}</td>
+          <td>{% if sample.planned_collection_on %}<time datetime="{{ sample.planned_collection_on|date:'Y-m-d' }}">{{ sample.planned_collection_on|date:"Y-m-d" }}</time>{% else %}—{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endlist_results %}
+{% endpanel %}
+{% endblock %}

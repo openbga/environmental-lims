@@ -11,7 +11,8 @@
       "title": "Declare the samples",
       "steps": [
         "Select [[Add sample]] and enter its collection details, intended tests and containers.",
-        "Repeat for each sample. Use [[Edit]] to change the shipment or project details."
+        "Repeat for each sample. Use [[Edit]] to change the shipment or project details.",
+        "For field collection, open [[Prepare shipment for offline use]] while connected. On a registered browser you can prepare every draft sample that still needs collection and has a requested test."
       ]
     },
     {
@@ -90,7 +91,7 @@
         },
         {
           "label": "Not collected yet",
-          "description": "Count of samples without actual collection time. On a draft, Field device opens browser registration and access to Planned samples. Use Download planned bottle labels while the shipment is editable. After submission, ask the laboratory for planned labels. Staff confirm collection details at receipt."
+          "description": "Count of samples without actual collection time. On a draft, Prepare shipment for offline use opens the list for this shipment. Register at Field device first if prompted, then return to the draft. Use Download planned bottle labels while the shipment is editable. After submission, ask the laboratory for planned labels. Staff confirm collection details at receipt."
         }
       ]
     },
@@ -231,6 +232,8 @@
   "sources": [
     "commercial/portal_urls.py",
     "commercial/portal_views.py",
+    "commercial/field_device_views.py",
+    "e2e/test_prepared_field_samples.py",
     "commercial/models.py",
     "commercial/forms.py",
     "commercial/permissions.py",

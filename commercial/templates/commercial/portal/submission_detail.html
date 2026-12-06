@@ -33,7 +33,7 @@ Clients can edit draft and returned submissions.
 {% elif submission.status == "accepted" %}
 {% notice tone="success" label="Accepted" %}The laboratory accepted this submission and is expecting your samples. Receipt is recorded when they arrive.{% endnotice %}
 {% endif %}
-{% if uncollected %}{% notice tone="info" %}{{ uncollected }} sample{{ uncollected|pluralize }} not collected yet. {% if submission.status == "draft" %}Open <a href="{% url 'field:device' %}">Field device</a> to record collection on a registered browser.{% elif not editable %}The laboratory records the actual collection details when the samples arrive.{% endif %} {% if editable %}Find planned bottle labels under Samples.{% else %}Ask the laboratory for planned bottle labels while you prepare.{% endif %}{% endnotice %}{% endif %}
+{% if uncollected %}{% notice tone="info" %}{{ uncollected }} sample{{ uncollected|pluralize }} not collected yet. {% if submission.status == "draft" %}<a href="{% url 'field:prepare-shipment' submission.pk %}">Prepare shipment for offline use</a> on a registered field browser.{% elif not editable %}The laboratory records the actual collection details when the samples arrive.{% endif %} {% if editable %}Find planned bottle labels under Samples.{% else %}Ask the laboratory for planned bottle labels while you prepare.{% endif %}{% endnotice %}{% endif %}
 {% panel title="Shipment" heading_id="shipment-heading" class="mb-3" %}
     <dl class="vr-facts">
       {% fact label="Expected arrival" %}{{ submission.expected_arrival|date:"Y-m-d"|default:"Not stated" }}{% endfact %}

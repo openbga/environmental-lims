@@ -38,10 +38,11 @@
   const CLOCK_CHECKING = "Checking the device clock…";
   const CLOCK_UNSUPPORTED = "This browser cannot check the device clock.";
   const PREPARATION_EXPIRED = "Offline access has expired. Sign in again and prepare the samples again.";
-  const PREPARATION_UNVERIFIED = "This browser registration could not be verified. Sign in again and reload Planned samples.";
+  const PREPARATION_UNVERIFIED = "This browser registration could not be verified. Sign in again and reload this page.";
   const PREPARATION_REVOKED = "This browser registration was revoked. Contact the laboratory.";
   const PREPARATION_STALE = "The prepared collection plan changed. Reconnect and reopen the sample to see the current plan.";
   const PREPARATION_MISSING = "This sample was not prepared for offline use. Reconnect to open it.";
+  const SHIPMENT_CHANGED = "The shipment changed. Reload this page while connected to prepare the current draft.";
   const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
   const DAY = 24 * 60 * 60 * 1000;
   const forms = new WeakMap();
@@ -309,10 +310,12 @@
     const recovery = document.querySelector("[data-field-recovery]");
     const csrf = recovery.querySelector("[name=csrfmiddlewaretoken]").value;
     const scope = recovery.dataset.scope;
+    const shipmentRevision = root.dataset.fieldShipmentRevision;
+    const plannedPath = root.dataset.fieldPlannedUrl || location.pathname;
     const filters = panel.querySelector("form[role=search]");
-    const bottle = filters.elements.namedItem("bottle_code");
-    const apply = filters.querySelector("button[type=submit]");
-    const applyLabel = apply.textContent;
+    const bottle = filters?.elements.namedItem("bottle_code");
+    const apply = filters?.querySelector("button[type=submit]");
+    const applyLabel = apply?.textContent;
     const select = panel.querySelector("[data-vr-select-all=field_samples]");
     const button = root.querySelector("[data-field-prepare]");
     const status = root.querySelector("[data-field-preparation-status]");
@@ -324,6 +327,7 @@
       }];
     }));
     const available = new Map();
+    const eligible = Array.from(items.values()).filter((item) => item.ready);
     const offlineUntil = Number(root.dataset.offlineUntil);
     const started = performance.now();
     const wallStart = Date.now();
@@ -341,7 +345,7 @@
     const now = () => serverBase + elapsed();
     const sameWindow = (verifiedAt, until) =>
       String(verifiedAt) === root.dataset.verifiedAt && Number(until) === offlineUntil;
-    const selected = () => Array.from(items.values()).filter(({ box }) => box?.checked);
+    const selected = () => eligible.filter((item) => shipmentRevision ? !available.has(item) : item.box?.checked);
     const refreshActive = (state) => {
       if (active?.form.isConnected) {
         forms.get(active.form)?.preparedOnline(state);
@@ -355,10 +359,12 @@
       const checked = selected().length;
       const offline = !navigator.onLine;
       const canSelect = !blocked && !pending && !offline;
-      filters.elements.namedItem("q").disabled = offline;
-      apply.textContent = offline ? "Open prepared sample" : applyLabel;
-      apply.disabled = offline && Boolean(blocked || pending || !count);
-      bottle.disabled = apply.disabled;
+      if (filters) {
+        filters.elements.namedItem("q").disabled = offline;
+        apply.textContent = offline ? "Open prepared sample" : applyLabel;
+        apply.disabled = offline && Boolean(blocked || pending || !count);
+        bottle.disabled = apply.disabled;
+      }
       if (select) {
         select.disabled = !canSelect || !Array.from(items.values()).some(({ box }) => box);
       }
@@ -368,15 +374,24 @@
       for (const item of items.values()) {
         if (item.box) {
           item.box.disabled = !canSelect;
+        }
+        if (item.ready) {
           item.ready.hidden = !available.has(item);
         }
       }
-      const ready = count ? `${count} ${count === 1 ? "sample" : "samples"} ready offline.` : "";
-      const offlineHint = count ? "Enter a planned bottle code to open a prepared sample." :
-        "Reconnect to prepare samples before looking up a bottle offline.";
-      const hint = offline ? bottleMessage || offlineHint :
-        result || (count ? "" : "Select samples before disconnecting. Keep this tab open.");
-      const text = blocked || pending || [ready, offline && result, hint].filter(Boolean).join(" ");
+      let text;
+      if (shipmentRevision) {
+        const countText = `${count} of ${eligible.length} eligible ${eligible.length === 1 ? "sample" : "samples"} ready offline.`;
+        text = [countText, result].filter(Boolean).join(" ");
+      } else {
+        const ready = count ? `${count} ${count === 1 ? "sample" : "samples"} ready offline.` : "";
+        const offlineHint = count ? "Enter a planned bottle code to open a prepared sample." :
+          "Reconnect to prepare samples before looking up a bottle offline.";
+        const hint = offline ? bottleMessage || offlineHint :
+          result || (count ? "" : "Select samples before disconnecting. Keep this tab open.");
+        text = [ready, offline && result, hint].filter(Boolean).join(" ");
+      }
+      text = blocked || pending || text;
       if (status.textContent !== text) {
         status.textContent = text;
       }
@@ -422,6 +437,14 @@
       block(state === REVOKED ? PREPARATION_REVOKED : PREPARATION_UNVERIFIED);
     }
 
+    function unavailable(item) {
+      if (shipmentRevision) {
+        block(SHIPMENT_CHANGED);
+      } else {
+        remove(item);
+      }
+    }
+
     function finishRequest() {
       pending = "";
       if (recheck) {
@@ -443,12 +466,14 @@
       }
       const destination = response.headers.get("HX-Redirect");
       if (response.type === "opaqueredirect" || response.status === 401 || response.status === 403 ||
-          destination && new URL(destination, location.href).pathname !== location.pathname) {
+          destination && new URL(destination, location.href).pathname !== plannedPath) {
         await denyAccess(scope, response.headers.get("X-Field-Collection-State"));
         return false;
       }
       if (response.status !== 200) {
-        if (response.status < 500) {
+        if (response.status === 404 || destination) {
+          unavailable(item);
+        } else if (response.status < 500) {
           remove(item);
         }
         return false;
@@ -463,7 +488,7 @@
       if (!form || new URL(page.dataset.vrFormUrl, location.href).href !== item.link.href ||
           collection.dataset.bound !== "false" || collection.dataset.submissionId !== item.submissionId ||
           collection.dataset.sampleId !== item.sampleId) {
-        remove(item);
+        unavailable(item);
         return false;
       }
       if (collection.dataset.scope !== scope || form.elements.namedItem("field_scope")?.value !== scope ||
@@ -471,16 +496,21 @@
         accessFailure(UNVERIFIED);
         return false;
       }
+      if (shipmentRevision && collection.dataset.revision !== shipmentRevision) {
+        block(SHIPMENT_CHANGED, true);
+        return false;
+      }
       watchExpiry(collection.dataset.serverNow);
       const delivery = form.elements.namedItem("delivery_id")?.value;
       if (blocked || !UUID.test(delivery) || !/^[1-9]\d*$/.test(collection.dataset.revision)) {
         return false;
       }
-      // Keep the detached form only in this document. Reuse the list page's CSRF token on open.
+      // Keep markup in memory instead of a document tree and a time-zone option node per zone
+      // for every prepared sample. Reuse this page's CSRF token when opening it.
       form.elements.namedItem("csrfmiddlewaretoken").removeAttribute("value");
       const containers = JSON.parse(collection.dataset.savedPlan || "{}").containers || [];
       available.set(item, {
-        page,
+        html: page.outerHTML,
         bottleCodes: new Set(containers.flatMap((container) => container.bottle_codes || [])),
         entry: { submission_id: item.submissionId, sample_id: item.sampleId,
           expected_revision: collection.dataset.revision, delivery_id: delivery },
@@ -535,6 +565,9 @@
               if (!plan?.owned) {
                 remove(item);
               }
+            } else if (shipmentRevision && plan?.state !== "open") {
+              block(SHIPMENT_CHANGED, plan?.owned);
+              return;
             } else if (plan?.state !== "open") {
               remove(item, PREPARATION_STALE, plan?.owned);
               result = "Some prepared samples changed. Reopen them online to see the current plans.";
@@ -552,7 +585,7 @@
       }
     }
 
-    filters.addEventListener("submit", (event) => {
+    filters?.addEventListener("submit", (event) => {
       if (navigator.onLine) return;
       event.preventDefault();
       watchExpiry();
@@ -588,7 +621,7 @@
       }
       const batch = selected();
       const run = generation;
-      pending = "Preparing selected samples…";
+      pending = shipmentRevision ? "Preparing shipment samples…" : "Preparing selected samples…";
       result = "";
       render();
       let failed = 0;
@@ -600,7 +633,8 @@
       } finally {
         if (run === generation) {
           if (failed || !navigator.onLine) {
-            result = "Some selected samples could not be prepared. Reconnect or check their collection plans and try again.";
+            result = shipmentRevision ? "Reconnect and prepare the shipment again to retry the remaining samples." :
+              "Some selected samples could not be prepared. Reconnect or check their collection plans and try again.";
           }
           finishRequest();
         }
@@ -636,7 +670,9 @@
         fail(blocked || pending || (guard === null ? STORAGE_UNAVAILABLE : PREPARATION_STALE));
         return;
       }
-      const page = document.importNode(record.page, true);
+      const template = document.createElement("template");
+      template.innerHTML = record.html;
+      const page = document.importNode(template.content.firstElementChild, true);
       const collection = page.querySelector("[data-field-collection]");
       collection.dataset.fieldPrepared = "";
       collection.dataset.serverNow = String(now());
@@ -654,7 +690,7 @@
     document.addEventListener("htmx:configRequest", (event) => {
       const detail = event.detail;
       const item = requestedItem(detail, detail.path);
-      if (item && available.has(item)) {
+      if (item && (shipmentRevision || available.has(item))) {
         detail.headers[SCOPE_HEADER] = scope;
         detail.timeout = CONNECTION_TIMEOUT;
       }
@@ -662,15 +698,15 @@
     document.addEventListener("htmx:beforeOnLoad", (event) => {
       const { xhr, pathInfo } = event.detail;
       const item = requestedItem(event.detail, pathInfo?.requestPath);
-      if (!item || !available.has(item)) {
+      if (!item || !shipmentRevision && !available.has(item)) {
         return;
       }
       const destination = xhr.getResponseHeader("HX-Redirect");
       if (xhr.status === 401 || xhr.status === 403 ||
-          destination && new URL(destination, location.href).pathname !== location.pathname) {
+          destination && new URL(destination, location.href).pathname !== plannedPath) {
         denyAccess(scope, xhr.getResponseHeader("X-Field-Collection-State"));
       } else if (xhr.status === 404 || destination) {
-        remove(item);
+        unavailable(item);
         render();
       }
     });
@@ -683,12 +719,14 @@
       }
       const item = page && items.get(new URL(page.dataset.vrFormUrl, location.href).href);
       const existing = available.get(item);
-      if (!existing) {
+      if (!item || !existing && !shipmentRevision) {
         return;
       }
       if (collection && (collection.dataset.scope !== scope || !sameWindow(collection.dataset.verifiedAt, collection.dataset.offlineUntil))) {
         accessFailure(UNVERIFIED);
-      } else if (collection?.dataset.revision !== existing.entry.expected_revision) {
+      } else if (shipmentRevision && (collection || item.ready) && collection?.dataset.revision !== shipmentRevision) {
+        block(SHIPMENT_CHANGED, Boolean(collection));
+      } else if (existing && collection?.dataset.revision !== existing.entry.expected_revision) {
         remove(item);
         render();
       }
