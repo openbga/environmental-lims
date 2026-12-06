@@ -160,6 +160,47 @@ def client_device(request):
     return response
 
 
+def _planned_samples(actor):
+    return field_devices.collection_candidates(actor).annotate(
+        has_requested_tests=Exists(
+            SubmissionSample.tests.through.objects.filter(submissionsample_id=OuterRef("pk"))
+        )
+    )
+
+
+@never_cache
+@client_required
+@require_safe
+def prepare_shipment(request, submission_id):
+    device = _current_device(request)
+    if device is None or device.revoked_at is not None:
+        return _registration_required(request)
+
+    # Read the membership and revision together under the same lock draft edits acquire.
+    with transaction.atomic():
+        shipment = get_object_or_404(
+            Submission.objects.select_related("project").select_for_update(
+                of=("self",), no_key=True
+            ),
+            pk=submission_id,
+            client_id=request.user.client_id,
+            client__users=request.user,
+            client__users__is_active=True,
+            status=Submission.Status.DRAFT,
+        )
+        samples = list(_planned_samples(request.user).filter(submission=shipment))
+    return render(
+        request,
+        "commercial/portal/prepare_shipment.html",
+        {
+            "page_title": "Prepare shipment for offline use",
+            "shipment": shipment,
+            "samples": samples,
+            **collection_context(request, device),
+        },
+    )
+
+
 @never_cache
 @client_required
 @require_safe
@@ -181,13 +222,7 @@ def planned_samples(request):
 
     return grid_response(
         request,
-        queryset=field_devices.collection_candidates(request.user)
-        .select_related("submission__project")
-        .annotate(
-            has_requested_tests=Exists(
-                SubmissionSample.tests.through.objects.filter(submissionsample_id=OuterRef("pk"))
-            )
-        ),
+        queryset=_planned_samples(request.user).select_related("submission__project"),
         columns=_PLANNED_SAMPLE_SORTS,
         default_sort="planned",
         form_class=FieldPlannedSampleFilter,

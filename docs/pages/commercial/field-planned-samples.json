@@ -22,6 +22,7 @@
     ]},
     {"title": "Check the plan for a shipment", "steps": [
       "Select its number under [[Submission]] to open the shipment. Select a sample ID there to see its intended tests and declared containers.",
+      "To prepare one draft in full, select [[Prepare shipment for offline use]] on its submission page.",
       "If the list is empty, open [[Submissions]] to check whether the sample is on a draft and still needs a collection time."
     ]},
     {"title": "Return to a locally saved entry", "steps": [

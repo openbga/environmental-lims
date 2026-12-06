@@ -993,6 +993,74 @@ def test_registered_browser_lists_and_searches_only_its_clients_planned_samples(
     assert b"These filters cannot be applied" in response.content
 
 
+def test_prepare_shipment_lists_the_complete_uncollected_draft_at_one_revision(
+    client, lab, django_assert_max_num_queries
+):
+    draft = _submission(lab["a"], "SUB-001", "COC-001", revision=6)
+    eligible = [_sample(draft, f"Creek-{index:02}") for index in range(26)]
+    for sample in eligible:
+        sample.tests.add(lab["tests"]["lead"])
+    incomplete = _sample(draft, "Missing requested tests")
+    collected = _sample(draft, "Already sampled", collected_at=datetime(2025, 1, 6, tzinfo=UTC))
+    other = _sample(_submission(lab["a"], "SUB-002", "COC-002"), "Other draft")
+    teammate = make_user("teammate", client=lab["a"]["client"])
+    device = _register_browser(client, teammate)
+
+    path = reverse("field:prepare-shipment", args=[draft.pk])
+    detail = reverse("client_commercial:submission-detail", args=[draft.pk])
+    assert f'href="{path}"'.encode() in client.get(detail).content
+    # The shipment manifest is complete even if the URL carries general-list filters.
+    with django_assert_max_num_queries(20):
+        response = client.get(path, {"q": "Creek-01", "page": 2, "per_page": 25})
+    assert response.status_code == 200 and "no-store" in response["Cache-Control"]
+    assert response.context["shipment"] == draft
+    assert response.context["field_scope"] == field_device_views.collection_scope(device)
+    assert response.context["samples"] == [*eligible, incomplete]
+    assert b'data-field-shipment-revision="6"' in response.content
+    assert response.content.count(b"data-field-plan-ready") == len(eligible)
+    assert _collection_form_path(eligible[-1]).encode() in response.content
+    assert b"No tests requested" in response.content
+    for excluded in (collected, other):
+        assert _collection_form_path(excluded).encode() not in response.content
+
+    empty = _submission(lab["a"], "SUB-003", "COC-003")
+    path = reverse("field:prepare-shipment", args=[empty.pk])
+    response = client.get(path)
+    assert b"No samples awaiting collection" in response.content
+    assert b"data-field-prepare" not in response.content
+    detail = reverse("client_commercial:submission-detail", args=[empty.pk])
+    assert f'href="{path}"'.encode() not in client.get(detail).content
+
+
+def test_prepare_shipment_requires_own_draft_and_active_registration(client, lab):
+    draft = _submission(lab["a"], "SUB-002", "COC-002")
+    _sample(draft, "Draft sample")
+    path = reverse("field:prepare-shipment", args=[draft.pk])
+    assert client.get(path).status_code == 302
+    client.force_login(lab["custodian"])
+    assert client.get(path).status_code == 403
+    client.force_login(lab["a"]["user"])
+    assert client.get(path)["Location"] == reverse("field:device")
+    _register_browser(client, lab["b"]["user"])
+    assert client.get(path).status_code == 404
+    device = _register_browser(client, lab["a"]["user"])
+    assert client.post(path).status_code == 405
+
+    for status in (
+        Submission.Status.RETURNED,
+        Submission.Status.SUBMITTED,
+        Submission.Status.ACCEPTED,
+    ):
+        Submission.objects.filter(pk=draft.pk).update(status=status)
+        assert client.get(path).status_code == 404
+        detail = reverse("client_commercial:submission-detail", args=[draft.pk])
+        assert f'href="{path}"'.encode() not in client.get(detail).content
+
+    Submission.objects.filter(pk=draft.pk).update(status=Submission.Status.DRAFT)
+    field_devices.revoke_device(actor=lab["admin"], pk=device.pk, reason="Retired tablet")
+    assert client.get(path)["Location"] == reverse("field:device")
+
+
 def test_planned_bottle_lookup_matches_the_printed_code_against_the_current_plan(client, lab):
     draft = _submission(lab["a"], "SUB-001", "COC-001", revision=7)
     target = _sample(draft, "Upstream")

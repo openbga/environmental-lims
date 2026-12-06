@@ -103,8 +103,10 @@ records; it does not certify compliance or accreditation.
   alongside the requested tests, field notes, bottle quantities and declared preservation.
   The submitted declaration and its paper custody sheet show those field times in the site’s
   zone, with the UTC offset for each end of a composite.
-  Before leaving coverage, the sampler can prepare selected samples and keep Planned samples
-  open in that tab. At the site they can open a prepared sample without a connection, check
+  Before leaving coverage, samplers can prepare selected samples from Planned samples or
+  open a draft shipment and prepare all its uncollected samples that have requested tests.
+  They check for Ready offline beside each sample they need and keep that tab open.
+  At the site they can open a prepared sample without a connection, check
   the plan and save unfinished observations on the browser. They can also save if the
   connection drops while a collection form is already open. If the site clock showed a time
   twice, samplers can choose the observed UTC offset while offline and print it with the

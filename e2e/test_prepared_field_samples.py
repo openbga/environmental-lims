@@ -1,4 +1,4 @@
-"""Select individual field plans online and open them from the list while disconnected."""
+"""Prepare individual samples or a draft shipment and open their plans while disconnected."""
 
 import re
 from datetime import UTC, date, datetime, timedelta
@@ -27,12 +27,13 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 FIELD_NOTES = "Enter through the marked gate and call the site contact."
 PREPARE = "Prepare for offline use"
+PREPARE_SHIPMENT = "Prepare shipment for offline use"
 UNPREPARED = "This sample was not prepared for offline use. Reconnect to open it."
 SKIPPED_TIME = "The clock change skipped this local time. Enter the actual collection time."
 
 
 @pytest.fixture
-def planned_samples(demo):
+def planned_samples(demo, request):
     call_command("seed_commercial_demo", verbosity=0)
     submission = Submission.objects.get(coc_reference="TC-COC-2026-0303")
     original = submission.samples.get(client_sample_id="TC-OF001-PLAN")
@@ -43,7 +44,7 @@ def planned_samples(demo):
     tests = list(original.tests.all())
     containers = list(original.containers.values("description", "preservation", "quantity"))
     added = []
-    for number in (2, 3, 4):
+    for number in range(2, getattr(request, "param", 4) + 1):
         submission.refresh_from_db()
         added.append(
             submissions.save_sample(
@@ -52,7 +53,7 @@ def planned_samples(demo):
                 expected_revision=submission.revision,
                 tests=tests,
                 containers=containers,
-                client_sample_id=f"TC-OF00{number}-PLAN",
+                client_sample_id=f"TC-OF{number:03d}-PLAN",
                 matrix=original.matrix,
                 collection_type="grab",
                 planned_collection_on=original.planned_collection_on,
@@ -93,6 +94,106 @@ def disconnect(page):
 
 def open_sample(page, sample):
     sample_row(page, sample).get_by_role("link", name=sample.client_sample_id, exact=True).click()
+
+
+def open_shipment(page, demo, submission):
+    open_planned_samples(page, demo)
+    page.goto(reverse("client_commercial:submission-detail", args=[submission.pk]))
+    page.get_by_role("link", name=PREPARE_SHIPMENT, exact=True).click()
+    expect(page.get_by_role("heading", name=PREPARE_SHIPMENT, level=1)).to_be_visible()
+    return page.get_by_role("button", name=PREPARE_SHIPMENT, exact=True)
+
+
+@pytest.mark.parametrize("planned_samples", [28], indirect=True)
+def test_prepare_shipment_across_pages_and_retry_only_missing_plans(
+    page: Page, demo: Lab, planned_samples
+):
+    first, *_, interrupted, no_tests = planned_samples
+    submission = first.submission
+    submission.refresh_from_db()
+    original_revision = submission.revision
+    prepare = open_shipment(page, demo, submission)
+    table = page.get_by_role("table", name="Uncollected samples")
+    incomplete_row = table.get_by_role("row").filter(has_text=no_tests.client_sample_id)
+    expect(incomplete_row).to_contain_text("No tests requested")
+    retried_url = reverse("field:collect-sample", args=[submission.pk, interrupted.pk])
+    requests = []
+    page.on("request", lambda r: requests.append(r.url) if r.url.endswith("/collect/") else None)
+    page.route(f"**{retried_url}", lambda route: route.abort(), times=1)
+    prepare.click()
+    status = page.locator("[data-field-preparation-status]")
+    expect(status).to_contain_text("26 of 27 eligible samples ready offline.", timeout=30_000)
+    expect(status).to_contain_text("retry the remaining samples")
+    assert len(requests) == 27
+    expect(table.get_by_text("Ready offline", exact=True).filter(visible=True)).to_have_count(26)
+    expect(incomplete_row.get_by_text("Ready offline", exact=True)).to_have_count(0)
+
+    disconnect(page)
+    table.get_by_role("link", name=first.client_sample_id, exact=True).click()
+    dialog = page.get_by_role("dialog", name="Record collection")
+    field(dialog, "Collection location").fill("Synthetic south bank")
+    save_collection_on_device(dialog)
+    dialog.get_by_role("button", name="Close form", exact=True).click()
+    table.get_by_role("link", name=interrupted.client_sample_id, exact=True).click()
+    expect(page.get_by_text(UNPREPARED, exact=True)).to_be_visible()
+    page.get_by_role("button", name="Close form", exact=True).click()
+    assert len(requests) == 27
+
+    page.context.set_offline(False)
+    prepare.click()
+    expect(status).to_have_text("27 of 27 eligible samples ready offline.")
+    expect(prepare).to_be_disabled()
+    assert len(requests) == 28 and requests[-1].endswith(retried_url)
+    incomplete_row.get_by_role("link", name=no_tests.client_sample_id, exact=True).click()
+    expect(dialog.get_by_role("link", name="Edit sample", exact=True)).to_be_visible()
+    dialog.get_by_role("button", name="Close form", exact=True).click()
+    expect(status).to_have_text("27 of 27 eligible samples ready offline.")
+    disconnect(page)
+    table.get_by_role("link", name=interrupted.client_sample_id, exact=True).click()
+    expect(field(dialog, "Collection location")).to_have_value(interrupted.collection_location)
+    expect(dialog.get_by_role("region", name="Collection plan")).to_contain_text(
+        f"Draft revision {original_revision}."
+    )
+    wait_for_local_collection_count(page, 1)
+    submission.refresh_from_db()
+    assert submission.revision == original_revision
+    assert not FieldCollectionDelivery.objects.exists()
+
+
+@pytest.mark.parametrize("change", ["revision", "removed", "no_tests"])
+def test_changed_shipment_clears_partial_preparation(
+    page: Page, demo: Lab, planned_samples, change
+):
+    first, _, interrupted, no_tests = planned_samples
+    submission = first.submission
+    prepare = open_shipment(page, demo, submission)
+    retried_url = reverse("field:collect-sample", args=[submission.pk, interrupted.pk])
+    page.route(f"**{retried_url}", lambda route: route.abort(), times=1)
+    prepare.click()
+    status = page.locator("[data-field-preparation-status]")
+    expect(status).to_contain_text("2 of 3 eligible samples ready offline.")
+
+    if change == "no_tests":
+        interrupted.tests.clear()  # Its real collection page now lacks an entry form.
+    else:
+        submission.refresh_from_db()
+        submissions.delete_sample(
+            actor=submission.created_by,
+            submission_id=submission.pk,
+            sample_id=interrupted.pk if change == "removed" else no_tests.pk,
+            expected_revision=submission.revision,
+        )
+    prepare.click()
+    expect(status).to_contain_text("The shipment changed. Reload this page while connected")
+    expect(prepare).to_be_disabled()
+    table = page.get_by_role("table", name="Uncollected samples")
+    ready = table.get_by_text("Ready offline", exact=True).first
+    expect(ready).to_be_hidden()
+    disconnect(page)
+    table.get_by_role("link", name=first.client_sample_id, exact=True).click()
+    dialog = page.get_by_role("dialog")
+    expect(dialog).to_contain_text("The shipment changed.")
+    expect(dialog.get_by_role("button", name="Save on this device", exact=True)).to_have_count(0)
 
 
 def test_lookup_opens_only_a_prepared_sample_with_the_full_bottle_code(

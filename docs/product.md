@@ -816,8 +816,13 @@ shipment has closed, provided the shipment still belongs to the client. Each pri
 requires the original active registration and a fresh check that the laboratory has no delivery
 under the saved identifier. The check uses record identifiers and the saved draft revision;
 the observations stay on the device.
-Samplers can also prepare selected samples from Planned samples before leaving coverage.
-While that list stays open in the same tab, the sampler can open a prepared sample offline,
+Samplers can prepare selected samples from Planned samples before leaving coverage.
+As of 2026-12-06, they can also prepare a single draft shipment from its portal detail page.
+The shipment lists all its outstanding samples together, including those with no requested tests.
+One action loads the collection form for each eligible sample at the displayed draft revision.
+Each ready form is marked individually, so the sampler can check coverage and retry an
+interrupted preparation before leaving. Samples that need a test stay visible for follow-up.
+While the preparation page stays open in the same tab, the sampler can open a prepared sample offline,
 check its collection plan and save observations on the registered browser. Preparation lasts
 for that page visit and the existing offline capture period. Reloading or closing the list
 requires preparing the samples again online. Observations saved on the device remain
