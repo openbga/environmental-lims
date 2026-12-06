@@ -438,6 +438,7 @@
   --vr-fact-width: 11rem; /* one key-fact track (Record detail) */
   --vr-field-print-measure-width: 6in; /* conservative content width on Letter and A4 */
   --vr-field-print-measure-height: 9in; /* leave room for printer margins */
+  --vr-field-camera-width: 28rem;
   --vr-scrollbar-size: 0.75rem;
   --vr-scrollbar-inset: 3px;
   --vr-scrollbar-inset-hover: 2px;
@@ -3078,6 +3079,34 @@ th[aria-sort] .vr-sort .vr-icon,
 
 .vr-bulkbar .vr-field {
   margin: 0;
+}
+
+.vr-table-card > .vr-field-camera {
+  padding-inline: var(--vr-panel-inset);
+}
+
+.vr-field-camera-status {
+  margin-block-end: var(--vr-space-2);
+}
+
+.vr-field-camera-status:empty {
+  margin: 0;
+}
+
+.vr-field-camera-preview:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--vr-space-2);
+  margin-block-end: var(--vr-space-3);
+}
+
+.vr-field-camera-preview video {
+  inline-size: min(100%, var(--vr-field-camera-width));
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  border-radius: var(--vr-radius-lg);
+  background: var(--vr-surface-2);
 }
 
 /* Columns dialog: visibility checkbox, label and move controls per column, as rounded rows. */

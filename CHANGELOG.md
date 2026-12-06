@@ -56,6 +56,14 @@ The same list is shown in the application under What's new.
 
   > Field pages that host a registered sampler’s collection form allow same-origin geolocation. The browser asks for location permission when needed. Use a release that supports position readings to send saved positions, submit affected shipments and generate their first paper custody PDFs.
 
+- **Added:** Find planned bottles with the field device camera (2026-12-06, Field work)
+
+  Registered samplers can scan a bottle label with the camera in Planned samples or Prepare shipment when their browser supports Code 128. Scanning also works for prepared samples while offline. Compare the revision printed on the label with the sample plan.
+
+  Technical notes:
+
+  > The two lookup pages allow same-origin camera access. The browser reads the label locally and uses the existing bottle lookup.
+
 - **Added:** Match planned bottle labels to received containers (2026-12-06, Client submissions)
 
   When receiving an expected sample, staff can type or scan the planned code on each bottle that arrived. The submission history shows the laboratory container label assigned to each matched bottle.

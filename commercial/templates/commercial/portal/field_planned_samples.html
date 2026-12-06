@@ -8,6 +8,7 @@
 {% include "commercial/portal/_field_saved_collections.html" with field_scope=field_scope field_collection_check_url=field_collection_check_url csrf_token=csrf_token panel_class="mb-3" only %}
 {% panel title="Planned samples" heading_id="planned-samples-heading" table=True hidden_title=True %}
   {% grid_toolbar label="Filter planned samples" placeholder="Sample ID, project, submission or COC reference" grid="field.planned-samples" inline=inline invalid=filter_form.errors chips=active_filters sort=sort %}
+  {% include "commercial/portal/_field_bottle_camera.html" only %}
   {% include "commercial/portal/_field_preparation.html" with field_server_now=field_server_now field_verified_at=field_verified_at field_offline_until=field_offline_until only %}
   {% list_results items=page_obj noun="planned samples" filtered=filtered invalid=filter_form.errors clear_url=request.path error_body=filter_form.q.errors|striptags no_results_title="No planned samples match these filters" empty_title="No planned samples" empty_body="Samples awaiting collection on your client's draft submissions appear here." action_url=submissions_url action_label="Submissions" %}
   <div class="vr-table-wrap">

@@ -662,7 +662,9 @@ Every response carries a Content Security Policy that allows scripts, styles, im
 connections from the deployment's own origin only (images also from `data:` URLs), with no inline
 scripts or styles. The default Permissions-Policy disables camera, microphone, geolocation,
 payment and USB access. Field pages that host a registered sampler’s collection form allow
-same-origin geolocation so the sampler can request a reading on that device. If a deployment adds approved sources of its own, set
+same-origin geolocation so the sampler can request a reading on that device.
+Planned samples and draft shipment preparation also allow same-origin camera access for
+bottle lookup. The user starts each scan, and the browser decodes the label on the device. If a deployment adds approved sources of its own, set
 `CONTENT_SECURITY_POLICY` to the complete replacement policy; it is sent as given, so keep
 `frame-ancestors 'none'` and avoid `'unsafe-inline'` and `'unsafe-eval'`.
 

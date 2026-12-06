@@ -10,14 +10,14 @@
       "Match the sample ID to the project and shipment, then select the ID to open [[Record collection]]."
     ]},
     {"title": "Find a sample from its bottle label", "steps": [
-      "While online, select [[Planned bottle code]]. Type the full PLN code or scan the barcode with a scanner that enters text as a keyboard.",
-      "Press Enter or select [[Apply]]. Compare the draft revision beside the matching sample ID with the revision printed on the label.",
+      "While online, enter the full PLN code in [[Planned bottle code]] by hand or with a keyboard scanner. You can also select [[Scan with camera]] and aim at one bottle label.",
+      "A camera scan runs the lookup. For typed entry, press Enter or select [[Apply]]. Compare the draft revision beside the matching sample ID with the revision printed on the label.",
       "If the revisions match, open the sample ID and check the container description and preservation on [[Record collection]]. If they differ, review the current plan and labels before collecting."
     ]},
     {"title": "Prepare for a field visit", "steps": [
       "While connected, select the samples for your visit and choose [[Prepare for offline use]].",
       "Check for [[Ready offline]] beside each sample ID. Keep this list open in the browser tab or home-screen app where you prepared the samples.",
-      "Offline, enter or keyboard-scan the full label in [[Planned bottle code]] and select [[Open prepared sample]]. Compare the printed revision and container with the collection plan.",
+      "Offline, use [[Scan with camera]] or enter the full label code and select [[Open prepared sample]]. Compare the printed revision and container with the collection plan.",
       "Enter your observations and choose [[Save on this device]]. You can print the saved observations and original plan from that form."
     ]},
     {"title": "Check the plan for a shipment", "steps": [
@@ -40,6 +40,7 @@
     {"title": "Find a draft sample", "items": [
       {"label": "Who can use this list", "description": "Your signed-in client account and this browser need an active field registration. Losing the registration takes you back to Field device. Samples must belong to your client, be on a draft and still await collection and laboratory receipt."},
       {"label": "Search / Apply / Clear all", "description": "Search up to 200 characters across the full list by sample ID, project name, submission number or COC reference. Use Apply to run a search and Clear all to remove it while connected. General search is disabled offline. If a filter is invalid, correct it before looking for a sample."},
+      {"label": "Scan with camera / Cancel scan", "description": "Browsers with native Code 128 support can read a planned bottle label using the device camera. Allow camera access when prompted and show one label at a time. A successful read closes the preview and runs the lookup. The printed revision is checked separately. Select Cancel scan to stop. If the camera is unavailable or permission is declined, type the code or use a keyboard scanner. Camera images stay on the device."},
       {"label": "Planned bottle code", "description": "Enter the complete code from one planned bottle, including its hyphens and leading zero on bottle numbers 01 through 09. Uppercase and lowercase both work. Apply checks the bottle number against the current declared quantity across all container groups for that sample. Search and Planned bottle code apply together. A partial or incorrectly formatted code shows an error. An unknown bottle or a sample outside this list gives no match."},
       {"label": "Draft revision", "description": "A bottle match shows the current draft revision beside the sample ID. The barcode identifies the planned bottle number. The revision is printed separately on the label. Editing the plan can reassign that number to a different container."},
       {"label": "No planned samples / No matches", "description": "With no outstanding samples, Submissions opens the portal directory. If a search finds no matches, clear the search or try a different identifier."},
@@ -66,5 +67,5 @@
       {"label": "Column headings / Columns / Rows per page", "description": "Select a heading to sort the full list. Columns controls which optional columns you see. Choose 25, 50 or 100 rows per page and use the page controls to see the other matches."}
     ]}
   ],
-  "sources": ["commercial/labels.py", "e2e/test_field_collection_recovery.py", "commercial/templates/commercial/portal/_field_print_sheet.html", "commercial/templates/commercial/portal/_field_print_shipment.html", "e2e/test_field_home_screen.py", "templates/layouts/portal.html", "e2e/test_prepared_field_samples.py", "static/js/field-collections.js", "commercial/field_collection_access.py", "commercial/field_collection_recovery.py", "e2e/test_field_collection.py", "commercial/templates/commercial/portal/_field_saved_collections.html", "commercial/field_urls.py", "commercial/field_device_views.py", "commercial/field_devices.py", "commercial/field_device_forms.py", "commercial/forms.py", "commercial/lists.py", "core/grids.py", "commercial/templates/commercial/portal/field_planned_samples.html", "commercial/tests/test_field_device_views.py"]
+  "sources": ["commercial/labels.py", "e2e/test_field_collection_recovery.py", "commercial/templates/commercial/portal/_field_print_sheet.html", "commercial/templates/commercial/portal/_field_print_shipment.html", "e2e/test_field_home_screen.py", "templates/layouts/portal.html", "e2e/test_prepared_field_samples.py", "e2e/test_field_bottle_camera.py", "static/js/field-collections.js", "commercial/field_collection_access.py", "commercial/field_collection_recovery.py", "e2e/test_field_collection.py", "commercial/templates/commercial/portal/_field_saved_collections.html", "commercial/templates/commercial/portal/_field_bottle_camera.html", "commercial/field_urls.py", "commercial/field_device_views.py", "commercial/field_devices.py", "commercial/field_device_forms.py", "commercial/forms.py", "commercial/lists.py", "core/grids.py", "commercial/templates/commercial/portal/field_planned_samples.html", "commercial/tests/test_field_device_views.py"]
 }

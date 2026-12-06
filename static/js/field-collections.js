@@ -47,6 +47,10 @@
   const PREPARATION_STALE = "The prepared collection plan changed. Reconnect and reopen the sample to see the current plan.";
   const PREPARATION_MISSING = "This sample was not prepared for offline use. Reconnect to open it.";
   const SHIPMENT_CHANGED = "The shipment changed. Reload this page while connected to prepare the current draft.";
+  const BOTTLE_BARCODE_FORMAT = "code_128";
+  // Match the complete printed code accepted by FieldPlannedSampleFilter.
+  const BOTTLE_BARCODE = /^PLN-[1-9][0-9]{0,18}-[1-9][0-9]{0,18}-(?:0[1-9]|[1-9][0-9]{1,18})$/;
+  const CAMERA_FALLBACK = "Type the bottle code or use a keyboard scanner.";
   const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
   const DAY = 24 * 60 * 60 * 1000;
   const forms = new WeakMap();
@@ -309,6 +313,163 @@
     return status?.owned === true && status.can_print_saved === true && status.state !== "recorded";
   }
 
+  function bottleCamera(panel, form, bottle, submit) {
+    const root = panel.querySelector("[data-field-bottle-camera]");
+    const media = navigator.mediaDevices;
+    const Detector = window.BarcodeDetector;
+    if (!root || !form || !bottle || !submit || !window.isSecureContext ||
+        typeof media?.getUserMedia !== "function" || typeof Detector?.getSupportedFormats !== "function") {
+      return;
+    }
+
+    const start = root.querySelector("[data-field-camera-start]");
+    const preview = root.querySelector("[data-field-camera-preview]");
+    const video = root.querySelector("[data-field-camera-video]");
+    const cancel = root.querySelector("[data-field-camera-cancel]");
+    const status = root.querySelector("[data-field-camera-status]");
+    let detector;
+    let eligible = false;
+    let session;
+
+    const updateButton = () => { start.disabled = !eligible || submit.disabled || Boolean(session); };
+    const stopTracks = (stream) => stream?.getTracks().forEach((track) => track.stop());
+    const announce = (message) => {
+      if (status.textContent !== message) status.textContent = message;
+    };
+
+    function stop(message = "") {
+      const scan = session;
+      if (!scan) return;
+      session = null;
+      clearTimeout(scan.timer);
+      scan.events.abort();
+      stopTracks(scan.stream);
+      video.srcObject = null;
+      video.hidden = preview.hidden = true;
+      start.setAttribute("aria-expanded", "false");
+      announce(message);
+      updateButton();
+    }
+
+    function current(scan) {
+      if (session !== scan) return false;
+      if (root.isConnected && !document.hidden) return true;
+      stop();
+      return false;
+    }
+
+    function fail(scan, message) {
+      if (!current(scan)) return;
+      const restoreFocus = preview.contains(document.activeElement);
+      stop(`${message} ${CAMERA_FALLBACK}`);
+      if (restoreFocus && !bottle.disabled) bottle.focus();
+    }
+
+    async function detect(scan) {
+      if (!current(scan)) return;
+      try {
+        if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && !submit.disabled) {
+          const barcodes = await detector.detect(video);
+          if (!current(scan)) return;
+          if (!submit.disabled) {
+            const reads = barcodes.filter(({ format }) => format === BOTTLE_BARCODE_FORMAT);
+            const code = reads[0]?.rawValue.trim().toUpperCase() || "";
+            if (reads.length > 1) {
+              announce("Show one bottle barcode at a time.");
+            } else if (BOTTLE_BARCODE.test(code)) {
+              stop();
+              bottle.value = code;
+              bottle.dispatchEvent(new Event("input", { bubbles: true }));
+              bottle.focus();
+              form.requestSubmit(submit);
+              return;
+            } else if (reads.length) {
+              announce("This barcode does not contain a full planned bottle code. Check the bottle label.");
+            }
+          }
+        }
+        scan.timer = setTimeout(() => detect(scan), 150);
+      } catch {
+        fail(scan, "The camera could not read barcodes.");
+      }
+    }
+
+    start.addEventListener("click", async () => {
+      if (!detector || start.disabled || document.hidden) return;
+      const scan = { events: new AbortController() };
+      session = scan;
+      preview.hidden = false;
+      start.setAttribute("aria-expanded", "true");
+      announce("Opening camera…");
+      cancel.focus();
+      updateButton();
+      try {
+        const stream = await media.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" } } });
+        if (!current(scan)) {
+          // A browser permission prompt can resolve after the user cancels or leaves.
+          stopTracks(stream);
+          return;
+        }
+        scan.stream = stream;
+        stream.getVideoTracks().forEach((track) => track.addEventListener("ended", () => {
+          fail(scan, "The camera stopped.");
+        }, { signal: scan.events.signal }));
+        video.srcObject = stream;
+        video.hidden = false;
+        await video.play();
+        if (!current(scan)) return;
+        if (preview.contains(document.activeElement)) preview.scrollIntoView({ block: "nearest" });
+        announce("Hold one bottle barcode in the preview. The camera scans on this device.");
+        detect(scan);
+      } catch (error) {
+        const message = error.name === "NotAllowedError" ? "Camera access was denied." :
+          error.name === "NotFoundError" ? "No camera is available." : "The camera could not start.";
+        fail(scan, message);
+      }
+    });
+
+    function cancelScan() {
+      stop("Camera stopped.");
+      if (!start.disabled) start.focus();
+      else if (!bottle.disabled) bottle.focus();
+    }
+    cancel.addEventListener("click", cancelScan);
+    preview.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        cancelScan();
+      }
+    });
+    bottle.addEventListener("input", () => {
+      stop();
+      announce("");
+    });
+    form.addEventListener("submit", () => stop());
+    document.addEventListener("show.bs.modal", () => stop());
+    document.addEventListener("htmx:beforeCleanupElement", (event) => {
+      if (event.detail.elt.contains(root)) stop();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) stop("Camera stopped.");
+    });
+    window.addEventListener("pagehide", () => stop());
+
+    Promise.resolve().then(async () => {
+      if ((await Detector.getSupportedFormats()).includes(BOTTLE_BARCODE_FORMAT)) {
+        detector = new Detector({ formats: [BOTTLE_BARCODE_FORMAT] });
+        (form.querySelector(".vr-filter-actions") || form).append(start);
+        updateButton();
+        start.hidden = false;
+      }
+    }).catch(() => {}); // Keep keyboard entry available if the native detector cannot initialize.
+
+    return (available) => {
+      eligible = available;
+      if (!eligible) stop();
+      updateButton();
+    };
+  }
+
   function preparation(root) {
     const panel = root.closest(".vr-table-card");
     const recovery = document.querySelector("[data-field-recovery]");
@@ -324,6 +485,7 @@
     const apply = filters?.querySelector("button[type=submit]");
     const applyLabel = apply?.textContent;
     const openPrepared = scanner?.querySelector("button[type=submit]");
+    const camera = bottleCamera(panel, scanner || filters, bottle, openPrepared || apply);
     const dialog = document.getElementById("vr-form-dialog");
     const select = panel.querySelector("[data-vr-select-all=field_samples]");
     const button = root.querySelector("[data-field-prepare]");
@@ -364,8 +526,7 @@
       }
     };
 
-    function renderScanner(offline) {
-      const hasCodes = Array.from(available.values()).some(({ bottleCodes }) => bottleCodes.size);
+    function renderScanner(offline, hasCodes) {
       const canScan = hasCodes && !blocked && !pending;
       bottle.disabled = !canScan;
       openPrepared.disabled = !canScan;
@@ -395,6 +556,7 @@
       const count = available.size;
       const checked = selected().length;
       const offline = !navigator.onLine;
+      const hasCodes = Array.from(available.values()).some(({ bottleCodes }) => bottleCodes.size);
       const canSelect = !blocked && !pending && !offline;
       if (filters) {
         filters.elements.namedItem("q").disabled = offline;
@@ -403,8 +565,10 @@
         bottle.disabled = apply.disabled;
       }
       if (scanner) {
-        renderScanner(offline);
+        renderScanner(offline, hasCodes);
       }
+      camera?.(scanner || offline ? hasCodes && !blocked :
+        blocked !== PREPARATION_REVOKED && blocked !== PREPARATION_UNVERIFIED);
       if (select) {
         select.disabled = !canSelect || !Array.from(items.values()).some(({ box }) => box);
       }
@@ -2407,7 +2571,7 @@
           return;
         }
         if (entries === REVOKED) {
-          showDenial(REVOKED);
+          reportDenial(scope, REVOKED);
           return;
         }
         const visible = [];
