@@ -106,6 +106,8 @@ records; it does not certify compliance or accreditation.
   Before leaving coverage, samplers can prepare selected samples from Planned samples or
   open a draft shipment and prepare all its uncollected samples that have requested tests.
   They check for Ready offline beside each sample they need and keep that tab open.
+  On the shipment page, typing or scanning a bottle’s full code opens its prepared sample,
+  even after the browser loses its connection.
   At the site they can open a prepared sample without a connection, check
   the plan and save unfinished observations on the browser. They can also save if the
   connection drops while a collection form is already open. If the site clock showed a time

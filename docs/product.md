@@ -806,8 +806,12 @@ Rules:
   numbered bottle exists in the current plan and shows its draft revision. The sampler compares
   that revision with the one printed on the label before using it. If the browser goes offline
   with Planned samples open, the same bottle code opens a matching form prepared in that tab.
-  The sampler compares the printed label with the prepared revision. An unknown or
-  unprepared bottle leaves the other plans available. Reconnecting restores the full lookup.
+  On the shipment preparation page, a typed or keyboard-scanned code opens the matching
+  prepared sample from that shipment, with or without a connection. A connected scan checks
+  the current plan before opening the live form. If the connection drops, the sampler can
+  use the prepared copy. The sampler compares the printed label with the prepared revision.
+  An unknown or unprepared bottle leaves the other plans available. On Planned samples,
+  reconnecting restores the search across the client’s draft shipments.
   If the shipment changes
   before download, the sampler reloads it to see the current plan. The connected and prepared collection forms show the codes by container
   description so the sampler can match the bottles at the site. The saved collection sheet

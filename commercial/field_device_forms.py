@@ -44,6 +44,22 @@ class FieldPlannedSampleFilter(FilterForm):
     )
 
 
+class FieldPreparedBottleLookupForm(StyledForm, forms.Form):
+    bottle_code = forms.CharField(
+        label="Planned bottle code",
+        required=False,
+        widget=forms.TextInput(
+            attrs={
+                "aria-describedby": "prepared-bottle-hint prepared-bottle-status",
+                "autocomplete": "off",
+                "autocapitalize": "none",
+                "spellcheck": "false",
+                "disabled": True,
+            }
+        ),
+    )
+
+
 class FieldDeviceRevocationForm(StyledForm, forms.Form):
     reason = forms.CharField(
         widget=forms.Textarea(attrs={"rows": 3}),

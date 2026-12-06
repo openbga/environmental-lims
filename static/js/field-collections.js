@@ -312,10 +312,15 @@
     const scope = recovery.dataset.scope;
     const shipmentRevision = root.dataset.fieldShipmentRevision;
     const plannedPath = root.dataset.fieldPlannedUrl || location.pathname;
-    const filters = panel.querySelector("form[role=search]");
-    const bottle = filters?.elements.namedItem("bottle_code");
+    const filters = shipmentRevision ? null : panel.querySelector("form[role=search]");
+    const scanner = panel.querySelector("[data-field-shipment-lookup]");
+    const scannerHint = panel.querySelector("[data-field-shipment-bottle-hint]");
+    const scannerStatus = panel.querySelector("[data-field-shipment-bottle-status]");
+    const bottle = (scanner || filters)?.elements.namedItem("bottle_code");
     const apply = filters?.querySelector("button[type=submit]");
     const applyLabel = apply?.textContent;
+    const openPrepared = scanner?.querySelector("button[type=submit]");
+    const dialog = document.getElementById("vr-form-dialog");
     const select = panel.querySelector("[data-vr-select-all=field_samples]");
     const button = root.querySelector("[data-field-prepare]");
     const status = root.querySelector("[data-field-preparation-status]");
@@ -339,6 +344,7 @@
     let blocked = "";
     let result = "";
     let bottleMessage = "";
+    let scanned;
     let expiryTimer;
     let generation = 0;
 
@@ -354,6 +360,33 @@
       }
     };
 
+    function renderScanner(offline) {
+      const hasCodes = Array.from(available.values()).some(({ bottleCodes }) => bottleCodes.size);
+      const canScan = hasCodes && !blocked && !pending;
+      bottle.disabled = !canScan;
+      openPrepared.disabled = !canScan;
+      if (canScan && bottleMessage) {
+        bottle.setAttribute("aria-invalid", "true");
+      } else {
+        bottle.removeAttribute("aria-invalid");
+      }
+      let hint;
+      if (!eligible.length) {
+        hint = "No uncollected samples have requested tests. Open a row while connected to see what is missing.";
+      } else if (hasCodes) {
+        hint = "You can find only forms prepared for this shipment in this tab.";
+      } else if (available.size) {
+        hint = "No forms prepared in this tab have bottle codes.";
+      } else {
+        hint = offline ? "Reconnect and prepare this shipment before looking up a bottle." :
+          "Prepare this shipment in this tab before looking up a bottle.";
+      }
+      const message = blocked || pending || bottleMessage || hint;
+      if (scannerStatus.textContent !== message) {
+        scannerStatus.textContent = message;
+      }
+    }
+
     function render() {
       const count = available.size;
       const checked = selected().length;
@@ -364,6 +397,9 @@
         apply.textContent = offline ? "Open prepared sample" : applyLabel;
         apply.disabled = offline && Boolean(blocked || pending || !count);
         bottle.disabled = apply.disabled;
+      }
+      if (scanner) {
+        renderScanner(offline);
       }
       if (select) {
         select.disabled = !canSelect || !Array.from(items.values()).some(({ box }) => box);
@@ -455,20 +491,30 @@
       }
     }
 
-    async function prepare(item, run) {
-      const response = await fetch(item.link.href, {
-        credentials: "same-origin", redirect: "manual", cache: "no-store",
-        headers: { "X-VR-Form": "1", [SCOPE_HEADER]: scope },
-        signal: AbortSignal.timeout(CONNECTION_TIMEOUT),
-      }).catch(() => null);
-      if (!response || blocked || run !== generation) {
-        return false;
+    async function fetchPlan(item) {
+      try {
+        const response = await fetch(item.link.href, {
+          credentials: "same-origin", redirect: "manual", cache: "no-store",
+          headers: { "X-VR-Form": "1", [SCOPE_HEADER]: scope },
+          signal: AbortSignal.timeout(CONNECTION_TIMEOUT),
+        });
+        const html = response.status === 200 ? await response.text() : "";
+        return { response, html };
+      } catch {
+        return null;
       }
+    }
+
+    async function readPlan(item, fetched, run) {
+      if (!fetched || blocked || run !== generation) {
+        return null;
+      }
+      const { response, html } = fetched;
       const destination = response.headers.get("HX-Redirect");
       if (response.type === "opaqueredirect" || response.status === 401 || response.status === 403 ||
           destination && new URL(destination, location.href).pathname !== plannedPath) {
         await denyAccess(scope, response.headers.get("X-Field-Collection-State"));
-        return false;
+        return null;
       }
       if (response.status !== 200) {
         if (response.status === 404 || destination) {
@@ -476,11 +522,10 @@
         } else if (response.status < 500) {
           remove(item);
         }
-        return false;
+        return null;
       }
-      const html = await response.text().catch(() => null);
-      if (!html || blocked || run !== generation) {
-        return false;
+      if (!html) {
+        return null;
       }
       const page = new DOMParser().parseFromString(html, "text/html").querySelector("[data-vr-form-page]");
       const collection = page?.querySelector("[data-field-collection]");
@@ -489,31 +534,40 @@
           collection.dataset.bound !== "false" || collection.dataset.submissionId !== item.submissionId ||
           collection.dataset.sampleId !== item.sampleId) {
         unavailable(item);
-        return false;
+        return null;
       }
       if (collection.dataset.scope !== scope || form.elements.namedItem("field_scope")?.value !== scope ||
           !sameWindow(collection.dataset.verifiedAt, collection.dataset.offlineUntil)) {
         accessFailure(UNVERIFIED);
-        return false;
+        return null;
       }
       if (shipmentRevision && collection.dataset.revision !== shipmentRevision) {
         block(SHIPMENT_CHANGED, true);
-        return false;
+        return null;
       }
       watchExpiry(collection.dataset.serverNow);
       const delivery = form.elements.namedItem("delivery_id")?.value;
       if (blocked || !UUID.test(delivery) || !/^[1-9]\d*$/.test(collection.dataset.revision)) {
+        return null;
+      }
+      const containers = JSON.parse(collection.dataset.savedPlan || "{}").containers || [];
+      return {
+        page, form, bottleCodes: new Set(containers.flatMap((container) => container.bottle_codes || [])),
+        entry: { submission_id: item.submissionId, sample_id: item.sampleId,
+          expected_revision: collection.dataset.revision, delivery_id: delivery },
+      };
+    }
+
+    async function prepare(item, run) {
+      const plan = await readPlan(item, await fetchPlan(item), run);
+      if (!plan || blocked || run !== generation) {
         return false;
       }
       // Keep markup in memory instead of a document tree and a time-zone option node per zone
       // for every prepared sample. Reuse this page's CSRF token when opening it.
-      form.elements.namedItem("csrfmiddlewaretoken").removeAttribute("value");
-      const containers = JSON.parse(collection.dataset.savedPlan || "{}").containers || [];
+      plan.form.elements.namedItem("csrfmiddlewaretoken").removeAttribute("value");
       available.set(item, {
-        html: page.outerHTML,
-        bottleCodes: new Set(containers.flatMap((container) => container.bottle_codes || [])),
-        entry: { submission_id: item.submissionId, sample_id: item.sampleId,
-          expected_revision: collection.dataset.revision, delivery_id: delivery },
+        html: plan.page.outerHTML, bottleCodes: plan.bottleCodes, entry: plan.entry,
       });
       return true;
     }
@@ -585,8 +639,8 @@
       }
     }
 
-    filters?.addEventListener("submit", (event) => {
-      if (navigator.onLine) return;
+    (scanner || filters)?.addEventListener("submit", (event) => {
+      if (!scanner && navigator.onLine) return;
       event.preventDefault();
       watchExpiry();
       if (blocked || pending || !available.size) return;
@@ -594,12 +648,18 @@
       for (const [item, record] of available) {
         if (record.bottleCodes.has(code)) {
           bottleMessage = "";
+          if (scanner) {
+            scanned = { item, code, record };
+          }
           render();
           // Open through the guarded row link, then return the scanner to the code field.
-          document.getElementById("vr-form-dialog").addEventListener("hidden.bs.modal", () => {
+          dialog.addEventListener("hidden.bs.modal", () => {
+            scanned = null;
             if (bottle.isConnected && !bottle.disabled) {
               bottle.focus();
               bottle.select();
+            } else {
+              scannerStatus?.focus();
             }
           }, { once: true });
           item.link.click();
@@ -607,12 +667,23 @@
         }
       }
       bottleMessage = code ?
-        "No prepared sample matches this bottle code. Check the label or reconnect to search all planned samples." :
+        scanner ? "No form prepared for this shipment matches this bottle code. Check the label and the ready samples below." :
+          "No prepared sample matches this bottle code. Check the label or reconnect to search all planned samples." :
         "Enter the full PLN code printed on the bottle label.";
       render();
       bottle.focus();
       bottle.select();
     });
+
+    if (scanner) {
+      scanner.hidden = scannerHint.hidden = scannerStatus.hidden = false;
+      bottle.addEventListener("input", () => {
+        if (bottleMessage) {
+          bottleMessage = "";
+          render();
+        }
+      });
+    }
 
     button.addEventListener("click", async () => {
       watchExpiry();
@@ -650,7 +721,8 @@
     document.addEventListener("vr:form-load", async (event) => {
       const { url, source, transportFailed, show, fail } = event.detail;
       const item = items.get(url);
-      if (!item || item.link !== source || navigator.onLine && !transportFailed) {
+      const scan = scanned?.item === item ? scanned : null;
+      if (!item || item.link !== source || navigator.onLine && !transportFailed && !scan) {
         return;
       }
       event.preventDefault();
@@ -660,6 +732,28 @@
         fail(blocked || pending || (navigator.onLine ?
           "The collection plan could not be loaded. Check the connection and try again." : PREPARATION_MISSING));
         return;
+      }
+      if (scan && scan.record !== record) {
+        fail(PREPARATION_STALE);
+        return;
+      }
+      if (scan && navigator.onLine) {
+        // A connected scan opens the current server form only after rechecking
+        // the prepared revision and bottle. The dialog stays on this shipment.
+        const run = generation;
+        const fetched = await fetchPlan(item);
+        if (fetched && ![408, 502, 503, 504].includes(fetched.response.status)) {
+          const plan = await readPlan(item, fetched, run).catch(() => null);
+          if (plan && !plan.bottleCodes.has(scan.code)) {
+            block(SHIPMENT_CHANGED);
+          }
+          if (!plan || blocked || pending || available.get(item) !== record || run !== generation) {
+            fail(blocked || pending || "The collection plan could not be verified. Check the connection and try again.");
+          } else {
+            active = { item, form: plan.form, entry: plan.entry, block: show(plan.page) };
+          }
+          return;
+        }
       }
       const guard = await lookup(scope, key({ scope, ...record.entry })).catch(() => null);
       watchExpiry();
@@ -759,6 +853,7 @@
       pending = "";
       recheck = false;
       result = "";
+      bottleMessage = "";
     });
     window.addEventListener("pageshow", (event) => {
       if (event.persisted) {

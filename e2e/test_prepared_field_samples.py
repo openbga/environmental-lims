@@ -18,6 +18,7 @@ from test_field_collection import (
 
 from accounts.models import User
 from commercial import field_devices, submissions
+from commercial.labels import planned_labels
 from commercial.models import FieldCollectionDelivery, FieldDevice, Submission
 from commercial.pricing import test_label as requested_test_label
 from core.models import AuditEvent
@@ -102,6 +103,10 @@ def open_shipment(page, demo, submission):
     page.get_by_role("link", name=PREPARE_SHIPMENT, exact=True).click()
     expect(page.get_by_role("heading", name=PREPARE_SHIPMENT, level=1)).to_be_visible()
     return page.get_by_role("button", name=PREPARE_SHIPMENT, exact=True)
+
+
+def shipment_bottle_lookup(page):
+    return page.get_by_role("search", name="Find a prepared sample by bottle code")
 
 
 @pytest.mark.parametrize("planned_samples", [28], indirect=True)
@@ -194,6 +199,279 @@ def test_changed_shipment_clears_partial_preparation(
     dialog = page.get_by_role("dialog")
     expect(dialog).to_contain_text("The shipment changed.")
     expect(dialog.get_by_role("button", name="Save on this device", exact=True)).to_have_count(0)
+
+
+def test_shipment_bottle_lookup_opens_only_prepared_forms_and_returns_to_scan(
+    page: Page, demo: Lab, planned_samples
+):
+    first, target, interrupted, no_tests = planned_samples
+    submission = target.submission
+    submission.refresh_from_db()
+    labels = {label.code for label in planned_labels(submission)}
+    code = f"PLN-{submission.pk}-{target.pk}-02"
+    assert code in labels
+    other_shipment = Submission.objects.get(coc_reference="TC-COC-2026-0302")
+    other_code = planned_labels(other_shipment)[0].code
+    prepare = open_shipment(page, demo, submission)
+    shipment_url = page.url
+    lookup = shipment_bottle_lookup(page)
+    bottle = lookup.get_by_label("Planned bottle code", exact=True)
+    status = page.locator("[data-field-shipment-bottle-status]")
+    open_prepared = lookup.get_by_role("button", name="Open prepared sample", exact=True)
+    table = page.get_by_role("table", name="Uncollected samples")
+    dialog = page.get_by_role("dialog", name="Record collection")
+    plan = dialog.get_by_role("region", name="Collection plan")
+    expect(bottle).to_be_disabled()
+    expect(open_prepared).to_be_disabled()
+    expect(status).to_contain_text("Prepare this shipment in this tab")
+    disconnect(page)
+    expect(status).to_contain_text("Reconnect and prepare this shipment")
+    page.context.set_offline(False)
+    expect(bottle).to_be_disabled()
+
+    interrupted_url = reverse("field:collect-sample", args=[submission.pk, interrupted.pk])
+    page.route(f"**{interrupted_url}", lambda route: route.abort(), times=1)
+    prepare.click()
+    expect(table.get_by_text("Ready offline", exact=True).filter(visible=True)).to_have_count(2)
+    expect(bottle).to_be_enabled()
+    expect(bottle).to_have_accessible_description(
+        re.compile("Compare the printed label revision.*only forms prepared for this shipment")
+    )
+    rejected = (
+        other_code,
+        f"PLN-{submission.pk}-{interrupted.pk}-02",
+        f"PLN-{submission.pk}-{no_tests.pk}-02",
+        f"PLN-{submission.pk}-{target.pk}-99",
+        code[:-1],
+    )
+    navigation = []
+    requests = []
+
+    def track_request(request):
+        if request.is_navigation_request():
+            navigation.append(request)
+        if request.url.endswith("/collect/"):
+            requests.append(request)
+
+    page.on("request", track_request)
+    bottle.fill(other_code)
+    bottle.press("Enter")
+    expect(status).to_contain_text("No form prepared for this shipment matches")
+    expect(page).to_have_url(shipment_url)
+    assert requests == []
+
+    bottle.fill(f" {code.lower()} ")
+    bottle.press("Enter")
+    expect(plan.get_by_role("cell", name=code, exact=True)).to_be_visible()
+    expect(dialog.locator("[data-field-prepared]")).to_have_count(0)
+    expect(plan).to_contain_text(f"Draft revision {submission.revision}.")
+    assert len(requests) == 1
+    assert requests[0].headers["x-field-collection-scope"]
+    dialog.press("Escape")
+    expect(bottle).to_be_focused()
+
+    disconnect(page)
+    bottle.clear()
+    open_prepared.click()
+    expect(status).to_have_text("Enter the full PLN code printed on the bottle label.")
+    for value in rejected:
+        bottle.fill(value)
+        bottle.press("Enter")
+        expect(status).to_contain_text("No form prepared for this shipment matches")
+        expect(bottle).to_have_value(value)
+        expect(bottle).to_be_focused()
+        expect(bottle).to_have_attribute("aria-invalid", "true")
+        expect(table.get_by_text("Ready offline", exact=True).filter(visible=True)).to_have_count(2)
+        expect(table.get_by_role("link")).to_have_count(4)
+        expect(page.get_by_role("dialog")).to_be_hidden()
+
+    # Keyboard scanners send the complete code and press Enter.
+    bottle.press_sequentially(code)
+    bottle.press("Enter")
+    expect(plan.get_by_role("cell", name=code, exact=True)).to_be_visible()
+    expect(dialog.locator("[data-field-prepared]")).to_have_count(1)
+    expect(field(dialog, "Collection location")).to_have_value(target.collection_location)
+    expect(dialog.get_by_role("button", name="Save on this device", exact=True)).to_be_enabled()
+    dialog.press("Escape")
+    expect(bottle).to_be_focused()
+    assert bottle.evaluate(
+        "input => input.selectionStart === 0 && input.selectionEnd === input.value.length"
+    )
+    first_code = f"PLN-{submission.pk}-{first.pk}-01"
+    bottle.press_sequentially(first_code)
+    bottle.press("Enter")
+    expect(plan.get_by_role("cell", name=first_code, exact=True)).to_be_visible()
+    expect(plan).to_contain_text(FIELD_NOTES)
+    dialog.press("Escape")
+    expect(bottle).to_be_focused()
+    assert len(requests) == 1 and not navigation
+
+    page.context.set_offline(False)
+    expect(open_prepared).to_be_enabled()
+    prepare.click()
+    expect(table.get_by_text("Ready offline", exact=True).filter(visible=True)).to_have_count(3)
+    interrupted_code = f"PLN-{submission.pk}-{interrupted.pk}-02"
+    bottle.fill(interrupted_code)
+    bottle.press("Enter")
+    expect(plan.get_by_role("cell", name=interrupted_code, exact=True)).to_be_visible()
+    expect(dialog.locator("[data-field-prepared]")).to_have_count(0)
+    expect(page).to_have_url(shipment_url)
+
+
+@pytest.mark.parametrize("change", ["revision", "collected", "revoked"])
+def test_connected_shipment_bottle_lookup_rechecks_the_plan(
+    page: Page, demo: Lab, planned_samples, change
+):
+    target, _, _, other = planned_samples
+    shipment = target.submission
+    shipment.refresh_from_db()
+    prepare = open_shipment(page, demo, shipment)
+    shipment_url = page.url
+    prepare.click()
+    lookup = shipment_bottle_lookup(page)
+    bottle = lookup.get_by_label("Planned bottle code", exact=True)
+    expect(bottle).to_be_enabled()
+    if change == "revoked":
+        field_devices.revoke_device(
+            actor=User.objects.get(username="demo_custodian"),
+            pk=FieldDevice.objects.get(owner=shipment.created_by).pk,
+            reason="Retired tablet.",
+        )
+        status = "This browser registration was revoked."
+    else:
+        if change == "revision":
+            submissions.delete_sample(
+                actor=shipment.created_by,
+                submission_id=shipment.pk,
+                sample_id=other.pk,
+                expected_revision=shipment.revision,
+            )
+        else:
+            target.collected_at = datetime.now(UTC)
+            target.save(update_fields=["collected_at"])
+        status = "The shipment changed."
+
+    bottle.fill(f"PLN-{shipment.pk}-{target.pk}-01")
+    bottle.press("Enter")
+    dialog = page.get_by_role("dialog", name="Form unavailable")
+    expect(dialog).to_contain_text(status)
+    expect(dialog.get_by_role("region", name="Collection plan")).to_have_count(0)
+    dialog.press("Escape")
+    expect(page).to_have_url(shipment_url)
+    expect(bottle).to_be_disabled()
+    expect(page.get_by_text("Ready offline", exact=True).first).to_be_hidden()
+
+
+def test_connected_scanned_form_preserves_unsaved_details_when_the_shipment_changes(
+    page: Page, demo: Lab, planned_samples
+):
+    target, _, _, other = planned_samples
+    shipment = target.submission
+    shipment.refresh_from_db()
+    prepare = open_shipment(page, demo, shipment)
+    prepare.click()
+    bottle = shipment_bottle_lookup(page).get_by_label("Planned bottle code", exact=True)
+    bottle.fill(f"PLN-{shipment.pk}-{target.pk}-01")
+    bottle.press("Enter")
+    dialog = page.get_by_role("dialog", name="Record collection")
+    location = field(dialog, "Collection location")
+    observation = "Unsaved location from the scanned collection form"
+    location.fill(observation)
+
+    submissions.delete_sample(
+        actor=shipment.created_by,
+        submission_id=shipment.pk,
+        sample_id=other.pk,
+        expected_revision=shipment.revision,
+    )
+    disconnect(page)
+    page.context.set_offline(False)
+    expect(dialog).to_contain_text("The shipment changed.")
+    expect(dialog).to_contain_text("Copy any unsaved details before closing this form.")
+    expect(location).to_have_value(observation)
+    expect(location).not_to_be_editable()
+    expect(dialog.get_by_role("region", name="Collection plan")).to_be_hidden()
+    expect(dialog.get_by_role("button", name="Record collection", exact=True)).to_be_hidden()
+    assert not FieldCollectionDelivery.objects.exists()
+
+
+@pytest.mark.parametrize("failure", ["request", "body", "empty"])
+def test_shipment_bottle_lookup_uses_prepared_copy_for_transport_failures(
+    page: Page, demo: Lab, planned_samples, failure
+):
+    target = planned_samples[0]
+    shipment = target.submission
+    prepare = open_shipment(page, demo, shipment)
+    prepare.click()
+    bottle = shipment_bottle_lookup(page).get_by_label("Planned bottle code", exact=True)
+    expect(bottle).to_be_enabled()
+    collect_url = reverse("field:collect-sample", args=[shipment.pk, target.pk])
+    if failure == "request":
+        page.route(f"**{collect_url}", lambda route: route.abort(), times=1)
+    elif failure == "body":
+        page.evaluate(
+            """url => {
+                const original = window.fetch;
+                window.fetch = async (...args) => {
+                    const response = await original(...args);
+                    if (args[0].endsWith(url)) {
+                        response.text = () => Promise.reject(new TypeError("Body interrupted"));
+                    }
+                    return response;
+                };
+            }""",
+            collect_url,
+        )
+    else:
+        page.route(f"**{collect_url}", lambda route: route.fulfill(status=200, body=""), times=1)
+
+    code = f"PLN-{shipment.pk}-{target.pk}-01"
+    bottle.fill(code)
+    bottle.press("Enter")
+    dialog = page.get_by_role("dialog")
+    expect(dialog).to_be_visible()
+    if failure == "empty":
+        expect(dialog).to_contain_text("The collection plan could not be verified.")
+        expect(dialog.get_by_role("region", name="Collection plan")).to_have_count(0)
+    else:
+        expect(dialog.locator("[data-field-prepared]")).to_have_count(1)
+        expect(dialog.get_by_role("cell", name=code, exact=True)).to_be_visible()
+        expect(dialog.get_by_role("button", name="Save on this device", exact=True)).to_be_enabled()
+        expect(dialog.get_by_role("button", name="Record collection", exact=True)).to_be_disabled()
+
+
+def test_shipment_bottle_lookup_with_ready_forms_without_codes(
+    page: Page, demo: Lab, planned_samples
+):
+    shipment = planned_samples[0].submission
+    for sample in planned_samples:
+        sample.containers.all().delete()
+    prepare = open_shipment(page, demo, shipment)
+    prepare.click()
+    expect(page.locator("[data-field-preparation-status]")).to_have_text(
+        "3 of 3 eligible samples ready offline."
+    )
+    expect(page.locator("[data-field-shipment-bottle-status]")).to_have_text(
+        "No forms prepared in this tab have bottle codes."
+    )
+    expect(shipment_bottle_lookup(page).get_by_label("Planned bottle code")).to_be_disabled()
+    disconnect(page)
+    page.get_by_role("link", name=planned_samples[0].client_sample_id, exact=True).click()
+    expect(page.get_by_role("dialog", name="Record collection")).to_be_visible()
+
+
+@pytest.mark.browser_context_args(java_script_enabled=False)
+def test_shipment_rows_can_open_collection_without_javascript(
+    page: Page, demo: Lab, planned_samples
+):
+    sample = planned_samples[0]
+    open_shipment(page, demo, sample.submission)
+    expect(shipment_bottle_lookup(page)).to_be_hidden()
+    table = page.get_by_role("table", name="Uncollected samples")
+    table.get_by_role("link", name=sample.client_sample_id, exact=True).click()
+    collect_url = reverse("field:collect-sample", args=[sample.submission_id, sample.pk])
+    expect(page).to_have_url(re.compile(f"{re.escape(collect_url)}$"))
+    expect(page.get_by_role("heading", name="Record collection", level=1)).to_be_visible()
 
 
 def test_lookup_opens_only_a_prepared_sample_with_the_full_bottle_code(
@@ -940,23 +1218,33 @@ def test_deliver_two_saved_collections_from_the_same_draft(page: Page, demo: Lab
         )
 
 
+@pytest.mark.parametrize("surface", ["queue", "shipment"])
 def test_expired_offline_window_blocks_opening_a_prepared_plan(
-    page: Page, demo: Lab, planned_samples, settings
+    page: Page, demo: Lab, planned_samples, settings, surface
 ):
     sample = planned_samples[0]
     settings.FIELD_OFFLINE_CAPTURE_DAYS = 1
     page.clock.install()
-    open_planned_samples(page, demo)
-    prepare_samples(page, sample)
+    if surface == "shipment":
+        open_shipment(page, demo, sample.submission).click()
+        table = page.get_by_role("table", name="Uncollected samples")
+        row = table.get_by_role("row").filter(has_text=sample.client_sample_id)
+        expect(row.get_by_text("Ready offline", exact=True)).to_be_visible()
+    else:
+        open_planned_samples(page, demo)
+        prepare_samples(page, sample)
+        row = sample_row(page, sample)
     disconnect(page)
     page.clock.fast_forward(timedelta(days=1, minutes=1) // timedelta(milliseconds=1))
 
-    expect(sample_row(page, sample).get_by_text("Ready offline", exact=True)).to_be_hidden()
+    expect(row.get_by_text("Ready offline", exact=True)).to_be_hidden()
     bottle = page.get_by_label("Planned bottle code", exact=True)
     expect(page.get_by_role("button", name="Open prepared sample", exact=True)).to_be_disabled()
-    expect(page.get_by_text("Offline access has expired.", exact=False)).to_be_visible()
+    expect(page.locator("[data-field-preparation-status]")).to_contain_text(
+        "Offline access has expired."
+    )
     expect(bottle).to_be_visible()
-    open_sample(page, sample)
+    row.get_by_role("link", name=sample.client_sample_id, exact=True).click()
     dialog = page.get_by_role("dialog", name="Form unavailable")
     expect(dialog.get_by_text("Offline access has expired.", exact=False)).to_be_visible()
     expect(dialog.get_by_role("region", name="Collection plan")).to_be_hidden()
