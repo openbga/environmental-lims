@@ -5,7 +5,8 @@ Working rules for AI coding agents. Human contributors: start with `CONTRIBUTING
 Read `docs/product.md`, `docs/architecture.md`, and the source/tests for
 assigned work. Product requirements belong in the product document; code is the
 implementation reference. When documentation and code disagree, the code is right. Follow the
-code and correct or delete the documentation. Do not build another process manual.
+code and correct or delete the documentation. A requirement the code does not meet yet is work
+to do, not a disagreement. Do not build another process manual.
 
 ## Scope
 

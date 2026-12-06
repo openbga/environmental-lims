@@ -27,8 +27,8 @@ secrets from it. Keep the same key when recovering unless you intend those effec
 (among them audit and custody events, result revisions, issued reports, invoices and files,
 stored custody sheets, EDD exports, subcontract and external results, MDL records and uploaded
 laboratory logos; `verify_history_triggers` inventories all of them) raise an error on
-`UPDATE` or `DELETE`. Two of them, on analytical batches and QC measurements, reject only an
-`UPDATE` that changes identity columns. They do not block `INSERT`, so `pg_restore` works. They do not block
+`UPDATE` or `DELETE`. Two of them reject only an `UPDATE`: one that changes an analytical
+batch's identity columns, or a QC measurement's analytical batch. They do not block `INSERT`, so `pg_restore` works. They do not block
 `TRUNCATE`, `DROP TABLE` or schema changes, and the table owner or a superuser can disable them
 (`ALTER TABLE ... DISABLE TRIGGER`, `session_replication_role`). Runtime and migration use
 the same database role today. Do not repair history in place; restore into a new database
