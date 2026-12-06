@@ -182,6 +182,7 @@ def test_planned_quote_and_coc_become_an_actual_receipt_schedule_and_labels(
     text = pdf_text(planned / "labels.pdf")
     assert "PLANNED" in text and CLIENT_SAMPLE in text and "PLN-" in text
     assert pdf_pages(planned / "labels.pdf") == 2  # two declared bottles
+    first_code, second_code = PLANNED_CODE.findall(text)
     assert "VR-" not in text, "a planned label must not carry a laboratory accession"
 
     page.get_by_role("link", name="Chains of custody").click()
@@ -211,6 +212,16 @@ def test_planned_quote_and_coc_become_an_actual_receipt_schedule_and_labels(
         bottle = page.get_by_role("group", name=f"Container {number}", exact=True)
         expect_chosen(field(bottle, "Container type"), "500 mL HDPE bottle")
     inspect_shipment(page)
+    # Physical arrival order can differ from the order on the planned label sheet.
+    first_bottle = page.get_by_role("group", name="Container 1", exact=True)
+    second_bottle = page.get_by_role("group", name="Container 2", exact=True)
+    first_code_field = field(first_bottle, "Planned bottle code")
+    second_code_field = field(second_bottle, "Planned bottle code")
+    expect(first_code_field).to_have_value("")
+    first_code_field.fill(second_code.lower())
+    first_code_field.press("Enter")  # Keyboard scanners may append a carriage return.
+    expect(first_code_field).to_be_focused()
+    second_code_field.fill(first_code)
     changed_location = "Synthetic Test Creek outfall 002"
     field(page, "Collection location").fill(changed_location)
     page.get_by_role("button", name="Receive sample").click()
@@ -230,6 +241,9 @@ def test_planned_quote_and_coc_become_an_actual_receipt_schedule_and_labels(
     expect(history).to_contain_text(changed_location)
     expect(history).to_contain_text(lab_id)
     expect(history).to_contain_text("Received against submitted version 1")
+    for planned_code, lab_label in ((second_code, f"{lab_id}-01"), (first_code, f"{lab_id}-02")):
+        link = history.get_by_role("listitem").filter(has_text=planned_code)
+        expect(link).to_contain_text(lab_label)
     page.get_by_role("link", name=re.compile(f"Received as {lab_id}")).click()
     observed_seal = page.get_by_text("Custody seal", exact=True).locator(
         "xpath=following-sibling::dd"

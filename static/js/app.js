@@ -295,6 +295,13 @@
     }
   });
 
+  // Keyboard scanners can send Enter after the code. Keep focus in the field for verification.
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Enter" && event.target.matches("input[data-vr-prevent-enter-submit]")) {
+      event.preventDefault();
+    }
+  });
+
   // Native POST forms: block double submission while the request is in flight.
   // Buttons are disabled after the submit event so their name/value is still sent.
   document.addEventListener("submit", function (event) {
