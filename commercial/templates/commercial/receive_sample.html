@@ -1,5 +1,5 @@
 {% extends "receipt/order_sample_form.html" %}
-{% load l10n ui %}
+{% load l10n static ui %}
 {% comment %}
 Receipt form for one expected sample. The accepted version's seal numbers appear beside the
 separate physical seal inspection control. Context adds: submission, expected, declared_seal_numbers,
@@ -17,11 +17,11 @@ and bottle_plan (accepted draft revision and container groups when codes are ava
 {% endblock %}
 {% block container_reference %}
 {% if bottle_plan %}
-<section aria-labelledby="accepted-bottle-plan">
+<section aria-labelledby="accepted-bottle-plan" data-receipt-bottle-plan>
   <h2 class="h5" id="accepted-bottle-plan">Accepted bottle plan</h2>
   {% if bottle_plan.draft_revision is not None %}<p><strong>Draft revision {{ bottle_plan.draft_revision|unlocalize }}</strong></p>{% endif %}
   <p>Compare the code and revision printed on the label with this plan. If the printed revision is missing or differs, check the physical bottle and custody paperwork before linking it.</p>
-  <p>Scan or type the complete code for each bottle you can match. If you cannot match a bottle, leave the code blank and record a discrepancy.</p>
+  <p>For each bottle you can match, type the complete code or use a keyboard scanner. Where available, select Scan with camera on the container row. Clear the code before scanning again. If you cannot match a bottle, leave the code blank and record a discrepancy.</p>
   <div class="vr-table-wrap">
     <table class="table vr-table">
       <caption class="visually-hidden">Container types and preservatives by planned bottle code</caption>
@@ -39,7 +39,7 @@ and bottle_plan (accepted draft revision and container groups when codes are ava
           <td class="text-wrap text-break">{{ group.preservation|default:"Not stated" }}</td>
           <td class="text-wrap">
             <ul class="list-unstyled mb-0">
-              {% for code in group.bottle_codes %}<li class="vr-id text-wrap text-break">{{ code }}</li>{% empty %}<li>None recorded</li>{% endfor %}
+              {% for code in group.bottle_codes %}<li class="vr-id text-wrap text-break" data-receipt-planned-bottle-code>{{ code }}</li>{% empty %}<li>None recorded</li>{% endfor %}
             </ul>
           </td>
         </tr>
@@ -48,5 +48,13 @@ and bottle_plan (accepted draft revision and container groups when codes are ava
     </table>
   </div>
 </section>
+{% include "includes/bottle_camera.html" with preview_id="receipt-camera-preview" only %}
+{% endif %}
+{% endblock %}
+{% block extra_js %}
+{{ block.super }}
+{% if bottle_plan and not form_dialog %}
+{% include "includes/bottle_camera_scripts.html" only %}
+<script src="{% static 'js/receipt-bottle-camera.js' %}" defer></script>
 {% endif %}
 {% endblock %}

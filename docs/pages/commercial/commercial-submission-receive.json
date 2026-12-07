@@ -20,7 +20,8 @@
       "title": "Match a labeled bottle to its laboratory container",
       "steps": [
         "Compare the code and draft revision with the accepted bottle plan. If the revision differs or is missing, check the container type and preservative against the custody paperwork.",
-        "Type or scan the label into [[Planned bottle code]] on the row for the bottle in hand. Leave it blank if you cannot match the bottle, and record any discrepancy.",
+        "On the row for the bottle in hand, select [[Scan with camera]] and frame one label. You can also type the code in [[Planned bottle code]] or use a keyboard scanner.",
+        "Check the code on that row. If you cannot match the bottle, leave the code blank and record a [[Discrepancy]].",
         "After receipt, open the submission history to find the assigned laboratory container label."
       ]
     },
@@ -225,6 +226,14 @@
           "description": "Optional when the accepted version recorded codes for this sample. This field starts blank. Type the full code or use a keyboard scanner. Letter case and surrounding spaces are ignored. Each code must match the accepted sample and can appear on only one received container. If a bottle has no matching label, leave the field blank and record any discrepancy. A successful receipt links each entered code to that row’s assigned laboratory label."
         },
         {
+          "label": "Scan with camera",
+          "description": "On a row with an empty Planned bottle code, allow camera access and show one printed label. A matching code fills that row. Separate labels if more than one is in view. Check the accepted plan if the code belongs to another sample or is already entered on another row. Clear the field before scanning a replacement. If camera access is unavailable, type the code or use a keyboard scanner. Receipt is recorded when you select Receive sample."
+        },
+        {
+          "label": "Cancel scan",
+          "description": "Stop the camera and return to the row. The browser reads the barcode on the device."
+        },
+        {
           "label": "Remove this container",
           "description": "Exclude this row from receipt."
         },
@@ -308,6 +317,10 @@
     "commercial/field_collection_clock.py",
     "commercial/tests/test_receipt_clock_confirmation.py",
     "commercial/templates/commercial/_receipt_clock_check.html",
-    "commercial/tests/test_receipt_bottle_code_views.py"
+    "commercial/tests/test_receipt_bottle_code_views.py",
+    "static/js/bottle-camera.js",
+    "static/js/receipt-bottle-camera.js",
+    "templates/includes/bottle_camera.html",
+    "e2e/test_receipt_bottle_camera.py"
   ]
 }

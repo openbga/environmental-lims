@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from commercial import submissions
 from core.models import AuditEvent
+from core.security_headers import DEFAULT_PERMISSIONS_POLICY
 from receipt.models import CustodyEvent, Sample
 from receipt.services import create_order
 
@@ -14,6 +15,8 @@ from .test_receipt_clock_confirmation import clock_check, field_collection
 from .test_submissions import accepted, add_sample, current, draft, submit
 
 pytestmark = pytest.mark.django_db
+
+RECEIPT_CAMERA_POLICY = "camera=(self), microphone=(), geolocation=(), payment=(), usb=()"
 
 
 def _receive_url(shipment, expected):
@@ -74,6 +77,7 @@ def test_expected_receipt_references_frozen_codes_without_prefilling_them(client
 
     response = client.get(_receive_url(shipment, expected))
     assert response.status_code == 200
+    assert response["Permissions-Policy"] == RECEIPT_CAMERA_POLICY
     reference = response.content.split(b'id="accepted-bottle-plan"', 1)[1].split(b"</section>", 1)[
         0
     ]
@@ -91,6 +95,26 @@ def test_expected_receipt_references_frozen_codes_without_prefilling_them(client
         assert field.value() is None
         assert not field.field.required
         assert "data-vr-prevent-enter-submit" in field.field.widget.attrs
+
+
+def test_camera_permission_is_limited_to_the_authorized_pending_receipt(client, lab):
+    shipment = draft(lab)
+    expected = add_sample(lab, shipment)
+    submit(lab, shipment)
+    url = _receive_url(shipment, expected)
+    detail = reverse("commercial:submission-detail", args=[shipment.pk])
+    client.force_login(lab["custodian"])
+    response = client.get(url)
+    assert response.status_code == 302
+    assert response["Permissions-Policy"] == DEFAULT_PERMISSIONS_POLICY
+
+    submissions.accept_submission(actor=lab["pm"], submission_id=shipment.pk, snapshot_number=1)
+    assert client.get(detail)["Permissions-Policy"] == DEFAULT_PERMISSIONS_POLICY
+    for actor in (lab["analyst"], lab["a"]["user"]):
+        client.force_login(actor)
+        response = client.get(url)
+        assert response.status_code == 403
+        assert response["Permissions-Policy"] == DEFAULT_PERMISSIONS_POLICY
 
 
 def test_invalid_codes_stay_on_containers_and_only_kept_matches_enter_history(client, lab):
@@ -130,6 +154,7 @@ def test_invalid_codes_stay_on_containers_and_only_kept_matches_enter_history(cl
         url, _receive_data(lab, shipment, expected, rows), headers={"X-VR-Form": "1"}
     )
     assert response.status_code == 200
+    assert response["Permissions-Policy"] == RECEIPT_CAMERA_POLICY
     formset = response.context["container_formset"]
     assert not formset[0].errors
     assert "already entered" in formset[1].errors["planned_bottle_code"][0]
@@ -153,6 +178,10 @@ def test_invalid_codes_stay_on_containers_and_only_kept_matches_enter_history(cl
     response = client.post(url, data, headers={"X-VR-Form": "1"})
     detail = reverse("commercial:submission-detail", args=[shipment.pk])
     assert response.status_code == 204 and response["HX-Redirect"] == detail
+    assert response["Permissions-Policy"] == DEFAULT_PERMISSIONS_POLICY
+    already_received = client.get(url)
+    assert already_received.status_code == 302
+    assert already_received["Permissions-Policy"] == DEFAULT_PERMISSIONS_POLICY
     sample = Sample.objects.get()
     labels = dict(sample.containers.values_list("description", "label"))
     assert len(labels) == 3
@@ -200,8 +229,10 @@ def test_legacy_expected_receipt_and_regular_intake_show_no_bottle_code_field(
     for form_url in (url, reverse("receipt:order-add-sample", args=[ordinary_order.pk])):
         response = client.get(form_url)
         assert response.status_code == 200
+        assert response["Permissions-Policy"] == DEFAULT_PERMISSIONS_POLICY
         assert b'id="accepted-bottle-plan"' not in response.content
         assert b"planned_bottle_code" not in response.content
+        assert b"data-receipt-camera-start" not in response.content
 
     code = f"PLN-{shipment.pk}-{expected.pk}-01"
     bottle = {"description": "250 mL plastic (HDPE)", "condition": "Intact"}

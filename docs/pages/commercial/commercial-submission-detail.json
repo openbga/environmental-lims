@@ -151,7 +151,7 @@
         },
         {
           "label": "Receive",
-          "description": "For each not-yet-received sample while Accepted, open receipt inspection. It can record different verified values without altering the original declaration."
+          "description": "Open receipt inspection for an outstanding sample on an accepted shipment. If its declaration has planned bottle codes, you can scan a bottle label on its container row. Receipt records your verified values and keeps the original declaration."
         }
       ]
     },

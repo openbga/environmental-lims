@@ -620,6 +620,7 @@ class ExpectedContainerForm(ContainerForm):
                 "autocomplete": "off",
                 "spellcheck": "false",
                 "data-vr-prevent-enter-submit": "",
+                "data-receipt-bottle-code": "",
             }
         ),
     )

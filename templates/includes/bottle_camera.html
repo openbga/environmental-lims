@@ -1,0 +1,16 @@
+{% comment %}
+One Code 128 camera preview, enhanced by bottle-camera.js. Parameters: preview_id and
+optional launch_button. A caller with row launch buttons can move the preview to the active row.
+{% endcomment %}
+<div class="vr-field-camera" data-bottle-camera>
+  {% if launch_button %}
+  <button type="button" class="btn btn-outline-secondary" aria-controls="{{ preview_id }}"
+          aria-expanded="false" data-field-camera-start hidden>Scan with camera</button>
+  {% endif %}
+  <p class="vr-form-note vr-field-camera-status" role="status" data-field-camera-status></p>
+  <div class="vr-field-camera-preview" role="group" aria-label="Bottle barcode camera"
+       id="{{ preview_id }}" data-field-camera-preview hidden>
+    <button type="button" class="btn btn-outline-secondary" data-field-camera-cancel>Cancel scan</button>
+    <video aria-label="Bottle barcode camera preview" data-field-camera-video muted playsinline hidden></video>
+  </div>
+</div>

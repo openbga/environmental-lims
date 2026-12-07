@@ -841,7 +841,10 @@ Rules:
   receipt. The accepted declaration supplies the list for that sample. The custodian checks the
   printed revision, container type and preservative, especially when an earlier label could have
   been reassigned. Each entered code must occur in the accepted plan and can be used once.
-  Receiving the sample records each matched code with its assigned laboratory container label
+  As of 2026-12-07, the custodian can use the device camera on an empty
+  container row. The browser reads one planned label at a time and checks that its code belongs
+  to the accepted sample and is available for that row. The custodian can also type the code
+  or use a keyboard scanner. Receiving the sample records each matched code with its assigned laboratory container label
   in staff submission history. A bottle can still be received without a code, including when an
   older declaration has none. Staff record unresolved differences in the receipt discrepancy.
   For future collections started without a server plan, the laboratory will print sheets of

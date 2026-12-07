@@ -47,10 +47,6 @@
   const PREPARATION_STALE = "The prepared collection plan changed. Reconnect and reopen the sample to see the current plan.";
   const PREPARATION_MISSING = "This sample was not prepared for offline use. Reconnect to open it.";
   const SHIPMENT_CHANGED = "The shipment changed. Reload this page while connected to prepare the current draft.";
-  const BOTTLE_BARCODE_FORMAT = "code_128";
-  // Match the complete printed code accepted by FieldPlannedSampleFilter.
-  const BOTTLE_BARCODE = /^PLN-[1-9][0-9]{0,18}-[1-9][0-9]{0,18}-(?:0[1-9]|[1-9][0-9]{1,18})$/;
-  const CAMERA_FALLBACK = "Type the bottle code or use a keyboard scanner.";
   const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
   const DAY = 24 * 60 * 60 * 1000;
   const forms = new WeakMap();
@@ -313,253 +309,38 @@
     return status?.owned === true && status.can_print_saved === true && status.state !== "recorded";
   }
 
-  function bundledBottleDetector() {
-    const decoder = window.Quagga;
-    if (typeof decoder?.decodeSingle !== "function") return null;
-    const frame = document.createElement("canvas");
-    const context = frame.getContext("2d");
-    if (!context) return null;
-    let pending;
-    let dataImageAllowed = false;
-
-    async function decodeFrame(src) {
-      // Check the data image once before handing a frame to Quagga, whose
-      // single-frame decoder does not report an asynchronous image load error.
-      if (!dataImageAllowed) {
-        const image = new Image();
-        image.src = src;
-        await image.decode();
-        dataImageAllowed = true;
-      }
-      return decoder.decodeSingle({
-        src,
-        numOfWorkers: 0,
-        inputStream: { size: 0, willReadFrequently: true, createOverlay: false },
-        locate: true,
-        locator: { halfSample: false },
-        decoder: { readers: ["code_128_reader"], multiple: true },
-      });
-    }
-
-    return {
-      async detect(video) {
-        // A cancelled scan can still have a frame in the decoder. Quagga's
-        // single-frame calls share an internal result event, so keep them serial.
-        if (pending || !video.videoWidth || !video.videoHeight) return { barcodes: [] };
-        const scale = Math.min(1, 1280 / Math.max(video.videoWidth, video.videoHeight));
-        const width = Math.max(1, Math.round(video.videoWidth * scale));
-        const height = Math.max(1, Math.round(video.videoHeight * scale));
-        if (frame.width !== width) frame.width = width;
-        if (frame.height !== height) frame.height = height;
-        context.drawImage(video, 0, 0, width, height);
-        // Decode an in-memory image from our preview. The app still owns the
-        // camera stream, and the decoder uses no workers or network requests.
-        const src = frame.toDataURL("image/png");
-        context.clearRect(0, 0, width, height);
-        pending = decodeFrame(src);
-        try {
-          const result = await pending;
-          const candidates = Array.isArray(result) ? result : result?.barcodes || [result];
-          const barcodes = candidates.flatMap((read) => {
-            const code = read?.codeResult;
-            return code ? [{ format: code.format, rawValue: code.code }] : [];
-          });
-          // The locator can see another barcode region without resolving its
-          // contents. Keep scanning instead of opening the only decoded code.
-          const unresolved = candidates.some((read) => read?.box && !read.codeResult);
-          return { barcodes, unresolved };
-        } finally {
-          pending = null;
-          const image = decoder.canvas?.dom.image;
-          decoder.canvas?.ctx.image?.clearRect(0, 0, image.width, image.height);
-        }
-      },
-    };
-  }
-
   function bottleCamera(panel, form, bottle, submit) {
-    const root = panel.querySelector("[data-field-bottle-camera]");
-    const media = navigator.mediaDevices;
-    const Detector = window.BarcodeDetector;
-    if (!root || !form || !bottle || !submit || !window.isSecureContext ||
-        typeof media?.getUserMedia !== "function") {
-      return;
-    }
-    const bundledDetector = bundledBottleDetector();
-
+    const root = panel.querySelector("[data-bottle-camera]");
+    if (!root || !form || !bottle || !submit) return;
     const start = root.querySelector("[data-field-camera-start]");
-    const preview = root.querySelector("[data-field-camera-preview]");
-    const video = root.querySelector("[data-field-camera-video]");
-    const cancel = root.querySelector("[data-field-camera-cancel]");
-    const status = root.querySelector("[data-field-camera-status]");
-    let nativeDetector;
     let eligible = false;
-    let session;
+    const canRead = () => eligible && !submit.disabled;
 
-    const updateButton = () => { start.disabled = !eligible || submit.disabled || Boolean(session); };
-    const stopTracks = (stream) => stream?.getTracks().forEach((track) => track.stop());
-    const announce = (message) => {
-      if (status.textContent !== message) status.textContent = message;
-    };
-
-    function stop(message = "") {
-      const scan = session;
-      if (!scan) return;
-      session = null;
-      clearTimeout(scan.timer);
-      scan.events.abort();
-      stopTracks(scan.stream);
-      video.srcObject = null;
-      video.hidden = preview.hidden = true;
-      start.setAttribute("aria-expanded", "false");
-      announce(message);
-      updateButton();
-    }
-
-    function current(scan) {
-      if (session !== scan) return false;
-      if (root.isConnected && !document.hidden) return true;
-      stop();
-      return false;
-    }
-
-    function fail(scan, message) {
-      if (!current(scan)) return;
-      const restoreFocus = preview.contains(document.activeElement);
-      stop(`${message} ${CAMERA_FALLBACK}`);
-      if (restoreFocus && !bottle.disabled) bottle.focus();
-    }
-
-    async function readFrame(scan) {
-      if (scan.detector !== bundledDetector) {
-        try {
-          return { barcodes: await scan.detector.detect(video) };
-        } catch (error) {
-          if (!bundledDetector) throw error;
-          if (!current(scan)) return { barcodes: [] };
-          nativeDetector = null;
-          scan.detector = bundledDetector;
-        }
-      }
-      return bundledDetector.detect(video);
-    }
-
-    async function detect(scan) {
-      if (!current(scan)) return;
-      try {
-        if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && !submit.disabled) {
-          const { barcodes, unresolved } = await readFrame(scan);
-          if (!current(scan)) return;
-          if (!submit.disabled) {
-            const reads = barcodes.filter(({ format }) => format === BOTTLE_BARCODE_FORMAT);
-            const code = reads[0]?.rawValue.trim().toUpperCase() || "";
-            if (reads.length > 1 || (reads.length === 1 && unresolved)) {
-              announce("Show one bottle barcode at a time.");
-            } else if (BOTTLE_BARCODE.test(code)) {
-              stop();
-              bottle.value = code;
-              bottle.dispatchEvent(new Event("input", { bubbles: true }));
-              bottle.focus();
-              form.requestSubmit(submit);
-              return;
-            } else if (reads.length) {
-              announce("This barcode does not contain a full planned bottle code. Check the bottle label.");
-            }
-          }
-        }
-        scan.timer = setTimeout(() => detect(scan), 150);
-      } catch {
-        fail(scan, "The camera could not read barcodes.");
-      }
-    }
-
-    start.addEventListener("click", async () => {
-      const detector = nativeDetector || bundledDetector;
-      if (!detector || start.disabled || document.hidden) return;
-      const scan = { detector, events: new AbortController() };
-      session = scan;
-      preview.hidden = false;
-      start.setAttribute("aria-expanded", "true");
-      announce("Opening camera…");
-      cancel.focus();
-      updateButton();
-      try {
-        const stream = await media.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" } } });
-        if (!current(scan)) {
-          // A browser permission prompt can resolve after the user cancels or leaves.
-          stopTracks(stream);
-          return;
-        }
-        scan.stream = stream;
-        stream.getVideoTracks().forEach((track) => track.addEventListener("ended", () => {
-          fail(scan, "The camera stopped.");
-        }, { signal: scan.events.signal }));
-        video.srcObject = stream;
-        video.hidden = false;
-        await video.play();
-        if (!current(scan)) return;
-        if (preview.contains(document.activeElement)) preview.scrollIntoView({ block: "nearest" });
-        announce("Hold one bottle barcode in the preview. The camera scans on this device.");
-        detect(scan);
-      } catch (error) {
-        const message = error.name === "NotAllowedError" ? "Camera access was denied." :
-          error.name === "NotFoundError" ? "No camera is available." : "The camera could not start.";
-        fail(scan, message);
-      }
-    });
-
-    function cancelScan() {
-      stop("Camera stopped.");
-      if (!start.disabled) start.focus();
-      else if (!bottle.disabled) bottle.focus();
-    }
-    cancel.addEventListener("click", cancelScan);
-    preview.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        cancelScan();
-      }
-    });
-    bottle.addEventListener("input", () => {
-      stop();
-      announce("");
-    });
-    form.addEventListener("submit", () => stop());
-    document.addEventListener("show.bs.modal", () => stop());
-    document.addEventListener("htmx:beforeCleanupElement", (event) => {
-      if (event.detail.elt.contains(root)) stop();
-    });
-    document.addEventListener("visibilitychange", () => {
-      if (document.hidden) stop("Camera stopped.");
-    });
-    window.addEventListener("pagehide", () => stop());
-
-    function showStart() {
-      if (!start.hidden) return;
+    const camera = window.vrBottleCamera?.(root, () => {
       (form.querySelector(".vr-filter-actions") || form).append(start);
       updateButton();
       start.hidden = false;
+    });
+    if (!camera) return;
+
+    function updateButton() {
+      start.disabled = !canRead() || camera.scanning(start);
     }
 
-    if (typeof Detector?.getSupportedFormats === "function") {
-      // Give native detection the first chance without waiting indefinitely for
-      // a platform capability check if the bundled decoder is already loaded.
-      const timer = bundledDetector && setTimeout(showStart, 1000);
-      Promise.resolve().then(async () => {
-        if ((await Detector.getSupportedFormats()).includes(BOTTLE_BARCODE_FORMAT)) {
-          nativeDetector = new Detector({ formats: [BOTTLE_BARCODE_FORMAT] });
-        }
-      }).catch(() => {}).finally(() => {
-        clearTimeout(timer);
-        if (nativeDetector || bundledDetector) showStart();
-      });
-    } else if (bundledDetector) {
-      showStart();
-    }
+    start.addEventListener("click", () => camera.start(start, bottle, {
+      canRead,
+      fill(code) {
+        bottle.value = code;
+        bottle.dispatchEvent(new Event("input", { bubbles: true }));
+        bottle.focus();
+        form.requestSubmit(submit);
+      },
+    }));
+    bottle.addEventListener("input", () => camera.announce(""));
 
     return (available) => {
       eligible = available;
-      if (!eligible) stop();
+      if (!eligible) camera.stop();
       updateButton();
     };
   }
