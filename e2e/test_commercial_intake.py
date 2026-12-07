@@ -54,10 +54,10 @@ def commercial(demo: Lab):
     return demo
 
 
-def inspect_shipment(page):
+def inspect_shipment(page, *, relinquished_by="Example Courier"):
     """Record the arrival observations for both bottles in these synthetic shipments."""
     field(page, "Received at").fill(local_input(timedelta(minutes=-20)))
-    field(page, "Relinquished by").fill("Example Courier")
+    field(page, "Relinquished by").fill(relinquished_by)
     field(page, "Cooler temperature").fill("3.900")
     pick(field(page, "Coolant on arrival"), label="Wet ice")
     choose(field(page, "Custody seal"), "Intact")

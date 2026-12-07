@@ -144,7 +144,9 @@ records; it does not certify compliance or accreditation.
   sampler can use the portal at handover to record which collected bottles they give
   to a common carrier. The client and intake staff can see the sampler, dispatch time,
   tracking number, bottle condition and any observed seals. Staff record physical
-  receipt when the samples arrive.
+  receipt when the samples arrive. The receipt form shows the carrier and tracking number
+  for each dispatch that included this sample. If one carrier handled every declared bottle,
+  staff can confirm or edit that carrier in Relinquished by.
   In the submission history, intake staff can compare the time a field browser sent a collection
   with the time the server received it. The comparison includes network transit. The declared
   collection time stays separate.

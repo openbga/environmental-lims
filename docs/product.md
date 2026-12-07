@@ -732,6 +732,12 @@ or current client sample ID to the accepted declaration. A bottle can appear in 
 who handed over which bottles, from which registered browser and at what server time.
 The record belongs to that declaration version. The stored paper custody sheet continues
 to show the declaration as submitted. Staff record physical receipt separately.
+At expected-sample receipt, intake staff can match a carrier and tracking number to the
+bottles from this sample in each dispatch. When every declared bottle has a code and
+all went to the same carrier, Relinquished by starts with that carrier’s name. Staff
+check it against the handover paperwork and can enter a different party. A partial
+dispatch, multiple carrier names or an older plan without bottle codes requires manual
+entry. The receipt custody event records the value staff confirm.
 Offline dispatch and handovers signed by a receiving person remain planned.
 
 Delivery: an installable web app served by this application at its own path, sharing its

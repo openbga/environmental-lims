@@ -1,0 +1,25 @@
+<section aria-labelledby="receipt-carrier-dispatches">
+  <h2 class="h5" id="receipt-carrier-dispatches">Carrier dispatches for this sample</h2>
+  {% if handover.carrier %}
+    <p>Check the carrier against the handover paperwork. You can edit Relinquished by.</p>
+  {% else %}
+    <p>Check the handover paperwork and enter who relinquished this sample.</p>
+  {% endif %}
+  <div class="vr-table-wrap">
+    <table class="table vr-table">
+      <caption class="visually-hidden">Recorded carrier and tracking number for each dispatch</caption>
+      <thead><tr>
+        <th scope="col" class="text-wrap">Carrier</th>
+        <th scope="col" class="text-wrap">Tracking number</th>
+        <th scope="col" class="text-wrap">Bottle codes</th>
+      </tr></thead>
+      <tbody>{% for dispatch in handover.dispatches %}
+        <tr>
+          <th scope="row" class="text-wrap text-break">{{ dispatch.carrier }}</th>
+          <td class="text-wrap text-break">{{ dispatch.tracking }}</td>
+          <td class="text-wrap">{% include "commercial/_dispatch_codes.html" with codes=dispatch.codes only %}</td>
+        </tr>
+      {% endfor %}</tbody>
+    </table>
+  </div>
+</section>
