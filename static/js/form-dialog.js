@@ -169,7 +169,8 @@
       if (oldRetry) {
         oldRetry.remove();
       }
-      text.replaceChildren(document.createTextNode(message));
+      var renderedMessage = document.createTextNode(message);
+      text.replaceChildren(renderedMessage);
       errorRegion.hidden = false;
       if (retry) {
         var button = window.vrUi.button("Try again", "secondary", true);
@@ -177,6 +178,7 @@
         button.setAttribute("data-vr-form-retry", "");
         text.after(button);
       }
+      return renderedMessage;
     }
 
     function discardModal() {
@@ -362,8 +364,9 @@
                 }
                 clearPageActions();
                 retryUrl = url;
-                showError(message, true);
+                var renderedMessage = showError(message, true);
                 title.focus();
+                return renderedMessage;
               }
             };
           },

@@ -414,6 +414,7 @@
     let pending = "";
     let recheck = false;
     let blocked = "";
+    let identityError;
     let result = "";
     let bottleMessage = "";
     let scanned;
@@ -520,7 +521,8 @@
       if (message === PREPARATION_STALE) forget(item, available.get(item)?.entry.expected_revision);
       available.delete(item);
       if (active?.item === item) {
-        active.block(message, preserve && (() => preserveObservations(active.form)));
+        const error = active.block(message, preserve && (() => preserveObservations(active.form)));
+        if (message === PREPARATION_UNVERIFIED) identityError = error;
         if (!active.form.isConnected) {
           active = null;
         }
@@ -561,6 +563,9 @@
     }
 
     function accessFailure(state) {
+      // The cookie can disappear first. The private form is already gone, but its
+      // exact error can still receive the server's more specific reason.
+      if (state === REVOKED && identityError?.isConnected) identityError.data = PREPARATION_REVOKED;
       block(state === REVOKED ? PREPARATION_REVOKED : PREPARATION_UNVERIFIED);
     }
 
@@ -598,10 +603,15 @@
     }
 
     async function readPlan(item, fetched, run) {
-      if (!fetched || blocked || run !== generation) {
+      if (!fetched) return null;
+      const { response, html } = fetched;
+      // This endpoint reports revocation only after checking the request's original
+      // scope. Clearing its cookie can block the page before the response arrives.
+      if (response.status === 403 && response.headers.get("X-Field-Collection-State") === REVOKED) {
+        await denyAccess(scope, REVOKED);
         return null;
       }
-      const { response, html } = fetched;
+      if (blocked || run !== generation) return null;
       const destination = response.headers.get("HX-Redirect");
       if (response.type === "opaqueredirect" || response.status === 401 || response.status === 403 ||
           destination && new URL(destination, location.href).pathname !== plannedPath) {
