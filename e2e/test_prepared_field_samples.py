@@ -3,13 +3,14 @@
 import re
 from datetime import UTC, date, datetime, timedelta
 from urllib.parse import parse_qs
+from uuid import uuid4
 
 import pytest
 from conftest import Lab
 from django.core.management import call_command
 from django.urls import reverse
 from helpers import field, make_user, pick, sign_in, sign_out
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Error, Page, expect
 from test_field_collection import (
     open_planned_samples,
     save_collection_on_device,
@@ -18,6 +19,7 @@ from test_field_collection import (
 
 from accounts.models import User
 from commercial import field_devices, submissions
+from commercial.field_collection_access import collection_scope
 from commercial.labels import planned_labels
 from commercial.models import FieldCollectionDelivery, FieldDevice, Submission
 from commercial.pricing import test_label as requested_test_label
@@ -93,6 +95,52 @@ def disconnect(page):
     page.wait_for_function("!navigator.onLine")
 
 
+def wait_for_field_launch(page):
+    page.wait_for_function("async () => await window.vrFieldLaunchReady")
+
+
+def launch_field_offline(page):
+    context = page.context
+    page.close()
+    context.set_offline(True)
+    launch = context.new_page()
+    response = launch.goto(reverse("field:device"))
+    assert response.ok and response.from_service_worker
+    assert not launch.evaluate("navigator.onLine")
+    expect(launch.locator("[data-field-offline]")).to_be_visible()
+    return launch
+
+
+def offline_sample(page, sample):
+    return page.locator("[data-field-offline-list]").get_by_role(
+        "button", name=re.compile(re.escape(sample.client_sample_id))
+    )
+
+
+def open_reopened_sample(page, sample):
+    offline_sample(page, sample).click()
+    form = page.locator("[data-field-offline-form]")
+    expect(form.get_by_role("region", name="Collection plan")).to_be_visible()
+    return form
+
+
+def save_reopened_observation(page, sample, location):
+    form = open_reopened_sample(page, sample)
+    pick(field(form, "Collection time zone"), "America/Los_Angeles")
+    field(form, "Collected at").fill("2025-01-15T08:45")
+    field(form, "Collection location").fill(location)
+    save_collection_on_device(form)
+
+
+def open_field_connected(offline_page):
+    context = offline_page.context
+    offline_page.close()
+    context.set_offline(False)
+    page = context.new_page()
+    page.goto(reverse("field:device"))
+    return page
+
+
 def open_sample(page, sample):
     sample_row(page, sample).get_by_role("link", name=sample.client_sample_id, exact=True).click()
 
@@ -107,6 +155,397 @@ def open_shipment(page, demo, submission):
 
 def shipment_bottle_lookup(page):
     return page.get_by_role("search", name="Find a prepared sample by bottle code")
+
+
+@pytest.mark.only_browser("chromium")
+@pytest.mark.parametrize("source", ["selected samples", "shipment"])
+def test_reopen_prepared_field_work_offline_and_deliver(
+    page: Page, demo: Lab, planned_samples, source
+):
+    sample, another, unselected, incomplete = planned_samples
+    submission = sample.submission
+    submission.refresh_from_db()
+    revision = submission.revision
+    collect_url = reverse("field:collect-sample", args=[submission.pk, sample.pk])
+    location = "Synthetic creek marker recorded from the reopened field app"
+    clock_reading = None
+    if source == "shipment":
+        open_shipment(page, demo, submission).click()
+        row = page.get_by_role("row").filter(has_text=sample.client_sample_id)
+        expect(row.get_by_text("Ready offline", exact=True)).to_be_visible()
+        connected = page.context.new_page()
+        connected.goto(collect_url)
+        with connected.expect_response(
+            lambda response: (
+                response.url.endswith(reverse("field:collection-status"))
+                and response.request.post_data_json.get("clock_check") is True
+            )
+        ) as checked:
+            connected.get_by_role("button", name="Check device clock", exact=True).click()
+        clock_reading = checked.value.json()["server_now"]
+        expect(connected.locator("[data-field-collection-clock-reading]")).to_be_visible()
+        field(connected, "Collected at").fill("2025-01-15T08:45")
+        field(connected, "Collection location").fill("Synthetic marker saved before offline launch")
+        save_collection_on_device(connected)
+        connected.close()
+    else:
+        open_planned_samples(page, demo)
+        prepare_samples(page, sample, another)
+    wait_for_field_launch(page)
+
+    launch = launch_field_offline(page)
+    expect(offline_sample(launch, sample)).to_be_visible()
+    expect(offline_sample(launch, incomplete)).to_have_count(0)
+    expect(offline_sample(launch, another)).to_be_visible()
+    if source == "shipment":
+        expect(offline_sample(launch, unselected)).to_be_visible()
+    else:
+        expect(offline_sample(launch, unselected)).to_have_count(0)
+    form = open_reopened_sample(launch, sample)
+    plan = form.get_by_role("region", name="Collection plan")
+    expect(plan).to_contain_text(FIELD_NOTES)
+    expect(plan).to_contain_text(f"Draft revision {revision}.")
+    expect(plan).to_contain_text(f"PLN-{submission.pk}-{sample.pk}-01")
+    launch.locator("[data-field-offline-back]").click()
+    save_reopened_observation(launch, sample, location)
+    wait_for_local_collection_count(launch, 1)
+    assert not FieldCollectionDelivery.objects.exists()
+
+    launch = launch_field_offline(launch)
+    form = open_reopened_sample(launch, sample)
+    location_field = field(form, "Collection location")
+    expect(location_field).to_have_value(location)
+    expect(field(form, "Collected at")).to_have_value("2025-01-15 08:45")
+    amended_location = f"{location} after the crew moved"
+    location_field.fill(amended_location)
+    launch.context.set_offline(False)
+    online_form = launch.get_by_role("link", name="Review current collection online", exact=True)
+    expect(online_form).to_be_visible()
+    expect(location_field).to_have_value(amended_location)
+    save_collection_on_device(form)
+    online_form.click()
+    expect(launch).to_have_url(re.compile(f"{re.escape(collect_url)}$"))
+    expect(field(launch, "Collection location")).to_have_value(amended_location)
+    send = launch.get_by_role("button", name="Send saved collection", exact=True)
+    expect(send).to_be_enabled()
+    assert not FieldCollectionDelivery.objects.exists()
+    send.click()
+    expect(launch.get_by_text("Collection recorded.", exact=True)).to_be_visible()
+    wait_for_local_collection_count(launch, 0)
+
+    sample.refresh_from_db()
+    submission.refresh_from_db()
+    assert sample.collection_location == amended_location
+    assert sample.collected_at == datetime(2025, 1, 15, 16, 45, tzinfo=UTC)
+    assert submission.revision == revision + 1
+    delivery = FieldCollectionDelivery.objects.get(event__object_id=str(submission.pk))
+    assert delivery.device.owner_id == submission.created_by_id
+    assert delivery.event.actor_id == submission.created_by_id
+    assert delivery.event.action == "submission.sample_collected"
+    assert delivery.event.after["sample_id"] == sample.pk
+    if clock_reading is not None:
+        assert delivery.event.after["collection_clock_check"]["server_now"] == clock_reading
+
+    launch = launch_field_offline(launch)
+    expect(offline_sample(launch, another)).to_be_visible()
+    expect(offline_sample(launch, sample)).to_have_count(0)
+
+
+@pytest.mark.only_browser("chromium")
+def test_reopened_offline_observation_cannot_deliver_against_a_changed_plan(
+    page: Page, demo: Lab, planned_samples
+):
+    sample = planned_samples[0]
+    submission = sample.submission
+    submission.refresh_from_db()
+    location = "Synthetic creek marker from the previous draft revision"
+    updated_notes = "Use the marked gate at the revised station."
+    open_planned_samples(page, demo)
+    prepare_samples(page, sample)
+    wait_for_field_launch(page)
+    launch = launch_field_offline(page)
+    save_reopened_observation(launch, sample, location)
+
+    submissions.save_sample(
+        actor=submission.created_by,
+        submission_id=submission.pk,
+        expected_revision=submission.revision,
+        sample_id=sample.pk,
+        tests=list(sample.tests.all()),
+        containers=list(sample.containers.values("description", "preservation", "quantity")),
+        client_sample_id=sample.client_sample_id,
+        matrix=sample.matrix,
+        collection_type=sample.collection_type,
+        field_notes=updated_notes,
+    )
+    launch.context.set_offline(False)
+    launch.get_by_role("link", name="Review current collection online", exact=True).click()
+    expect(launch.get_by_role("region", name="Collection plan")).to_contain_text(updated_notes)
+    expect(field(launch, "Collection location")).to_have_value(location)
+    expect(launch.get_by_role("button", name="Send saved collection", exact=True)).to_be_disabled()
+    wait_for_local_collection_count(launch, 1)
+    sample.refresh_from_db()
+    assert sample.collected_at is None
+    assert not FieldCollectionDelivery.objects.exists()
+
+
+@pytest.mark.only_browser("chromium")
+def test_offline_field_restart_keeps_plans_and_drafts_private_after_account_change(
+    page: Page, demo: Lab, planned_samples
+):
+    sample = planned_samples[0]
+    coworker = make_user(
+        "e2e_offline_launch_coworker", demo.password, client=sample.submission.client
+    )
+    location = "Synthetic marker saved before changing browser accounts"
+    open_planned_samples(page, demo)
+    prepare_samples(page, sample)
+    wait_for_field_launch(page)
+    launch = launch_field_offline(page)
+    save_reopened_observation(launch, sample, location)
+
+    device = open_field_connected(launch)
+    sign_out(device, "^demo_client")
+    launch = launch_field_offline(device)
+    status = launch.locator("[data-field-offline-status]")
+    expect(status).to_contain_text("Sign in again")
+    expect(offline_sample(launch, sample)).to_have_count(0)
+    wait_for_local_collection_count(launch, 1)
+
+    device = open_field_connected(launch)
+    sign_in(device, coworker.username, demo.password, visit=False)
+    expect(device.get_by_role("heading", name="Field device", level=1)).to_be_visible()
+    field(device, "Device name").fill("Coworker offline launch tablet")
+    device.get_by_role("button", name="Register this browser").click()
+    expect(device.locator(".vr-page-meta .vr-status")).to_have_text("Active")
+    wait_for_field_launch(device)
+    launch = launch_field_offline(device)
+    expect(launch.locator("[data-field-offline-status]")).to_contain_text(
+        "No samples are prepared on this device."
+    )
+    expect(offline_sample(launch, sample)).to_have_count(0)
+    wait_for_local_collection_count(launch, 1)
+
+    device = open_field_connected(launch)
+    sign_out(device)
+    device.goto(reverse("field:device"))
+    sign_in(device, "demo_client", demo.password, visit=False)
+    saved = device.get_by_role("region", name="Saved collections")
+    saved.get_by_role("link", name=sample.client_sample_id, exact=True).click()
+    dialog = device.get_by_role("dialog", name="Record collection")
+    expect(field(dialog, "Collection location")).to_have_value(location)
+    assert not FieldCollectionDelivery.objects.exists()
+
+
+@pytest.mark.only_browser("chromium")
+def test_offline_field_restart_expires_plans_without_losing_saved_observations(
+    page: Page, demo: Lab, planned_samples, settings
+):
+    sample = planned_samples[0]
+    coworker = make_user("e2e_expiry_coworker", demo.password, client=sample.submission.client)
+    settings.FIELD_OFFLINE_CAPTURE_DAYS = 1
+    page.clock.install()
+    location = "Synthetic creek marker saved before the offline period ended"
+    unsaved = "Synthetic creek marker entered just before expiry"
+    open_planned_samples(page, demo)
+    prepare_samples(page, sample)
+    wait_for_field_launch(page)
+    launch = launch_field_offline(page)
+    save_reopened_observation(launch, sample, location)
+    form = launch.locator("[data-field-offline-form]")
+    location_field = field(form, "Collection location")
+    location_field.fill(unsaved)
+
+    launch.clock.fast_forward(timedelta(days=1, minutes=1) // timedelta(milliseconds=1))
+    expect(launch.locator("[data-field-offline-status]")).to_contain_text(
+        "Offline access has expired."
+    )
+    expect(form).to_contain_text("Copy any unsaved details before closing this form.")
+    expect(location_field).to_have_value(unsaved)
+    expect(location_field).not_to_be_editable()
+    expect(form.get_by_role("region", name="Collection plan")).to_be_hidden()
+    expect(form.get_by_role("button", name="Save on this device", exact=True)).to_be_hidden()
+
+    expired_launch = launch_field_offline(launch.context.new_page())
+    expect(expired_launch.locator("[data-field-offline-status]")).to_contain_text(
+        "Offline access has expired."
+    )
+    expect(offline_sample(expired_launch, sample)).to_have_count(0)
+    expired_launch.close()
+    wait_for_local_collection_count(launch, 1)
+    assert not FieldCollectionDelivery.objects.exists()
+
+    launch.context.set_offline(False)
+    device = launch.context.new_page()
+    device.goto(reverse("field:device"))
+    sign_out(device, "^demo_client")
+    device.goto(reverse("field:device"))
+    sign_in(device, coworker.username, demo.password, visit=False)
+    expect(device.get_by_role("heading", name="Field device", level=1)).to_be_visible()
+    launch.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(location_field).to_have_count(0)
+    wait_for_local_collection_count(launch, 1)
+
+    sign_out(device)
+    device.goto(reverse("field:device"))
+    sign_in(device, "demo_client", demo.password, visit=False)
+    device.get_by_role("region", name="Saved collections").get_by_role(
+        "link", name=sample.client_sample_id, exact=True
+    ).click()
+    dialog = device.get_by_role("dialog", name="Record collection")
+    expect(field(dialog, "Collection location")).to_have_value(location)
+
+
+@pytest.mark.only_browser("chromium")
+def test_field_database_upgrade_preserves_version_one_observation(
+    page: Page, demo: Lab, planned_samples
+):
+    sample = planned_samples[0]
+    submission = sample.submission
+    submission.refresh_from_db()
+    device_url = reverse("field:device")
+    location = "Synthetic location saved by the previous field app"
+    sign_in(page, "demo_client", demo.password)
+    expect(page.get_by_role("navigation", name="Portal")).to_be_visible()
+
+    # Register through the real endpoint without loading the new app's database code yet.
+    assert page.request.get(device_url).ok
+    csrf = next(
+        cookie["value"] for cookie in page.context.cookies() if cookie["name"] == "csrftoken"
+    )
+    assert page.request.post(
+        device_url, form={"name": "Legacy field tablet", "csrfmiddlewaretoken": csrf}
+    ).ok
+    device = FieldDevice.objects.get(owner=submission.created_by)
+    delivery_id = str(uuid4())
+    revision = str(submission.revision)
+    revoked_scope = "f" * 64
+    draft = {
+        "scope": collection_scope(device),
+        "submission_id": str(submission.pk),
+        "sample_id": str(sample.pk),
+        "delivery_id": delivery_id,
+        "expected_revision": revision,
+        "version": "1-2-3-4",
+        "attempted": False,
+        "fields": {
+            "delivery_id": delivery_id,
+            "expected_revision": revision,
+            "time_zone": "America/Los_Angeles",
+            "collected_at": "2025-01-15T08:45",
+            "collection_location": location,
+            "collector_name": "Example legacy field sampler",
+        },
+    }
+    assert (
+        page.evaluate(
+            """({ draft, revokedScope }) => new Promise((resolve, reject) => {
+            const opening = indexedDB.open('vr-field-collections', 1);
+            opening.onerror = () => reject(opening.error);
+            opening.onupgradeneeded = () => {
+                const db = opening.result;
+                const drafts = db.createObjectStore('drafts', {
+                    keyPath: ['scope', 'submission_id', 'sample_id'],
+                });
+                drafts.createIndex('scope', 'scope');
+                drafts.put(draft);
+                db.createObjectStore('revoked', { keyPath: 'scope' }).put({ scope: revokedScope });
+            };
+            opening.onsuccess = () => {
+                const db = opening.result;
+                resolve(db.version);
+                db.close();
+            };
+        })""",
+            {"draft": draft, "revokedScope": revoked_scope},
+        )
+        == 1
+    )
+
+    page.goto(device_url)
+    page.get_by_role("region", name="Saved collections").get_by_role(
+        "link", name=sample.client_sample_id, exact=True
+    ).click()
+    dialog = page.get_by_role("dialog", name="Record collection")
+    expect(field(dialog, "Collection location")).to_have_value(location)
+    expect(field(dialog, "Collected at")).to_have_value("2025-01-15 08:45")
+    expect(dialog.locator('input[name="delivery_id"]')).to_have_value(delivery_id)
+    assert page.evaluate(
+        """scope => new Promise((resolve, reject) => {
+            const opening = indexedDB.open('vr-field-collections');
+            opening.onerror = () => reject(opening.error);
+            opening.onsuccess = () => {
+                const db = opening.result;
+                const record = db.transaction('revoked').objectStore('revoked').get(scope);
+                record.onsuccess = () => resolve([db.version, record.result]);
+                record.onerror = () => reject(record.error);
+                db.close();
+            };
+        })""",
+        revoked_scope,
+    ) == [2, {"scope": revoked_scope}]
+
+
+@pytest.mark.only_browser("chromium")
+def test_offline_field_restart_hides_plans_after_device_revocation(
+    page: Page, demo: Lab, planned_samples
+):
+    sample = planned_samples[0]
+    open_planned_samples(page, demo)
+    prepare_samples(page, sample)
+    wait_for_field_launch(page)
+    launch = launch_field_offline(page)
+    save_reopened_observation(launch, sample, "Synthetic creek marker before revocation")
+
+    registration = FieldDevice.objects.get(owner=sample.submission.created_by)
+    field_devices.revoke_device(
+        actor=User.objects.get(username="demo_custodian"),
+        pk=registration.pk,
+        reason="Retired tablet.",
+    )
+    device = open_field_connected(launch)
+    expect(device.locator(".vr-page-meta .vr-status")).to_have_text("Revoked")
+    wait_for_local_collection_count(device, 0)
+    launch = launch_field_offline(device)
+    expect(offline_sample(launch, sample)).to_have_count(0)
+    expect(launch.locator("[data-field-offline-status]")).to_contain_text(
+        re.compile("Sign in again|revoked|No samples are prepared", re.I)
+    )
+    assert not FieldCollectionDelivery.objects.exists()
+
+
+@pytest.mark.only_browser("chromium")
+def test_field_worker_falls_back_only_for_its_launch_path(page: Page, demo: Lab, planned_samples):
+    sample = planned_samples[0]
+    submission = sample.submission
+    open_planned_samples(page, demo)
+    prepare_samples(page, sample)
+    wait_for_field_launch(page)
+
+    launch = launch_field_offline(page)
+    expect(offline_sample(launch, sample)).to_be_visible()
+    assert launch.evaluate(
+        "path => fetch(path).then(() => false, () => true)", reverse("field:device")
+    )
+    cached_paths = launch.evaluate("""async () => {
+        const paths = [];
+        for (const name of await caches.keys()) {
+            const cache = await caches.open(name);
+            paths.push(...(await cache.keys()).map(request => new URL(request.url).pathname));
+        }
+        return paths;
+    }""")
+    shell_path = reverse("field:offline-shell")
+    assert shell_path in cached_paths
+    assert all(path == shell_path or path.startswith("/static/") for path in cached_paths)
+    for path in (
+        reverse("field:device") + "?from=queue",
+        reverse("field:planned-samples"),
+        reverse("field:collect-sample", args=[submission.pk, sample.pk]),
+        reverse("client_commercial:submission-detail", args=[submission.pk]),
+    ):
+        with pytest.raises(Error, match="net::ERR_INTERNET_DISCONNECTED|net::ERR_FAILED"):
+            launch.goto(path)
 
 
 @pytest.mark.parametrize("planned_samples", [28], indirect=True)

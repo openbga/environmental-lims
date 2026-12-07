@@ -1,9 +1,10 @@
 """Browser scopes and offline capture windows for authenticated field sessions."""
 
 from hashlib import sha256
+from uuid import uuid4
 
 from django.conf import settings
-from django.contrib.auth.signals import user_logged_in
+from django.contrib.auth.signals import user_logged_in, user_logged_out
 from django.dispatch import receiver
 from django.urls import reverse
 from django.utils import timezone
@@ -12,6 +13,8 @@ from django.utils.crypto import constant_time_compare
 SCOPE_HEADER = "X-Field-Collection-Scope"
 STATE_HEADER = "X-Field-Collection-State"
 RECORDED_HEADER = "X-Field-Collection-Recorded"
+LOGIN_COOKIE = "field_login_window"
+GRANT_COOKIE = "field_prepared_window"
 _FIELD_SIGN_IN = "field_collection_sign_in"
 _DAY_MS = 24 * 60 * 60 * 1000
 
@@ -22,8 +25,24 @@ def _current_time_ms():
 
 @receiver(user_logged_in, dispatch_uid="commercial.field_collection_sign_in")
 def remember_field_sign_in(sender, request, user, **kwargs):
-    if request is not None and user.is_active and user.client_id is not None:
-        request.session[_FIELD_SIGN_IN] = [user.pk, user.client_id, _current_time_ms()]
+    if request is None:
+        return
+    request.field_login_marker = ""
+    if user.is_active and user.client_id is not None:
+        # A browser-visible nonce for this sign-in. It grants no server access.
+        request.field_login_marker = uuid4().hex
+        request.session[_FIELD_SIGN_IN] = [
+            user.pk,
+            user.client_id,
+            _current_time_ms(),
+            request.field_login_marker,
+        ]
+
+
+@receiver(user_logged_out, dispatch_uid="commercial.field_collection_sign_out")
+def forget_field_sign_in(sender, request, **kwargs):
+    if request is not None:
+        request.field_login_marker = ""
 
 
 def collection_scope(device):
@@ -68,3 +87,77 @@ def collection_context(request, device):
         **{f"field_{name}": value for name, value in collection_access(request, device).items()},
         "field_collection_check_url": reverse("field:collection-status"),
     }
+
+
+class FieldWindowMiddleware:
+    """Bind prepared plans to a sign-in and an independently verified registration.
+
+    Only a real sign-in sets the login cookie. An in-flight preparation response
+    arriving after logout or an account switch cannot recreate that cookie.
+    Neither cookie authenticates requests or extends the existing offline window.
+    """
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        if hasattr(request, "field_login_marker"):
+            marker = request.field_login_marker
+            if marker and settings.FIELD_OFFLINE_CAPTURE_DAYS:
+                response.set_cookie(
+                    LOGIN_COOKIE,
+                    marker,
+                    path="/",
+                    secure=settings.SESSION_COOKIE_SECURE,
+                    samesite="Lax",
+                    max_age=None
+                    if request.session.get_expire_at_browser_close()
+                    else request.session.get_expiry_age(),
+                )
+            else:
+                response.delete_cookie(LOGIN_COOKIE, path="/", samesite="Lax")
+            response.delete_cookie(GRANT_COOKIE, path=reverse("field:device"), samesite="Lax")
+            return response
+
+        marker = request.COOKIES.get(LOGIN_COOKIE)
+        if not marker or not request.session.accessed:
+            return response
+        field_path = reverse("field:device")
+        user = request.user
+        sign_in = request.session.get(_FIELD_SIGN_IN) or []
+        if (
+            not user.is_authenticated
+            or not user.is_active
+            or len(sign_in) != 4
+            or sign_in[:2] != [user.pk, user.client_id]
+            or sign_in[3] != marker
+        ):
+            response.delete_cookie(LOGIN_COOKIE, path="/", samesite="Lax")
+            response.delete_cookie(GRANT_COOKIE, path=field_path, samesite="Lax")
+        elif hasattr(request, "field_window_device"):
+            device = request.field_window_device
+            if device is None or device.revoked_at:
+                response.delete_cookie(GRANT_COOKIE, path=field_path, samesite="Lax")
+                if device is not None:
+                    response.delete_cookie(LOGIN_COOKIE, path="/", samesite="Lax")
+            elif 200 <= response.status_code < 300:
+                access = collection_access(request, device)
+                seconds = (access["offline_until"] - access["server_now"]) // 1000
+                if seconds > 0:
+                    value = (
+                        f"{marker}.{access['scope']}."
+                        f"{access['verified_at']}.{access['offline_until']}"
+                    )
+                    if request.COOKIES.get(GRANT_COOKIE) != value:
+                        response.set_cookie(
+                            GRANT_COOKIE,
+                            value,
+                            path=field_path,
+                            secure=settings.SESSION_COOKIE_SECURE,
+                            samesite="Lax",
+                            max_age=seconds,
+                        )
+                else:
+                    response.delete_cookie(GRANT_COOKIE, path=field_path, samesite="Lax")
+        return response

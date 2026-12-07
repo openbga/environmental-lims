@@ -111,7 +111,9 @@ def _browser_id(request):
 
 
 def _current_device(request):
-    return field_devices.current_device(request.user, _browser_id(request))
+    device = field_devices.current_device(request.user, _browser_id(request))
+    request.field_window_device = device
+    return device
 
 
 def _registration_required(
@@ -151,7 +153,7 @@ def client_device(request):
                 messages.success(request, "This browser is registered.")
                 return redirect("field:device")
 
-    device = field_devices.current_device(request.user, browser_id) if browser_id else None
+    device = _current_device(request)
     response = render(
         request,
         "commercial/portal/field_device.html",

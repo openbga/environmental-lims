@@ -1,11 +1,13 @@
 from django.urls import path
 
-from . import field_device_views
+from . import field_device_views, field_offline_views
 
 app_name = "field"
 urlpatterns = [
     path("", field_device_views.client_device, name="device"),
     path("manifest.webmanifest", field_device_views.field_manifest, name="manifest"),
+    path("offline/", field_offline_views.field_offline_shell, name="offline-shell"),
+    path("service-worker.js", field_offline_views.field_service_worker, name="service-worker"),
     path("planned-samples/", field_device_views.planned_samples, name="planned-samples"),
     path(
         "shipments/<int:submission_id>/prepare/",

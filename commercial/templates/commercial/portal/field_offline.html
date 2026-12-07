@@ -1,0 +1,37 @@
+{% load static ui %}<!doctype html>
+<html lang="en" data-bs-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="form-action 'none'">
+  <script src="{{ theme_url }}"></script>
+  <title>Field work offline · OpenBGA Environmental LIMS</title>
+  <link rel="icon" href="{% static 'img/mark.svg' %}" type="image/svg+xml">
+  {% for url in styles %}<link rel="stylesheet" href="{{ url }}">{% endfor %}
+</head>
+<body class="vr-app vr-portal" data-vr-icons="{% static 'img/icons.svg' %}">
+  <a class="visually-hidden-focusable vr-skip" href="#main">Skip to main content</a>
+  <header class="vr-topbar vr-topbar-portal">{% brand %}</header>
+  <div class="vr-shell">
+    <main class="vr-main" id="main" tabindex="-1" data-field-offline data-field-launch-url="{{ launch_url }}">
+      <div class="vr-page-header">
+        <div class="vr-page-header-row">
+          <h1 class="vr-page-title">Field work offline</h1>
+          <div class="vr-page-actions" data-field-offline-actions>
+            <button type="button" class="btn btn-outline-secondary" data-field-offline-back hidden>Back to prepared samples</button>
+            <a class="btn btn-outline-secondary" data-field-offline-online hidden>Review current collection online</a>
+            <a class="btn btn-outline-secondary" href="{{ launch_url }}">Reconnect to Field work</a>
+          </div>
+        </div>
+      </div>
+      {% panel title="Prepared samples" %}
+        <p role="status" data-field-offline-status>Samples prepared on this browser are available from Field work.</p>
+        <ul class="list-group" data-field-offline-list hidden></ul>
+      {% endpanel %}
+      <div data-field-offline-form></div>
+    </main>
+  </div>
+  {% for url in scripts %}<script src="{{ url }}" defer></script>{% endfor %}
+</body>
+</html>

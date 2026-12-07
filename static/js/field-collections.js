@@ -52,14 +52,22 @@
   const forms = new WeakMap();
   const zoneFormats = new Map();
   let connection;
+  const preparedWork = window.vrPreparedWork?.(database);
 
   function database() {
     if (!connection) {
       connection = new Promise((resolve, reject) => {
-        const request = indexedDB.open(DATABASE, 1);
-        request.onupgradeneeded = () => {
-          request.result.createObjectStore("drafts", { keyPath: KEY }).createIndex("scope", "scope");
-          request.result.createObjectStore("revoked", { keyPath: "scope" });
+        const request = indexedDB.open(DATABASE, 2);
+        request.onupgradeneeded = (event) => {
+          const db = request.result;
+          if (event.oldVersion < 1) {
+            db.createObjectStore("drafts", { keyPath: KEY }).createIndex("scope", "scope");
+            db.createObjectStore("revoked", { keyPath: "scope" });
+          }
+          const plans = db.createObjectStore("prepared", { keyPath: KEY });
+          plans.createIndex("scope", "scope");
+          plans.createIndex("labels", ["scope", "windowKey", "sample", "shipment", "revision", "delivery_id"]);
+          db.createObjectStore("preparationClock", { keyPath: "scope" });
         };
         request.onerror = () => reject(request.error);
         request.onblocked = () => reject(new Error("Browser storage is blocked."));
@@ -79,10 +87,10 @@
     return connection;
   }
 
-  async function transaction(mode, operation) {
+  async function transaction(mode, operation, extraStores = []) {
     const db = await database();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(["drafts", "revoked"], mode);
+      const tx = db.transaction(["drafts", "revoked", ...extraStores], mode);
       let result;
       tx.oncomplete = () => resolve(result);
       tx.onabort = () => reject(tx.error);
@@ -108,45 +116,50 @@
     });
   }
 
-  function replace(entryKey, before, after) {
-    // The version check and the write share one read/write transaction across tabs.
+  function replace(entryKey, before, after, offlineForm) {
+    // The version check, offline access checks and write share one transaction across tabs.
     return transaction("readwrite", (drafts, revoked, done) => {
-      const guard = revoked.get(entryKey[0]);
-      guard.onsuccess = () => {
-        if (guard.result) {
-          done(REVOKED);
-          return;
-        }
+      function write() {
         const read = drafts.get(entryKey);
         read.onsuccess = () => {
           if (read.result?.version !== before?.version) {
             done("conflict");
-            return;
-          }
-          if (after) {
-            drafts.put(after);
+          } else if (offlineForm && (!window.vrFieldIdentity?.matches(offlineForm.scope, offlineForm.verifiedAt) ||
+              !window.vrFieldIdentity.sameSignIn(offlineForm.loginMarker))) {
+            done(UNVERIFIED);
           } else {
-            drafts.delete(entryKey);
+            if (after) drafts.put(after);
+            else drafts.delete(entryKey);
+            done("ok");
           }
-          done("ok");
         };
-      };
-    });
+      }
+      if (offlineForm) {
+        preparedWork.guardDraft(drafts.transaction, offlineForm, entryKey, write, () => done("plan-unavailable"));
+      } else {
+        const guard = revoked.get(entryKey[0]);
+        guard.onsuccess = () => guard.result ? done(REVOKED) : write();
+      }
+    }, offlineForm ? ["prepared", "preparationClock"] : []);
   }
 
   function revoke(scope) {
     reportDenial(scope, REVOKED);
     return transaction("readwrite", (drafts, revoked) => {
+      const tx = drafts.transaction;
       revoked.put({ scope });
-      const request = drafts.index("scope").openCursor(scope);
-      request.onsuccess = () => {
-        const cursor = request.result;
-        if (cursor) {
-          cursor.delete();
-          cursor.continue();
-        }
-      };
-    });
+      tx.objectStore("preparationClock").delete(scope);
+      for (const store of [drafts, tx.objectStore("prepared")]) {
+        const request = store.index("scope").openKeyCursor(scope);
+        request.onsuccess = () => {
+          const cursor = request.result;
+          if (cursor) {
+            store.delete(cursor.primaryKey);
+            cursor.continue();
+          }
+        };
+      }
+    }, ["prepared", "preparationClock"]).then(() => preparedWork?.notify({ scope }));
   }
 
   function reportDenial(scope, state) {
@@ -177,6 +190,17 @@
     }
     if (!response.ok || result?.scope !== scope || !Array.isArray(result.entries)) {
       throw new Error(RECONNECT);
+    }
+    if (preparedWork) {
+      // Persist a definitive refusal before acknowledging or removing a saved draft.
+      const verifiedAt = String(result.verified_at);
+      const refused = entries.filter((entry) => {
+        const remote = collectionStatus(result.entries, entry);
+        return remote && remote.state !== "open";
+      });
+      await Promise.all(refused.map((entry) => preparedWork.forget(scope, verifiedAt,
+        entry.submission_id, entry.sample_id, entry.expected_revision,
+        collectionStatus(result.entries, entry).owned).catch(() => {})));
     }
     return result;
   }
@@ -373,6 +397,9 @@
       }];
     }));
     const available = new Map();
+    const boundIdentity = window.vrFieldIdentity?.matches(scope, root.dataset.verifiedAt) && window.vrFieldIdentity.current();
+    const sessionChanged = () => boundIdentity && (!window.vrFieldIdentity.matches(scope, root.dataset.verifiedAt) ||
+      !window.vrFieldIdentity.sameSignIn(boundIdentity.loginMarker));
     const eligible = Array.from(items.values()).filter((item) => item.ready);
     const offlineUntil = Number(root.dataset.offlineUntil);
     const started = performance.now();
@@ -392,7 +419,7 @@
     const now = () => serverBase + elapsed();
     const sameWindow = (verifiedAt, until) =>
       String(verifiedAt) === root.dataset.verifiedAt && Number(until) === offlineUntil;
-    const selected = () => eligible.filter((item) => shipmentRevision ? !available.has(item) : item.box?.checked);
+    const selected = () => eligible.filter((item) => shipmentRevision ? !available.get(item)?.durable : item.box?.checked);
     const refreshActive = (state) => {
       if (active?.form.isConnected) {
         forms.get(active.form)?.preparedOnline(state);
@@ -455,7 +482,9 @@
           item.box.disabled = !canSelect;
         }
         if (item.ready) {
-          item.ready.hidden = !available.has(item);
+          const record = available.get(item);
+          item.ready.hidden = !record;
+          item.ready.textContent = record && !record.durable ? "Ready in this tab only" : "Ready offline";
         }
       }
       let text;
@@ -467,8 +496,11 @@
         const offlineHint = count ? "Enter a planned bottle code to open a prepared sample." :
           "Reconnect to prepare samples before looking up a bottle offline.";
         const hint = offline ? bottleMessage || offlineHint :
-          result || (count ? "" : "Select samples before disconnecting. Keep this tab open.");
+          result || (count ? "" : "Select samples to prepare before disconnecting.");
         text = [ready, offline && result, hint].filter(Boolean).join(" ");
+      }
+      if (!blocked && !pending && Array.from(available.values()).some((record) => !record.durable)) {
+        text += " Some forms are available only in this tab. Keep it open.";
       }
       text = blocked || pending || text;
       if (status.textContent !== text) {
@@ -476,7 +508,12 @@
       }
     }
 
+    function forget(item, revision) {
+      preparedWork?.forget(scope, root.dataset.verifiedAt, item?.submissionId, item?.sampleId, revision).catch(() => {});
+    }
+
     function remove(item, message = PREPARATION_STALE, preserve = false) {
+      if (message === PREPARATION_STALE) forget(item, available.get(item)?.entry.expected_revision);
       available.delete(item);
       if (active?.item === item) {
         active.block(message, preserve && (() => preserveObservations(active.form)));
@@ -488,6 +525,12 @@
 
     function block(message, preserve = false) {
       blocked = message;
+      if (message === SHIPMENT_CHANGED) {
+        const first = eligible[0];
+        if (first) forget({ submissionId: first.submissionId }, shipmentRevision);
+      } else if (message === PREPARATION_UNVERIFIED) {
+        forget();
+      }
       available.clear();
       if (active) {
         remove(active.item, message, preserve);
@@ -535,6 +578,7 @@
     }
 
     async function fetchPlan(item) {
+      const start = performance.now();
       try {
         const response = await fetch(item.link.href, {
           credentials: "same-origin", redirect: "manual", cache: "no-store",
@@ -542,7 +586,7 @@
           signal: AbortSignal.timeout(CONNECTION_TIMEOUT),
         });
         const html = response.status === 200 ? await response.text() : "";
-        return { response, html };
+        return { response, html, elapsed: Math.ceil(performance.now() - start) };
       } catch {
         return null;
       }
@@ -588,7 +632,7 @@
         block(SHIPMENT_CHANGED, true);
         return null;
       }
-      watchExpiry(collection.dataset.serverNow);
+      watchExpiry(Number(collection.dataset.serverNow) + fetched.elapsed);
       const delivery = form.elements.namedItem("delivery_id")?.value;
       if (blocked || !UUID.test(delivery) || !/^[1-9]\d*$/.test(collection.dataset.revision)) {
         return null;
@@ -609,9 +653,36 @@
       // Keep markup in memory instead of a document tree and a time-zone option node per zone
       // for every prepared sample. Reuse this page's CSRF token when opening it.
       plan.form.elements.namedItem("csrfmiddlewaretoken").removeAttribute("value");
-      available.set(item, {
-        html: plan.page.outerHTML, bottleCodes: plan.bottleCodes, entry: plan.entry,
-      });
+      const html = plan.page.outerHTML;
+      // The durable copy contains only the sample's plan and its unbound local form.
+      // Never persist page help, flash messages, other navigation, or CSRF/clock proofs.
+      const collection = plan.form.closest("[data-field-collection]");
+      const planPanel = collection.previousElementSibling;
+      let durable = false;
+      if (preparedWork && boundIdentity && planPanel?.matches("section.card") && await window.vrFieldLaunchReady) {
+        plan.form.elements.namedItem("csrfmiddlewaretoken").remove();
+        const clockProof = plan.form.elements.namedItem("collection_clock_check");
+        if (clockProof) {
+          clockProof.removeAttribute("value");
+          clockProof.removeAttribute("data-field-clock-server-now");
+        }
+        collection.querySelector("[data-field-collection-clock]")?.remove();
+        plan.form.setAttribute("method", "dialog");
+        plan.form.removeAttribute("action");
+        plan.form.querySelector("button[type=submit]")?.remove();
+        plan.form.querySelector(".vr-form-actions a")?.remove();
+        collection.dataset.fieldLocalOnly = "";
+        collection.dataset.fieldPrepared = "";
+        durable = await preparedWork.remember({
+          scope, verifiedAt: root.dataset.verifiedAt, ...plan.entry, revision: collection.dataset.revision,
+          sample: collection.dataset.clientSampleId, shipment: collection.dataset.submissionNumber,
+          url: item.link.pathname, html: planPanel.outerHTML + collection.outerHTML,
+        }, now(), offlineUntil, boundIdentity.loginMarker).catch(() => false);
+      }
+      if (blocked || run !== generation || sessionChanged()) {
+        return false;
+      }
+      available.set(item, { html, bottleCodes: plan.bottleCodes, entry: plan.entry, durable });
       return true;
     }
 
@@ -871,6 +942,11 @@
     document.addEventListener("vr:field-access-denied", (event) => {
       if (event.detail.scope === scope) {
         accessFailure(event.detail.state);
+      }
+    });
+    document.addEventListener("vr:field-identity-changed", () => {
+      if (sessionChanged() && blocked !== PREPARATION_REVOKED) {
+        accessFailure(UNVERIFIED);
       }
     });
     document.addEventListener("visibilitychange", () => {
@@ -1640,7 +1716,7 @@
     });
   }
 
-  function collection(root) {
+  function collection(root, offlineForm) {
     const form = root.querySelector("form");
     const clocks = collectionClocks(root, form);
     const save = root.querySelector("[data-field-save]");
@@ -1699,9 +1775,16 @@
     let clockCheck;
     let clockRequest;
     let clockMessage = "";
+    const localOnly = root.hasAttribute("data-field-local-only");
+    if (!localOnly && !root.hasAttribute("data-field-prepared") && +root.dataset.revision > 1) {
+      preparedWork?.forget(scope, root.dataset.verifiedAt, root.dataset.submissionId, root.dataset.sampleId,
+        Number(root.dataset.revision) - 1, true).catch(() => {});
+    }
+    const lostIdentity = () => localOnly && (!window.vrFieldIdentity?.matches(scope, verifiedAt) ||
+      !window.vrFieldIdentity.sameSignIn(offlineForm.loginMarker));
     const prepared = root.hasAttribute("data-field-prepared");
     let preparedOnline = !prepared;
-    const isOffline = () => !navigator.onLine || !preparedOnline;
+    const isOffline = () => localOnly || !navigator.onLine || !preparedOnline;
     let leaseExpired = !offlineUntil;
     let savedPlanState;
     const otherRevision = () => current && current.expected_revision !== root.dataset.revision;
@@ -1787,9 +1870,9 @@
           current ? "This collection is saved on this device." : "");
       text.textContent = state;
       notice.hidden = !state;
-      save.hidden = !ready || !send;
+      save.hidden = !ready || !send && !localOnly;
       save.disabled = working || verifying || revoked || unavailable || conflicting || Boolean(needsPlanCheck()) || captureExpired;
-      discard.hidden = !current || revoked;
+      discard.hidden = !current || revoked || localOnly;
       discard.disabled = working || offline || conflicting;
       print.hidden = !current || revoked || unverified;
       print.disabled = working || verifying || unavailable || conflicting || printBlocked;
@@ -1807,6 +1890,8 @@
     function outcome(result) {
       revoked = result === REVOKED;
       conflicting = result === "conflict";
+      if (result === UNVERIFIED) unverifiedHere();
+      if (result === "plan-unavailable") preparedWork.notify({ scope });
       return result === "ok";
     }
 
@@ -1822,7 +1907,7 @@
       }
       const next = current?.attempted === attempted && current.clockCheck === clockCheck &&
         sameFields(current.fields, fields) ? current : rowFor(entryKey, fields, attempted, identity, optionalFields, clockCheck);
-      if (outcome(await replace(entryKey, current, next))) {
+      if (outcome(await replace(entryKey, current, next, offlineForm))) {
         current = next;
         return true;
       }
@@ -1883,6 +1968,7 @@
     }
 
     async function verifyForPrint(entry) {
+      if (localOnly && !await preparedWork.canUse(offlineForm, entryKey)) return null;
       if (isOffline()) {
         return savedPlanState || (otherRevision() ? "stale" : "offline");
       }
@@ -1907,7 +1993,7 @@
     }
 
     forms.set(form, {
-      scope, get sent() { return sent; }, update, verify, revoked: revokedHere, unverified: unverifiedHere,
+      scope, offlineKey: entryKey, verifiedAt: root.dataset.verifiedAt, get sent() { return sent; }, update, verify, revoked: revokedHere, unverified: unverifiedHere,
       preparedOnline(state) {
         preparedOnline = state;
         if (state && otherRevision()) {
@@ -2013,7 +2099,7 @@
     });
 
     save.addEventListener("click", async () => {
-      if (expired() || busy || clockRequest || position?.pending || revoked || unverified ||
+      if (expired() || lostIdentity() || busy || clockRequest || position?.pending || revoked || unverified ||
           preparedOnline === null || needsPlanCheck()) {
         update();
         return;
@@ -2054,7 +2140,7 @@
     });
 
     print.addEventListener("click", async () => {
-      if (print.hidden || print.disabled) {
+      if (print.hidden || print.disabled || lostIdentity()) {
         return;
       }
       if (typeof window.print !== "function") {
@@ -2074,7 +2160,8 @@
         }
         // Read the row and its revocation guard together after any online access check.
         const saved = await lookup(scope, entryKey);
-        if (!root.isConnected || root.closest("[inert]") || !current || revoked || unverified) {
+        if (!root.isConnected || root.closest("[inert]") || !current || revoked || unverified || lostIdentity() ||
+            localOnly && expired()) {
           return;
         }
         if (saved === REVOKED) {
@@ -2193,6 +2280,7 @@
 
     update();
     lookup(scope, entryKey).then(async (saved) => {
+      if (localOnly && (lostIdentity() || !root.isConnected)) return;
       if (saved === REVOKED) {
         revoked = true;
       } else if (saved) {
@@ -2449,10 +2537,16 @@
           reportDenial(scope, REVOKED);
           return;
         }
+        const binding = window.vrFieldIdentity?.current();
+        const plans = binding?.scope === scope ? await preparedWork?.entries(binding).catch(() => []) : [];
+        const targets = new Set(entries.map((entry) => [entry.submission_id, entry.sample_id, entry.expected_revision].join("/")));
+        const metadata = (plans || []).filter((entry) =>
+          !targets.has([entry.submission_id, entry.sample_id, entry.expected_revision].join("/")));
+        const requests = entries.concat(metadata);
         const visible = [];
         let confirmed = false;
-        for (let start = 0; start < (entries.length || 1); start += 50) {
-          const batch = entries.slice(start, start + 50);
+        for (let start = 0; start < (requests.length || 1); start += 50) {
+          const batch = requests.slice(start, start + 50);
           // Records saved locally have never been sent. Include their details only
           // after the sampler explicitly attempted delivery of that exact copy.
           const payload = batch.map((entry) =>
@@ -2461,7 +2555,7 @@
           if (states === REVOKED || states === UNVERIFIED || denied || !navigator.onLine) {
             return;
           }
-          for (const entry of batch) {
+          for (const entry of entries.slice(start, start + 50)) {
             const remote = collectionStatus(states, entry);
             if (remote?.state === "recorded" && entry.attempted) {
               if (await replace(key(entry), entry, undefined) === "ok") {
@@ -2527,6 +2621,15 @@
   }
 
   function init() {
+    const shell = document.querySelector("[data-field-offline]:not([data-field-ready])");
+    if (shell && preparedWork) {
+      shell.dataset.fieldReady = "";
+      preparedWork.shell(shell, (root, offlineForm) => {
+        window.vrControls?.init(root);
+        root.dataset.fieldReady = "";
+        collection(root, offlineForm);
+      }, preserveObservations);
+    }
     updateShipmentReview();
     document.querySelectorAll("[data-field-preparation]:not([data-field-ready])").forEach((root) => {
       root.dataset.fieldReady = "";
@@ -2589,13 +2692,18 @@
     }
     const sent = state.sent;
     const redirect = xhr.getResponseHeader("HX-Redirect");
-    if (sent && xhr.status < 300 && redirect &&
-        xhr.getResponseHeader("X-Field-Collection-Recorded") === sent.delivery_id) {
+    const recorded = xhr.getResponseHeader("X-Field-Collection-Recorded");
+    if (xhr.status < 300 && redirect && recorded && UUID.test(recorded)) {
       event.preventDefault();
-      state.confirm();
-      // HTMX would navigate immediately. Wait for the conditional deletion first;
-      // if storage is unavailable, the next online visit can check the receipt.
-      replace(key(sent), sent, undefined).catch(() => {}).finally(() => location.assign(redirect));
+      const [, submissionId, sampleId] = state.offlineKey;
+      const cleanups = [preparedWork?.forget(state.scope, state.verifiedAt, submissionId, sampleId)];
+      if (sent?.delivery_id === recorded) {
+        state.confirm();
+        cleanups.push(replace(key(sent), sent, undefined));
+      }
+      // Complete browser cleanup before navigating. The connected recovery view also
+      // checks prepared entries, including returns from a full-page submission.
+      Promise.allSettled(cleanups).then(() => location.assign(redirect));
     }
   });
 
@@ -2621,7 +2729,10 @@
     init();
     refreshForms();
   });
-  document.addEventListener("DOMContentLoaded", init);
+  document.addEventListener("DOMContentLoaded", () => {
+    preparedWork?.prune().catch(() => {});
+    init();
+  });
   document.addEventListener("hidden.bs.modal", (event) => {
     if (event.target.id === "vr-form-dialog") {
       refresh();

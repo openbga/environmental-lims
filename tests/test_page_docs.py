@@ -63,6 +63,8 @@ NON_PAGE_ROUTES = {
     "client_commercial:submission-custody-sheet": "Paper custody sheet PDF from version row",
     "client_commercial:sample-delete": "POST action on portal submission detail",
     "field:manifest": "Public home-screen app metadata linked from the field pages",
+    "field:offline-shell": "Public fallback document explained in Field device help",
+    "field:service-worker": "JavaScript for opening Field work without a connection",
     "field:collection-status": "JSON delivery and plan status for browser-saved field collections",
     "analytical:prep-close": "POST action on preparation detail",
     "analytical:batch-remove-test": "POST action on batch detail",
