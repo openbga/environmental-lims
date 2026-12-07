@@ -93,6 +93,8 @@ NON_PAGE_ROUTES = {
     "client_commercial:submission-draft-labels",
     "client_commercial:submission-custody-sheet",
     "field:manifest",
+    "field:offline-shell",
+    "field:service-worker",
     "field:collection-status",
     "health",
     "lookup",

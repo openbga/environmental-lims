@@ -1,0 +1,61 @@
+import hashlib
+import json
+from urllib.parse import urlsplit
+
+import pytest
+from django.urls import reverse
+
+
+@pytest.mark.django_db
+def test_offline_resources_are_public_even_when_requested_by_a_signed_in_sampler(
+    client, lab, settings
+):
+    shell_url = reverse("field:offline-shell")
+    worker_url = reverse("field:service-worker")
+    anonymous_shell = client.get(shell_url, secure=True)
+    anonymous_worker = client.get(worker_url, secure=True)
+
+    client.force_login(lab["a"]["user"])
+    for url, public in [(shell_url, anonymous_shell), (worker_url, anonymous_worker)]:
+        signed_in = client.get(url, secure=True)
+        assert signed_in.status_code == public.status_code == 200
+        assert signed_in.content == public.content
+        assert not public.cookies
+        assert set(signed_in.cookies) <= {settings.SESSION_COOKIE_NAME}
+        assert "no-store" in signed_in["Cache-Control"]
+
+    assert b"data-field-offline" in anonymous_shell.content
+    assert b"form-action 'none'" in anonymous_shell.content
+    assert "geolocation=(self)" in anonymous_shell["Permissions-Policy"]
+    assert b"csrf" not in anonymous_shell.content
+    assert b"data-vr-user" not in anonymous_shell.content
+    assert b"data-scope" not in anonymous_shell.content
+
+
+def test_worker_cache_resources_are_bound_to_the_public_shell_and_static_assets(client):
+    shell_url = reverse("field:offline-shell")
+    worker_url = reverse("field:service-worker")
+    shell = client.get(shell_url, secure=True)
+    worker = client.get(worker_url, secure=True)
+    assert shell["Content-Type"].startswith("text/html")
+    assert worker["Content-Type"].startswith("text/javascript")
+    assert "Service-Worker-Allowed" not in worker  # This script stays scoped to /field/.
+    config_line = worker.content.decode().split("const config = ", 1)[1].split(";\n", 1)[0]
+    config = json.loads(config_line)
+    assert config["launch"] == reverse("field:device")
+    assert config["shell"] == shell_url
+    assert config["shellDigest"] == shell[config["shellHeader"]]
+    assert config["shellDigest"] == hashlib.sha256(shell.content).hexdigest()
+    for asset in config["assets"]:
+        parts = urlsplit(asset)
+        assert not parts.netloc and not parts.scheme
+        assert parts.path.startswith("/static/")
+    assert "/static/js/field-offline.js" in config["assets"]
+    assert "/static/js/field-collections.js" in config["assets"]
+
+
+@pytest.mark.parametrize("route", ["field:offline-shell", "field:service-worker"])
+def test_offline_resources_are_read_only(client, route):
+    url = reverse(route)
+    assert client.head(url, secure=True).status_code == 200
+    assert client.post(url, secure=True).status_code == 405

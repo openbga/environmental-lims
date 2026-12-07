@@ -13,7 +13,7 @@
         "Select [[Add sample]] and enter its collection details, intended tests and containers.",
         "Repeat for each sample. Use [[Edit]] to change the shipment or project details.",
         "While connected, open [[Prepare shipment for offline use]] and load the eligible samples on your registered browser.",
-        "Keep the shipment page open to find a prepared sample by its bottle label at the site."
+        "Use the preparation tab to find a sample by its bottle label. If you close the tab, open the Field work icon or the Field device address ending in /field/ to see stored forms without signal."
       ]
     },
     {
@@ -92,7 +92,7 @@
         },
         {
           "label": "Not collected yet",
-          "description": "Count of samples without actual collection time. On a draft, Prepare shipment for offline use opens the list for this shipment. Register at Field device first if prompted, then return to the draft. Use Download planned bottle labels while the shipment is editable. After submission, ask the laboratory for planned labels. Staff confirm collection details at receipt."
+          "description": "Count of samples without actual collection time. On a draft, Prepare shipment for offline use opens the list for this shipment. Register at Field device first if prompted, then return to the draft. While connected, prepare forms for samples awaiting collection. Forms marked Ready offline can reopen from Field work before your offline period ends. Use Download planned bottle labels while the shipment is editable. After submission, ask the laboratory for planned labels. Staff confirm collection details at receipt."
         }
       ]
     },
@@ -247,12 +247,15 @@
     "commercial/tests/test_submission_collection_times.py",
     "commercial/selectors.py",
     "commercial/templates/commercial/portal/submission_detail.html",
+    "commercial/templates/commercial/portal/prepare_shipment.html",
     "templates/includes/confirm_dialog.html",
     "commercial/tests/test_submissions.py",
     "commercial/tests/test_workflow.py",
     "commercial/tests/test_cancellation.py",
     "receipt/models.py",
     "commercial/field_devices.py",
+    "static/js/field-collections.js",
+    "e2e/test_prepared_field_samples.py",
     "commercial/custody_views.py",
     "commercial/labels.py",
     "receipt/labels.py",

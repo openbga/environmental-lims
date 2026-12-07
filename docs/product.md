@@ -710,12 +710,17 @@ The shipment lists all its outstanding samples together, including those with no
 One action loads the collection form for each eligible sample at the displayed draft revision.
 Each ready form is marked individually, so the sampler can check coverage and retry an
 interrupted preparation before leaving. Samples that need a test stay visible for follow-up.
-While the preparation page stays open in the same tab, the sampler can open a prepared sample offline,
-check its collection plan and save observations on the registered browser. Preparation lasts
-for that page visit and the existing offline capture period. Reloading or closing the list
-requires preparing the samples again online. Observations saved on the device remain
-available for the usual recovery and delivery checks. Starting the field app from a closed
-tab without a connection, electronic field handovers and staff sampler enrollment are still planned.
+As of 2026-12-07, a sampler can close the preparation tab and open Field work from the
+home-screen icon or its launch address while disconnected. The offline list shows samples
+prepared in that browser under the current sign-in and registration. The sampler can open a
+plan, enter observations and save on the device. Reading or editing a local copy requires
+the original offline period to remain open. A page that could only prepare a form for the
+current tab says so before departure. The browser must retain the sign-in and site data
+until the sampler returns. Signing out or switching accounts closes access to those plans.
+After reconnecting, the sampler opens the current online form to check and send each saved
+collection. Expiry leaves saved observations available for authenticated recovery.
+Opening the entire portal draft offline, electronic handovers and staff sampler enrollment
+remain planned.
 
 Delivery: an installable web app served by this application at its own path, sharing its
 accounts, roles, audit trail and deployment. It is the one place where the application works
@@ -726,11 +731,12 @@ release, and app store usage terms that the FSF held in 2010 to conflict with th
 including the AGPL, so every contributor's consent would be needed for an added permission.
 Current store terms were not reviewed.
 
-Browser capabilities reviewed 2026-12-01, with the barcode lookup updated 2026-12-06.
+Browser capabilities reviewed 2026-12-01, with barcode lookup updated 2026-12-06 and offline launch updated 2026-12-07.
 
 | Fact | Consequence | Source |
 |---|---|---|
 | Safari deletes script-writable storage of a site not used for 7 days of browser use. Home-screen web apps keep their own count and are not meant to lose first-party data | Samplers install the app to the home screen; the app asks for persistent storage and sends records at the first chance | [WebKit, 2020](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/); [WebKit storage policy, Safari 17](https://webkit.org/blog/14403/updates-to-storage-policy/) |
+| A service worker can handle navigation and serve previously cached resources after a tab has closed | Field work first requests its launch page from the laboratory. On connection failure, it can open a public offline page and read eligible prepared samples from this browser | [W3C Service Workers draft, 2026-11-23](https://www.w3.org/TR/2026/CRD-service-workers-20261123/) |
 | Safari and iOS Safari do not support Background Sync | The app sends when it is open and connected and shows what is waiting; no record depends on background sending | [MDN browser compat data](https://raw.githubusercontent.com/mdn/browser-compat-data/main/api/ServiceWorkerRegistration.json) |
 | Supported barcode formats depend on the browser and platform | Planned bottle lookups prefer the native Code 128 reader and include a local decoder for browsers without it. Typed entry and keyboard scanners also work | [WICG Shape Detection, consulted 2026-12-06](https://wicg.github.io/shape-detection-api/#barcode-detection-api) |
 | Camera and geolocation need a secure context and the person's permission; position accuracy is reported in metres | Field pages that host a registered sampler’s collection form allow same-origin geolocation. Planned samples and shipment preparation also allow same-origin camera access for bottle lookup. Custody photos remain planned | [MDN getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia); [MDN accuracy](https://developer.mozilla.org/en-US/docs/Web/API/GeolocationCoordinates/accuracy) |
