@@ -7,7 +7,13 @@
     {% if field.name == "DELETE" %}
     <div class="col-12"><div class="form-check">{{ field }}<label class="form-check-label" for="{{ field.id_for_label }}">Remove this container</label></div></div>
     {% else %}
-    <div class="{% if cform.planned_bottle_code %}col-md-6 col-lg-3{% else %}col-md-4{% endif %}">{{ field.as_field_group }}</div>
+    <div class="{% if cform.planned_bottle_code %}col-md-6 col-lg-3{% else %}col-md-4{% endif %}">
+      {{ field.as_field_group }}
+      {% if field.name == "planned_bottle_code" %}
+      <button class="btn btn-outline-secondary mt-2" type="button" aria-controls="receipt-camera-preview"
+              aria-expanded="false" data-receipt-camera-start hidden>Scan with camera</button>
+      {% endif %}
+    </div>
     {% endif %}
     {% endfor %}
   </div>

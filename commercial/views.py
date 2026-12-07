@@ -13,6 +13,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.roles import has_role
+from core.security_headers import DEFAULT_PERMISSIONS_POLICY
 
 from . import field_collection_clock, pricing, quotes, submissions
 from .field_devices import COLLECTION_DELIVERY_CONFLICT
@@ -35,7 +36,7 @@ from .forms import (
 )
 from .labels import planned_labels
 from .lists import grid_response
-from .models import PriceList, Quote, Submission, SubmissionSample
+from .models import PriceList, Quote, Submission, SubmissionSample, SubmissionSnapshot
 from .permissions import INTAKE_ROLES, PRICING_ROLES, QUOTE_ROLES, staff_role_required
 from .selectors import (
     history,
@@ -489,6 +490,17 @@ def submission_detail(request, pk):
     is_latest = snap.number == snaps[-1].number
     awaiting = submission.status == Submission.Status.SUBMITTED and is_latest
     expected = list(submission.samples.select_related("sample"))
+    camera_samples = set()
+    if submission.status == Submission.Status.ACCEPTED:
+        accepted = next(
+            (s for s in reversed(snaps) if s.outcome == SubmissionSnapshot.Outcome.ACCEPTED), None
+        )
+        if accepted:
+            camera_samples = {
+                sample.get("id")
+                for sample in accepted.data.get("samples", [])
+                if any(group.get("bottle_codes") for group in sample.get("containers", []))
+            }
     events = list(history(submission))
     _field_delivery_comparisons(events, submission)
     for event in events:
@@ -528,6 +540,7 @@ def submission_detail(request, pk):
             "is_latest": is_latest,
             "awaiting": awaiting,
             "expected": expected,
+            "camera_samples": camera_samples,
             "history": events,
             "reason_form": ReasonForm(initial={"expected_revision": submission.revision}),
             "none_received": not any(e.sample_id for e in expected),
@@ -653,7 +666,7 @@ def submission_receive(request, pk, sample_pk):
             else:
                 messages.success(request, f"Received {sample.lab_id}.")
                 return redirect("commercial:submission-detail", pk=pk)
-    return render(
+    response = render(
         request,
         "commercial/receive_sample.html",
         {
@@ -670,6 +683,11 @@ def submission_receive(request, pk, sample_pk):
             "cancel_url": reverse("commercial:submission-detail", args=[submission.pk]),
         },
     )
+    if codes:
+        response["Permissions-Policy"] = DEFAULT_PERMISSIONS_POLICY.replace(
+            "camera=()", "camera=(self)"
+        )
+    return response
 
 
 @staff_role_required(*INTAKE_ROLES)

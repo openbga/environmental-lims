@@ -664,7 +664,8 @@ scripts or styles. The default Permissions-Policy disables camera, microphone, g
 payment and USB access. Field pages that host a registered sampler’s collection form allow
 same-origin geolocation so the sampler can request a reading on that device.
 Planned samples and draft shipment preparation also allow same-origin camera access for
-bottle lookup. The user starts each scan. The browser reads the label on the device using
+bottle lookup. Staff receipt allows same-origin camera access when the accepted sample has
+planned bottle codes. The user starts each scan. The browser reads the label on the device using
 its native Code 128 reader or the decoder served with those pages. The bundled reader uses
 in-memory images and requires the default policy’s `data:` allowance in `img-src`.
 If a deployment adds approved sources of its own, set

@@ -6,7 +6,7 @@ What was added or changed in OpenBGA Environmental LIMS, newest first. Changes a
 grouped by the calendar month they were merged in and ranked from high to low impact.
 The same list is shown in the application under What's new.
 
-## December 2026 (2026-12-01 to 2026-12-06)
+## December 2026 (2026-12-01 to 2026-12-07)
 
 ### High impact
 
@@ -47,6 +47,10 @@ The same list is shown in the application under What's new.
   > The PDF renders on request. Each sheet supports up to 1 MiB of frozen declaration data and 3,000 test and container entries combined. Shipment instructions and field notes share a limit of 64 KiB and 2,000 line breaks. A download that exceeds these limits or the 10 MiB PDF limit returns a message to arrange a paper copy with the laboratory.
 
 ### Medium impact
+
+- **Added:** Scan a planned bottle label at receipt (2026-12-07, Client submissions)
+
+  On Receive sample, select Scan with camera on the row for the bottle in hand. A matching label fills that row’s planned bottle code. Check it against the printed revision and custody paperwork before recording receipt.
 
 - **Added:** Capture device position at sample collection (2026-12-06, Field work)
 

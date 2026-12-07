@@ -59,7 +59,7 @@ Accepting opens an order in intake only. Physical receipt is recorded per sample
           <th scope="row" class="vr-id">{{ e.client_sample_id }}</th>
           <td>{% matrix_tag matrix=e.matrix source=e.get_source_type_display %}{% if e.sample_type != "sample" %}<div class="vr-muted small">{{ e.get_sample_type_display }}</div>{% endif %}</td>
           <td>{% if e.sample_id %}<a href="{% url 'receipt:sample-detail' e.sample_id %}">Received as <span class="vr-id">{{ e.sample.lab_id }}</span></a>{% else %}<span class="vr-muted">Not received yet</span>{% endif %}</td>
-          <td class="text-end">{% if not e.sample_id %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'commercial:submission-receive' submission.pk e.pk %}">Receive<span class="visually-hidden"> {{ e.client_sample_id }}</span></a>{% endif %}</td>
+          <td class="text-end">{% if not e.sample_id %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'commercial:submission-receive' submission.pk e.pk %}"{% if e.pk in camera_samples %} data-vr-form-document{% endif %}>Receive<span class="visually-hidden"> {{ e.client_sample_id }}</span></a>{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>

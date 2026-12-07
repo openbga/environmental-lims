@@ -76,8 +76,9 @@ records; it does not certify compliance or accreditation.
   draft or returned shipment with samples. Every page identifies the revision they printed.
   The worksheet lists the planned bottle codes beside each container description and preservative.
   Newly submitted custody sheets keep those codes and the draft revision they came from.
-  At receipt, staff can type or scan a planned code from a bottle label. The submission history
-  pairs that code with the laboratory label assigned to the container that arrived.
+  At receipt, staff can select **Scan with camera** on the row for the bottle in hand. The
+  camera reads one planned label into that row. Staff can also type the code or use a keyboard
+  scanner. On receipt, the submission history pairs it with the assigned laboratory label.
   Clients can print planned bottle labels before leaving for the site. Registered samplers can
   select **Scan with camera** on Planned samples or Prepare shipment and point the camera at one
   label. These pages include a reader for browsers without built-in Code 128 support. Samplers

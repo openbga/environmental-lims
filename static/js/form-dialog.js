@@ -497,6 +497,7 @@
     }
 
     // Capture links before HTMX's delegated handlers, retaining native modified/download links.
+    // Some forms need a new document for their response's browser permissions to take effect.
     document.addEventListener("click", function (event) {
       if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
         return;
@@ -524,7 +525,7 @@
             directDestination = link.href;
           }
           close();
-        } else if (route) {
+        } else if (route && !link.hasAttribute("data-vr-form-document")) {
           load(url.href, link);
         } else {
           window.location.assign(url.href);
