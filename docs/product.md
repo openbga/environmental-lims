@@ -719,7 +719,12 @@ current tab says so before departure. The browser must retain the sign-in and si
 until the sampler returns. Signing out or switching accounts closes access to those plans.
 After reconnecting, the sampler opens the current online form to check and send each saved
 collection. Expiry leaves saved observations available for authenticated recovery.
-Opening the entire portal draft offline and enrolling staff samplers remain planned.
+A registered sampler who opens Prepare shipment while connected can keep the tab open
+and consult the full draft after losing signal. Shipment instructions, collected samples
+and samples still missing tests appear together at the revision and load time shown.
+The declaration reflects details the laboratory had received at that time. Samplers
+reconnect to edit the draft or submit it for review. Reopening the whole declaration
+after closing the tab and enrolling staff samplers remain planned.
 
 As of 2026-12-07, a registered client sampler can record a common-carrier dispatch while
 connected, at the time the bottles change hands. The laboratory must have accepted the

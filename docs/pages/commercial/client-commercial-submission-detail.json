@@ -95,7 +95,7 @@
         },
         {
           "label": "Not collected yet",
-          "description": "Count of samples without actual collection time. On a draft, Prepare shipment for offline use opens the list for this shipment. Register at Field device first if prompted, then return to the draft. While connected, prepare forms for samples awaiting collection. Forms marked Ready offline can reopen from Field work before your offline period ends. Use Download planned bottle labels while the shipment is editable. After submission, ask the laboratory for planned labels. Staff confirm collection details at receipt."
+          "description": "Count of samples without actual collection time. On a draft, Prepare shipment for offline use opens the list for this shipment. Register at Field device first if prompted, then return to the draft. Prepare forms for samples awaiting collection. Forms marked Ready offline can reopen from Field work before your offline period ends. Use Download planned bottle labels while the shipment is editable. After submission, ask the laboratory for planned labels. Staff confirm collection details at receipt."
         }
       ]
     },
@@ -247,8 +247,12 @@
           "description": "Only while editable. Opens Remove sample confirmation. Confirm to remove that sample and its tests/containers; Cancel closes without removal. It can be added again before resubmitting. Stale removals are refused; a repeated already-completed removal is harmless."
         },
         {
+          "label": "Prepare shipment for offline use",
+          "description": "On any draft, open the preparation page while connected on a registered browser. Keep that tab open to check the full declaration if you lose signal. The loaded revision includes collected samples and samples without tests. Prepare individual collection forms if you also need to enter observations offline."
+        },
+        {
           "label": "Review shipment",
-          "description": "On a draft where every sample has a collection time, open the field review from the Shipment panel while connected on a registered browser. Check the collector, location, times, tests and bottles for the whole shipment before sending it. Drafts with samples still to collect offer Prepare shipment for offline use instead."
+          "description": "On a draft with at least one sample and a collection time for every sample, open the field review from the Shipment panel while connected on a registered browser. Check the collector, location, times, tests and bottles for the whole shipment before sending it. Drafts with samples still to collect offer Prepare shipment for offline use instead."
         },
         {
           "label": "Submit to laboratory",

@@ -219,6 +219,12 @@
       typeof window.fetch === "function";
   }
 
+  function elapsedTimer() {
+    const started = performance.now();
+    const wallStart = Date.now();
+    return () => Math.max(performance.now() - started, Date.now() - wallStart);
+  }
+
   async function measureDeviceClock(root, csrf, signal, entry) {
     const started = performance.now();
     const sent_ms = Date.now();
@@ -406,9 +412,7 @@
       !window.vrFieldIdentity.sameSignIn(boundIdentity.loginMarker));
     const eligible = Array.from(items.values()).filter((item) => item.ready);
     const offlineUntil = Number(root.dataset.offlineUntil);
-    const started = performance.now();
-    const wallStart = Date.now();
-    const elapsed = () => Math.max(performance.now() - started, Date.now() - wallStart);
+    const elapsed = elapsedTimer();
     let serverBase = Number(root.dataset.serverNow);
     let active;
     let pending = "";
@@ -1770,8 +1774,7 @@
       "The laboratory has disabled saving on this device." :
       verifiedAt ? "Sign in again and reopen this form to save on this device." :
       "Sign in again and reopen this form to save on this device if your laboratory allows offline capture.";
-    const started = performance.now();
-    const browserNow = Date.now();
+    const elapsed = elapsedTimer();
     let current;
     let busy = true;
     let ready = false;
@@ -1806,7 +1809,7 @@
     const planRefused = () => savedPlanState === "stale" || savedPlanState === "blocked";
     const needsPlanCheck = () => otherRevision() && (checking || savedPlanState !== "open");
     const expired = () => {
-      leaseExpired ||= serverNow + Math.max(performance.now() - started, Date.now() - browserNow) >= offlineUntil;
+      leaseExpired ||= serverNow + elapsed() >= offlineUntil;
       return leaseExpired;
     };
     const markClean = () => form.dispatchEvent(new CustomEvent("vr:form-saved", { bubbles: true }));
@@ -2546,6 +2549,10 @@
         }
         if (!entries) {
           status.textContent = STORAGE_UNAVAILABLE;
+          if (document.querySelector("[data-field-shipment-declaration] details")) {
+            // The open declaration needs registration checks even when local storage is blocked.
+            await checkRegistration(root, csrf, []);
+          }
           return;
         }
         if (entries === REVOKED) {
@@ -2635,6 +2642,65 @@
     note.hidden = !offline;
   }
 
+  function preparedShipmentDeclaration(root) {
+    const declaration = root.querySelector("details");
+    const status = root.querySelector("[data-field-declaration-status]");
+    const { scope, verifiedAt, expiredMessage } = root.dataset;
+    const initial = window.vrFieldIdentity?.current();
+    const offlineUntil = Number(root.dataset.offlineUntil);
+    const serverNow = Number(root.dataset.serverNow);
+    const elapsed = elapsedTimer();
+    let expiryTimer;
+
+    function hide(message) {
+      // Keep the first reason unless the laboratory specifically confirms revocation.
+      if (!declaration.isConnected && (message !== PREPARATION_REVOKED || status.textContent === message)) return;
+      clearTimeout(expiryTimer);
+      const focused = declaration.contains(document.activeElement);
+      declaration.remove();
+      status.textContent = message;
+      status.hidden = false;
+      if (focused) status.focus({ preventScroll: true });
+    }
+
+    function check() {
+      if (!declaration.isConnected) return;
+      clearTimeout(expiryTimer);
+      const binding = window.vrFieldIdentity?.current();
+      const remaining = Math.min(offlineUntil, binding?.offlineUntil || offlineUntil) - serverNow - elapsed();
+      if (remaining <= 0) {
+        hide(expiredMessage);
+      } else if (!binding || binding.scope !== scope || binding.verifiedAt !== verifiedAt ||
+          binding.loginMarker !== initial?.loginMarker) {
+        hide(PREPARATION_UNVERIFIED);
+      } else {
+        expiryTimer = setTimeout(check, Math.min(remaining, 2147483647));
+      }
+    }
+
+    root.hidden = false;
+    check();
+    declaration.addEventListener("toggle", check);
+    document.addEventListener("vr:field-identity-changed", check);
+    document.addEventListener("visibilitychange", () => {
+      check();
+      if (!document.hidden && navigator.onLine && declaration.isConnected) {
+        document.querySelector("[data-field-recovery]").dispatchEvent(new Event("vr:field-refresh"));
+      }
+    });
+    for (const event of ["focus", "pageshow", "online", "offline"]) {
+      window.addEventListener(event, check);
+    }
+    window.addEventListener("pagehide", () => {
+      hide("Reload this page while connected to prepare the shipment declaration again.");
+    });
+    document.addEventListener("vr:field-access-denied", (event) => {
+      if (event.detail.scope === scope) {
+        hide(event.detail.state === REVOKED ? PREPARATION_REVOKED : PREPARATION_UNVERIFIED);
+      }
+    });
+  }
+
   function init() {
     const shell = document.querySelector("[data-field-offline]:not([data-field-ready])");
     if (shell && preparedWork) {
@@ -2646,6 +2712,10 @@
       }, preserveObservations, bottleCamera);
     }
     updateShipmentReview();
+    document.querySelectorAll("[data-field-shipment-declaration]:not([data-field-ready])").forEach((root) => {
+      root.dataset.fieldReady = "";
+      preparedShipmentDeclaration(root);
+    });
     document.querySelectorAll("[data-field-preparation]:not([data-field-ready])").forEach((root) => {
       root.dataset.fieldReady = "";
       preparation(root);

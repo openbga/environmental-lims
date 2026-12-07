@@ -13,14 +13,46 @@
 {% block page_actions %}
   {% url 'field:review-shipment' shipment.pk as review_url %}
   <a class="btn {% if samples %}btn-outline-secondary{% else %}btn-primary{% endif %}" href="{{ review_url }}" data-field-review-url="{{ review_url }}" role="link" tabindex="0">Review shipment</a>
-  <p class="vr-form-note mb-0" id="field-review-offline" data-field-review-offline role="status" hidden>Reconnect to review this shipment.</p>
+  <p class="vr-form-note mb-0" id="field-review-offline" data-field-review-offline role="status" hidden>Reconnect to review the latest draft.</p>
 {% endblock %}
 {% block content %}
+<noscript>{% notice tone="info" %}Enable JavaScript to read the shipment or prepare samples offline. You can review the shipment and open samples while connected.{% endnotice %}</noscript>
+{% if declaration %}
+<div class="mb-3" data-field-shipment-declaration hidden data-scope="{{ field_scope }}"
+     data-server-now="{{ field_server_now|unlocalize }}" data-verified-at="{{ field_verified_at|unlocalize }}"
+     data-offline-until="{{ field_offline_until|unlocalize }}" data-expired-message="{{ declaration_expired }}">
+  <p class="vr-form-note" role="status" tabindex="-1" data-field-declaration-status hidden></p>
+  {% panel title="Prepared shipment declaration" collapsible=True flush=True %}
+    {% panel_section %}
+      <p class="vr-muted">Read-only copy of the draft as saved at the laboratory when you opened this page. It excludes unsent changes on this device. Keep this tab open to read the declaration offline.</p>
+      <dl class="vr-facts">
+        {% fact label="Shipment" value=declaration.number class="vr-id" %}
+        {% fact label="Draft revision" value=declaration.draft_revision|unlocalize %}
+        {% fact label="Loaded" %}<time datetime="{{ loaded_at|date:'c' }}">{{ loaded_at|date:"Y-m-d H:i:s T" }}</time>{% endfact %}
+        {% fact label="Project" value=declaration.project.name %}
+        {% fact label="COC reference" value=declaration.coc_reference empty="Not stated" class="vr-id" %}
+      </dl>
+      {% include "commercial/portal/_shipment_declaration_facts.html" with declaration=declaration browser_name=browser_name only %}
+    {% endpanel_section %}
+    {% panel_section rule=True %}
+      <h3 class="h5">Samples <span class="vr-count">{{ declaration.samples|length }}</span></h3>
+      {% if not declaration.samples %}{% empty_state title="No samples yet" body="No samples were declared at this draft revision." %}{% endif %}
+    {% endpanel_section %}
+    {% for sample in declaration.samples %}
+      {% panel_section rule=True %}
+        <h4 class="h5 vr-id text-break">{{ sample.client_sample_id }}</h4>
+        {% include "commercial/portal/_shipment_sample_facts.html" with sample=sample only %}
+      {% endpanel_section %}
+    {% endfor %}
+  {% endpanel %}
+</div>
+{% else %}
+{% notice tone="info" %}{{ declaration_unavailable }}{% endnotice %}
+{% endif %}
 {% if samples %}{% notice tone="info" %}For samples marked Ready offline, you can close this tab and look up a bottle code in Field work while disconnected.{% endnotice %}{% endif %}
 {% include "commercial/portal/_field_saved_collections.html" with field_scope=field_scope field_collection_check_url=field_collection_check_url csrf_token=csrf_token panel_class="mb-3" only %}
 {% panel title="Uncollected samples" heading_id="shipment-samples-heading" count=samples|length table=True %}
   {% if samples %}
-  <noscript>{% notice tone="info" %}Enable JavaScript to prepare samples for offline use. You can open a sample to record collection while connected.{% endnotice %}</noscript>
   {% include "commercial/portal/_field_preparation.html" with shipment=shipment field_server_now=field_server_now field_verified_at=field_verified_at field_offline_until=field_offline_until only %}
   {# form: filter — look up a prepared form in this shipment #}<form class="vr-bulkbar" role="search" aria-label="Find a prepared sample by bottle code" data-field-shipment-lookup hidden novalidate>
     {% field field=bottle_lookup_form.bottle_code %}

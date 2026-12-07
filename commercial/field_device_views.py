@@ -66,6 +66,9 @@ from .pricing import test_label
 
 BROWSER_COOKIE = "field_browser"
 BROWSER_COOKIE_MAX_AGE = 365 * 24 * 60 * 60
+_DECLARATION_EXPIRED = (
+    "Offline shipment access has expired. Sign in again and reopen this shipment."
+)
 _UTC_MILLISECONDS = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z")
 _OFFSET_MINUTES = re.compile(r"-?(?:0|[1-9][0-9]{0,2})")
 _MAX_OFFSET_MINUTES = 14 * 60
@@ -189,7 +192,7 @@ def _planned_samples(actor):
 
 def _locked_client_shipments(actor):
     return (
-        Submission.objects.select_related("project")
+        Submission.objects.select_related("client", "project", "quote")
         .select_for_update(of=("self",), no_key=True)
         .filter(client_id=actor.client_id, client__users=actor, client__users__is_active=True)
     )
@@ -203,7 +206,7 @@ def prepare_shipment(request, submission_id):
     if device is None or device.revoked_at is not None:
         return _registration_required(request)
 
-    # Read the membership and revision together under the same lock draft edits acquire.
+    # The declaration and the collection plans describe the same revision under the draft lock.
     with transaction.atomic():
         shipment = get_object_or_404(
             _locked_client_shipments(request.user),
@@ -211,6 +214,20 @@ def prepare_shipment(request, submission_id):
             status=Submission.Status.DRAFT,
         )
         samples = list(_planned_samples(request.user).filter(submission=shipment))
+        field_context = collection_context(request, device)
+        declaration = None
+        declaration_unavailable = ""
+        if not settings.FIELD_OFFLINE_CAPTURE_DAYS:
+            declaration_unavailable = "The laboratory has disabled offline shipment access."
+        elif not field_context["field_verified_at"]:
+            declaration_unavailable = (
+                "Sign in again and reopen this shipment to read its declaration offline."
+            )
+        elif field_context["field_offline_until"] <= field_context["field_server_now"]:
+            declaration_unavailable = _DECLARATION_EXPIRED
+        else:
+            declaration = submissions.declaration_data(shipment)
+        loaded_at = now()
     response = render(
         request,
         "commercial/portal/prepare_shipment.html",
@@ -218,8 +235,13 @@ def prepare_shipment(request, submission_id):
             "page_title": "Prepare shipment for offline use",
             "shipment": shipment,
             "samples": samples,
+            "declaration": declaration,
+            "declaration_unavailable": declaration_unavailable,
+            "declaration_expired": _DECLARATION_EXPIRED,
+            "browser_name": device.name,
+            "loaded_at": loaded_at,
             "bottle_lookup_form": FieldPreparedBottleLookupForm(),
-            **collection_context(request, device),
+            **field_context,
         },
     )
     return allow_field_capture(response, bottle_camera=bool(samples))

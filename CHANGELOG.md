@@ -64,6 +64,10 @@ The same list is shown in the application under What's new.
 
   Intake staff can compare a sample’s dispatched bottle codes, carriers and tracking numbers with the handover paperwork. When every declared bottle went to one carrier, the receipt form fills in Relinquished by so staff can confirm or edit the name.
 
+- **Added:** Check the whole draft shipment after losing signal (2026-12-07, Field device)
+
+  Keep Prepare shipment open to check the shipment instructions, requested tests and bottle codes in the field. The declaration shows every sample at the revision loaded from the laboratory, including collected samples and samples still missing tests. Reconnect to review the latest draft and submit it.
+
 - **Added:** Find a prepared field sample by its bottle after reopening offline (2026-12-07, Field device)
 
   After closing the preparation tab, reopen Field work offline on the same registered browser. Type the full bottle code, use a keyboard scanner or scan the label with the camera. Check the prepared draft revision against the printed label before recording collection.

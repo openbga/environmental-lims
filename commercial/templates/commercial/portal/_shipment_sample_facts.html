@@ -1,0 +1,38 @@
+{% load ui %}
+<dl class="vr-facts">
+  {% fact label="Matrix" %}{% matrix_tag matrix=sample.matrix source=sample.source_label %}{% endfact %}
+  {% fact label="Sample type" value=sample.sample_type_label %}
+  {% fact label="Collection type" value=sample.collection_type_label %}
+  {% fact label="Collector" value=sample.collector_name empty="Not recorded" %}
+  {% fact label="Collection location" value=sample.collection_location empty="Not recorded" %}
+  {% if sample.device_position %}{% include "commercial/_field_position.html" with position=sample.device_position only %}{% endif %}
+  {% if sample.collection_started_at %}
+    {% fact label="Collection started" %}<time datetime="{{ sample.collection_started_at.iso }}">{{ sample.collection_started_at.display }}</time>{% endfact %}
+  {% endif %}
+  {% fact label="Collected" %}
+    {% if sample.collected_at %}<time datetime="{{ sample.collected_at.iso }}">{{ sample.collected_at.display }}</time>
+    {% else %}{% status label="Not collected yet" tone="neutral" plain=True %}{% endif %}
+  {% endfact %}
+  {% if sample.collection_time_zone %}{% fact label="Collection time zone" value=sample.collection_time_zone %}{% endif %}
+  {% if not sample.collected_at and sample.planned_collection_on %}
+    {% fact label="Planned collection" %}<time datetime="{{ sample.planned_collection_on }}">{{ sample.planned_collection_on }}</time>{% endfact %}
+  {% endif %}
+  {% fact label="Requested tests" wide=True %}
+    {% if sample.tests %}<ul class="list-unstyled mb-0">{% for test in sample.tests %}<li>{{ test.label }}</li>{% endfor %}</ul>{% else %}None requested{% endif %}
+  {% endfact %}
+  {% fact label="Declared containers" wide=True %}
+    {% if sample.containers %}
+      <ul class="list-unstyled mb-0">
+        {% for container in sample.containers %}
+          <li>
+            {{ container.quantity }} × {{ container.description }} · {{ container.preservation|default:"Preservative not stated" }}
+            {% if container.bottle_codes %}<div class="vr-muted">Planned bottle codes
+              {% for code in container.bottle_codes %}<span class="d-inline-block text-break">{{ code }}{% if not forloop.last %},{% endif %}</span> {% endfor %}
+            </div>{% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}None declared{% endif %}
+  {% endfact %}
+  {% if sample.field_notes %}{% fact label="Field notes" value=sample.field_notes class="vr-preserve-space" wide=True %}{% endif %}
+</dl>
