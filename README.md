@@ -140,8 +140,11 @@ records; it does not certify compliance or accreditation.
   recognizes repeat deliveries and keeps conflicting entries for staff to compare after submission.
   Once every sample has collection details, a registered sampler can reconnect, review the
   whole draft and submit it to the laboratory. The submitted version records who sent it
-  and which field browser they used. Intake staff accept the shipment and record receipt
-  when the samples arrive.
+  and which field browser they used. Once intake accepts the shipment, a registered
+  sampler can use the portal at handover to record which collected bottles they give
+  to a common carrier. The client and intake staff can see the sampler, dispatch time,
+  tracking number, bottle condition and any observed seals. Staff record physical
+  receipt when the samples arrive.
   In the submission history, intake staff can compare the time a field browser sent a collection
   with the time the server received it. The comparison includes network transit. The declared
   collection time stays separate.

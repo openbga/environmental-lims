@@ -71,7 +71,7 @@
       "items": [
         {
           "label": "Client sample ID",
-          "description": "Required client identifier, up to 120 characters; it is separate from the generated laboratory ID."
+          "description": "Required client identifier, up to 120 characters; it is separate from the generated laboratory ID. On a chain of custody opened from an accepted client submission, receiving a sample here can close dispatch for its declared bottles. The system matches the client sample ID on this order even when the receipt has no link to the expected sample."
         },
         {
           "label": "Sample type",
@@ -259,6 +259,8 @@
     "templates/django/forms/widgets/suggest_input.html",
     "receipt/tests/test_master_data.py",
     "templates/receipt/_account_hold.html",
-    "receipt/tests/test_account_hold.py"
+    "receipt/tests/test_account_hold.py",
+    "commercial/field_dispatch.py",
+    "commercial/tests/test_field_dispatch.py"
   ]
 }

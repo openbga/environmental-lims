@@ -719,8 +719,20 @@ current tab says so before departure. The browser must retain the sign-in and si
 until the sampler returns. Signing out or switching accounts closes access to those plans.
 After reconnecting, the sampler opens the current online form to check and send each saved
 collection. Expiry leaves saved observations available for authenticated recovery.
-Opening the entire portal draft offline, electronic handovers and staff sampler enrollment
-remain planned.
+Opening the entire portal draft offline and enrolling staff samplers remain planned.
+
+As of 2026-12-07, a registered client sampler can record a common-carrier dispatch while
+connected, at the time the bottles change hands. The laboratory must have accepted the
+shipment. The sampler selects the bottle codes from the accepted declaration, identifies
+the carrier and tracking number, describes the bottle condition and can enter observed
+seal numbers. Each selected bottle must belong to a collected sample still awaiting
+receipt on an open order. Receiving an expected sample closes dispatch for its bottles.
+If staff received a sample directly on the same order, the check also matches its original
+or current client sample ID to the accepted declaration. A bottle can appear in only one dispatch. The client and intake staff can read
+who handed over which bottles, from which registered browser and at what server time.
+The record belongs to that declaration version. The stored paper custody sheet continues
+to show the declaration as submitted. Staff record physical receipt separately.
+Offline dispatch and handovers signed by a receiving person remain planned.
 
 Delivery: an installable web app served by this application at its own path, sharing its
 accounts, roles, audit trail and deployment. It is the one place where the application works
@@ -807,8 +819,8 @@ Rules:
   by probe are to be analyzed within 15 minutes. The app warns; it does not refuse a late entry. Readings print as the
   sampler's field data, not as laboratory results, and are not reviewed as results.
 - **Signatures.** A hand-over is the signed-in person's attributed action stating who relinquished
-  or received which containers, when and in what condition. A drawn signature is offered only for a
-  person without an account and is kept as an image with the typed name, not as an identity check.
+  or received which containers, when and in what condition. The planned option for a person
+  without an account is a drawn signature kept as an image with their typed name.
   A common carrier does not sign; carrier and tracking are recorded (EPA Region 4 FSBPROC-005-R6,
   2.5.1.5). CROMERR (40 CFR 3.1(a)) applies to documents submitted to EPA or an authorized program,
   such as a discharge monitoring report; a chain of custody a laboratory keeps is not such a

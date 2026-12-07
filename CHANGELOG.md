@@ -10,6 +10,10 @@ The same list is shown in the application under What's new.
 
 ### High impact
 
+- **Added:** Record bottles handed to a common carrier (2026-12-07, Submissions)
+
+  After the laboratory accepts a shipment, a registered sampler can record which collected bottles they hand to a common carrier while connected. The client and intake staff can see who handed them over, when, the carrier and tracking number, the condition of the bottles and any seal numbers the sampler observed.
+
 - **Added:** Reopen prepared field samples without a connection (2026-12-07, Field device)
 
   Prepare samples while connected, then reopen Field work on the same registered browser after closing the tab. During the offline period you can check the plan and save observations on the device. Reconnect to review and send the collection.

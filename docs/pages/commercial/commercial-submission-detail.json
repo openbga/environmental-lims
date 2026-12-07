@@ -26,6 +26,7 @@
     {
       "title": "Receive a sample that arrived",
       "steps": [
+        "Check [[Carrier dispatches]] on the accepted version for the planned bottle codes, tracking number and observed seals that accompanied the handover.",
         "Under Receive samples, select [[Receive]] on that sample and record the actual receipt.",
         "In History, check any collection time confirmation, changed values and the reason for each correction.",
         "To trace a labeled bottle after receipt, find the receipt entry in History and read the laboratory container label beside the planned bottle code."
@@ -147,7 +148,7 @@
         },
         {
           "label": "Receipt",
-          "description": "Not received yet, or Received as with a lab ID linking to the actual sample record."
+          "description": "Not received yet, or Received as with a lab ID linking to the actual sample record. A receipt recorded directly on the order can leave this row showing Not received yet. If that direct receipt has a matching original or current client sample ID, the declared sample’s bottle codes are unavailable for dispatch. Check the chain of custody for the receipt."
         },
         {
           "label": "Receive",
@@ -226,6 +227,30 @@
       ]
     },
     {
+      "title": "Carrier dispatches",
+      "paragraphs": [
+        "On the accepted version, read the common-carrier handovers from newest to oldest. You can still read them if the shipment is cancelled. Use Receive when the sample physically arrives."
+      ],
+      "items": [
+        {
+          "label": "Handed over / Relinquished by / Field device",
+          "description": "Identifies when the laboratory server recorded the handover, the account that recorded it and the registered browser used."
+        },
+        {
+          "label": "Carrier / Tracking number / Bottle condition / Observed seal numbers",
+          "description": "Details the sampler entered at handover. Compare them with the shipment plan and with the bottles and seals that arrive at the laboratory. Observed seal numbers shows Not recorded when the sampler left it blank."
+        },
+        {
+          "label": "Bottles handed over / Accepted version",
+          "description": "The listed codes identify the bottles handed to the carrier in that dispatch. Other bottles from the same sample or shipment may travel separately. Each entry refers to the version intake accepted. For more than eight bottles, select Show followed by the bottle count to see the full code list."
+        },
+        {
+          "label": "No carrier dispatch has been recorded for this version.",
+          "description": "The laboratory has no electronic carrier handover for this version. Review the paper custody record for any handovers recorded there."
+        }
+      ]
+    },
+    {
       "title": "History",
       "paragraphs": [
         "Shows recorded events in oldest-first order. Each event identifies action, time, actor and any reason. Changes and their audit event save together. The timeline does not display every stored before-and-after value.",
@@ -277,6 +302,9 @@
     "commercial/tests/test_receipt_clock_confirmation.py",
     "commercial/templates/commercial/_receipt_clock_check.html",
     "commercial/templates/commercial/_sample_receipt_history.html",
-    "commercial/tests/test_receipt_bottle_code_views.py"
+    "commercial/tests/test_receipt_bottle_code_views.py",
+    "commercial/field_dispatch.py",
+    "commercial/templates/commercial/_carrier_dispatches.html",
+    "commercial/tests/test_field_dispatch.py"
   ]
 }

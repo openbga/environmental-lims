@@ -1,0 +1,36 @@
+{% load l10n ui %}
+{% panel title="Carrier dispatches" heading_id="carrier-dispatches-heading" flush=True class="mb-3" %}
+  {% fill actions %}{% if dispatch_url %}
+    <a class="btn btn-outline-secondary btn-sm" href="{{ dispatch_url }}">Record carrier dispatch</a>
+  {% endif %}{% endfill %}
+  {% for event in events %}
+    {% panel_section rule=forloop.counter0 %}
+      <h3 class="h5 text-break">{{ event.after.carrier }} · {{ event.after.tracking }}</h3>
+      <dl class="vr-facts">
+        {% fact label="Handed over" %}<time datetime="{{ event.occurred_at|date:'c' }}">{{ event.occurred_at|date:"Y-m-d H:i:s T" }}</time>{% endfact %}
+        {% fact label="Relinquished by" value=event.after.sampler_name %}
+        {% fact label="Field device" value=event.after.field_device_name %}
+        {% fact label="Accepted version" value=event.after.snapshot|unlocalize %}
+        {% fact label="Carrier" value=event.after.carrier %}
+        {% fact label="Tracking number" value=event.after.tracking %}
+        {% fact label="Bottle condition" value=event.after.condition %}
+        {% fact label="Observed seal numbers" value=event.after.seal_numbers empty="Not recorded" class="vr-preserve-space" %}
+        {% fact label="Bottles handed over" wide=True %}
+          {% if event.after.bottle_codes|length > 8 %}
+            <details>
+              <summary>Show {{ event.after.bottle_codes|length }} bottle codes</summary>
+              {% include "commercial/_dispatch_codes.html" with codes=event.after.bottle_codes only %}
+            </details>
+          {% else %}
+            {% include "commercial/_dispatch_codes.html" with codes=event.after.bottle_codes only %}
+          {% endif %}
+        {% endfact %}
+      </dl>
+    {% endpanel_section %}
+  {% empty %}
+    {% panel_section %}<p>No carrier dispatch has been recorded for this version.</p>{% endpanel_section %}
+  {% endfor %}
+  {% if show_availability == "accepted" and not dispatch_url %}
+    {% panel_section rule=events %}<p class="vr-muted">No bottles are available for dispatch. Only collected samples with a planned bottle code and awaiting physical receipt can be dispatched. Each bottle can be dispatched once.</p>{% endpanel_section %}
+  {% endif %}
+{% endpanel %}
