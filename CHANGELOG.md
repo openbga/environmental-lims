@@ -60,6 +60,10 @@ The same list is shown in the application under What's new.
 
 ### Medium impact
 
+- **Changed:** Check carrier handovers when receiving an expected sample (2026-12-07, Submissions)
+
+  Intake staff can compare a sample’s dispatched bottle codes, carriers and tracking numbers with the handover paperwork. When every declared bottle went to one carrier, the receipt form fills in Relinquished by so staff can confirm or edit the name.
+
 - **Added:** Find a prepared field sample by its bottle after reopening offline (2026-12-07, Field device)
 
   After closing the preparation tab, reopen Field work offline on the same registered browser. Type the full bottle code, use a keyboard scanner or scan the label with the camera. Check the prepared draft revision against the printed label before recording collection.

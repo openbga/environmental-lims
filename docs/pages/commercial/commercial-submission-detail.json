@@ -229,7 +229,7 @@
     {
       "title": "Carrier dispatches",
       "paragraphs": [
-        "On the accepted version, read the common-carrier handovers from newest to oldest. You can still read them if the shipment is cancelled. Use Receive when the sample physically arrives."
+        "On the accepted version, read the common-carrier handovers from newest to oldest. You can still read them if the shipment is cancelled. Use Receive when the sample physically arrives. The receipt form shows which bottles from that sample were in each dispatch and suggests the carrier when it handled them all."
       ],
       "items": [
         {

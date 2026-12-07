@@ -10,7 +10,7 @@
     {
       "title": "Receive the sample",
       "steps": [
-        "Compare the bottle labels, paperwork and physical seals with the client’s declaration.",
+        "Compare the labels and seals with the declaration. Check [[Relinquished by]] against the handover paperwork, including any carrier shown for this sample.",
         "If a declared collection detail differs, enter the actual value and explain the difference in [[Reason for changing declared details]].",
         "Enter the actual [[Collected / composite ended at]] time, [[Received at]], [[Cooler temperature]] and the inspection fields.",
         "Confirm the [[Tests]] and each container's [[Condition at receipt]], then select [[Receive sample]]."
@@ -135,8 +135,12 @@
           "description": "Required actual receipt time; cannot precede collection or be in the future."
         },
         {
+          "label": "Carrier dispatches for this sample",
+          "description": "When a dispatch includes a bottle code from this sample’s accepted declaration, the form shows the carrier, tracking number and matching codes. Bottles from other samples in the same dispatch appear on the submission history."
+        },
+        {
           "label": "Relinquished by",
-          "description": "Required person handing over the shipment, up to 160 characters. Receiving staff identity is recorded from the signed-in user."
+          "description": "Required. Enter who handed the sample over, up to 160 characters. If the dispatches identify one carrier for every declared bottle, the form suggests that name. Check it against the paperwork and edit it if needed. With missing bottle codes, incomplete dispatches or different carriers, enter the party yourself. The custody event records your entry and your signed-in identity as receiver."
         },
         {
           "label": "Cooler temperature",
@@ -294,6 +298,8 @@
     "accounts/roles.py",
     "commercial/submissions.py",
     "commercial/tests/test_submission_collection_times.py",
+    "commercial/field_dispatch.py",
+    "commercial/tests/test_receipt_dispatch.py",
     "receipt/forms.py",
     "receipt/models.py",
     "receipt/services.py",
@@ -317,6 +323,7 @@
     "commercial/field_collection_clock.py",
     "commercial/tests/test_receipt_clock_confirmation.py",
     "commercial/templates/commercial/_receipt_clock_check.html",
+    "commercial/templates/commercial/_receipt_handover.html",
     "commercial/tests/test_receipt_bottle_code_views.py",
     "static/js/bottle-camera.js",
     "static/js/receipt-bottle-camera.js",

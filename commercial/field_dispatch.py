@@ -22,6 +22,40 @@ def dispatch_events(submission):
     return history(submission).filter(action=DISPATCH_ACTION).order_by("-occurred_at", "-id")
 
 
+def receipt_handover(submission, declaration):
+    """Read carrier handovers for the authorized expected sample's accepted bottle plan."""
+    planned_codes = set(declaration["planned_bottle_codes"])
+    if not planned_codes:
+        return None
+    events = dispatch_events(submission).filter(
+        after__snapshot_id=declaration["snapshot_id"],
+        after__bottle_codes__has_any_keys=list(planned_codes),
+    )
+    rows = []
+    dispatched_codes = set()
+    carriers = set()
+    for details in events.values_list("after", flat=True):
+        codes = [code for code in details["bottle_codes"] if code in planned_codes]
+        rows.append(
+            {"carrier": details["carrier"], "tracking": details["tracking"], "codes": codes}
+        )
+        dispatched_codes.update(codes)
+        carriers.add(details["carrier"])
+    if not rows:
+        return None
+
+    # Legacy declarations can have uncoded bottles. Matching every known code alone would
+    # incorrectly assign those bottles to the same carrier.
+    complete_plan = len(planned_codes) == len(declaration["planned_bottle_codes"]) and all(
+        len(group.get("bottle_codes", ())) == group.get("quantity")
+        for group in declaration["containers"]
+    )
+    carrier = None
+    if complete_plan and dispatched_codes == planned_codes and len(carriers) == 1:
+        carrier = rows[0]["carrier"]
+    return {"dispatches": rows, "carrier": carrier}
+
+
 def _direct_receipt_identifiers(order_id, *, lock):
     # Direct order receipts have no expected-sample link. Match only on this order, using
     # both the identity entered at receipt and its possibly corrected current value.

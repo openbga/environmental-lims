@@ -639,6 +639,9 @@ def submission_receive(request, pk, sample_pk):
     declaration = submissions.receipt_declaration_context(
         actor=request.user, submission=submission, expected=expected
     )
+    handover = field_dispatch.receipt_handover(submission, declaration)
+    if handover and handover["carrier"]:
+        initial["relinquished_by"] = handover["carrier"]
     confirmation = declaration["collection_time_confirmation"]
     post = request.POST if request.method == "POST" else None
     form = ExpectedSampleReceiptForm(
@@ -682,6 +685,7 @@ def submission_receive(request, pk, sample_pk):
             "container_formset": containers,
             "submission": submission,
             "expected": expected,
+            "receipt_handover": handover,
             "declared_seal_numbers": declaration["declared_seal_numbers"],
             "bottle_plan": declaration if codes else None,
             "collection_time_confirmation": _receipt_clock_confirmation(confirmation),

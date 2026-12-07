@@ -3,7 +3,8 @@ Sample sections shared by the single-sample receive form (sample_form.html) and 
 continuation form (order_sample_form.html). Each placed field is guarded, so either form may omit
 it; any visible field not listed in `placed` renders at the end of "Receipt inspection", so a new
 form field is never silently dropped. Parameters: form, declared_seal_numbers (for an expected
-sample only, from the accepted submission version) and collection_time_confirmation (for a
+sample only, from the accepted submission version), receipt_handover (carrier dispatches for
+that sample's declared bottles) and collection_time_confirmation (for a
 field sample whose clock check requires confirmation).
 {% endcomment %}
 {% load ui %}
@@ -34,6 +35,9 @@ field sample whose clock check requires confirmation).
 
 <fieldset class="vr-form-section">
   <legend>Receipt inspection</legend>
+  {% if receipt_handover %}
+    {% include "commercial/_receipt_handover.html" with handover=receipt_handover only %}
+  {% endif %}
   <div class="row g-3">
     {% if form.received_at %}<div class="col-md-6">{{ form.received_at.as_field_group }}</div>{% endif %}
     {% if form.relinquished_by %}<div class="col-md-6">{{ form.relinquished_by.as_field_group }}</div>{% endif %}

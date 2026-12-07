@@ -761,6 +761,7 @@ def receipt_declaration_context(*, actor, submission, expected):
     data = accepted.data if accepted else {}
     containers = declaration.get("containers", []) if declaration else []
     return {
+        "snapshot_id": str(accepted.pk) if accepted else None,
         "declared_seal_numbers": data.get("declared_seal_numbers") or "",
         "draft_revision": data.get("draft_revision"),
         "containers": containers,
