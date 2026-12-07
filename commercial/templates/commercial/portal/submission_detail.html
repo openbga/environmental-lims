@@ -36,10 +36,9 @@ Clients can edit draft and returned submissions.
 {% if uncollected %}{% notice tone="info" %}{{ uncollected }} sample{{ uncollected|pluralize }} not collected yet. {% if editable %}Find planned bottle labels under Samples.{% else %}The laboratory records the actual collection details when the samples arrive. Ask the laboratory for planned bottle labels while you prepare.{% endif %}{% endnotice %}{% endif %}
 {% panel title="Shipment" heading_id="shipment-heading" class="mb-3" %}
   {% fill actions %}
-    {% if submission.status == "draft" and samples %}
-      {% if uncollected %}
-        <a class="btn btn-sm btn-outline-secondary" href="{% url 'field:prepare-shipment' submission.pk %}">Prepare shipment for offline use</a>
-      {% else %}
+    {% if submission.status == "draft" %}
+      <a class="btn btn-sm btn-outline-secondary" href="{% url 'field:prepare-shipment' submission.pk %}">Prepare shipment for offline use</a>
+      {% if samples and not uncollected %}
         <a class="btn btn-sm btn-outline-secondary" href="{% url 'field:review-shipment' submission.pk %}">Review shipment</a>
       {% endif %}
     {% endif %}

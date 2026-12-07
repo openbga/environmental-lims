@@ -60,13 +60,24 @@ def test_review_lists_the_whole_draft_before_explicit_send(client, lab):
         },
     )
     assert recorded.status_code == 302
-    assert f'href="{path}"'.encode() in client.get(detail).content
+    completed_detail = client.get(detail)
+    assert f'href="{path}"'.encode() in completed_detail.content
+    assert f'href="{prepare}"'.encode() in completed_detail.content
     assert not shipment.snapshots.exists()
 
     ready = client.get(path)
     assert ready.status_code == 200 and ready.context["submit_blocker"] is None
     assert client.head(path).status_code == 200
     assert ready.context["submit_form"]["expected_revision"].value() == current(shipment)
+    prepared = client.get(prepare)
+    assert prepared.context["samples"] == []
+    assert prepared.context["declaration"] == ready.context["declaration"]
+    assert b"Prepared shipment declaration" in prepared.content
+    assert b"Read-only copy of the draft as saved at the laboratory" in prepared.content
+    assert f'action="{path}"'.encode() not in prepared.content
+    for sample in (portal, pending):
+        edit_url = reverse("client_commercial:sample-edit", args=[shipment.pk, sample.pk])
+        assert f'href="{edit_url}"'.encode() not in prepared.content
     for expected in (
         "PORTAL-GRAB",
         "FIELD-GRAB",
@@ -85,6 +96,7 @@ def test_review_lists_the_whole_draft_before_explicit_send(client, lab):
         device.name,
     ):
         assert expected.encode() in ready.content
+        assert expected.encode() in prepared.content
     assert not shipment.snapshots.exists()
 
     sent = client.post(path, {"expected_revision": current(shipment)}, follow=True)

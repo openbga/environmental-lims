@@ -1,0 +1,12 @@
+{% load ui %}
+<dl class="vr-facts">
+  {% fact label="Client" value=declaration.client %}
+  {% fact label="Registered browser" value=browser_name %}
+  {% if declaration.quote %}{% fact label="Quote" value=declaration.quote %}{% endif %}
+  {% fact label="Expected arrival" %}{% if declaration.expected_arrival %}<time datetime="{{ declaration.expected_arrival }}">{{ declaration.expected_arrival }}</time>{% else %}Not stated{% endif %}{% endfact %}
+  {% fact label="Carrier / tracking" value=declaration.carrier empty="Not stated" %}
+  {% fact label="Declared coolers / packages" value=declaration.cooler_count empty="Not stated" %}
+  {% fact label="Declared custody seal numbers" value=declaration.declared_seal_numbers empty="Not stated" class="vr-preserve-space" wide=True %}
+  {% fact label="Contact" %}{{ declaration.contact_name|default:"Not stated" }}{% if declaration.contact_phone %} · {{ declaration.contact_phone }}{% endif %}{% endfact %}
+  {% fact label="Instructions" value=declaration.special_instructions empty="Not stated" class="vr-preserve-space" wide=True %}
+</dl>

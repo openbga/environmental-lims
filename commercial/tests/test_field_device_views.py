@@ -1156,17 +1156,27 @@ def test_prepare_shipment_lists_the_complete_uncollected_draft_at_one_revision(
     path = reverse("field:prepare-shipment", args=[draft.pk])
     detail = reverse("client_commercial:submission-detail", args=[draft.pk])
     assert f'href="{path}"'.encode() in client.get(detail).content
-    # The shipment manifest is complete even if the URL carries general-list filters.
-    with django_assert_max_num_queries(20):
+    # Include six bulk declaration reads in the page budget, regardless of the sample count.
+    # General-list filters must leave both the declaration and preparation rows complete.
+    with django_assert_max_num_queries(26):
         response = client.get(path, {"q": "Creek-01", "page": 2, "per_page": 25})
     assert response.status_code == 200 and "no-store" in response["Cache-Control"]
     assert response.context["shipment"] == draft
     assert response.context["field_scope"] == field_device_views.collection_scope(device)
     assert response.context["samples"] == [*eligible, incomplete]
+    declaration = response.context["declaration"]
+    assert declaration["draft_revision"] == draft.revision
+    assert [sample["id"] for sample in declaration["samples"]] == [
+        sample.pk for sample in [*eligible, incomplete, collected]
+    ]
+    assert declaration["samples"][-2]["tests"] == []
+    assert declaration["samples"][-1]["collected_at"]
     assert b'data-field-shipment-revision="6"' in response.content
     assert response.content.count(b"data-field-plan-ready") == len(eligible)
     assert _collection_form_path(eligible[-1]).encode() in response.content
     assert b"No tests requested" in response.content
+    assert b"Already sampled" in response.content
+    assert b"Other draft" not in response.content
     for excluded in (collected, other):
         assert _collection_form_path(excluded).encode() not in response.content
 
@@ -1174,9 +1184,11 @@ def test_prepare_shipment_lists_the_complete_uncollected_draft_at_one_revision(
     path = reverse("field:prepare-shipment", args=[empty.pk])
     response = client.get(path)
     assert b"No samples awaiting collection" in response.content
+    assert b"No samples yet" in response.content
+    assert response.context["declaration"]["samples"] == []
     assert b"data-field-prepare" not in response.content
     detail = reverse("client_commercial:submission-detail", args=[empty.pk])
-    assert f'href="{path}"'.encode() not in client.get(detail).content
+    assert f'href="{path}"'.encode() in client.get(detail).content
 
 
 def test_prepare_shipment_requires_own_draft_and_active_registration(client, lab):
@@ -1206,6 +1218,38 @@ def test_prepare_shipment_requires_own_draft_and_active_registration(client, lab
     Submission.objects.filter(pk=draft.pk).update(status=Submission.Status.DRAFT)
     field_devices.revoke_device(actor=lab["admin"], pk=device.pk, reason="Retired tablet")
     assert client.get(path)["Location"] == reverse("field:device")
+
+
+@pytest.mark.parametrize(
+    ("window", "reason"),
+    [
+        ("disabled", "The laboratory has disabled offline shipment access."),
+        ("expired", "Offline shipment access has expired."),
+        ("legacy", "Sign in again and reopen this shipment to read its declaration offline."),
+    ],
+)
+def test_no_offline_declaration_keeps_connected_review(client, lab, settings, window, reason):
+    shipment = _submission(lab["a"], "SUB-002", "COC-002")
+    _sample(shipment, "Laboratory draft sample", collected_at=datetime(2025, 1, 6, tzinfo=UTC))
+    signed_in = 1_750_000_000_000
+    with patch("commercial.field_collection_access._current_time_ms", return_value=signed_in):
+        _register_browser(client, lab["a"]["user"])
+    settings.FIELD_OFFLINE_CAPTURE_DAYS = 0 if window == "disabled" else 1
+    if window == "legacy":
+        session = client.session
+        del session["field_collection_sign_in"]
+        session.save()
+    current_time = signed_in + (86_400_000 if window == "expired" else 0)
+    with patch("commercial.field_collection_access._current_time_ms", return_value=current_time):
+        prepare = client.get(reverse("field:prepare-shipment", args=[shipment.pk]))
+    review = reverse("field:review-shipment", args=[shipment.pk])
+
+    assert prepare.status_code == 200 and "no-store" in prepare["Cache-Control"]
+    assert prepare.context["declaration"] is None
+    assert reason.encode() in prepare.content
+    assert b"Laboratory draft sample" not in prepare.content
+    assert f'href="{review}"'.encode() in prepare.content
+    assert b"Laboratory draft sample" in client.get(review).content
 
 
 def test_planned_bottle_lookup_matches_the_printed_code_against_the_current_plan(client, lab):
