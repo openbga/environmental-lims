@@ -25,13 +25,12 @@ from django.utils.timezone import now
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
-from core.security_headers import DEFAULT_PERMISSIONS_POLICY
-
 from . import field_collection_clock, field_collection_recovery, field_devices, submissions
 from .field_collection_access import (
     RECORDED_HEADER,
     SCOPE_HEADER,
     STATE_HEADER,
+    allow_field_capture,
     collection_access,
     collection_context,
     collection_scope,
@@ -58,7 +57,6 @@ _UTC_MILLISECONDS = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0
 _OFFSET_MINUTES = re.compile(r"-?(?:0|[1-9][0-9]{0,2})")
 _MAX_OFFSET_MINUTES = 14 * 60
 _MILLISECOND = timedelta(milliseconds=1)
-_FIELD_POSITION_POLICY = DEFAULT_PERMISSIONS_POLICY.replace("geolocation=()", "geolocation=(self)")
 
 _DEVICE_SORTS = {
     "name": "name",
@@ -123,16 +121,6 @@ def _registration_required(
     return redirect("field:device")
 
 
-def _allow_field_capture(response, *, enabled=True, bottle_camera=False):
-    # Dialogs load into the top-level page, whose permissions policy applies to the form.
-    if enabled and response.status_code == 200:
-        policy = _FIELD_POSITION_POLICY
-        if bottle_camera:
-            policy = policy.replace("camera=()", "camera=(self)")
-        response["Permissions-Policy"] = policy
-    return response
-
-
 @never_cache
 @client_required
 @require_http_methods(["GET", "HEAD", "POST"])
@@ -175,7 +163,7 @@ def client_device(request):
             httponly=True,
             samesite="Lax",
         )
-    return _allow_field_capture(response, enabled=device is not None and device.revoked_at is None)
+    return allow_field_capture(response, enabled=device is not None and device.revoked_at is None)
 
 
 def _planned_samples(actor):
@@ -221,7 +209,7 @@ def prepare_shipment(request, submission_id):
             **collection_context(request, device),
         },
     )
-    return _allow_field_capture(response, bottle_camera=bool(samples))
+    return allow_field_capture(response, bottle_camera=bool(samples))
 
 
 @never_cache
@@ -282,7 +270,7 @@ def review_shipment(request, submission_id):
             "submit_form": SubmissionActionForm(initial={"expected_revision": shipment.revision}),
         },
     )
-    return _allow_field_capture(
+    return allow_field_capture(
         response,
         enabled=any(
             not sample["collected_at"] and sample["tests"] for sample in declaration["samples"]
@@ -326,7 +314,7 @@ def planned_samples(request):
         title="Planned samples",
         extra=collection_context(request, device),
     )
-    return _allow_field_capture(response, bottle_camera=True)
+    return allow_field_capture(response, bottle_camera=True)
 
 
 @never_cache
@@ -555,7 +543,7 @@ def collect_sample(request, submission_id, sample_id):
             **collection_context(request, device),
         },
     )
-    return _allow_field_capture(response, enabled=bool(plan["tests"]))
+    return allow_field_capture(response, enabled=bool(plan["tests"]))
 
 
 def _intake_devices():

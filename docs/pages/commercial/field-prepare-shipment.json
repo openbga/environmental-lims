@@ -17,7 +17,8 @@
     ]},
     {"title": "Reopen a sample after closing the preparation tab", "steps": [
       "Without signal, open the Field work icon or the Field device address ending in /field/ using the same browser profile.",
-      "Choose the sample ID and shipment number under [[Prepared samples]].",
+      "Choose the sample ID and shipment number under [[Prepared samples]] or select [[Scan with camera]] to find it by bottle label.",
+      "If you are using a label, check its revision and container against the plan.",
       "Save your observations. Later, reconnect and select [[Review current collection online]] to review the plan and send the saved entry."
     ]},
     {"title": "Send the completed shipment", "steps": [
@@ -49,7 +50,7 @@
       {"label": "Scan with camera / Cancel scan", "description": "Allow camera access when prompted. Frame one planned bottle label. If the reader finds another barcode area, move closer or separate the bottles and try again. The page includes a reader for browsers without built-in barcode scanning. You can start a scan after losing your connection if the page is still open and the sample is ready offline. A successful read closes the preview and runs the lookup. The printed revision is checked separately. Select Cancel scan to stop. If the camera is unavailable or permission is declined, type the code or use a keyboard scanner. Camera images stay on the device."},
       {"label": "Planned bottle code / Open prepared sample", "description": "The lookup becomes available when a ready sample has planned bottle codes. Type or keyboard-scan the full PLN code to open its prepared sample in this shipment. Compare the printed revision and container with the form. If the laboratory reports that the draft changed, reload and prepare it again while connected. If no code matches, check the ready rows. A sample without bottle labels can still be opened by its ID."},
       {"label": "No tests requested", "description": "Open the sample online to review its plan and add a test on the draft. Return to the current shipment and prepare it again."},
-      {"label": "Prepared samples", "description": "When the browser cannot reach the laboratory, open the Field work icon or the Field device address ending in /field/ to reopen forms stored for your current sign-in and registration. Select a sample by ID and shipment number. Bottle lookup is available from the preparation tab. Save changes before you return with Back to prepared samples. Reconnect to visit the shipment page again."},
+      {"label": "Prepared samples", "description": "When the browser cannot reach the laboratory, open the Field work icon or the Field device address ending in /field/ to reopen forms stored for your current sign-in and registration. Select a sample by ID and shipment number, or type or scan a full planned bottle code. The lookup on Field work offline spans all the samples you stored for this sign-in and registration. Compare the printed revision and container with the plan. Save changes before you return with Back to prepared samples. Reconnect to visit the shipment page again."},
       {"label": "Expired or revoked registration", "description": "If the offline period has expired, reconnect, sign in again and prepare samples again. To recover observations already saved, open Saved collections online with the same account and registration. If staff revoked this registration, contact the laboratory. The browser clears its prepared forms and saved observations when it learns the registration was revoked."}
     ]},
     {"title": "Saved collections", "items": [

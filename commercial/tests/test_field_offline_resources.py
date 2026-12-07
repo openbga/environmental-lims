@@ -27,6 +27,8 @@ def test_offline_resources_are_public_even_when_requested_by_a_signed_in_sampler
     assert b"data-field-offline" in anonymous_shell.content
     assert b"form-action 'none'" in anonymous_shell.content
     assert "geolocation=(self)" in anonymous_shell["Permissions-Policy"]
+    assert "camera=(self)" in anonymous_shell["Permissions-Policy"]
+    assert "microphone=()" in anonymous_shell["Permissions-Policy"]
     assert b"csrf" not in anonymous_shell.content
     assert b"data-vr-user" not in anonymous_shell.content
     assert b"data-scope" not in anonymous_shell.content
@@ -50,6 +52,8 @@ def test_worker_cache_resources_are_bound_to_the_public_shell_and_static_assets(
         parts = urlsplit(asset)
         assert not parts.netloc and not parts.scheme
         assert parts.path.startswith("/static/")
+    assert "/static/js/bottle-camera.js" in config["assets"]
+    assert "/static/vendor/quagga2-1.14.1/quagga.min.js" in config["assets"]
     assert "/static/js/field-offline.js" in config["assets"]
     assert "/static/js/field-collections.js" in config["assets"]
 
