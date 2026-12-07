@@ -31,6 +31,7 @@ files in the image. Do not strip those files or the notices in bundled browser a
 | Vanilla Calendar Pro 3.4.0 | MIT; https://github.com/uvarov-frontend/vanilla-calendar-pro/blob/v3.4.0/LICENSE; retain bundled LICENSE and the header under static/vendor/vanilla-calendar-pro-3.4.0/ |
 | Chart.js 4.6.1 / bundled @kurkle/color 0.3.2 | MIT; https://github.com/chartjs/Chart.js/blob/v4.6.1/LICENSE.md; retain both license files under static/vendor/chartjs-4.6.1/ |
 | DataTables 3.1.5 / ColReorder 3.1.2 (with Bootstrap 5 integrations) | MIT; https://datatables.net/license/mit; retain bundled License.txt under static/vendor/datatables/ |
+| Quagga2 1.14.1 (includes gl-matrix 3.4.4, lodash 4.18.1, Babel runtime helpers 7.28.4 with regenerator, and webpack 4.47.0 runtime shims) | MIT. Retain the license files under static/vendor/quagga2-1.14.1/. [Pinned source](https://github.com/ericblade/quagga2/tree/6ab1cddd92a772c554c7e67ead0ccac78b70b3d1) · [Published package](https://registry.npmjs.org/@ericblade/quagga2/-/quagga2-1.14.1.tgz) |
 | Playwright / pytest-playwright (optional test tools) | Apache-2.0; https://github.com/microsoft/playwright-python/blob/main/LICENSE |
 
 Using the [GNU license compatibility list](https://www.gnu.org/licenses/license-list.html),

@@ -1,8 +1,9 @@
-"""Use a live synthetic video stream with the native barcode and permission APIs substituted."""
+"""Exercise bottle lookup with synthetic camera streams and Code 128 labels."""
 
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from barcode import Code128
 from conftest import Lab
 from django.urls import reverse
 from helpers import field
@@ -19,6 +20,7 @@ from test_prepared_field_samples import planned_samples as planned_samples
 
 from accounts.models import User
 from commercial import field_devices
+from commercial.labels import planned_bottle_groups
 from commercial.models import FieldDevice
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -30,6 +32,7 @@ CAMERA_BROWSER = """{
         requests: [],
         tracks: [],
         detections: [],
+        frame: {},
         permission: "granted",
     };
     window.BarcodeDetector = class {
@@ -44,12 +47,35 @@ CAMERA_BROWSER = """{
     };
     function stream() {
         const canvas = document.createElement("canvas");
-        canvas.width = 32;
-        canvas.height = 24;
-        const video = canvas.captureStream(10);
+        canvas.width = 960;
+        canvas.height = 540;
+        const video = canvas.captureStream(0);
         const [track] = video.getVideoTracks();
         camera.tracks.push(track);
-        canvas.getContext("2d").fillRect(0, 0, canvas.width, canvas.height);
+        const context = canvas.getContext("2d");
+        function paint() {
+            if (track.readyState === "ended") return;
+            const {
+                width = 960, height = 540, top = 177, moduleWidth = 2, starts = [], patterns = [],
+            } = camera.frame;
+            if (canvas.width !== width) canvas.width = width;
+            if (canvas.height !== height) canvas.height = height;
+            track.requestFrame();
+            context.fillStyle = "white";
+            context.fillRect(0, 0, width, height);
+            context.fillStyle = "black";
+            patterns.forEach((pattern, index) => {
+                const center = (index + 0.5) * width / patterns.length;
+                const left = starts[index] ?? Math.round(center - pattern.length * moduleWidth / 2);
+                Array.from(pattern).forEach((bar, offset) => {
+                    if (bar === "1") {
+                        context.fillRect(left + offset * moduleWidth, top, moduleWidth, 120);
+                    }
+                });
+            });
+            setTimeout(paint, 100);
+        }
+        paint();
         return video;
     }
     navigator.mediaDevices.getUserMedia = async (constraints) => {
@@ -71,6 +97,11 @@ def camera_button(page):
     return page.get_by_role("button", name="Scan with camera", exact=True)
 
 
+def planned_bottle_code(sample, number):
+    codes = [code for _, bottles in planned_bottle_groups(sample) for _, code in bottles]
+    return codes[number - 1]
+
+
 def show_codes(page, *codes):
     page.evaluate(
         "codes => { window.bottleCamera.detections = codes.map(rawValue => "
@@ -79,7 +110,15 @@ def show_codes(page, *codes):
     )
 
 
-def expect_live_preview(page):
+def show_barcode_frame(page, *codes, layout=None):
+    """Draw real Code 128 bars into the camera stream, using the label printer's encoder."""
+    page.evaluate(
+        "frame => { window.bottleCamera.frame = frame; }",
+        {"patterns": [Code128(code).build()[0] for code in codes], **(layout or {})},
+    )
+
+
+def expect_live_preview(page, *, native=True):
     preview = page.locator("[data-field-camera-video]")
     expect(preview).to_be_visible()
     page.wait_for_function(
@@ -90,24 +129,57 @@ def expect_live_preview(page):
         }"""
     )
     formats = page.evaluate("window.bottleCamera.requestedFormats")
-    assert formats and all(requested == ["code_128"] for requested in formats)
+    if native:
+        assert formats and all(requested == ["code_128"] for requested in formats)
+    else:
+        assert formats == []
     request = page.evaluate("window.bottleCamera.requests.at(-1)")
     assert request["video"] and not request.get("audio")
     return preview
 
 
-def test_camera_uses_the_connected_planned_sample_filter(page: Page, demo: Lab, planned_samples):
-    page.add_init_script(CAMERA_BROWSER)
+@pytest.mark.parametrize("reader", ["native", "bundled", "native-error"])
+def test_camera_uses_the_connected_planned_sample_filter(
+    page: Page, demo: Lab, planned_samples, reader
+):
+    detector_setup = {
+        "native": "",
+        "bundled": "window.BarcodeDetector = undefined;",
+        "native-error": """
+            window.BarcodeDetector.prototype.detect = async () => {
+                window.bottleCamera.nativeFailed = true;
+                throw new Error('Native detection failed');
+            };
+        """,
+    }
+    page.add_init_script(f"{CAMERA_BROWSER}\n{detector_setup[reader]}")
     sample = planned_samples[0]
-    code = f"PLN-{sample.submission_id}-{sample.pk}-02"
+    code = planned_bottle_code(sample, 2)
     open_planned_samples(page, demo)
     scan = camera_button(page)
     expect(scan).to_be_enabled()
     assert page.evaluate("window.bottleCamera.requests") == []
+    if reader == "bundled":
+        page.evaluate("window.bottleCamera.permission = 'denied'")
+        scan.click()
+        expect(page.locator("[data-field-camera-status]")).to_contain_text(
+            "Camera access was denied."
+        )
+        expect(page.get_by_label("Planned bottle code", exact=True)).to_be_focused()
+        page.evaluate("window.bottleCamera.permission = 'granted'")
     scan.click()
-    expect_live_preview(page)
+    expect_live_preview(page, native=reader != "bundled")
 
-    show_codes(page, code)
+    if reader == "native":
+        show_codes(page, code)
+    else:
+        show_barcode_frame(page, "C-00000001")
+        expect(page.locator("[data-field-camera-status]")).to_contain_text(
+            "This barcode does not contain a full planned bottle code."
+        )
+        if reader == "native-error":
+            assert page.evaluate("window.bottleCamera.nativeFailed")
+        show_barcode_frame(page, code)
 
     row = sample_row(page, sample)
     expect(row).to_contain_text("Match the label to draft revision")
@@ -116,14 +188,27 @@ def test_camera_uses_the_connected_planned_sample_filter(page: Page, demo: Lab, 
     expect(page.get_by_role("dialog")).to_be_hidden()
 
 
-@pytest.mark.parametrize("lookup", ["offline-planned", "offline-shipment", "connected-shipment"])
+@pytest.mark.parametrize(
+    ("lookup", "native"),
+    [
+        ("offline-planned", True),
+        ("offline-shipment", True),
+        ("connected-shipment", True),
+        ("offline-shipment", False),
+    ],
+    ids=["offline-planned", "offline-shipment", "connected-shipment", "offline-bundled"],
+)
 def test_camera_opens_the_matching_prepared_collection_plan(
-    page: Page, demo: Lab, planned_samples, lookup
+    page: Page, demo: Lab, planned_samples, lookup, native
 ):
-    page.add_init_script(CAMERA_BROWSER)
+    page.add_init_script(
+        CAMERA_BROWSER + ("" if native else "\nwindow.bottleCamera.formats = ['qr_code'];")
+    )
     first, target, *_ = planned_samples
     shipment = target.submission
-    code = f"PLN-{shipment.pk}-{target.pk}-02"
+    first_code = planned_bottle_code(first, 1)
+    code = planned_bottle_code(target, 2)
+    show = show_codes if native else show_barcode_frame
     if lookup == "offline-planned":
         open_planned_samples(page, demo)
         search = page.get_by_role("search", name="Filter planned samples")
@@ -138,26 +223,53 @@ def test_camera_opens_the_matching_prepared_collection_plan(
     if offline:
         disconnect(page)
 
-    opened = []
+    requests = []
 
     def track_request(request):
-        if request.is_navigation_request() or request.url.endswith("/collect/"):
-            opened.append(request)
+        if (
+            (offline and urlsplit(request.url).scheme in {"http", "https"})
+            or request.is_navigation_request()
+            or request.url.endswith("/collect/")
+        ):
+            requests.append(request)
 
     page.on("request", track_request)
     assert page.evaluate("window.bottleCamera.requests") == []
     camera_button(page).click()
-    preview = expect_live_preview(page)
+    preview = expect_live_preview(page, native=native)
 
-    show_codes(page, f"PLN-{shipment.pk}-{first.pk}-01", code)
-    expect(page.locator("[data-field-camera-status]")).to_have_text(
-        "Show one bottle barcode at a time."
-    )
+    status = page.locator("[data-field-camera-status]")
     dialog = page.get_by_role("dialog", name="Record collection")
-    expect(dialog).to_be_hidden()
-    assert opened == []
+    if not native:
+        # At this size and placement the bundled reader decodes the first label
+        # and localizes a second label whose contents it cannot decode.
+        show_barcode_frame(
+            page,
+            "PLN-12-34-01",
+            "PLN-12-34-02",
+            layout={
+                "width": 1280,
+                "height": 480,
+                "top": 165,
+                "moduleWidth": 3,
+                "starts": [70, 737],
+            },
+        )
+        expect(status).to_have_text("Show one bottle barcode at a time.")
+        expect(preview).to_be_visible()
+        expect(search.get_by_label("Planned bottle code")).to_have_value("")
+        expect(dialog).to_be_hidden()
+        assert not requests
 
-    show_codes(page, code)
+        show_barcode_frame(page, "C-00000001")
+        expect(status).to_contain_text("This barcode does not contain a full planned bottle code.")
+
+    show(page, first_code, code)
+    expect(status).to_have_text("Show one bottle barcode at a time.")
+    expect(dialog).to_be_hidden()
+    assert not requests
+
+    show(page, code)
 
     plan = dialog.get_by_role("region", name="Collection plan")
     expect(plan.get_by_role("cell", name=code, exact=True)).to_be_visible()
@@ -167,12 +279,12 @@ def test_camera_opens_the_matching_prepared_collection_plan(
     assert preview.evaluate("video => video.srcObject === null")
     assert page.evaluate("window.bottleCamera.tracks.map(track => track.readyState)") == ["ended"]
     if offline:
-        assert opened == []
+        assert not requests
     else:
-        assert len(opened) == 1
+        [opened] = requests
         collect_url = reverse("field:collect-sample", args=[shipment.pk, target.pk])
-        assert opened[0].url.endswith(collect_url)
-        assert opened[0].headers["x-field-collection-scope"]
+        assert opened.url.endswith(collect_url)
+        assert opened.headers["x-field-collection-scope"]
 
     dialog.get_by_role("button", name="Close form", exact=True).click()
     expect(search.get_by_label("Planned bottle code")).to_be_focused()
@@ -188,7 +300,7 @@ def test_denied_and_cancelled_camera_leave_bottle_entry_available(
     status = page.locator("[data-field-camera-status]")
     bottle = page.get_by_label("Planned bottle code", exact=True)
     sample = planned_samples[0]
-    code = f"PLN-{sample.submission_id}-{sample.pk}-01"
+    code = planned_bottle_code(sample, 1)
 
     page.evaluate("window.bottleCamera.permission = 'denied'")
     bottle.fill(code)
@@ -226,13 +338,14 @@ def test_denied_and_cancelled_camera_leave_bottle_entry_available(
     expect(sample_row(page, sample)).to_contain_text("Match the label to draft revision")
 
 
-def test_camera_stays_hidden_when_native_code_128_is_unavailable(
-    page: Page, demo: Lab, planned_samples
-):
-    page.add_init_script(CAMERA_BROWSER + "\nwindow.bottleCamera.formats = ['qr_code'];")
+def test_camera_stays_hidden_without_camera_api(page: Page, demo: Lab, planned_samples):
+    page.add_init_script(
+        CAMERA_BROWSER
+        + "\nwindow.BarcodeDetector = navigator.mediaDevices.getUserMedia = undefined;"
+    )
     open_planned_samples(page, demo)
     sample = planned_samples[0]
-    code = f"PLN-{sample.submission_id}-{sample.pk}-01"
+    code = planned_bottle_code(sample, 1)
     expect(camera_button(page)).to_be_hidden()
     assert page.evaluate("window.bottleCamera.requests") == []
 

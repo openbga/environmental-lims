@@ -76,6 +76,14 @@ The same list is shown in the application under What's new.
 
   Open a draft shipment on your registered field browser and choose Prepare shipment for offline use. You can load the plans for every uncollected sample with a requested test in one go. Check which samples show Ready offline and keep the page open while collecting.
 
+- **Changed:** Scan planned bottle labels in more browsers (2026-12-06, Field work)
+
+  Samplers can use Scan with camera on Planned samples and Prepare shipment even when their browser has no built-in barcode reader. They can start a scan after losing signal if the page is still open and the sample is ready offline.
+
+  Technical notes:
+
+  > The lookup pages serve a pinned JavaScript Code 128 reader with the application. Camera frames are processed on the device under the existing content security policy.
+
 - **Added:** Check a field device’s clock before sampling (2026-12-05, Field device)
 
   While connected, samplers can check the clock on their registered field browser against the laboratory server. Field device shows a range for the difference in milliseconds and the time the round trip took.
