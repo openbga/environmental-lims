@@ -9,6 +9,9 @@ window.vrPreparedWork = function (database) {
   const EMPTY = "No samples are prepared on this device.";
   const STALE = "The prepared plan changed. Reopen the sample online to see the current plan.";
   const UNAVAILABLE = "Browser storage is unavailable. Check that this browser allows site storage.";
+  const BOTTLE_CODE = /^PLN-([1-9][0-9]{0,18})-([1-9][0-9]{0,18})-(?:0[1-9]|[1-9][0-9]{1,18})$/;
+  const BOTTLE_INVALID = "Enter the full PLN code printed on the bottle label.";
+  const BOTTLE_MISSING = "No prepared sample matches this bottle code. Check the label or open a sample below.";
   const stores = ["prepared", "preparationClock", "revoked"];
   const identity = () => window.vrFieldIdentity?.current();
   const matches = (scope, verifiedAt) => window.vrFieldIdentity?.matches(scope, verifiedAt);
@@ -196,13 +199,17 @@ window.vrPreparedWork = function (database) {
 
   function getRecord(tx, scope, verifiedAt, tag, entryKey, accept, deny) {
     access(tx, scope, verifiedAt, tag, (clock) => {
+      if (entryKey[0] !== scope) {
+        deny(UNVERIFIED);
+        return;
+      }
       const request = tx.objectStore("prepared").get(entryKey);
       request.onsuccess = () => {
         const record = request.result;
         if (!matches(scope, verifiedAt)) {
           deny(UNVERIFIED);
         } else if (record?.windowKey !== tag || record.verifiedAt !== verifiedAt) {
-          deny(STALE);
+          deny(STALE, clock);
         } else {
           accept(record, clock);
         }
@@ -221,63 +228,124 @@ window.vrPreparedWork = function (database) {
     return transaction((tx, done) => guardDraft(tx, form, entryKey, () => done(true), () => done(false)));
   }
 
-  async function read(binding, entryKey) {
+  function hasBottleCode(html, code) {
+    if (typeof html !== "string" || !html.includes(code)) return false;
+    const template = document.createElement("template");
+    template.innerHTML = html;
+    const collection = template.content.querySelector("[data-field-collection]");
+    try {
+      const containers = JSON.parse(collection?.dataset.savedPlan || "{}")?.containers;
+      return Array.isArray(containers) && containers.some((container) =>
+        Array.isArray(container?.bottle_codes) && container.bottle_codes.includes(code));
+    } catch {
+      // Records prepared without a readable bottle plan can still open from the list.
+      return false;
+    }
+  }
+
+  function readLabels(tx, scope, tag, done) {
+    // Return only identifiers and labels to the list. Load form markup on opening or bottle lookup.
+    const rows = [];
+    const index = tx.objectStore("prepared").index("labels");
+    const request = index.openKeyCursor(IDBKeyRange.bound([scope, tag], [scope, tag, []]));
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (cursor) {
+        const [, , sample, shipment, expected_revision, delivery_id] = cursor.key;
+        const key = cursor.primaryKey;
+        rows.push({ sample, shipment, key, entry: {
+          submission_id: key[1], sample_id: key[2], expected_revision, delivery_id,
+        } });
+        cursor.continue();
+      } else {
+        done(rows);
+      }
+    };
+  }
+
+  async function read(binding, entryKey, bottleLookup) {
     if (!binding) return { error: UNVERIFIED };
     const tag = await windowKey(binding.loginMarker);
     const { scope, verifiedAt } = binding;
     return transaction((tx, done) => {
       const deny = (error) => done({ error });
+      const list = (clock, lookupError) => readLabels(tx, scope, tag, (rows) => done({ rows, clock, lookupError }));
+      if (bottleLookup) {
+        // The printed IDs address one record. The saved bottle plan confirms the ordinal exists.
+        const { code, submissionId, sampleId } = bottleLookup;
+        const key = [scope, submissionId, sampleId];
+        const miss = (clock) => list(clock, BOTTLE_MISSING);
+        getRecord(tx, scope, verifiedAt, tag, key, (record, clock) => {
+          if (hasBottleCode(record.html, code)) done({ record, clock, key });
+          else miss(clock);
+        }, (error, clock) => {
+          if (error === STALE) miss(clock);
+          else deny(error);
+        });
+        return;
+      }
       if (entryKey) {
         getRecord(tx, scope, verifiedAt, tag, entryKey, (record, clock) => done({ record, clock }), deny);
         return;
       }
-      access(tx, scope, verifiedAt, tag, (clock) => {
-        const rows = [];
-        // Return only identifiers and labels to the list. Load form markup on opening.
-        const index = tx.objectStore("prepared").index("labels");
-        const cursor = index.openKeyCursor(IDBKeyRange.bound([scope, tag], [scope, tag, []]));
-        cursor.onsuccess = () => {
-          if (cursor.result) {
-            const [, , sample, shipment, expected_revision, delivery_id] = cursor.result.key;
-            const key = cursor.result.primaryKey;
-            rows.push({ sample, shipment, key, entry: {
-              submission_id: key[1], sample_id: key[2], expected_revision, delivery_id,
-            } });
-            cursor.result.continue();
-          } else {
-            done({ rows, clock });
-          }
-        };
-      }, deny);
+      access(tx, scope, verifiedAt, tag, list, deny);
     });
   }
 
-  function shell(root, initForm, preserve) {
+  function shell(root, initForm, preserve, bottleCamera) {
     if (location.pathname !== new URL(root.dataset.fieldLaunchUrl, location.href).pathname || location.search) return;
     const list = root.querySelector("[data-field-offline-list]");
     const body = root.querySelector("[data-field-offline-form]");
     const status = root.querySelector("[data-field-offline-status]");
     const back = root.querySelector("[data-field-offline-back]");
     const online = root.querySelector("[data-field-offline-online]");
-    let timer, active, request = 0, dirty = false;
+    const lookup = root.querySelector("[data-field-offline-lookup]");
+    const lookupForm = lookup.querySelector("form");
+    const bottle = lookupForm.elements.namedItem("bottle_code");
+    const submit = lookupForm.querySelector("button[type=submit]");
+    const bottleStatus = lookup.querySelector("#prepared-bottle-status");
+    const camera = bottleCamera(lookup, lookupForm, bottle, submit);
+    let timer, active, selection, request = 0, dirty = false;
+
+    function bottleError(message) {
+      bottleStatus.textContent = message;
+      if (message) {
+        bottle.setAttribute("aria-invalid", "true");
+        bottle.focus();
+        bottle.select();
+      } else {
+        bottle.removeAttribute("aria-invalid");
+      }
+    }
+
+    function showLookup(available) {
+      lookup.hidden = bottle.disabled = submit.disabled = !available;
+      camera?.(available);
+      if (!available) {
+        bottle.value = "";
+        bottleError("");
+      }
+    }
 
     function clear() {
       clearTimeout(timer);
+      showLookup(false);
       list.hidden = true;
       list.replaceChildren();
       body.replaceChildren();
       document.querySelector("body > [data-field-print-sheet]")?.remove();
       back.hidden = online.hidden = true;
       online.removeAttribute("href");
-      active = null;
+      active = selection = null;
       dirty = false;
     }
 
     function connectivity() {
       if (active && !active.retained) {
         online.hidden = !navigator.onLine;
-        status.textContent = active.label + (navigator.onLine ?
-          ". Save any changes on this device before opening the current online form." : ".");
+        const revision = active.matchedBottle ? ` Compare the printed label with draft revision ${active.revision} before recording.` : "";
+        const next = navigator.onLine ? " Save any changes on this device before opening the current online form." : "";
+        status.textContent = `${active.label}.${revision}${next}`;
       }
     }
 
@@ -304,11 +372,16 @@ window.vrPreparedWork = function (database) {
       status.textContent = message;
     }
 
-    async function refresh(entryKey = active?.key, opening = false) {
+    async function refresh() {
       const version = ++request;
       const binding = identity();
-      const result = await read(binding, entryKey).catch(() => ({ error: UNAVAILABLE }));
+      const requested = selection?.binding;
+      const opening = binding && requested?.scope === binding.scope && requested.verifiedAt === binding.verifiedAt &&
+        requested.loginMarker === binding.loginMarker ? selection : null;
+      let entryKey = opening?.key || active?.key;
+      const result = await read(binding, entryKey, opening?.bottleLookup).catch(() => ({ error: UNAVAILABLE }));
       if (version !== request) return;
+      selection = null;
       if (!binding || !window.vrFieldIdentity.sameSignIn(binding.loginMarker) || !matches(binding.scope, binding.verifiedAt) || result.error) {
         const expired = !binding && expiredHere();
         const message = expired ? EXPIRED : result.error || UNVERIFIED;
@@ -319,6 +392,7 @@ window.vrPreparedWork = function (database) {
       clearTimeout(timer);
       // Checkpoint while displayed, including after sleep and back/forward restoration.
       timer = setTimeout(() => refresh(), Math.min(60000, Math.max(1, result.clock.until - result.clock.server)));
+      entryKey ||= result.key;
       if (entryKey) {
         const record = result.record;
         if (active && active.revision !== record.revision) {
@@ -330,7 +404,12 @@ window.vrPreparedWork = function (database) {
           const template = document.createElement("template");
           template.innerHTML = record.html;
           const collection = template.content.querySelector("[data-field-collection]");
+          if (!collection) {
+            refuse(STALE);
+            return;
+          }
           collection.dataset.serverNow = String(result.clock.server);
+          showLookup(false);
           list.hidden = true;
           list.replaceChildren();
           body.replaceChildren(template.content);
@@ -338,15 +417,18 @@ window.vrPreparedWork = function (database) {
           online.href = record.url;
           active = {
             key: entryKey, revision: record.revision, label: record.sample + " · " + record.shipment,
+            matchedBottle: Boolean(result.key),
             verifiedAt: binding.verifiedAt, loginMarker: binding.loginMarker,
             server: result.clock.server, until: result.clock.until, mono: performance.now(), wall: Date.now(),
           };
           dirty = false;
           initForm(collection, { ...collection.dataset, windowKey: record.windowKey, loginMarker: binding.loginMarker });
+          connectivity();
           status.tabIndex = -1;
           status.focus();
+        } else {
+          connectivity();
         }
-        connectivity();
       } else {
         const focused = document.activeElement?.dataset.fieldOfflineSample;
         list.replaceChildren();
@@ -356,21 +438,55 @@ window.vrPreparedWork = function (database) {
           item.className = "list-group-item";
           const button = window.vrUi.button(row.sample + " · " + row.shipment, "quiet");
           button.dataset.fieldOfflineSample = row.key.join("/");
-          button.addEventListener("click", () => refresh(row.key, true));
+          button.addEventListener("click", () => open({ key: row.key }));
           item.append(button);
           list.append(item);
           if (focused === button.dataset.fieldOfflineSample) button.focus({ preventScroll: true });
         }
-        status.textContent = result.rows.length ? "Open a prepared sample to record a collection on this device." : EMPTY;
+        showLookup(Boolean(result.rows.length));
+        const message = result.rows.length ? "Open a prepared sample to record a collection on this device." : EMPTY;
+        if (status.textContent !== message) status.textContent = message;
+        if (result.rows.length && result.lookupError) bottleError(result.lookupError);
       }
     }
+
+    function open(target) {
+      selection = { ...target, binding: identity() };
+      camera?.(false);
+      refresh();
+    }
+
+    lookupForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (submit.disabled) return;
+      const match = BOTTLE_CODE.exec(bottle.value.trim().toUpperCase());
+      if (match) {
+        const [code, submissionId, sampleId] = match;
+        bottleError("");
+        open({ bottleLookup: { code, submissionId, sampleId } });
+      } else {
+        bottleError(BOTTLE_INVALID);
+      }
+    });
+    bottle.addEventListener("input", () => {
+      bottleError("");
+      if (selection?.bottleLookup) {
+        selection = null;
+        refresh();
+      }
+    });
 
     back.addEventListener("click", () => {
       if (dirty && !window.confirm("Leave this collection and discard unsaved changes?")) return;
       const key = active?.key.join("/");
+      const matchedBottle = active?.matchedBottle;
       clear();
-      refresh(null).then(() => {
-        Array.from(list.querySelectorAll("button")).find((node) => node.dataset.fieldOfflineSample === key)?.focus();
+      refresh().then(() => {
+        if (matchedBottle && !bottle.disabled) {
+          bottle.focus();
+        } else {
+          Array.from(list.querySelectorAll("button")).find((node) => node.dataset.fieldOfflineSample === key)?.focus();
+        }
       });
     });
     body.addEventListener("input", () => { dirty = true; });
@@ -388,10 +504,14 @@ window.vrPreparedWork = function (database) {
           !matches(active.key[0], active.verifiedAt) && !expiredHere())) clear();
       refresh();
     }
-    document.addEventListener("vr:field-identity-changed", recheck);
+    document.addEventListener("vr:field-identity-changed", () => {
+      if (!active) clear();
+      recheck();
+    });
     document.addEventListener("vr:field-plans-changed", (event) => {
       const change = event.detail;
       if (change?.scope !== (active?.key[0] || identity()?.scope)) return;
+      if (!active && change.state === "registration-revoked") clear();
       if (active && change.verifiedAt === active.verifiedAt &&
           change.submissionId === active.key[1] && (!change.sampleId || change.sampleId === active.key[2]) &&
           (!change.revision || +active.revision <= +change.revision)) {
@@ -405,7 +525,7 @@ window.vrPreparedWork = function (database) {
     window.addEventListener("pagehide", () => { ++request; clear(); });
     window.addEventListener("pageshow", (event) => { if (event.persisted) recheck(); });
     document.addEventListener("visibilitychange", () => { if (!document.hidden) recheck(); });
-    refresh(null);
+    refresh();
   }
 
   return { remember, forget, prune, notify, guardDraft, canUse, shell,

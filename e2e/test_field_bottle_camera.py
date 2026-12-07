@@ -1,5 +1,6 @@
 """Exercise bottle lookup with synthetic camera streams and Code 128 labels."""
 
+from datetime import timedelta
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -11,10 +12,13 @@ from playwright.sync_api import Page, expect
 from test_field_collection import open_planned_samples
 from test_prepared_field_samples import (
     disconnect,
+    launch_field_offline,
     open_shipment,
     prepare_samples,
+    reopened_bottle_lookup,
     sample_row,
     shipment_bottle_lookup,
+    wait_for_field_launch,
 )
 from test_prepared_field_samples import planned_samples as planned_samples
 
@@ -56,7 +60,8 @@ CAMERA_BROWSER = """{
         function paint() {
             if (track.readyState === "ended") return;
             const {
-                width = 960, height = 540, top = 177, moduleWidth = 2, starts = [], patterns = [],
+                width = 960, height = 540, top = 177, moduleWidth = 2,
+                starts = [], tops = [], patterns = [],
             } = camera.frame;
             if (canvas.width !== width) canvas.width = width;
             if (canvas.height !== height) canvas.height = height;
@@ -69,7 +74,9 @@ CAMERA_BROWSER = """{
                 const left = starts[index] ?? Math.round(center - pattern.length * moduleWidth / 2);
                 Array.from(pattern).forEach((bar, offset) => {
                     if (bar === "1") {
-                        context.fillRect(left + offset * moduleWidth, top, moduleWidth, 120);
+                        context.fillRect(
+                            left + offset * moduleWidth, tops[index] ?? top, moduleWidth, 120
+                        );
                     }
                 });
             });
@@ -241,12 +248,12 @@ def test_camera_opens_the_matching_prepared_collection_plan(
     status = page.locator("[data-field-camera-status]")
     dialog = page.get_by_role("dialog", name="Record collection")
     if not native:
+        two_codes = ("PLN-12-34-01", "PLN-12-34-02")
         # At this size and placement the bundled reader decodes the first label
         # and localizes a second label whose contents it cannot decode.
         show_barcode_frame(
             page,
-            "PLN-12-34-01",
-            "PLN-12-34-02",
+            *two_codes,
             layout={
                 "width": 1280,
                 "height": 480,
@@ -263,9 +270,24 @@ def test_camera_opens_the_matching_prepared_collection_plan(
 
         show_barcode_frame(page, "C-00000001")
         expect(status).to_contain_text("This barcode does not contain a full planned bottle code.")
-
-    show(page, first_code, code)
+        # Fixed code patterns keep this frame independent of generated database IDs.
+        # Separating the two labels vertically lets the bundled reader decode both.
+        show_barcode_frame(
+            page,
+            *two_codes,
+            layout={
+                "width": 1280,
+                "height": 960,
+                "moduleWidth": 3,
+                "starts": [70, 737],
+                "tops": [100, 550],
+            },
+        )
+    else:
+        show_codes(page, first_code, code)
     expect(status).to_have_text("Show one bottle barcode at a time.")
+    expect(preview).to_be_visible()
+    expect(search.get_by_label("Planned bottle code")).to_have_value("")
     expect(dialog).to_be_hidden()
     assert not requests
 
@@ -288,6 +310,77 @@ def test_camera_opens_the_matching_prepared_collection_plan(
 
     dialog.get_by_role("button", name="Close form", exact=True).click()
     expect(search.get_by_label("Planned bottle code")).to_be_focused()
+
+
+@pytest.mark.only_browser("chromium")
+@pytest.mark.parametrize("native", [True, False], ids=["native", "bundled"])
+def test_first_camera_scan_from_reopened_field_work_is_available_offline(
+    page: Page, demo: Lab, planned_samples, settings, native
+):
+    context = page.context
+    context.add_init_script(
+        CAMERA_BROWSER + ("" if native else "\nwindow.BarcodeDetector = undefined;")
+    )
+    settings.FIELD_OFFLINE_CAPTURE_DAYS = 1
+    page.clock.install()
+    sample = planned_samples[1]
+    shipment = sample.submission
+    shipment.refresh_from_db()
+    code = planned_bottle_code(sample, 2)
+    open_shipment(page, demo, shipment).click()
+    expect(page.locator("[data-field-preparation-status]")).to_contain_text(
+        "3 of 3 eligible samples ready offline."
+    )
+    wait_for_field_launch(page)
+
+    launch = launch_field_offline(page)
+    assert context.pages == [launch]
+    lookup = reopened_bottle_lookup(launch)
+    bottle = field(lookup, "Planned bottle code")
+    scan = camera_button(launch)
+    requests = []
+
+    def track_request(request):
+        if request.is_navigation_request() or request.resource_type in {"fetch", "xhr"}:
+            requests.append(request.url)
+
+    launch.on("request", track_request)
+    assert launch.evaluate("window.bottleCamera.requests") == []
+    if not native:
+        launch.evaluate("window.bottleCamera.permission = 'denied'")
+        scan.click()
+        expect(launch.locator("[data-field-camera-status]")).to_contain_text(
+            "Camera access was denied."
+        )
+        expect(bottle).to_be_focused()
+        expect(bottle).to_be_editable()
+        launch.evaluate("window.bottleCamera.permission = 'granted'")
+
+    scan.click()
+    preview = expect_live_preview(launch, native=native)
+    show = show_codes if native else show_barcode_frame
+    show(launch, code)
+    plan = launch.get_by_role("region", name="Collection plan")
+    expect(plan.get_by_role("cell", name=code, exact=True)).to_be_visible()
+    expect(plan).to_contain_text(f"Draft revision {shipment.revision}.")
+    expect(field(launch, "Collection location")).to_have_value(sample.collection_location)
+    expect(preview).to_be_hidden()
+    assert preview.evaluate("video => video.srcObject === null")
+    assert launch.evaluate("window.bottleCamera.tracks[0].readyState") == "ended"
+
+    if native:
+        launch.get_by_role("button", name="Back to prepared samples", exact=True).click()
+        show_codes(launch)
+        scan.click()
+        expect_live_preview(launch)
+        launch.clock.fast_forward(timedelta(days=1, minutes=1) // timedelta(milliseconds=1))
+        expect(launch.locator("[data-field-offline-status]")).to_contain_text(
+            "Offline access has expired."
+        )
+        expect(lookup).to_be_hidden()
+        expect(preview).to_be_hidden()
+        assert launch.evaluate("window.bottleCamera.tracks.at(-1).readyState") == "ended"
+    assert requests == []
 
 
 def test_denied_and_cancelled_camera_leave_bottle_entry_available(

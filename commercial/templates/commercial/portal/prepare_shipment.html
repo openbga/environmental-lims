@@ -16,7 +16,7 @@
   <p class="vr-form-note mb-0" id="field-review-offline" data-field-review-offline role="status" hidden>Reconnect to review this shipment.</p>
 {% endblock %}
 {% block content %}
-{% if samples %}{% notice tone="info" %}After closing or reloading this tab, prepare the shipment again while connected to use bottle lookup here.{% endnotice %}{% endif %}
+{% if samples %}{% notice tone="info" %}For samples marked Ready offline, you can close this tab and look up a bottle code in Field work while disconnected.{% endnotice %}{% endif %}
 {% include "commercial/portal/_field_saved_collections.html" with field_scope=field_scope field_collection_check_url=field_collection_check_url csrf_token=csrf_token panel_class="mb-3" only %}
 {% panel title="Uncollected samples" heading_id="shipment-samples-heading" count=samples|length table=True %}
   {% if samples %}

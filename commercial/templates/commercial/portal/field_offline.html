@@ -27,6 +27,17 @@
       </div>
       {% panel title="Prepared samples" %}
         <p role="status" data-field-offline-status>Samples prepared on this browser are available from Field work.</p>
+        <div data-field-offline-lookup hidden>
+          {# form: filter — find a matching plan in this browser only #}<form class="row g-2 align-items-end" role="search" aria-label="Find a prepared sample by bottle code" method="dialog" novalidate>
+            <div class="col-md-auto">{% field field=bottle_lookup_form.bottle_code %}</div>
+            <div class="col-md-auto"><div class="vr-filter-actions">
+              <button class="btn btn-outline-secondary" type="submit" disabled>Open prepared sample</button>
+            </div></div>
+          </form>
+          <p class="vr-form-note mb-0" id="prepared-bottle-hint">Scan or type the full code printed on the bottle label.</p>
+          <p class="vr-form-note mb-0" id="prepared-bottle-status" role="status"></p>
+          {% include "includes/bottle_camera.html" with preview_id="field-camera-preview" launch_button=True only %}
+        </div>
         <ul class="list-group" data-field-offline-list hidden></ul>
       {% endpanel %}
       <div data-field-offline-form></div>

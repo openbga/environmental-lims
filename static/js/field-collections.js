@@ -2643,7 +2643,7 @@
         window.vrControls?.init(root);
         root.dataset.fieldReady = "";
         collection(root, offlineForm);
-      }, preserveObservations);
+      }, preserveObservations, bottleCamera);
     }
     updateShipmentReview();
     document.querySelectorAll("[data-field-preparation]:not([data-field-ready])").forEach((root) => {

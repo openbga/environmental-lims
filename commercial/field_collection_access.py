@@ -10,6 +10,9 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare
 
+from core.security_headers import DEFAULT_PERMISSIONS_POLICY
+
+_FIELD_POSITION_POLICY = DEFAULT_PERMISSIONS_POLICY.replace("geolocation=()", "geolocation=(self)")
 SCOPE_HEADER = "X-Field-Collection-Scope"
 STATE_HEADER = "X-Field-Collection-State"
 RECORDED_HEADER = "X-Field-Collection-Recorded"
@@ -17,6 +20,16 @@ LOGIN_COOKIE = "field_login_window"
 GRANT_COOKIE = "field_prepared_window"
 _FIELD_SIGN_IN = "field_collection_sign_in"
 _DAY_MS = 24 * 60 * 60 * 1000
+
+
+def allow_field_capture(response, *, enabled=True, bottle_camera=False):
+    # Dialogs load into the top-level page, whose permissions policy applies to the form.
+    if enabled and response.status_code == 200:
+        policy = _FIELD_POSITION_POLICY
+        if bottle_camera:
+            policy = policy.replace("camera=()", "camera=(self)")
+        response["Permissions-Policy"] = policy
+    return response
 
 
 def _current_time_ms():

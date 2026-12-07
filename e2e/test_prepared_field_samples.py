@@ -117,6 +117,10 @@ def offline_sample(page, sample):
     )
 
 
+def reopened_bottle_lookup(page):
+    return page.get_by_role("search", name="Find a prepared sample by bottle code")
+
+
 def open_reopened_sample(page, sample):
     offline_sample(page, sample).click()
     form = page.locator("[data-field-offline-form]")
@@ -212,7 +216,10 @@ def test_reopen_prepared_field_work_offline_and_deliver(
     assert not FieldCollectionDelivery.objects.exists()
 
     launch = launch_field_offline(launch)
-    form = open_reopened_sample(launch, sample)
+    bottle = field(reopened_bottle_lookup(launch), "Planned bottle code")
+    bottle.fill(f"PLN-{submission.pk}-{sample.pk}-01")
+    bottle.press("Enter")
+    form = launch.locator("[data-field-offline-form]")
     location_field = field(form, "Collection location")
     expect(location_field).to_have_value(location)
     expect(field(form, "Collected at")).to_have_value("2025-01-15 08:45")
@@ -252,6 +259,137 @@ def test_reopen_prepared_field_work_offline_and_deliver(
 
 
 @pytest.mark.only_browser("chromium")
+def test_reopened_bottle_lookup_opens_a_prepared_plan_and_recovers_from_misses(
+    page: Page, demo: Lab, planned_samples
+):
+    first, target, unprepared, _ = planned_samples
+    submission = target.submission
+    submission.refresh_from_db()
+    code = f"PLN-{submission.pk}-{target.pk}-02"
+    open_planned_samples(page, demo)
+    prepare_samples(page, first, target)
+    wait_for_field_launch(page)
+
+    launch = launch_field_offline(page)
+    assert launch.context.pages == [launch]
+    lookup = reopened_bottle_lookup(launch)
+    bottle = field(lookup, "Planned bottle code")
+    status = launch.locator("#prepared-bottle-status")
+    open_prepared = lookup.get_by_role("button", name="Open prepared sample", exact=True)
+    plan = launch.get_by_role("region", name="Collection plan")
+    launch_url = launch.url
+    requests = []
+
+    def track_request(request):
+        if request.is_navigation_request() or request.resource_type in {"fetch", "xhr"}:
+            requests.append(request.url)
+
+    launch.on("request", track_request)
+
+    for unknown in (
+        f"PLN-{submission.pk}-{unprepared.pk}-02",
+        f"PLN-{submission.pk}-{target.pk}-99",
+    ):
+        bottle.clear()
+        open_prepared.click()
+        expect(status).to_contain_text("Enter the full PLN code printed on the bottle label.")
+        expect(bottle).to_be_focused()
+        bottle.fill(unknown)
+        bottle.press("Enter")
+        expect(status).to_contain_text("No prepared sample matches this bottle code.")
+        expect(bottle).to_have_value(unknown)
+        expect(bottle).to_be_focused()
+        expect(plan).to_be_hidden()
+        expect(offline_sample(launch, first)).to_be_visible()
+        expect(offline_sample(launch, target)).to_be_visible()
+
+    # A keyboard scanner sends the characters followed by Enter.
+    bottle.clear()
+    bottle.press_sequentially(code)
+    bottle.press("Enter")
+    expect(plan.get_by_role("cell", name=code, exact=True)).to_be_visible()
+    expect(plan).to_contain_text(f"Draft revision {submission.revision}.")
+    expect(
+        launch.get_by_role("status").filter(has_text="Compare the printed label")
+    ).to_contain_text(f"draft revision {submission.revision}")
+    form = launch.locator("[data-field-offline-form]")
+    expect(field(form, "Collection location")).to_have_value(target.collection_location)
+    expect(form.get_by_role("button", name="Save on this device", exact=True)).to_be_enabled()
+
+    launch.get_by_role("button", name="Back to prepared samples", exact=True).click()
+    expect(bottle).to_be_focused()
+    expect(bottle).to_have_value("")
+    expect(offline_sample(launch, first)).to_be_visible()
+    expect(offline_sample(launch, target)).to_be_visible()
+    open_reopened_sample(launch, first)
+    expect(plan).to_contain_text(FIELD_NOTES)
+    expect(launch).to_have_url(launch_url)
+    assert requests == []
+
+
+@pytest.mark.only_browser("chromium")
+def test_reopened_bottle_lookup_keeps_an_older_plan_without_codes_openable(
+    page: Page, demo: Lab, planned_samples
+):
+    older, current, *_ = planned_samples
+    open_planned_samples(page, demo)
+    prepare_samples(page, older, current)
+    wait_for_field_launch(page)
+    # Reproduce an older serialized plan by removing its bottle metadata while
+    # retaining the sign-in, preparation window and observations form.
+    device = FieldDevice.objects.get(owner=older.submission.created_by)
+    page.evaluate(
+        """key => new Promise((resolve, reject) => {
+            const opening = indexedDB.open('vr-field-collections');
+            opening.onerror = () => reject(opening.error);
+            opening.onsuccess = () => {
+                const db = opening.result;
+                const tx = db.transaction('prepared', 'readwrite');
+                tx.oncomplete = () => resolve();
+                tx.onabort = () => reject(tx.error);
+                const store = tx.objectStore('prepared');
+                const read = store.get(key);
+                read.onsuccess = () => {
+                    const record = read.result;
+                    if (!record) {
+                        reject(new Error('The sample has no durable prepared plan'));
+                        return;
+                    }
+                    const template = document.createElement('template');
+                    template.innerHTML = record.html;
+                    const form = template.content.querySelector('[data-field-collection]');
+                    const plan = JSON.parse(form.dataset.savedPlan);
+                    for (const container of plan.containers) delete container.bottle_codes;
+                    form.dataset.savedPlan = JSON.stringify(plan);
+                    store.put({...record, html: template.innerHTML});
+                };
+                db.close();
+            };
+        })""",
+        [collection_scope(device), str(older.submission_id), str(older.pk)],
+    )
+
+    launch = launch_field_offline(page)
+    lookup = reopened_bottle_lookup(launch)
+    bottle = field(lookup, "Planned bottle code")
+    bottle.fill(f"PLN-{older.submission_id}-{older.pk}-01")
+    bottle.press("Enter")
+    expect(launch.locator("#prepared-bottle-status")).to_contain_text(
+        "No prepared sample matches this bottle code."
+    )
+    older_form = open_reopened_sample(launch, older)
+    expect(older_form.get_by_role("region", name="Collection plan")).to_contain_text(FIELD_NOTES)
+    expect(older_form.get_by_role("button", name="Save on this device", exact=True)).to_be_enabled()
+
+    launch.get_by_role("button", name="Back to prepared samples", exact=True).click()
+    code = f"PLN-{current.submission_id}-{current.pk}-01"
+    bottle.fill(code)
+    bottle.press("Enter")
+    plan = launch.get_by_role("region", name="Collection plan")
+    expect(plan.get_by_role("cell", name=code, exact=True)).to_be_visible()
+
+
+@pytest.mark.only_browser("chromium")
 def test_reopened_offline_observation_cannot_deliver_against_a_changed_plan(
     page: Page, demo: Lab, planned_samples
 ):
@@ -264,7 +402,6 @@ def test_reopened_offline_observation_cannot_deliver_against_a_changed_plan(
     prepare_samples(page, sample)
     wait_for_field_launch(page)
     launch = launch_field_offline(page)
-    save_reopened_observation(launch, sample, location)
 
     submissions.save_sample(
         actor=submission.created_by,
@@ -278,6 +415,20 @@ def test_reopened_offline_observation_cannot_deliver_against_a_changed_plan(
         collection_type=sample.collection_type,
         field_notes=updated_notes,
     )
+    code = f"PLN-{submission.pk}-{sample.pk}-01"
+    bottle = field(reopened_bottle_lookup(launch), "Planned bottle code")
+    bottle.fill(f"  {code.lower()}  ")
+    bottle.press("Enter")
+    plan = launch.get_by_role("region", name="Collection plan")
+    expect(plan).to_contain_text(f"Draft revision {submission.revision}.")
+    expect(plan).to_contain_text(FIELD_NOTES)
+    expect(plan.get_by_role("cell", name=code, exact=True)).to_be_visible()
+    form = launch.locator("[data-field-offline-form]")
+    pick(field(form, "Collection time zone"), "America/Los_Angeles")
+    field(form, "Collected at").fill("2025-01-15T08:45")
+    field(form, "Collection location").fill(location)
+    save_collection_on_device(form)
+
     launch.context.set_offline(False)
     launch.get_by_role("link", name="Review current collection online", exact=True).click()
     expect(launch.get_by_role("region", name="Collection plan")).to_contain_text(updated_notes)
@@ -310,6 +461,7 @@ def test_offline_field_restart_keeps_plans_and_drafts_private_after_account_chan
     status = launch.locator("[data-field-offline-status]")
     expect(status).to_contain_text("Sign in again")
     expect(offline_sample(launch, sample)).to_have_count(0)
+    expect(reopened_bottle_lookup(launch)).to_be_hidden()
     wait_for_local_collection_count(launch, 1)
 
     device = open_field_connected(launch)
@@ -324,6 +476,7 @@ def test_offline_field_restart_keeps_plans_and_drafts_private_after_account_chan
         "No samples are prepared on this device."
     )
     expect(offline_sample(launch, sample)).to_have_count(0)
+    expect(reopened_bottle_lookup(launch)).to_be_hidden()
     wait_for_local_collection_count(launch, 1)
 
     device = open_field_connected(launch)
@@ -371,6 +524,7 @@ def test_offline_field_restart_expires_plans_without_losing_saved_observations(
         "Offline access has expired."
     )
     expect(offline_sample(expired_launch, sample)).to_have_count(0)
+    expect(reopened_bottle_lookup(expired_launch)).to_be_hidden()
     expired_launch.close()
     wait_for_local_collection_count(launch, 1)
     assert not FieldCollectionDelivery.objects.exists()
@@ -511,6 +665,7 @@ def test_offline_field_restart_hides_plans_after_device_revocation(
     expect(launch.locator("[data-field-offline-status]")).to_contain_text(
         re.compile("Sign in again|revoked|No samples are prepared", re.I)
     )
+    expect(reopened_bottle_lookup(launch)).to_be_hidden()
     assert not FieldCollectionDelivery.objects.exists()
 
 
@@ -663,6 +818,7 @@ def test_shipment_bottle_lookup_opens_only_prepared_forms_and_returns_to_scan(
     expect(bottle).to_be_disabled()
     expect(open_prepared).to_be_disabled()
     expect(status).to_contain_text("Prepare this shipment in this tab")
+    wait_for_field_launch(page)
     disconnect(page)
     expect(status).to_contain_text("Reconnect and prepare this shipment")
     page.context.set_offline(False)

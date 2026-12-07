@@ -13,7 +13,8 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
-from core.security_headers import DEFAULT_PERMISSIONS_POLICY
+from .field_collection_access import allow_field_capture
+from .field_device_forms import FieldPreparedBottleLookupForm
 
 _STYLES = (
     "vendor/bootstrap-5.3.8/css/bootstrap.min.css",
@@ -28,6 +29,8 @@ _SCRIPTS = (
     "vendor/vanilla-calendar-pro-3.4.0/index.js",
     "js/controls.js",
     "js/field-identity.js",
+    "vendor/quagga2-1.14.1/quagga.min.js",
+    "js/bottle-camera.js",
     "js/field-offline.js",
     "js/field-collections.js",
 )
@@ -47,6 +50,7 @@ def _shell():
     return render_to_string(
         "commercial/portal/field_offline.html",
         {
+            "bottle_lookup_form": FieldPreparedBottleLookupForm(),
             "launch_url": reverse("field:device"),
             "styles": [static(name) for name in _STYLES],
             "scripts": [static(name) for name in _SCRIPTS],
@@ -59,16 +63,12 @@ def _shell():
 @require_safe
 def field_offline_shell(request):
     content = _shell()
-    return HttpResponse(
+    response = HttpResponse(
         content,
         content_type="text/html; charset=utf-8",
-        headers={
-            _SHELL_MARKER: hashlib.sha256(content).hexdigest(),
-            "Permissions-Policy": DEFAULT_PERMISSIONS_POLICY.replace(
-                "geolocation=()", "geolocation=(self)"
-            ),
-        },
+        headers={_SHELL_MARKER: hashlib.sha256(content).hexdigest()},
     )
+    return allow_field_capture(response, bottle_camera=True)
 
 
 @never_cache

@@ -80,11 +80,10 @@ records; it does not certify compliance or accreditation.
   camera reads one planned label into that row. Staff can also type the code or use a keyboard
   scanner. On receipt, the submission history pairs it with the assigned laboratory label.
   Clients can print planned bottle labels before leaving for the site. Registered samplers can
-  select **Scan with camera** on Planned samples or Prepare shipment and point the camera at one
-  label. These pages include a reader for browsers without built-in Code 128 support. Samplers
-  can also type the code or use a keyboard scanner.
-  The open page can find a prepared sample after losing its connection. Match the code,
-  printed revision and container description to the collection plan. A saved collection
+  select **Scan with camera** on Planned samples, Prepare shipment or Field work offline and
+  point the camera at one label. These pages include a reader for browsers without built-in
+  Code 128 support. Samplers can also type the full code or use a keyboard scanner. Match the
+  code, printed revision and container description to the collection plan. A saved collection
   sheet keeps the codes from the plan the sampler used.
   From Submissions, a signed-in client can register a field browser by name. Intake staff can
   find that registration and revoke it with a reason when a device is lost or taken out of use.
@@ -113,8 +112,9 @@ records; it does not certify compliance or accreditation.
   open a draft shipment and prepare all its uncollected samples that have requested tests.
   Samplers check each sample’s preparation status before leaving coverage. In a supported
   browser, they can close the tab and later open Field work at `/field/` without a connection.
-  The offline list shows the samples prepared for that sign-in on that browser. If preparation
-  is available only in the current tab, keep it open.
+  The offline list shows the samples prepared for that sign-in on that registered browser.
+  Choose a sample from the list or open it by its planned bottle code. If preparation is
+  available only in the current tab, keep it open.
   On the shipment page, typing or scanning a bottle’s full code opens its prepared sample,
   even after the browser loses its connection.
   At the site they can open a prepared sample without a connection, check

@@ -739,7 +739,7 @@ Browser capabilities reviewed 2026-12-01, with barcode lookup updated 2026-12-06
 | A service worker can handle navigation and serve previously cached resources after a tab has closed | Field work first requests its launch page from the laboratory. On connection failure, it can open a public offline page and read eligible prepared samples from this browser | [W3C Service Workers draft, 2026-11-23](https://www.w3.org/TR/2026/CRD-service-workers-20261123/) |
 | Safari and iOS Safari do not support Background Sync | The app sends when it is open and connected and shows what is waiting; no record depends on background sending | [MDN browser compat data](https://raw.githubusercontent.com/mdn/browser-compat-data/main/api/ServiceWorkerRegistration.json) |
 | Supported barcode formats depend on the browser and platform | Planned bottle lookups prefer the native Code 128 reader and include a local decoder for browsers without it. Typed entry and keyboard scanners also work | [WICG Shape Detection, consulted 2026-12-06](https://wicg.github.io/shape-detection-api/#barcode-detection-api) |
-| Camera and geolocation need a secure context and the person's permission; position accuracy is reported in metres | Field pages that host a registered sampler’s collection form allow same-origin geolocation. Planned samples and shipment preparation also allow same-origin camera access for bottle lookup. Custody photos remain planned | [MDN getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia); [MDN accuracy](https://developer.mozilla.org/en-US/docs/Web/API/GeolocationCoordinates/accuracy) |
+| Camera and geolocation need a secure context and the person's permission; position accuracy is reported in metres | Field pages that host a registered sampler’s collection form allow same-origin geolocation. Planned samples, shipment preparation and Field work offline also allow same-origin camera access for bottle lookup. Custody photos remain planned | [MDN getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia); [MDN accuracy](https://developer.mozilla.org/en-US/docs/Web/API/GeolocationCoordinates/accuracy) |
 | `Clear-Site-Data` is supported on current Safari and Chrome for Android | Revoking a device clears its stored data at its next contact; a device that never reconnects keeps what it held | [MDN browser compat data](https://raw.githubusercontent.com/mdn/browser-compat-data/main/http/headers/Clear-Site-Data.json) |
 
 Rules:
@@ -831,11 +831,16 @@ Rules:
   As of 2026-12-06, a registered sampler can select Scan with camera from either lookup.
   Both pages include a Code 128 reader for browsers that lack native detection, so a sampler
   can start their first scan after the prepared page loses its connection. A single planned
-  bottle label runs the same search as a typed code. The camera preview stays on the device. The printed draft revision
-  must still be checked against the plan. If the shipment changes before download, the sampler
-  reloads it to see the current plan. The connected and prepared collection forms show the codes by container
-  description so the sampler can match the bottles at the site. The saved collection sheet
-  retains the codes from the first local save. Older copies identify unavailable codes.
+  bottle label runs the same search as a typed code. As of 2026-12-07, opening Field work
+  offline after closing the preparation tab also lets the sampler enter or scan a full code.
+  The lookup opens a plan if it includes the full code and was prepared for the current sign-in
+  and registration on that browser. The sampler can still choose from the list after a
+  miss or when a plan has no bottle codes. The camera preview stays on the device. The sampler
+  checks the printed draft revision against the prepared plan. If the shipment changes before
+  download, the sampler reloads it to see the current plan. The connected and prepared collection
+  forms show the codes by container description so the sampler can match the bottles at the site.
+  The saved collection sheet retains the codes from the first local save. Older copies identify
+  unavailable codes.
   Bottle numbers follow the order and quantities in the plan. A change to the bottles can
   reassign a number, so samplers match the revision as well as the code. The draft field worksheet lists the same codes by container group.
   Each new submitted version freezes the codes and the draft revision they came from. Its paper
