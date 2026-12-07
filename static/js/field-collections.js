@@ -159,12 +159,16 @@
           }
         };
       }
-    }, ["prepared", "preparationClock"]).then(() => preparedWork?.notify({ scope }));
+    }, ["prepared", "preparationClock"]).finally(() => preparedWork?.notify({ scope, state: REVOKED }));
   }
 
   function reportDenial(scope, state) {
     document.dispatchEvent(new CustomEvent("vr:field-access-denied", { detail: { scope, state } }));
   }
+
+  document.addEventListener("vr:field-plans-changed", (event) => {
+    if (event.detail?.state === REVOKED) reportDenial(event.detail.scope, REVOKED);
+  });
 
   function denyAccess(scope, state) {
     return state === REVOKED ? revoke(scope).catch(() => {}) : reportDenial(scope, UNVERIFIED);
@@ -524,6 +528,7 @@
     }
 
     function block(message, preserve = false) {
+      if (blocked === PREPARATION_REVOKED) return;
       blocked = message;
       if (message === SHIPMENT_CHANGED) {
         const first = eligible[0];

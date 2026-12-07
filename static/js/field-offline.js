@@ -27,10 +27,29 @@ window.vrPreparedWork = function (database) {
   function changed(detail) {
     document.dispatchEvent(new CustomEvent("vr:field-plans-changed", { detail }));
   }
-  channel?.addEventListener("message", (event) => changed(event.data));
+  const revokedKey = "vr-field-registration-revoked";
+  if (channel) {
+    channel.addEventListener("message", (event) => changed(event.data));
+  } else {
+    window.addEventListener("storage", (event) => {
+      if (event.key === revokedKey && event.newValue) {
+        changed({ scope: event.newValue, state: "registration-revoked" });
+      }
+    });
+  }
   function notify(detail) {
     changed(detail);
-    channel?.postMessage(detail);
+    if (channel) {
+      channel.postMessage(detail);
+    } else if (detail.state === "registration-revoked") {
+      try {
+        // Only signal that the registration was revoked. IndexedDB owns its durable state.
+        localStorage.setItem(revokedKey, detail.scope);
+        localStorage.removeItem(revokedKey);
+      } catch {
+        // Browser privacy settings can prevent cross-tab notification.
+      }
+    }
   }
 
   async function transaction(operation) {

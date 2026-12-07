@@ -356,7 +356,16 @@ def test_camera_stays_hidden_without_camera_api(page: Page, demo: Lab, planned_s
     expect(camera_button(page)).to_be_hidden()
 
 
-def test_revocation_seen_in_another_tab_stops_an_open_camera(page: Page, demo: Lab):
+@pytest.mark.parametrize(
+    ("channel", "can_purge"),
+    [("broadcast", True), ("storage", True), ("broadcast", False)],
+    ids=["broadcast", "storage", "purge-unavailable"],
+)
+def test_revocation_seen_in_another_tab_stops_an_open_camera(
+    page: Page, demo: Lab, channel, can_purge
+):
+    if channel == "storage":
+        page.context.add_init_script("window.BroadcastChannel = undefined")
     page.add_init_script(CAMERA_BROWSER)
     other = page.context.new_page()
     page.bring_to_front()
@@ -377,26 +386,38 @@ def test_revocation_seen_in_another_tab_stops_an_open_camera(page: Page, demo: L
         pk=registration.pk,
         reason="Retired tablet.",
     )
+    if not can_purge:
+        other.add_init_script(
+            """const transaction = IDBDatabase.prototype.transaction;
+            IDBDatabase.prototype.transaction = function(stores, mode, ...options) {
+                if (mode === 'readwrite' && Array.isArray(stores) && stores.includes('drafts')) {
+                    throw new DOMException('Site storage cannot write', 'QuotaExceededError');
+                }
+                return transaction.call(this, stores, mode, ...options);
+            };"""
+        )
     other.goto(reverse("field:device"))
     expect(other.locator(".vr-page-meta .vr-status")).to_have_text("Revoked")
-    other.wait_for_function(
-        """() => new Promise((resolve, reject) => {
-            const scope = document.querySelector('[data-field-revoked]').dataset.scope;
-            const opening = indexedDB.open('vr-field-collections');
-            opening.onerror = () => reject(opening.error);
-            opening.onsuccess = () => {
-                const db = opening.result;
-                const read = db.transaction('revoked').objectStore('revoked').get(scope);
-                read.onsuccess = () => resolve(Boolean(read.result));
-                read.onerror = () => reject(read.error);
-                db.close();
-            };
-        })"""
-    )
-    expect(preview).to_be_visible()
-
-    page.evaluate("window.dispatchEvent(new Event('focus'))")
-
+    if not can_purge:
+        expect(
+            other.get_by_text("Saved collections could not be removed.", exact=False)
+        ).to_be_visible()
+    else:
+        other.wait_for_function(
+            """() => new Promise((resolve, reject) => {
+                const scope = document.querySelector('[data-field-revoked]').dataset.scope;
+                const opening = indexedDB.open('vr-field-collections');
+                opening.onerror = () => reject(opening.error);
+                opening.onsuccess = () => {
+                    const db = opening.result;
+                    const read = db.transaction('revoked').objectStore('revoked').get(scope);
+                    read.onsuccess = () => resolve(Boolean(read.result));
+                    read.onerror = () => reject(read.error);
+                    db.close();
+                };
+            })"""
+        )
+    # The camera and its status must update even while this tab has no focus.
     expect(page.locator("[data-field-preparation-status]")).to_contain_text(
         "This browser registration was revoked."
     )
