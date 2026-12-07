@@ -19,6 +19,11 @@ urlpatterns = [
         field_device_views.review_shipment,
         name="review-shipment",
     ),
+    path(
+        "shipments/<int:submission_id>/versions/<int:snapshot_number>/dispatch/",
+        field_device_views.carrier_dispatch,
+        name="carrier-dispatch",
+    ),
     path("collection-status/", field_device_views.collection_status, name="collection-status"),
     path(
         "planned-samples/<int:submission_id>/<int:sample_id>/collect/",

@@ -10,8 +10,9 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from receipt.forms import StyledForm
+from receipt.labels import MAX_LABELS
 
-from . import field_collection_clock, field_devices, field_position
+from . import field_collection_clock, field_devices, field_dispatch, field_position
 from .forms import DATETIME, FilterForm, SubmissionActionForm
 from .models import FieldDevice, SubmissionSample
 
@@ -58,6 +59,67 @@ class FieldPreparedBottleLookupForm(StyledForm, forms.Form):
             }
         ),
     )
+
+
+class CarrierDispatchForm(StyledForm, forms.Form):
+    bottle_codes = forms.MultipleChoiceField(
+        label="Bottles handed over",
+        help_text=(
+            "Choose each bottle you are handing to the carrier. "
+            "Match its label to the sample and container."
+        ),
+        error_messages={"invalid_choice": "Bottle %(value)s is unavailable for this dispatch."},
+    )
+    carrier = forms.CharField(max_length=160)
+    tracking = forms.CharField(label="Tracking number", max_length=160)
+    condition = forms.CharField(label="Bottle condition", max_length=160)
+    seal_numbers = forms.CharField(
+        label="Observed seal numbers",
+        max_length=500,
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 2}),
+    )
+
+    def __init__(self, *args, shipment, snapshot, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Use the whole frozen list so a concurrent receipt cannot change the input format.
+        frozen_codes = [
+            code
+            for sample in snapshot.data.get("samples", [])
+            for container in sample.get("containers", [])
+            for code in container.get("bottle_codes", [])
+        ]
+        self.bottle_count = len(frozen_codes)
+        if self.bottle_count > MAX_LABELS:
+            self.bottle_groups = list(field_dispatch.dispatch_groups(shipment, snapshot))
+            self.fields["bottle_codes"] = forms.CharField(
+                label="Bottles handed over",
+                help_text=(
+                    "Scan or type one full bottle code per line. "
+                    "Check the sample and container under Available bottles."
+                ),
+                # Each printed code followed by CRLF, including after the final scan.
+                max_length=sum(len(code) + 2 for code in frozen_codes),
+                widget=forms.Textarea(
+                    attrs={"class": "form-control", "rows": 5, "spellcheck": "false"}
+                ),
+            )
+            self.has_choices = bool(self.bottle_groups)
+        else:
+            choices = list(field_dispatch.dispatch_choices(shipment, snapshot))
+            self.fields["bottle_codes"].choices = choices
+            self.has_choices = bool(choices)
+
+    def clean_bottle_codes(self):
+        value = self.cleaned_data["bottle_codes"]
+        if isinstance(value, str):
+            codes = [line.strip() for line in value.splitlines() if line.strip()]
+            if len(codes) > self.bottle_count:
+                raise forms.ValidationError(
+                    "Enter each bottle from this accepted version only once."
+                )
+            return codes
+        return value
 
 
 class FieldDeviceRevocationForm(StyledForm, forms.Form):

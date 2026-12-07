@@ -121,6 +121,7 @@ FORM_SURFACES = {
     "commercial:submission-receive": "xl",
     "commercial:field-device-revoke": "lg",
     "field:collect-sample": "lg",
+    "field:carrier-dispatch": "lg",
     "client_commercial:submission-create": "lg",
     "client_commercial:submission-edit": "lg",
     "client_commercial:sample-create": "xl",

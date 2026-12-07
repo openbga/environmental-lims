@@ -23,7 +23,7 @@
   {% if submit_blocker %}{% notice tone="warning" label="Submission blocked" blocking=True id="shipment-submit-blocker" %}{{ submit_blocker }}{% endnotice %}{% endif %}
   {% panel title="Shipment" class="mb-3" %}
     {% fill actions %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'client_commercial:submission-edit' shipment.pk %}">Edit shipment</a>{% endfill %}
-    <p class="vr-muted">Use the paper custody sheet to document physical handover. The laboratory records receipt when your samples arrive.</p>
+    <p class="vr-muted">Use the paper custody sheet for signed handovers. After the laboratory accepts this shipment, you can record a common-carrier dispatch from the submission. The laboratory records receipt when your samples arrive.</p>
     <dl class="vr-facts">
       {% fact label="Client" value=declaration.client %}
       {% fact label="Registered browser" value=browser_name %}

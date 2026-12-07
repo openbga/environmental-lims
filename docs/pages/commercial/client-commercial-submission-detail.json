@@ -31,9 +31,11 @@
       ]
     },
     {
-      "title": "Discard a draft you no longer need",
+      "title": "Record a common-carrier handover",
       "steps": [
-        "Select [[Delete draft]] and confirm. The draft and all its samples are deleted; this cannot be undone."
+        "While connected, open the accepted shipment on your registered field browser and select [[Record carrier dispatch]].",
+        "Match the bottle labels to the accepted declaration. Select the bottles you are handing over and enter the carrier, tracking number, condition and any observed seal numbers.",
+        "Submit the form at handover. Check [[Carrier dispatches]] on the submission for the recorded bottles and time."
       ]
     },
     {
@@ -50,7 +52,8 @@
     "Submitting does not record a receipt. Lab status shows Received as only after the laboratory physically receives a sample.",
     "Accepted means the laboratory expects the samples. It does not mean any sample has arrived.",
     "Samples not yet collected can be submitted. Actual collection details are confirmed at receipt.",
-    "Only a draft that was never submitted can be deleted. A cancelled submission cannot be reinstated by you; contact the laboratory."
+    "Only a draft that was never submitted can be deleted. A cancelled submission cannot be reinstated by you; contact the laboratory.",
+    "You can hand over part of an accepted shipment. Check [[Carrier dispatches]] to see which bottles have already left with a carrier."
   ],
   "sections": [
     {
@@ -157,7 +160,7 @@
         },
         {
           "label": "Lab status",
-          "description": "Received as plus laboratory sample ID after physical receipt; Expected for an accepted unreceived sample; otherwise a dash. This is receipt status, not analysis or report status."
+          "description": "Received as shows the lab ID for a receipt linked to the expected sample. Expected means the accepted row has no linked receipt. If intake recorded a matching client sample ID directly on the same order, its bottles are unavailable for dispatch even while this row shows Expected."
         },
         {
           "label": "Download planned bottle labels",
@@ -194,6 +197,34 @@
         {
           "label": "Download paper custody sheet",
           "description": "Download the PDF for that row. The first download saves a PDF of the frozen declaration, including any shipment seal numbers. If the version includes a device position for a sample, the sheet prints its latitude, longitude, reported accuracy in metres and capture time in UTC. Newer sheets show the submitted draft revision and list planned codes by container. A label printed before collection or a draft edit may show an earlier revision. A change to the plan can reassign a code. If the revisions differ, check the bottle description, quantity and preservative with the laboratory before relying on the label. Earlier versions omit the codes. Clients and intake staff get that same file on later downloads. When the version preserves the sampler’s site zone, the sheet prints that zone and each collection time with its UTC offset. You can print it after a return, resubmission, acceptance or cancellation. Use the paper spaces for collection details, the containers transferred and signatures. Printing creates no electronic receipt or custody event. If the sheet is too large to print, contact the laboratory to arrange a paper chain of custody. If generation temporarily fails, try again. If the saved file fails its integrity check, contact the laboratory."
+        }
+      ]
+    },
+    {
+      "title": "Carrier dispatches",
+      "paragraphs": [
+        "Dispatches appear newest first once intake accepts a version. The shipment keeps the records after cancellation or receipt. The frozen paper custody sheet continues to show the declaration as submitted."
+      ],
+      "items": [
+        {
+          "label": "Record carrier dispatch",
+          "description": "While connected on a registered browser, record handing bottles to a common carrier. The shipment must be accepted. Only codes from the accepted declaration for collected samples still awaiting receipt are eligible. A bottle already dispatched cannot be selected again. When a shipment is cancelled or has no eligible bottles, the page shows past dispatches only. If prompted, register the browser at Field device and return here."
+        },
+        {
+          "label": "Handed over / Relinquished by / Field device",
+          "description": "Identifies when the laboratory server recorded the handover, the account that recorded it and the registered browser used."
+        },
+        {
+          "label": "Carrier / Tracking number / Bottle condition / Observed seal numbers",
+          "description": "Details the sampler entered at handover. Compare them with the shipment plan and with the bottles and seals that arrive at the laboratory. Observed seal numbers shows Not recorded when the sampler left it blank."
+        },
+        {
+          "label": "Bottles handed over / Accepted version",
+          "description": "The listed codes identify the bottles handed to the carrier in that dispatch. Other bottles from the same sample or shipment may travel separately. Each entry refers to the version intake accepted. For more than eight bottles, select Show followed by the bottle count to see the full code list."
+        },
+        {
+          "label": "No carrier dispatch has been recorded for this version.",
+          "description": "The laboratory has no electronic carrier handover for this version. Review the paper custody record for any handovers recorded there."
         }
       ]
     },
@@ -262,6 +293,9 @@
     "commercial/custody_pdf.py",
     "commercial/tests/test_custody_pdf.py",
     "commercial/templates/commercial/pdf/custody_sheet.html",
-    "commercial/tests/test_custody_views.py"
+    "commercial/tests/test_custody_views.py",
+    "commercial/field_dispatch.py",
+    "commercial/templates/commercial/_carrier_dispatches.html",
+    "commercial/tests/test_field_dispatch.py"
   ]
 }

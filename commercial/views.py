@@ -15,7 +15,7 @@ from django.views.decorators.http import require_POST
 from accounts.roles import has_role
 from core.security_headers import DEFAULT_PERMISSIONS_POLICY
 
-from . import field_collection_clock, pricing, quotes, submissions
+from . import field_collection_clock, field_dispatch, pricing, quotes, submissions
 from .field_devices import COLLECTION_DELIVERY_CONFLICT
 from .forms import (
     ExpectedContainerFormSet,
@@ -541,6 +541,12 @@ def submission_detail(request, pk):
             "awaiting": awaiting,
             "expected": expected,
             "camera_samples": camera_samples,
+            "dispatches": [
+                event
+                for event in reversed(events)
+                if event.action == field_dispatch.DISPATCH_ACTION
+                and event.after["snapshot"] == snap.number
+            ],
             "history": events,
             "reason_form": ReasonForm(initial={"expected_revision": submission.revision}),
             "none_received": not any(e.sample_id for e in expected),

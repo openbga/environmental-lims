@@ -25,7 +25,13 @@ from django.utils.timezone import now
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
-from . import field_collection_clock, field_collection_recovery, field_devices, submissions
+from . import (
+    field_collection_clock,
+    field_collection_recovery,
+    field_devices,
+    field_dispatch,
+    submissions,
+)
 from .field_collection_access import (
     RECORDED_HEADER,
     SCOPE_HEADER,
@@ -37,6 +43,7 @@ from .field_collection_access import (
     scope_error,
 )
 from .field_device_forms import (
+    CarrierDispatchForm,
     FieldDeviceFilter,
     FieldDeviceRegistrationForm,
     FieldDeviceRevocationForm,
@@ -47,7 +54,13 @@ from .field_device_forms import (
 from .forms import SubmissionActionForm, apply_errors
 from .labels import planned_bottle_groups
 from .lists import grid_response
-from .models import FieldCollectionDelivery, FieldDevice, Submission, SubmissionSample
+from .models import (
+    FieldCollectionDelivery,
+    FieldDevice,
+    Submission,
+    SubmissionSample,
+    SubmissionSnapshot,
+)
 from .permissions import INTAKE_ROLES, client_required, require_client_user, staff_role_required
 from .pricing import test_label
 
@@ -275,6 +288,62 @@ def review_shipment(request, submission_id):
         enabled=any(
             not sample["collected_at"] and sample["tests"] for sample in declaration["samples"]
         ),
+    )
+
+
+@never_cache
+@client_required
+@require_http_methods(["GET", "HEAD", "POST"])
+def carrier_dispatch(request, submission_id, snapshot_number):
+    shipment = get_object_or_404(
+        Submission.objects.filter(client_id=request.user.client_id), pk=submission_id
+    )
+    snapshot = get_object_or_404(
+        shipment.snapshots, number=snapshot_number, outcome=SubmissionSnapshot.Outcome.ACCEPTED
+    )
+    device = _current_device(request)
+    registration_message = (
+        "An active browser registration is required to record carrier dispatch. "
+        "Return to the accepted submission from a browser with an active registration."
+    )
+    if device is None or device.revoked_at is not None:
+        return _registration_required(request, registration_message)
+    if shipment.status != Submission.Status.ACCEPTED:
+        messages.error(request, "This shipment is closed for dispatch. Check its current status.")
+        return redirect("client_commercial:submission-detail", pk=shipment.pk)
+    form = CarrierDispatchForm(
+        request.POST if request.method == "POST" else None,
+        shipment=shipment,
+        snapshot=snapshot,
+    )
+    if form.is_valid():
+        try:
+            field_dispatch.record_dispatch(
+                actor=request.user,
+                browser_id=device.browser_id,
+                submission_id=shipment.pk,
+                snapshot_number=snapshot_number,
+                **form.cleaned_data,
+            )
+        except Submission.DoesNotExist as exc:
+            raise Http404 from exc
+        except PermissionDenied:
+            return _registration_required(request, registration_message)
+        except ValidationError as exc:
+            apply_errors(form, exc)
+        else:
+            messages.success(request, "Carrier dispatch recorded.")
+            return redirect("client_commercial:submission-detail", pk=shipment.pk)
+    return render(
+        request,
+        "commercial/portal/carrier_dispatch.html",
+        {
+            "page_title": "Record carrier dispatch",
+            "shipment": shipment,
+            "snapshot": snapshot,
+            "device": device,
+            "form": form,
+        },
     )
 
 
