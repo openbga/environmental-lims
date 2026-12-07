@@ -4,8 +4,7 @@ Pinned release files, copied unmodified from the npm registry tarballs. No build
 runtime CDN. To upgrade, download the new tarball, check its `dist.integrity` against the
 registry, replace the directory, update this table and
 [Third-party notices](../../THIRD_PARTY_NOTICES.md), and update the paths in the templates that
-load the files (`templates/layouts/document.html`, `templates/500.html` and the chart page in
-`analytical/templates/`). Collect static assets afterwards.
+load the files. Collect static assets afterwards.
 
 | Package | Version | Files | License | Tarball integrity (sha512) |
 | --- | --- | --- | --- | --- |
@@ -20,6 +19,15 @@ load the files (`templates/layouts/document.html`, `templates/500.html` and the 
 | datatables.net-colreorder | 3.1.2 | `dataTables.colReorder.min.js` | MIT | `+PckBw8ayHeOXk1qEWMZLzEAHXu4nSVGb5ef7PTFqwYQrPLsZ0xa6A9boUu1se+4xQj/4vPtZ+0Hj3HiIunA3A==` |
 | datatables.net-colreorder-bs5 | 3.1.2 | `colReorder.bootstrap5.min.css` | MIT | `4uBj32P0wHDsCW8+9Goy8fD7HPDUQNANeJqU+2nTkVESDrgU7I4R7PBHi+W9TG84cBixpUptPg8wtzL4t3I0EQ==` |
 | @fontsource-variable/overpass | 5.3.0 (Overpass v19, variable weight 100–900) | `files/overpass-latin-wght-normal.woff2`, `files/overpass-latin-ext-wght-normal.woff2`, `LICENSE` kept as `OFL.txt`; loaded by `@font-face` in `static/css/app.css` and, for issued report PDFs, in `reporting/static/reporting/report.css` (served to WeasyPrint by `reporting/pdf.py`) | OFL-1.1 | `HviVvVvKCwhXjxM61GjnCW2cKoeEWFkoBANaArzIHliC+7mV4lmKKIBAa0O7E5ISHnkV3sihgOHXxzpnsbP3Xg==` |
+| @ericblade/quagga2 | 1.14.1 | `dist/quagga.min.js` (browser-global build), `LICENSE`. `commercial/templates/commercial/portal/_field_bottle_camera.html` loads the script. | MIT | `zTkoJTiL4zY0dnAggtdeH0InEI9TlZgUTx0qWc5raSD64B7NQ+O2V9vAfZ4b9g2FkD1L4rQQVUPJnuy36cjTFw==` |
+| gl-matrix (bundled in Quagga2) | 3.4.4 | `LICENSE.md`, kept as `GL-MATRIX-LICENSE.md` | MIT | `latSnyDNt/8zYUB6VIJ6PCh2jBjJX6gnDsoCZ7LyW7GkqrD51EWwa9qCoGixj8YqBtETQK/xY7OmpTF8xz1DdQ==` |
+| lodash (bundled in Quagga2) | 4.18.1 | `LICENSE`, kept as `LODASH-LICENSE` | MIT | `dMInicTPVE8d1e5otfwmmjlxkZoUpiVLwyeTdUsi/Caj/gfzzblBcCE5sRHV/AsjuCmxWrte2TNGSYuCeCq+0Q==` |
+| @babel/runtime (bundled in Quagga2) | 7.28.4 | `LICENSE`, kept as `BABEL-RUNTIME-LICENSE`, plus the [Babel helpers and regenerator notice](https://github.com/babel/babel/blob/v7.28.4/packages/babel-helpers/LICENSE), kept as `BABEL-HELPERS-LICENSE` | MIT | `Q/N6JNWvIvPnLDvjlE1OUBLPQHH6l3CltCEsHIujp45zQUSSh8K+gHnaEX45yAT1nyngnINhvWtzN+Nb9D8RAQ==` |
+| webpack (runtime shims in Quagga2) | 4.47.0 | `LICENSE`, kept as `WEBPACK-LICENSE` | MIT | `td7fYwgLSrky3fI1EuU5cneU4+pbH6GgOfuKNS1tNPcfdGinGELAqsb/BP4nnvZyKSG2i/xFGU7+n2PvZA8HJQ==` |
+
+The Quagga2 release gives [its source commit and lockfile](https://github.com/ericblade/quagga2/tree/6ab1cddd92a772c554c7e67ead0ccac78b70b3d1).
+Its npm tarball also includes `dist/quagga.js` with the browser build’s inline source map and source files.
+Use that map and the upstream lockfile to check the bundled packages and their notices when updating the decoder.
 
 `static/img/icons.svg` is a subset of Bootstrap Icons 1.13.2 (MIT); its licence is
 `static/img/icons.LICENSE`. Each `<symbol id="i-NAME">` holds the inner markup of
