@@ -596,7 +596,9 @@ class ExpectedSampleReceiptForm(OrderSampleForm):
 
     def __init__(self, *args, clock_confirmation_required=False, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["relinquished_by"].help_text = (
+        self.fields[
+            "relinquished_by"
+        ].help_text = (
             "Enter the person or carrier who delivered this sample. Check the handover paperwork."
         )
         if not clock_confirmation_required:
