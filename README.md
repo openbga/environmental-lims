@@ -110,15 +110,14 @@ records; it does not certify compliance or accreditation.
   zone, with the UTC offset for each end of a composite.
   Before leaving coverage, samplers can prepare selected samples from Planned samples or
   open a draft shipment and prepare all its uncollected samples that have requested tests.
-  While the shipment preparation tab stays open, samplers can check the whole draft
-  without signal, including samples already collected and samples with no requested tests.
-  The declaration shows the revision loaded from the laboratory. Observations saved only
-  on the device appear in the draft after delivery.
-  Samplers check each sample’s preparation status before leaving coverage. In a supported
-  browser, they can close the tab and later open Field work at `/field/` without a connection.
-  The offline list shows the samples prepared for that sign-in on that registered browser.
-  Choose a sample from the list or open it by its planned bottle code. If preparation is
-  available only in the current tab, keep it open.
+  Preparing a shipment also saves its complete draft declaration, including samples already
+  collected and samples with no requested tests. Check the declaration and sample preparation
+  statuses before leaving coverage. In a supported browser, samplers can close the tab and
+  open Field work at `/field/` without signal during the same sign-in and offline period.
+  Choose the shipment to read its saved revision, or choose a prepared sample by ID or bottle
+  code to record observations. The declaration shows the revision and time loaded from the
+  laboratory. To see later edits or delivered observations, check the current draft online.
+  If preparation is available only in the current tab, keep it open.
   On the shipment page, typing or scanning a bottle’s full code opens its prepared sample,
   even after the browser loses its connection.
   At the site they can open a prepared sample without a connection, check

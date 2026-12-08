@@ -1,25 +1,57 @@
 import re
-from datetime import UTC, datetime
-from urllib.parse import parse_qs
+from datetime import UTC, datetime, timedelta
+from urllib.parse import parse_qs, urlsplit
+from uuid import uuid4
 
 import pytest
 from conftest import Lab
 from django.core.management import call_command
 from django.urls import reverse
-from helpers import field, pdf_text, pick, save_download, sign_out
+from helpers import field, make_user, pdf_text, pick, save_download, sign_in, sign_out
 from playwright.sync_api import Page, expect
 from test_documentation import open_help
-from test_field_collection import open_planned_samples, save_collection_on_device
+from test_field_collection import (
+    open_planned_samples,
+    save_collection_on_device,
+    wait_for_local_collection_count,
+)
+from test_prepared_field_samples import (
+    disconnect,
+    launch_field_offline,
+    offline_sample,
+    open_field_connected,
+    prepare_samples,
+    save_reopened_observation,
+    wait_for_field_launch,
+)
 
-from commercial import submissions
+from accounts.models import User
+from commercial import field_devices, submissions
 from commercial.labels import planned_labels
-from commercial.models import FieldCollectionDelivery, Submission
+from commercial.models import FieldCollectionDelivery, FieldDevice, Submission
 from commercial.pricing import test_label as requested_test_label
+from receipt.models import Client
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
+PREPARE_SHIPMENT = "Prepare shipment for offline use"
+DECLARATION_TITLE = "Prepared shipment declaration"
+DECLARATION_READY = "Shipment declaration ready offline."
 
-def test_review_the_loaded_draft_without_network_or_sending(page: Page, demo: Lab):
+
+def shipment_entry(page, shipment, revision=None):
+    name = f"Review {shipment.number}"
+    if revision is not None:
+        name += f" · Draft revision {revision}"
+    return page.get_by_role("button", name=re.compile(f"^{re.escape(name)}"))
+
+
+def declaration_summary(page):
+    return page.locator("summary").filter(has_text=DECLARATION_TITLE)
+
+
+@pytest.mark.only_browser("chromium")
+def test_reopen_the_complete_prepared_declaration_without_network_or_sending(page: Page, demo: Lab):
     call_command("seed_commercial_demo", verbosity=0)
     shipment = Submission.objects.get(coc_reference="TC-COC-2026-0303")
     planned = shipment.samples.get(client_sample_id="TC-OF001-PLAN")
@@ -31,7 +63,8 @@ def test_review_the_loaded_draft_without_network_or_sending(page: Page, demo: La
         expected_revision=shipment.revision,
         client_sample_id="TC-OF002-COLLECTED",
         matrix=planned.matrix,
-        collection_type="grab",
+        collection_type="composite",
+        collection_started_at=datetime(2025, 1, 6, 13, 15, tzinfo=UTC),
         collected_at=datetime(2025, 1, 6, 17, 15, tzinfo=UTC),
         collector_name="Synthetic Portal Sampler",
         collection_location="Synthetic portal outfall",
@@ -62,9 +95,9 @@ def test_review_the_loaded_draft_without_network_or_sending(page: Page, demo: La
     )
     open_planned_samples(page, demo)
     page.goto(reverse("client_commercial:submission-detail", args=[shipment.pk]))
-    page.get_by_role("link", name="Prepare shipment for offline use", exact=True).click()
+    page.get_by_role("link", name=PREPARE_SHIPMENT, exact=True).click()
     prepare_url = page.url
-    summary = page.locator("summary").filter(has_text="Prepared shipment declaration")
+    summary = declaration_summary(page)
     declaration = summary.locator("..")
     expect(summary).to_be_visible()
     expect(declaration.get_by_role("heading", name=collected.client_sample_id)).to_be_hidden()
@@ -74,10 +107,12 @@ def test_review_the_loaded_draft_without_network_or_sending(page: Page, demo: La
 
     open_help(page)
     help_drawer = page.locator("#vr-documentation")
-    expect(help_drawer).to_contain_text("Prepared shipment declaration")
+    expect(help_drawer).to_contain_text(DECLARATION_TITLE)
     help_drawer.get_by_role("button", name="Close documentation", exact=True).click()
-    page.get_by_role("button", name="Prepare shipment for offline use", exact=True).click()
+    page.get_by_role("button", name=PREPARE_SHIPMENT, exact=True).click()
+    expect(page.get_by_role("status").filter(has_text=DECLARATION_READY)).to_be_visible()
     expect(outstanding.get_by_text("Ready offline", exact=True)).to_be_visible()
+    wait_for_field_launch(page)
 
     page.context.set_offline(True)
     page.wait_for_function("!navigator.onLine")
@@ -98,11 +133,58 @@ def test_review_the_loaded_draft_without_network_or_sending(page: Page, demo: La
         "xpath=following-sibling::dd/time"
     )
     expect(loaded).to_have_attribute("datetime", re.compile(r"^\d{4}-\d\d-\d\dT"))
+    loaded_at = loaded.get_attribute("datetime")
+    expect(page.get_by_role("link", name="Review shipment", exact=True)).to_be_disabled()
+    expect(page).to_have_url(prepare_url)
+    assert requests == []
+
+    context = page.context
+    launch = launch_field_offline(page)
+    assert context.pages == [launch]
+    launch.set_viewport_size({"width": 320, "height": 844})
+    expect(offline_sample(launch, planned)).to_be_visible()
+    expect(offline_sample(launch, collected)).to_have_count(0)
+    expect(offline_sample(launch, incomplete)).to_have_count(0)
+    reopened = shipment_entry(launch, shipment, revision)
+    expect(reopened).to_be_visible()
+    assert launch.evaluate("document.documentElement.scrollWidth") <= 320
+
+    def track_application_request(request):
+        if not urlsplit(request.url).path.startswith("/static/"):
+            requests.append((request.method, request.url))
+
+    launch.on("request", track_application_request)
+    reopened.press("Enter")
+    declaration = declaration_summary(launch).locator("..")
+    loaded = declaration.get_by_text("Loaded", exact=True).locator(
+        "xpath=following-sibling::dd/time"
+    )
+    expect(loaded).to_have_attribute("datetime", loaded_at)
     expect(loaded).to_be_visible()
+    draft_revision = declaration.get_by_text("Draft revision", exact=True)
+    expect(draft_revision.locator("xpath=following-sibling::dd")).to_have_text(str(revision))
     expect(declaration).to_contain_text(re.compile(r"unsent", re.I))
-    for value in (shipment.carrier, shipment.special_instructions, collected.field_notes):
+    for value in (
+        shipment.coc_reference,
+        shipment.carrier,
+        shipment.special_instructions,
+        collected.collection_location,
+        collected.collector_name,
+        collected.field_notes,
+    ):
         expect(declaration.get_by_text(value, exact=True)).to_be_visible()
     expect(declaration.get_by_role("heading", level=4)).to_have_text(sample_ids)
+    collected_facts = declaration.get_by_role("heading", name=collected.client_sample_id).locator(
+        ".."
+    )
+    for label, date_time in (
+        ("Collection started", "2025-01-06T08:15:00-05:00"),
+        ("Collected", "2025-01-06T12:15:00-05:00"),
+    ):
+        fact = collected_facts.get_by_text(label, exact=True).locator(
+            "xpath=following-sibling::dd/time"
+        )
+        expect(fact).to_have_attribute("datetime", date_time)
     expect(declaration.get_by_text("Not collected yet", exact=True)).to_have_count(2)
     expect(declaration.get_by_text("None requested", exact=True)).to_be_visible()
     requested_test = declaration.get_by_text(requested_test_label(tests[0]), exact=True)
@@ -110,8 +192,12 @@ def test_review_the_loaded_draft_without_network_or_sending(page: Page, demo: La
     expect(declaration).to_contain_text(bottle.code)
     expect(declaration).not_to_contain_text(unsent_location)
     expect(declaration.locator("a[href], button, input, select, textarea, form")).to_have_count(0)
-    expect(page.get_by_role("link", name="Review shipment", exact=True)).to_be_disabled()
-    expect(page).to_have_url(prepare_url)
+    online_review = launch.get_by_role("link", name="Review current shipment online", exact=True)
+    expect(online_review).to_be_hidden()
+    launch.get_by_role("button", name="Back to prepared work", exact=True).press("Enter")
+    expect(reopened).to_be_focused()
+    expect(declaration).to_have_count(0)
+    reopened.press("Enter")
     assert requests == []
     shipment.refresh_from_db()
     assert shipment.revision == revision
@@ -119,25 +205,51 @@ def test_review_the_loaded_draft_without_network_or_sending(page: Page, demo: La
     assert not shipment.snapshots.exists()
     assert not FieldCollectionDelivery.objects.exists()
 
-    page.context.set_offline(False)
-    page.get_by_role("link", name="Review shipment", exact=True).click()
-    expect(page.get_by_role("heading", name="Review shipment", level=1)).to_be_visible()
-    expect(page.get_by_role("region", name="Samples").get_by_role("heading", level=3)).to_have_text(
-        sample_ids
+    updated = submissions.update_submission(
+        actor=shipment.created_by,
+        submission_id=shipment.pk,
+        expected_revision=revision,
+        project=shipment.project,
+        quote=shipment.quote,
+        special_instructions="Synthetic instructions saved to the draft after departure.",
     )
-    expect(page.get_by_role("button", name="Submit to laboratory", exact=True)).to_be_disabled()
+    expect(declaration).to_contain_text(shipment.special_instructions)
+    expect(declaration).not_to_contain_text(updated.special_instructions)
+    context.set_offline(False)
+    expect(online_review).to_be_visible()
+    status_path = reverse("field:collection-status")
+    with launch.expect_response(
+        lambda response: (
+            response.url.endswith(status_path)
+            and str(shipment.pk) in response.request.post_data_json.get("shipments", [])
+        )
+    ) as checked:
+        online_review.press("Enter")
+    assert checked.value.ok
+    expect(launch.get_by_role("heading", name="Review shipment", level=1)).to_be_visible()
+    expect(launch.get_by_text(updated.special_instructions, exact=True)).to_be_visible()
+    expect(
+        launch.get_by_role("region", name="Samples").get_by_role("heading", level=3)
+    ).to_have_text(sample_ids)
+    expect(launch.get_by_role("button", name="Submit to laboratory", exact=True)).to_be_disabled()
+
+    launch = launch_field_offline(launch)
+    expect(offline_sample(launch, planned)).to_be_visible()
+    expect(shipment_entry(launch, shipment)).to_have_count(0)
+    wait_for_local_collection_count(launch, 1)
 
 
-def test_leaving_the_page_and_signing_out_discards_the_declaration(page: Page, demo: Lab):
+@pytest.mark.only_browser("chromium")
+def test_opening_prepare_shipment_does_not_store_the_declaration(page: Page, demo: Lab):
     call_command("seed_commercial_demo", verbosity=0)
     shipment = Submission.objects.get(coc_reference="TC-COC-2026-0303")
     open_planned_samples(page, demo)
     prepare_path = reverse("field:prepare-shipment", args=[shipment.pk])
     page.goto(prepare_path)
-    summary = page.locator("summary").filter(has_text="Prepared shipment declaration")
-    sample = summary.locator("..").get_by_role("heading", name="TC-OF001-PLAN", exact=True)
+    summary = declaration_summary(page)
     summary.click()
-    expect(sample).to_be_visible()
+    expect(summary.locator("..").get_by_role("heading", name="TC-OF001-PLAN")).to_be_visible()
+    wait_for_field_launch(page)
 
     # Carry the DOM observation to the next page even when Chromium reloads on Back.
     summary.evaluate(
@@ -152,17 +264,287 @@ def test_leaving_the_page_and_signing_out_discards_the_declaration(page: Page, d
     expect(page.get_by_role("heading", name="Review shipment", level=1)).to_be_visible()
     assert page.evaluate("sessionStorage.getItem('e2e-declaration-discarded')") == "true"
 
+    launch = launch_field_offline(page)
+    expect(launch.locator("[data-field-offline-status]")).to_contain_text(
+        re.compile("No .*prepared")
+    )
+    expect(shipment_entry(launch, shipment)).to_have_count(0)
+    expect(declaration_summary(launch)).to_have_count(0)
+
+
+def test_a_connected_revision_check_removes_readiness_from_an_older_preparation_tab(
+    page: Page, demo: Lab
+):
+    call_command("seed_commercial_demo", verbosity=0)
+    shipment = Submission.objects.get(coc_reference="TC-COC-2026-0303")
+    open_planned_samples(page, demo)
+    page.goto(reverse("field:prepare-shipment", args=[shipment.pk]))
+    page.get_by_role("button", name=PREPARE_SHIPMENT, exact=True).click()
+    ready = page.get_by_role("status").filter(has_text=DECLARATION_READY)
+    expect(ready).to_be_visible()
+    declaration_summary(page).click()
+    updated = submissions.update_submission(
+        actor=shipment.created_by,
+        submission_id=shipment.pk,
+        expected_revision=shipment.revision,
+        project=shipment.project,
+        special_instructions="Synthetic shipment instructions revised in the office.",
+    )
+
+    connected = page.context.new_page()
+    status_path = reverse("field:collection-status")
+    with connected.expect_response(
+        lambda response: (
+            response.url.endswith(status_path)
+            and str(shipment.pk) in response.request.post_data_json.get("shipments", [])
+        )
+    ) as checked:
+        connected.goto(reverse("field:device"))
+    assert checked.value.json()["shipment_revisions"] == {str(shipment.pk): str(updated.revision)}
+    preparation_status = page.locator("[data-field-preparation-status]")
+    expect(preparation_status).to_contain_text("The shipment changed. Reload this page")
+    expect(ready).to_have_count(0)
+    expect(declaration_summary(page)).to_have_count(0)
+    connected.close()
+
+
+@pytest.mark.only_browser("chromium")
+@pytest.mark.parametrize(
+    "access_change", ["sign-out and sign-in", "different client", "revocation"]
+)
+def test_reopened_declaration_follows_the_current_registration_and_sign_in(
+    page: Page, demo: Lab, access_change
+):
+    call_command("seed_commercial_demo", verbosity=0)
+    shipment = Submission.objects.get(coc_reference="TC-COC-2026-0303")
+    open_planned_samples(page, demo)
+    page.goto(reverse("field:prepare-shipment", args=[shipment.pk]))
+    page.get_by_role("button", name=PREPARE_SHIPMENT, exact=True).click()
+    expect(page.get_by_role("status").filter(has_text=DECLARATION_READY)).to_be_visible()
+    wait_for_field_launch(page)
+    launch = launch_field_offline(page)
+    shipment_entry(launch, shipment).click()
+    expect(declaration_summary(launch).locator("..")).to_contain_text(shipment.coc_reference)
+
+    launch.context.set_offline(False)
+    device = launch.context.new_page()
+    if access_change == "revocation":
+        registration = FieldDevice.objects.get(owner=shipment.created_by)
+        field_devices.revoke_device(
+            actor=User.objects.get(username="demo_custodian"),
+            pk=registration.pk,
+            reason="Synthetic retired field tablet.",
+        )
+        device.goto(reverse("field:device"))
+        expect(device.locator(".vr-page-meta .vr-status")).to_have_text("Revoked")
+    else:
+        device.goto(reverse("field:device"))
+        sign_out(device, "^demo_client")
+
+    launch.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(declaration_summary(launch)).to_have_count(0)
+    expect(shipment_entry(launch, shipment)).to_have_count(0)
+    launch.close()
+    launch = launch_field_offline(device)
+    status = launch.locator("[data-field-offline-status]")
+    expect(status).to_contain_text(re.compile("Sign in again|revoked", re.I))
+    expect(shipment_entry(launch, shipment)).to_have_count(0)
+    if access_change == "revocation":
+        return
+
+    device = open_field_connected(launch)
+    username = "demo_client"
+    if access_change == "different client":
+        other = Client.objects.create(name="Synthetic River Monitoring")
+        username = make_user("e2e_other_field_client", demo.password, client=other).username
+    sign_in(device, username, demo.password, visit=False)
+    expect(device.get_by_role("heading", name="Field device", level=1)).to_be_visible()
+    if access_change == "different client":
+        field(device, "Device name").fill("Other client’s field tablet")
+        device.get_by_role("button", name="Register this browser").click()
+    expect(device.locator(".vr-page-meta .vr-status")).to_have_text("Active")
+    launch = launch_field_offline(device)
+    expect(launch.locator("[data-field-offline-status]")).to_contain_text(
+        re.compile("No .*prepared")
+    )
+    expect(shipment_entry(launch, shipment)).to_have_count(0)
+
+
+@pytest.mark.only_browser("chromium")
+def test_expiry_removes_the_open_declaration_and_retains_unsent_observations(
+    page: Page, demo: Lab, settings
+):
+    call_command("seed_commercial_demo", verbosity=0)
+    shipment = Submission.objects.get(coc_reference="TC-COC-2026-0303")
+    planned = shipment.samples.get(client_sample_id="TC-OF001-PLAN")
+    settings.FIELD_OFFLINE_CAPTURE_DAYS = 1
+    page.clock.install()
+    open_planned_samples(page, demo)
+    page.goto(reverse("field:prepare-shipment", args=[shipment.pk]))
+    page.get_by_role("button", name=PREPARE_SHIPMENT, exact=True).click()
+    expect(page.get_by_role("status").filter(has_text=DECLARATION_READY)).to_be_visible()
+    expect(page.get_by_text("Ready offline", exact=True)).to_be_visible()
+    wait_for_field_launch(page)
+    launch = launch_field_offline(page)
+    save_reopened_observation(launch, planned, "Synthetic location saved before declaration expiry")
+    launch.get_by_role("button", name="Back to prepared samples", exact=True).click()
+    shipment_entry(launch, shipment).click()
+    expect(declaration_summary(launch).locator("..")).to_contain_text(shipment.coc_reference)
+
+    launch.clock.fast_forward(timedelta(days=1, minutes=1) // timedelta(milliseconds=1))
+    expect(launch.locator("[data-field-offline-status]")).to_contain_text(
+        "Offline access has expired."
+    )
+    expect(declaration_summary(launch)).to_have_count(0)
+    expect(shipment_entry(launch, shipment)).to_have_count(0)
+    launch = launch_field_offline(launch)
+    expect(launch.locator("[data-field-offline-status]")).to_contain_text(
+        "Offline access has expired."
+    )
+    expect(shipment_entry(launch, shipment)).to_have_count(0)
+    wait_for_local_collection_count(launch, 1)
+    assert not FieldCollectionDelivery.objects.exists()
+
+
+@pytest.mark.only_browser("chromium")
+def test_empty_shipment_declaration_can_retry_after_storage_failure_and_replace_its_revision(
+    page: Page, demo: Lab
+):
+    call_command("seed_commercial_demo", verbosity=0)
+    source = Submission.objects.get(coc_reference="TC-COC-2026-0303")
+    shipment = submissions.create_submission(
+        actor=source.created_by,
+        token=uuid4(),
+        project=source.project,
+        coc_reference="SYN-EMPTY-FIELD-SHIPMENT",
+    )
+    open_planned_samples(page, demo)
+    prepare_path = reverse("field:prepare-shipment", args=[shipment.pk])
     page.goto(prepare_path)
+    wait_for_field_launch(page)
+    prepare = page.get_by_role("button", name=PREPARE_SHIPMENT, exact=True)
+    page.evaluate("""() => {
+        const put = IDBObjectStore.prototype.put;
+        IDBObjectStore.prototype.put = function (value, ...args) {
+            if (this.name === 'prepared' && value.sample_id === '') {
+                this.transaction.abort();
+                return;
+            }
+            return put.call(this, value, ...args);
+        };
+    }""")
+    prepare.click()
+    expect(page.get_by_role("status").filter(has_text="available only in this tab")).to_be_visible()
+    disconnect(page)
+    summary = declaration_summary(page)
     summary.click()
-    expect(sample).to_be_visible()
-    other_tab = page.context.new_page()
-    other_tab.goto(reverse("field:device"))
-    sign_out(other_tab, "^demo_client")
-    expect(summary).to_have_count(0)
-    expect(sample).to_have_count(0)
-    declaration_status = page.locator("[data-field-shipment-declaration]").get_by_role("status")
-    expect(declaration_status).to_contain_text("This browser registration could not be verified.")
-    other_tab.close()
+    expect(summary.locator("..").get_by_text("No samples yet", exact=True)).to_be_visible()
+    launch = launch_field_offline(page)
+    expect(launch.locator("[data-field-offline-status]")).to_contain_text(
+        re.compile("No .*prepared")
+    )
+    expect(shipment_entry(launch, shipment)).to_have_count(0)
+
+    page = open_field_connected(launch)
+    page.goto(prepare_path)
+    page.get_by_role("button", name=PREPARE_SHIPMENT, exact=True).click()
+    expect(page.get_by_role("status").filter(has_text=DECLARATION_READY)).to_be_visible()
+    launch = launch_field_offline(page)
+    shipment_entry(launch, shipment, shipment.revision).click()
+    expect(declaration_summary(launch).locator("..").get_by_text("No samples yet")).to_be_visible()
+
+    updated = submissions.update_submission(
+        actor=shipment.created_by,
+        submission_id=shipment.pk,
+        expected_revision=shipment.revision,
+        project=shipment.project,
+        special_instructions="Synthetic handling instructions added to the empty draft.",
+    )
+    page = open_field_connected(launch)
+    page.goto(prepare_path)
+    page.get_by_role("button", name=PREPARE_SHIPMENT, exact=True).click()
+    expect(page.get_by_role("status").filter(has_text=DECLARATION_READY)).to_be_visible()
+    launch = launch_field_offline(page)
+    expect(shipment_entry(launch, updated)).to_have_count(1)
+    expect(shipment_entry(launch, shipment, shipment.revision)).to_have_count(0)
+    shipment_entry(launch, updated, updated.revision).click()
+    expect(declaration_summary(launch).locator("..")).to_contain_text(updated.special_instructions)
+
+
+@pytest.mark.only_browser("chromium")
+def test_online_review_of_a_closed_shipment_clears_only_its_prepared_work(page: Page, demo: Lab):
+    call_command("seed_commercial_demo", verbosity=0)
+    shipment = Submission.objects.get(coc_reference="TC-COC-2026-0303")
+    planned = shipment.samples.get(client_sample_id="TC-OF001-PLAN")
+    other = submissions.create_submission(
+        actor=shipment.created_by,
+        token=uuid4(),
+        project=shipment.project,
+        coc_reference="SYN-UNRELATED-FIELD-SHIPMENT",
+    )
+    open_planned_samples(page, demo)
+    for draft in (other, shipment):
+        page.goto(reverse("field:prepare-shipment", args=[draft.pk]))
+        page.get_by_role("button", name=PREPARE_SHIPMENT, exact=True).click()
+        expect(page.get_by_role("status").filter(has_text=DECLARATION_READY)).to_be_visible()
+    expect(page.get_by_text("Ready offline", exact=True)).to_be_visible()
+
+    updated = submissions.update_submission(
+        actor=shipment.created_by,
+        submission_id=shipment.pk,
+        expected_revision=shipment.revision,
+        project=shipment.project,
+        special_instructions="Synthetic revised instructions before sample preparation.",
+    )
+
+    def interrupt_background_shipment_check(route):
+        if route.request.post_data_json.get("shipments"):
+            route.abort()
+        else:
+            route.continue_()
+
+    # A failed background check can leave an older declaration next to a freshly prepared sample.
+    page.route("**" + reverse("field:collection-status"), interrupt_background_shipment_check)
+    page.goto(reverse("field:planned-samples"))
+    prepare_samples(page, planned)
+    launch = launch_field_offline(page)
+    save_reopened_observation(
+        launch, planned, "Synthetic field observation saved before submission"
+    )
+    expect(launch.get_by_role("region", name="Collection plan")).to_contain_text(
+        f"Draft revision {updated.revision}."
+    )
+    launch.get_by_role("button", name="Back to prepared samples", exact=True).click()
+    shipment_entry(launch, shipment, shipment.revision).click()
+    expect(declaration_summary(launch).locator("..")).to_contain_text(shipment.coc_reference)
+
+    submissions.save_sample(
+        actor=shipment.created_by,
+        submission_id=shipment.pk,
+        expected_revision=updated.revision,
+        sample_id=planned.pk,
+        client_sample_id=planned.client_sample_id,
+        matrix=planned.matrix,
+        collection_type="grab",
+        collected_at=datetime(2025, 1, 6, 17, 15, tzinfo=UTC),
+        tests=planned.tests.all(),
+        containers=planned.containers.values("description", "preservation", "quantity"),
+    )
+    shipment.refresh_from_db()
+    submissions.submit_submission(
+        actor=shipment.created_by, submission_id=shipment.pk, expected_revision=shipment.revision
+    )
+
+    launch.context.set_offline(False)
+    launch.get_by_role("link", name="Review current shipment online", exact=True).click()
+    detail = reverse("client_commercial:submission-detail", args=[shipment.pk])
+    expect(launch).to_have_url(re.compile(f"{re.escape(detail)}$"))
+    launch = launch_field_offline(launch)
+    expect(shipment_entry(launch, other)).to_be_visible()
+    expect(shipment_entry(launch, shipment)).to_have_count(0)
+    expect(offline_sample(launch, planned)).to_have_count(0)
+    wait_for_local_collection_count(launch, 1)
+    assert not FieldCollectionDelivery.objects.exists()
 
 
 def test_saved_collection_then_review_and_send_the_whole_shipment(

@@ -65,7 +65,7 @@
     ]},
     {"title": "Read the list", "items": [
       {"label": "Sample ID / Project", "description": "The sample ID opens Record collection. The project name helps distinguish samples with the same client ID on different shipments."},
-      {"label": "Submission / COC reference", "description": "The SUB number opens the original shipment in the portal. Select a sample ID there to see its intended tests and declared containers. To prepare the whole draft, use Prepare shipment for offline use on that page. The COC reference is the client’s own chain of custody reference."},
+      {"label": "Submission / COC reference", "description": "The SUB number opens the original shipment in the portal. Select a sample ID there to see its intended tests and declared containers. To save the complete declaration as well as the eligible forms, open Prepare shipment for offline use on the draft and choose the preparation button there. The COC reference is the client’s own chain of custody reference."},
       {"label": "Planned collection", "description": "The expected collection date, if supplied. The default order places the earliest planned dates first, then samples without a date."},
       {"label": "Column headings / Columns / Rows per page", "description": "Select a heading to sort the full list. Columns controls which optional columns you see. Choose 25, 50 or 100 rows per page and use the page controls to see the other matches."}
     ]}

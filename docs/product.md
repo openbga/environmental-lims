@@ -723,8 +723,14 @@ A registered sampler who opens Prepare shipment while connected can keep the tab
 and consult the full draft after losing signal. Shipment instructions, collected samples
 and samples still missing tests appear together at the revision and load time shown.
 The declaration reflects details the laboratory had received at that time. Samplers
-reconnect to edit the draft or submit it for review. Reopening the whole declaration
-after closing the tab and enrolling staff samplers remain planned.
+reconnect to edit the draft or submit it for review. Choosing Prepare shipment for offline
+use also saves the whole declaration for reopening from Field work in the same registered
+browser. A draft can be prepared even if it has no samples eligible for collection.
+The offline copy identifies the loaded revision and time. Its availability follows the
+same sign-in and offline period as the prepared samples. When a connected field check
+confirms the draft has changed or is no longer available, the browser retires its
+saved declaration. Enrolling staff samplers remains
+planned.
 
 As of 2026-12-07, a registered client sampler can record a common-carrier dispatch while
 connected, at the time the bottles change hands. The laboratory must have accepted the
@@ -759,7 +765,7 @@ Browser capabilities reviewed 2026-12-01, with barcode lookup updated 2026-12-06
 | Fact | Consequence | Source |
 |---|---|---|
 | Safari deletes script-writable storage of a site not used for 7 days of browser use. Home-screen web apps keep their own count and are not meant to lose first-party data | Samplers install the app to the home screen; the app asks for persistent storage and sends records at the first chance | [WebKit, 2020](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/); [WebKit storage policy, Safari 17](https://webkit.org/blog/14403/updates-to-storage-policy/) |
-| A service worker can handle navigation and serve previously cached resources after a tab has closed | Field work first requests its launch page from the laboratory. On connection failure, it can open a public offline page and read eligible prepared samples from this browser | [W3C Service Workers draft, 2026-11-23](https://www.w3.org/TR/2026/CRD-service-workers-20261123/) |
+| A service worker can handle navigation and serve previously cached resources after a tab has closed | Field work first requests its launch page from the laboratory. On connection failure, it can open a public offline page and read eligible prepared samples and shipment declarations from this browser | [W3C Service Workers draft, 2026-11-23](https://www.w3.org/TR/2026/CRD-service-workers-20261123/) |
 | Safari and iOS Safari do not support Background Sync | The app sends when it is open and connected and shows what is waiting; no record depends on background sending | [MDN browser compat data](https://raw.githubusercontent.com/mdn/browser-compat-data/main/api/ServiceWorkerRegistration.json) |
 | Supported barcode formats depend on the browser and platform | Planned bottle lookups prefer the native Code 128 reader and include a local decoder for browsers without it. Typed entry and keyboard scanners also work | [WICG Shape Detection, consulted 2026-12-06](https://wicg.github.io/shape-detection-api/#barcode-detection-api) |
 | Camera and geolocation need a secure context and the person's permission; position accuracy is reported in metres | Field pages that host a registered sampler’s collection form allow same-origin geolocation. Planned samples, shipment preparation and Field work offline also allow same-origin camera access for bottle lookup. Custody photos remain planned | [MDN getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia); [MDN accuracy](https://developer.mozilla.org/en-US/docs/Web/API/GeolocationCoordinates/accuracy) |

@@ -15,13 +15,18 @@ def test_offline_resources_are_public_even_when_requested_by_a_signed_in_sampler
     anonymous_shell = client.get(shell_url, secure=True)
     anonymous_worker = client.get(worker_url, secure=True)
 
+    client.get(reverse("account_login"), secure=True)
+    csrf = client.cookies[settings.CSRF_COOKIE_NAME].value
     client.force_login(lab["a"]["user"])
+    session = client.cookies[settings.SESSION_COOKIE_NAME].value
     for url, public in [(shell_url, anonymous_shell), (worker_url, anonymous_worker)]:
         signed_in = client.get(url, secure=True)
         assert signed_in.status_code == public.status_code == 200
         assert signed_in.content == public.content
         assert not public.cookies
         assert set(signed_in.cookies) <= {settings.SESSION_COOKIE_NAME}
+        assert all(cookie.value == session for cookie in signed_in.cookies.values())
+        assert csrf.encode() not in public.content and session.encode() not in public.content
         assert "no-store" in signed_in["Cache-Control"]
 
     assert b"data-field-offline" in anonymous_shell.content
@@ -29,7 +34,9 @@ def test_offline_resources_are_public_even_when_requested_by_a_signed_in_sampler
     assert "geolocation=(self)" in anonymous_shell["Permissions-Policy"]
     assert "camera=(self)" in anonymous_shell["Permissions-Policy"]
     assert "microphone=()" in anonymous_shell["Permissions-Policy"]
-    assert b"csrf" not in anonymous_shell.content
+    csrf_cookie_setting = f'data-csrf-cookie-name="{settings.CSRF_COOKIE_NAME}"'.encode()
+    assert csrf_cookie_setting in anonymous_shell.content
+    assert b"csrfmiddlewaretoken" not in anonymous_shell.content
     assert b"data-vr-user" not in anonymous_shell.content
     assert b"data-scope" not in anonymous_shell.content
 

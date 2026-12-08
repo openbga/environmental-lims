@@ -285,10 +285,12 @@ def _saved_entry(sample, *, include_fields=False, **values):
     return entry
 
 
-def _check_saved(client, scope, *entries, clock_check=False):
+def _check_saved(client, scope, *entries, clock_check=False, shipments=None):
     payload = {"entries": entries}
     if clock_check:
         payload["clock_check"] = True
+    if shipments is not None:
+        payload["shipments"] = shipments
     return client.post(
         reverse("field:collection-status"),
         payload,
@@ -1099,6 +1101,32 @@ def test_saved_status_requires_post_csrf_and_active_client(lab):
     assert client.post(check_path, {"entries": []}, **options).status_code == 401
 
 
+def test_saved_status_checks_shipment_revisions_only_for_the_registered_clients_drafts(client, lab):
+    own_draft = _submission(lab["a"], "SUB-001", "COC-001", revision=6)
+    submitted = _submission(lab["a"], "SUB-002", "COC-002", status=Submission.Status.SUBMITTED)
+    other_draft = _submission(lab["b"], "SUB-003", "COC-003", revision=9)
+    device = _register_browser(client, lab["a"]["user"])
+    scope = field_device_views.collection_scope(device)
+    shipments = [str(draft.pk) for draft in (own_draft, submitted, other_draft)]
+    response = _check_saved(client, scope, shipments=shipments)
+    assert response.status_code == 200 and "no-store" in response["Cache-Control"]
+    assert response.json()["shipment_revisions"] == {str(own_draft.pk): "6"}
+    assert "shipment_revisions" not in _check_saved(client, scope).json()
+
+    for invalid in ({}, [True], ["0"], [shipments[0]] * 51):
+        rejected = _check_saved(client, scope, shipments=invalid)
+        assert rejected.status_code == 400
+        assert rejected.json() == {"state": "invalid-request"}
+
+    other_device = _register_browser(client, lab["b"]["user"])
+    denied = _check_saved(client, scope, shipments=shipments)
+    assert denied.status_code == 403 and denied.json() == {"state": "scope-mismatch"}
+    other_scope = field_device_views.collection_scope(other_device)
+    assert _check_saved(client, other_scope, shipments=shipments).json()["shipment_revisions"] == {
+        str(other_draft.pk): "9"
+    }
+
+
 def test_registered_browser_lists_and_searches_only_its_clients_planned_samples(
     client, lab, django_assert_max_num_queries
 ):
@@ -1186,7 +1214,7 @@ def test_prepare_shipment_lists_the_complete_uncollected_draft_at_one_revision(
     assert b"No samples awaiting collection" in response.content
     assert b"No samples yet" in response.content
     assert response.context["declaration"]["samples"] == []
-    assert b"data-field-prepare" not in response.content
+    assert b"data-field-prepare" in response.content
     detail = reverse("client_commercial:submission-detail", args=[empty.pk])
     assert f'href="{path}"'.encode() in client.get(detail).content
 
