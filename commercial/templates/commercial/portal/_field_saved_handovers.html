@@ -1,0 +1,30 @@
+{% load ui %}
+{% url 'field:deliver-carrier-dispatch' 0 0 as handover_delivery_url %}
+<div data-field-handover-recovery data-scope="{{ field_scope }}" data-collection-check-url="{{ field_collection_check_url }}" data-delivery-url="{{ handover_delivery_url }}" hidden>
+  {% panel title="Saved carrier handovers" %}
+    {% csrf_token %}
+    <p data-field-handover-recovery-status role="status" tabindex="-1"></p>
+    <ul data-field-handover-list class="list-unstyled mb-0" hidden></ul>
+  {% endpanel %}
+  <template data-field-handover-entry>
+    <li class="d-flex flex-column align-items-start gap-2 mb-3">
+      <p class="mb-0"><strong data-handover-shipment></strong></p>
+      <details class="w-100">
+        <summary>View saved handover</summary>
+        <dl class="vr-facts">
+          {% fact label="Shipment" %}<span data-handover-shipment-number></span>{% endfact %}
+          {% fact label="COC" %}<span data-handover-coc></span>{% endfact %}
+          {% fact label="Accepted version" %}<span data-handover-version></span>{% endfact %}
+          {% fact label="Device handover time (UTC)" %}<time data-handover-time></time>{% endfact %}
+          {% fact label="Device UTC offset" %}<span data-handover-offset></span>{% endfact %}
+          {% fact label="Bottles handed over" wide=True class="text-break" %}<span data-handover-bottles></span>{% endfact %}
+          {% fact label="Carrier" class="text-break" %}<span class="vr-preserve-space" data-handover-carrier></span>{% endfact %}
+          {% fact label="Tracking number" class="text-break" %}<span class="vr-preserve-space" data-handover-tracking></span>{% endfact %}
+          {% fact label="Bottle condition" class="text-break" %}<span class="vr-preserve-space" data-handover-condition></span>{% endfact %}
+          {% fact label="Observed seal numbers" wide=True class="text-break" %}<span class="vr-preserve-space" data-handover-seals></span>{% endfact %}
+        </dl>
+      </details>
+      <p data-handover-delivery-status class="vr-form-note mb-0" tabindex="-1" hidden></p>
+    </li>
+  </template>
+</div>

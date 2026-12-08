@@ -1,12 +1,19 @@
+from uuid import uuid4
+
 import pytest
+from django.test import Client
 from django.urls import reverse
+from django.utils.timezone import now
 
 from commercial import field_devices, field_dispatch, submissions
+from commercial.field_collection_access import SCOPE_HEADER, STATE_HEADER, collection_scope
 from commercial.models import SubmissionContainer, SubmissionSample
+from receipt.models import CustodyEvent, Sample
 
 from .conftest import sample_data
 from .test_field_device_views import _register_browser
-from .test_submissions import add_sample, draft, submit
+from .test_field_dispatch import receive
+from .test_submissions import accepted, add_sample, draft, submit
 
 pytestmark = pytest.mark.django_db
 
@@ -34,6 +41,29 @@ def observed(codes):
         "condition": "Caps secure",
         "seal_numbers": "007\n008",
     }
+
+
+def saved_handover(codes, **changes):
+    return {
+        **observed(codes),
+        "delivery_id": str(uuid4()),
+        "handed_over_at": "2026-01-02T03:04:05.678Z",
+        "offset_minutes": 345,
+        **changes,
+    }
+
+
+def delivery_url(shipment, snapshot_number=1):
+    return reverse("field:deliver-carrier-dispatch", args=[shipment.pk, snapshot_number])
+
+
+def post_delivery(client, shipment, device, payload, *, snapshot_number=1):
+    return client.post(
+        delivery_url(shipment, snapshot_number),
+        payload,
+        content_type="application/json",
+        headers={SCOPE_HEADER: collection_scope(device)},
+    )
 
 
 def test_dispatch_view_requires_client_ownership_accepted_version_and_registration(client, lab):
@@ -94,7 +124,8 @@ def test_dispatch_form_shows_unavailable_bottles_and_keeps_handover_details(clie
     assert client.get(staff).status_code == 403
 
 
-def test_large_accepted_version_lists_available_bottles_and_posts_one_field(client, lab):
+@pytest.mark.parametrize("offline", [False, True])
+def test_large_accepted_version_lists_and_accepts_all_available_bottles(client, lab, offline):
     shipment = draft(lab)
     samples = SubmissionSample.objects.bulk_create(
         [
@@ -119,7 +150,7 @@ def test_large_accepted_version_lists_available_bottles_and_posts_one_field(clie
     )
     accept(lab, shipment)
     entry, detail, staff = dispatch_urls(shipment)
-    _register_browser(client, lab["a"]["user"])
+    device = _register_browser(client, lab["a"]["user"])
     page = client.get(entry)
     codes = [f"PLN-{shipment.pk}-{sample.pk}-{n:02d}" for sample in samples for n in range(1, 21)]
     assert len(codes) == 1020
@@ -132,10 +163,162 @@ def test_large_accepted_version_lists_available_bottles_and_posts_one_field(clie
     too_many = client.post(entry, observed("X\n" * (len(codes) + 1)))
     assert "only once" in too_many.context["form"].errors["bottle_codes"][0]
     assert not field_dispatch.dispatch_events(shipment).exists()
-    assert client.post(entry, observed("\r\n".join(codes) + "\r\n"))["Location"] == detail
+    if offline:
+        payload = saved_handover(codes)
+        response = post_delivery(client, shipment, device, payload)
+        assert response.status_code == 200 and response.json() == {
+            "delivery_id": payload["delivery_id"]
+        }
+    else:
+        assert client.post(entry, observed("\r\n".join(codes) + "\r\n"))["Location"] == detail
     assert field_dispatch.dispatch_events(shipment).get().after["bottle_codes"] == codes
     client_history = client.get(detail)
     client.force_login(lab["custodian"])
     for view in (client_history, client.get(staff)):
         assert b"<summary>Show 1020 bottle codes</summary>" in view.content
         assert all(f">{code}</span>".encode() in view.content for code in codes)
+
+
+def test_delivery_preserves_handover_and_confirms_only_equivalent_retry_after_receipt(
+    client, lab, settings
+):
+    settings.FIELD_OFFLINE_CAPTURE_DAYS = 7
+    shipment = accepted(lab)
+    snapshot = shipment.snapshots.get()
+    sample = shipment.samples.get()
+    device = _register_browser(client, lab["a"]["user"])
+    page = client.get(dispatch_urls(shipment)[0])
+    assert page.context["field_scope"] == collection_scope(device)
+    assert page.context["field_offline_until"] > page.context["field_server_now"]
+    assert page.context["field_dispatch_max_bytes"] == 1024 * 1024
+    codes = snapshot.data["samples"][0]["containers"][0]["bottle_codes"]
+    payload = saved_handover(codes[::-1], tracking=" 000TEST-7 ", seal_numbers=" 007\n008 ")
+    started = now()
+
+    response = post_delivery(client, shipment, device, payload)
+    assert response.status_code == 200
+    confirmation = {"delivery_id": payload["delivery_id"]}
+    assert response.json() == confirmation
+    event = field_dispatch.dispatch_events(shipment).get()
+    assert event.actor == lab["a"]["user"]
+    assert started <= event.occurred_at <= now()
+    assert event.after == {
+        **observed(codes),
+        "delivery_id": payload["delivery_id"],
+        "handed_over_at": "2026-01-02T03:04:05.678Z",
+        "offset_minutes": 345,
+        "snapshot": snapshot.number,
+        "snapshot_id": str(snapshot.pk),
+        "sampler_id": lab["a"]["user"].pk,
+        "sampler_name": lab["a"]["user"].get_username(),
+        "field_device_id": device.pk,
+        "field_device_name": device.name,
+    }
+    assert not Sample.objects.exists() and not CustodyEvent.objects.exists()
+
+    receive(lab, shipment, sample.pk)
+    equivalent = {**payload, **observed(codes)}
+    assert post_delivery(client, shipment, device, equivalent).json() == confirmation
+    for changes in (
+        {"tracking": "000TEST-8"},
+        {"bottle_codes": codes[:1]},
+        {"handed_over_at": "2026-01-02T03:04:05.679Z"},
+        {"offset_minutes": 346},
+        {"delivery_id": str(uuid4())},
+    ):
+        response = post_delivery(client, shipment, device, {**payload, **changes})
+        assert response.status_code == 409
+        assert set(response.json()) == {"error"}
+    assert post_delivery(client, shipment, device, payload, snapshot_number=2).status_code == 409
+    assert field_dispatch.dispatch_events(shipment).get().after == event.after
+    assert shipment.snapshots.get().data == snapshot.data
+    assert CustodyEvent.objects.count() == 1
+
+
+def test_delivery_requires_csrf_and_current_authorized_registration(client, lab, settings):
+    shipment = accepted(lab)
+    payload = saved_handover(
+        shipment.snapshots.get().data["samples"][0]["containers"][0]["bottle_codes"]
+    )
+    url = delivery_url(shipment)
+    assert client.get(url).status_code == 405
+    assert client.post(url).status_code == 401
+    client.force_login(lab["custodian"])
+    assert client.post(url).status_code == 403
+
+    device = _register_browser(client, lab["a"]["user"])
+    detail = dispatch_urls(shipment)[0]
+    client.get(detail)
+    csrf_client = Client(enforce_csrf_checks=True)
+    csrf_client.cookies.update(client.cookies)
+    assert post_delivery(csrf_client, shipment, device, payload).status_code == 403
+    csrf_token = csrf_client.cookies[settings.CSRF_COOKIE_NAME].value
+    assert (
+        csrf_client.post(
+            url,
+            payload,
+            content_type="application/json",
+            headers={SCOPE_HEADER: collection_scope(device), "X-CSRFToken": csrf_token},
+        ).status_code
+        == 200
+    )
+
+    other = _register_browser(client, lab["b"]["user"])
+    assert post_delivery(client, shipment, other, payload).status_code == 404
+    mismatch = post_delivery(client, shipment, device, payload)
+    assert mismatch.status_code == 403 and mismatch[STATE_HEADER] == "scope-mismatch"
+    client.force_login(lab["a"]["user"])
+    field_devices.revoke_device(actor=lab["admin"], pk=device.pk, reason="Test retirement")
+    revoked = post_delivery(client, shipment, device, payload)
+    assert revoked.status_code == 403 and revoked[STATE_HEADER] == "registration-revoked"
+    assert revoked.json() == {"error": "The laboratory revoked this browser registration."}
+    mismatch = post_delivery(client, shipment, other, payload)
+    assert mismatch.status_code == 403 and mismatch[STATE_HEADER] == "scope-mismatch"
+    assert field_dispatch.dispatch_events(shipment).count() == 1
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"delivery_id": "missing"}, "delivery identifier"),
+        ({"tracking": 42}, "tracking number"),
+        ({"condition": "x" * 161}, "bottle condition"),
+        ({"seal_numbers": "\ud801"}, "observed seal numbers"),
+        ({"carrier": " "}, "carrier"),
+        ({"bottle_codes": []}, "at least one bottle"),
+        ({"bottle_codes": ["0001", "0001"]}, "only once"),
+        ({"bottle_codes": [1]}, "accepted declaration"),
+        ({"offset_minutes": True}, "UTC offset"),
+        ({"offset_minutes": -841}, "UTC offset"),
+        ({"handed_over_at": "2026-02-30T00:00:00.000Z"}, "valid device time"),
+        ({"handed_over_at": "2026-01-02T03:04:05Z"}, "milliseconds"),
+        (
+            {"handed_over_at": "0001-01-01T00:00:00.000Z", "offset_minutes": -1},
+            "valid device time",
+        ),
+        (
+            {"handed_over_at": "9999-12-31T23:59:59.999Z", "offset_minutes": 1},
+            "valid device time",
+        ),
+    ],
+)
+def test_delivery_refuses_invalid_fields_without_recording(client, lab, changes, message):
+    shipment = accepted(lab)
+    device = _register_browser(client, lab["a"]["user"])
+    codes = shipment.snapshots.get().data["samples"][0]["containers"][0]["bottle_codes"]
+    response = post_delivery(client, shipment, device, saved_handover(codes, **changes))
+    assert response.status_code == 400 and message in response.json()["error"]
+    assert not field_dispatch.dispatch_events(shipment).exists()
+
+
+def test_delivery_rejects_ambiguous_and_oversized_json(client, lab):
+    shipment = accepted(lab)
+    device = _register_browser(client, lab["a"]["user"])
+    for data, message in (
+        (b'{"delivery_id":"first","delivery_id":"second"}', "valid"),
+        (b"[" * 2000, "valid"),
+        (b" " * (1024 * 1024 + 1), "too large"),
+    ):
+        response = post_delivery(client, shipment, device, data)
+        assert response.status_code == 400 and message in response.json()["error"]
+    assert not field_dispatch.dispatch_events(shipment).exists()

@@ -42,6 +42,22 @@ def test_cold_launch_cookie_requires_the_same_sign_in_and_registration(client, l
     assert client.get(path).cookies[GRANT_COOKIE]["max-age"] == 0
 
 
+def test_disabled_capture_identifies_the_sign_in_for_recovery_without_an_offline_grant(
+    client, lab, settings
+):
+    settings.FIELD_OFFLINE_CAPTURE_DAYS = 0
+    path = reverse("field:device")
+    login = client.post(
+        reverse("account_login"), {"login": lab["a"]["user"].username, "password": PASSWORD}
+    )
+    assert login.cookies[LOGIN_COOKIE].value
+    client.get(path)
+    client.post(path, {"name": "Recovery tablet"})
+    verified = client.get(path)
+    assert verified.context["field_scope"]
+    assert verified.cookies[GRANT_COOKIE]["max-age"] == 0
+
+
 def test_revoked_registration_ends_offline_window_on_the_next_field_request(client, lab):
     path = reverse("field:device")
     client.post(

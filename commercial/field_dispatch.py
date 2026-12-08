@@ -1,6 +1,8 @@
-"""Record a sampler's connected handover of accepted bottles to a common carrier."""
+"""Record a sampler's handover of accepted bottles to a common carrier."""
 
-from django.core.exceptions import ValidationError
+from uuid import UUID
+
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import ProhibitNullCharactersValidator
 from django.db import transaction
 from django.db.models import OuterRef, Subquery, TextField
@@ -10,11 +12,16 @@ from core.audit import record_event
 from core.models import AuditEvent
 from receipt.models import Order, Sample
 
-from . import field_devices
+from . import field_collection_clock, field_devices
+from .field_collection_access import scope_error
 from .models import Submission, SubmissionSnapshot
 from .selectors import history
 
 DISPATCH_ACTION = "submission.carrier_dispatched"
+
+
+class DispatchConflict(ValidationError):
+    """The delivery conflicts with existing shipment or dispatch records."""
 
 
 def dispatch_events(submission):
@@ -121,19 +128,58 @@ def dispatch_choices(submission, snapshot):
             yield code, " · ".join([code, *details])
 
 
-def _observation(field, value, *, max_length, required=True):
+def _observation(field, label, value, *, max_length, required=True):
     if not isinstance(value, str):
-        raise ValidationError({field: "Enter text for this field."})
+        raise ValidationError({field: f"Enter text for {label}."})
     value = value.strip()
     if required and not value:
-        raise ValidationError({field: "This field is required."})
+        raise ValidationError({field: f"Enter {label}."})
     if len(value) > max_length:
-        raise ValidationError({field: f"Enter at most {max_length} characters."})
+        raise ValidationError({field: f"Enter at most {max_length} characters for {label}."})
     try:
         ProhibitNullCharactersValidator()(value)
-    except ValidationError as exc:
-        raise ValidationError({field: exc}) from exc
+        value.encode("utf-8")
+    except (UnicodeEncodeError, ValidationError) as exc:
+        raise ValidationError({field: f"Remove invalid characters from {label}."}) from exc
     return value
+
+
+def _selected_codes(bottle_codes):
+    if not isinstance(bottle_codes, (list, tuple)) or not bottle_codes:
+        raise ValidationError({"bottle_codes": "Select at least one bottle to dispatch."})
+    if not all(isinstance(code, str) for code in bottle_codes):
+        raise ValidationError({"bottle_codes": "Choose codes from the accepted declaration."})
+    selected = set(bottle_codes)
+    if len(selected) != len(bottle_codes):
+        raise ValidationError({"bottle_codes": "Select each bottle only once."})
+    return selected
+
+
+def _handover_observations(delivery_id, handed_over_at, offset_minutes):
+    if not isinstance(delivery_id, str):
+        raise ValidationError("A valid dispatch delivery identifier is required.")
+    try:
+        delivery_id = str(UUID(delivery_id))
+    except ValueError as exc:
+        raise ValidationError("A valid dispatch delivery identifier is required.") from exc
+    try:
+        field_collection_clock.parse_browser_time(handed_over_at, offset_minutes)
+    except ValueError as exc:
+        raise ValidationError(str(exc)) from exc
+    return {
+        "delivery_id": delivery_id,
+        "handed_over_at": handed_over_at,
+        "offset_minutes": offset_minutes,
+    }
+
+
+def deliver_dispatch(*, scope, delivery_id, handed_over_at, offset_minutes, **dispatch):
+    """Record a saved handover or confirm an equivalent delivery from this registration."""
+    return record_dispatch(
+        **dispatch,
+        _delivery_scope=scope,
+        _delivery=_handover_observations(delivery_id, handed_over_at, offset_minutes),
+    )
 
 
 @transaction.atomic
@@ -148,14 +194,50 @@ def record_dispatch(
     tracking,
     condition,
     seal_numbers="",
+    _delivery_scope="",
+    _delivery=None,
 ):
-    """Sign one dispatch at handover time. The carrier is identified by name and tracking."""
+    """Record one dispatch against its accepted declaration and registration."""
     actor = field_devices._lock_client_actor(actor)
     device = field_devices._lock_active_device(actor, browser_id)
+    if _delivery is not None and scope_error(device, _delivery_scope):
+        raise PermissionDenied("Reopen this shipment from the original browser registration.")
     # Receipt, cancellation and other dispatches must agree on the disposition of every bottle.
     submission = Submission.objects.select_for_update().get(
         pk=submission_id, client_id=actor.client_id
     )
+
+    selected = _selected_codes(bottle_codes)
+    observations = {
+        "carrier": _observation("carrier", "carrier", carrier, max_length=160),
+        "tracking": _observation("tracking", "tracking number", tracking, max_length=160),
+        "condition": _observation("condition", "bottle condition", condition, max_length=160),
+        "seal_numbers": _observation(
+            "seal_numbers", "observed seal numbers", seal_numbers, max_length=500, required=False
+        ),
+    }
+    if _delivery is not None:
+        observations.update(_delivery)
+        # The locked registration serializes delivery IDs even across different shipments.
+        previous = AuditEvent.objects.filter(
+            object_type=Submission._meta.label_lower,
+            action=DISPATCH_ACTION,
+            actor=actor,
+            after__field_device_id=device.pk,
+            after__delivery_id=_delivery["delivery_id"],
+        ).first()
+        if previous is not None:
+            if (
+                previous.object_id == str(submission.pk)
+                and previous.after["snapshot"] == snapshot_number
+                and set(previous.after["bottle_codes"]) == selected
+                and all(previous.after[key] == value for key, value in observations.items())
+            ):
+                return previous
+            raise DispatchConflict(
+                "This delivery identifier was already used for a different carrier handover."
+            )
+
     snapshot = submission.snapshots.filter(outcome=SubmissionSnapshot.Outcome.ACCEPTED).last()
     if (
         submission.status != Submission.Status.ACCEPTED
@@ -163,15 +245,9 @@ def record_dispatch(
         or snapshot.number != snapshot_number
         or not submission.order_id
     ):
-        raise ValidationError("Reload the shipment and check the accepted version before dispatch.")
-
-    if not isinstance(bottle_codes, (list, tuple)) or not bottle_codes:
-        raise ValidationError({"bottle_codes": "Select at least one bottle to dispatch."})
-    if not all(isinstance(code, str) for code in bottle_codes):
-        raise ValidationError({"bottle_codes": "Choose codes from the accepted declaration."})
-    selected = set(bottle_codes)
-    if len(selected) != len(bottle_codes):
-        raise ValidationError({"bottle_codes": "Select each bottle only once."})
+        raise DispatchConflict(
+            "Reload the shipment and check the accepted version before dispatch."
+        )
     # A direct order receipt does not take the submission lock. Wait for the order as well
     # before checking existing receipts; retain both locks through the dispatch insert.
     submission.order = Order.objects.select_for_update(no_key=True).get(pk=submission.order_id)
@@ -182,7 +258,7 @@ def record_dispatch(
         if code in selected
     ]
     if len(codes) != len(selected):
-        raise ValidationError(
+        raise DispatchConflict(
             {
                 "bottle_codes": "One or more selected bottles are unavailable for dispatch. "
                 "Review the available bottles and the recorded dispatches."
@@ -201,11 +277,6 @@ def record_dispatch(
             "field_device_name": device.name,
             "field_device_id": device.pk,
             "bottle_codes": codes,
-            "carrier": _observation("carrier", carrier, max_length=160),
-            "tracking": _observation("tracking", tracking, max_length=160),
-            "condition": _observation("condition", condition, max_length=160),
-            "seal_numbers": _observation(
-                "seal_numbers", seal_numbers, max_length=500, required=False
-            ),
+            **observations,
         },
     )

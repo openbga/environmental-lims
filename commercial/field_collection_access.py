@@ -117,7 +117,8 @@ class FieldWindowMiddleware:
         response = self.get_response(request)
         if hasattr(request, "field_login_marker"):
             marker = request.field_login_marker
-            if marker and settings.FIELD_OFFLINE_CAPTURE_DAYS:
+            # Recovery still needs to notice account changes when new offline saves are disabled.
+            if marker:
                 response.set_cookie(
                     LOGIN_COOKIE,
                     marker,

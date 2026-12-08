@@ -1,7 +1,8 @@
-"""Signed server readings and optional browser timing for a field collection."""
+"""Signed server readings and browser time observations for field work."""
 
 import json
-from datetime import UTC, datetime, timedelta
+import re
+from datetime import UTC, datetime, timedelta, timezone
 from uuid import UUID
 
 from django.core import signing
@@ -17,6 +18,23 @@ _EPOCH = datetime(1970, 1, 1, tzinfo=UTC)
 _MILLISECOND = timedelta(milliseconds=1)
 _MIN_WALL_MS = (datetime.min.replace(tzinfo=UTC) - _EPOCH) // _MILLISECOND
 _MAX_WALL_MS = (datetime.max.replace(tzinfo=UTC) - _EPOCH) // _MILLISECOND
+_UTC_MILLISECONDS = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z")
+_MAX_OFFSET_MINUTES = 14 * 60
+
+
+def parse_browser_time(value, offset_minutes):
+    """Read a browser's UTC instant if it can also be displayed at its reported offset."""
+    if type(offset_minutes) is not int or abs(offset_minutes) > _MAX_OFFSET_MINUTES:
+        raise ValueError("Enter a valid UTC offset in minutes.")
+    invalid = "Enter a valid device time in UTC with milliseconds."
+    if not isinstance(value, str) or not _UTC_MILLISECONDS.fullmatch(value):
+        raise ValueError(invalid)
+    try:
+        instant = datetime.fromisoformat(value)
+        instant.astimezone(timezone(timedelta(minutes=offset_minutes)))
+    except (ValueError, OverflowError) as exc:
+        raise ValueError(invalid) from exc
+    return instant
 
 
 def _target(scope, submission_id, sample_id, delivery_id):

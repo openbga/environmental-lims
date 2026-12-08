@@ -96,6 +96,7 @@ NON_PAGE_ROUTES = {
     "field:offline-shell",
     "field:service-worker",
     "field:collection-status",
+    "field:deliver-carrier-dispatch",
     "health",
     "lookup",
     "preference",

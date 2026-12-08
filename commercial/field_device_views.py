@@ -2,7 +2,7 @@
 
 import json
 import re
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, timedelta
 from uuid import UUID, uuid4
 
 from django.conf import settings
@@ -69,10 +69,24 @@ BROWSER_COOKIE_MAX_AGE = 365 * 24 * 60 * 60
 _DECLARATION_EXPIRED = (
     "Offline shipment access has expired. Sign in again and reopen this shipment."
 )
-_UTC_MILLISECONDS = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.[0-9]{3}Z")
 _OFFSET_MINUTES = re.compile(r"-?(?:0|[1-9][0-9]{0,2})")
-_MAX_OFFSET_MINUTES = 14 * 60
 _MILLISECOND = timedelta(milliseconds=1)
+_MAX_DISPATCH_BODY_BYTES = 1024 * 1024
+_DISPATCH_DELIVERY_FIELDS = {
+    "delivery_id",
+    "handed_over_at",
+    "offset_minutes",
+    "bottle_codes",
+    "carrier",
+    "tracking",
+    "condition",
+    "seal_numbers",
+}
+_DISPATCH_REGISTRATION_ERRORS = {
+    "registration-required": "An active browser registration is required to send a handover.",
+    "registration-revoked": "The laboratory revoked this browser registration.",
+    "scope-mismatch": "Send this handover from its original browser registration.",
+}
 
 _DEVICE_SORTS = {
     "name": "name",
@@ -365,8 +379,79 @@ def carrier_dispatch(request, submission_id, snapshot_number):
             "snapshot": snapshot,
             "device": device,
             "form": form,
+            "field_dispatch_max_bytes": _MAX_DISPATCH_BODY_BYTES,
+            **collection_context(request, device),
         },
     )
+
+
+def _json_object(pairs):
+    values = dict(pairs)
+    if len(values) != len(pairs):
+        raise ValueError("Repeated JSON property")
+    return values
+
+
+def _dispatch_registration_error(state):
+    return JsonResponse(
+        {"error": _DISPATCH_REGISTRATION_ERRORS[state]},
+        status=403,
+        headers={STATE_HEADER: state},
+    )
+
+
+@never_cache
+@require_POST
+def deliver_carrier_dispatch(request, submission_id, snapshot_number):
+    """Deliver a saved handover without navigating away or creating a receipt."""
+    if not request.user.is_authenticated:
+        return JsonResponse(
+            {"error": "Sign in to send this carrier handover."},
+            status=401,
+            headers={STATE_HEADER: "sign-in-required"},
+        )
+    try:
+        require_client_user(request.user)
+    except PermissionDenied:
+        return _dispatch_registration_error("registration-required")
+    scope = request.headers.get(SCOPE_HEADER, "")
+    device = _current_device(request)
+    if error := scope_error(device, scope):
+        return _dispatch_registration_error(error)
+
+    try:
+        if request.content_type != "application/json":
+            raise ValueError
+        body = request.read(_MAX_DISPATCH_BODY_BYTES + 1)
+        if len(body) > _MAX_DISPATCH_BODY_BYTES:
+            return JsonResponse(
+                {"error": "This handover is too large. Send fewer bottles at a time."}, status=400
+            )
+        payload = json.loads(body.decode(), object_pairs_hook=_json_object)
+        if not isinstance(payload, dict) or payload.keys() != _DISPATCH_DELIVERY_FIELDS:
+            raise ValueError
+    except ValueError, OSError, RecursionError:
+        return JsonResponse({"error": "Send valid carrier handover details."}, status=400)
+
+    try:
+        event = field_dispatch.deliver_dispatch(
+            actor=request.user,
+            browser_id=device.browser_id,
+            scope=scope,
+            submission_id=submission_id,
+            snapshot_number=snapshot_number,
+            **payload,
+        )
+    except PermissionDenied:
+        return _dispatch_registration_error(
+            scope_error(_current_device(request), scope) or "registration-required"
+        )
+    except Submission.DoesNotExist:
+        return JsonResponse({"error": "This shipment is unavailable."}, status=404)
+    except ValidationError as exc:
+        status = 409 if isinstance(exc, field_dispatch.DispatchConflict) else 400
+        return JsonResponse({"error": " ".join(exc.messages)}, status=status)
+    return JsonResponse({"delivery_id": event.after["delivery_id"]})
 
 
 @never_cache
@@ -502,21 +587,12 @@ def _read_collection_plan(actor, submission_id, sample_id):
 def _delivery_clock(post, received_at):
     sent = post.getlist("device_sent_at")
     offsets = post.getlist("device_utc_offset_minutes")
-    if (
-        len(sent) != 1
-        or len(offsets) != 1
-        or not _UTC_MILLISECONDS.fullmatch(sent[0])
-        or not _OFFSET_MINUTES.fullmatch(offsets[0])
-    ):
+    if len(sent) != 1 or len(offsets) != 1 or not _OFFSET_MINUTES.fullmatch(offsets[0]):
         return None
     offset = int(offsets[0])
-    if abs(offset) > _MAX_OFFSET_MINUTES:
-        return None
     try:
-        sent_at = datetime.fromisoformat(sent[0])
-        # Keep only timestamps that can also be displayed at the supplied device offset.
-        sent_at.astimezone(timezone(timedelta(minutes=offset)))
-    except ValueError, OverflowError:
+        sent_at = field_collection_clock.parse_browser_time(sent[0], offset)
+    except ValueError:
         return None
     received_at = received_at.astimezone(UTC)
     received_at = received_at.replace(microsecond=received_at.microsecond // 1000 * 1000)

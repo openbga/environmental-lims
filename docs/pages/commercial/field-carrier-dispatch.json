@@ -3,12 +3,18 @@
   "routes": ["field:carrier-dispatch"],
   "title": "Record carrier dispatch",
   "purpose": "Record the bottles you hand to a common carrier from an accepted shipment.",
-  "summary": "Use this form while connected, at the moment you hand bottles to a common carrier. Choose the bottles leaving with that carrier and record their condition, tracking number and any seals you observe.",
+  "summary": "Open this form before leaving coverage. When you hand bottles to a common carrier, record their codes, condition, tracking number and any seals. You can save the handover on this device if you lose signal.",
   "tasks": [
     {"title": "Record the bottles leaving with a carrier", "steps": [
       "Match each printed label to its sample and container in the accepted version. In [[Bottles handed over]], choose the bottles leaving together, or scan or type their full codes if prompted.",
       "Enter the carrier’s name and tracking number. Describe the [[Bottle condition]] you observe, and enter any [[Observed seal numbers]].",
       "Select [[Record carrier dispatch]] as you hand the bottles over. On the submission, check [[Carrier dispatches]] for the time and bottle codes."
+    ]},
+    {"title": "Save a handover without signal", "steps": [
+      "Before leaving coverage, open [[Record carrier dispatch]] on the accepted submission in your registered browser. Keep the form open until handover.",
+      "At handover, enter the bottle codes, carrier, tracking number, condition and any observed seals. Select [[Save handover on this device]].",
+      "Wait for the saved confirmation before closing the tab. When connected, open [[Field device]] in the same browser.",
+      "Under [[Saved carrier handovers]], check the saved details and select [[Send handover]]."
     ]},
     {"title": "Check a bottle you cannot select", "steps": [
       "Compare the full printed code and draft revision with the accepted declaration. Check that the sample has a collection time and is still awaiting laboratory receipt.",
@@ -16,13 +22,13 @@
     ]}
   ],
   "good_to_know": [
-    "Your account and registered browser identify who handed over the bottles. The server supplies the time when you record the dispatch.",
+    "For a handover saved on the device, the shipment shows the time from your device clock and the time the laboratory recorded your delivery.",
     "A dispatch may include just some bottles from a sample. Each code can be dispatched once.",
     "The carrier is identified by name and tracking number. Intake staff record physical receipt when the samples arrive."
   ],
   "sections": [
     {"title": "Access and shipment", "items": [
-      {"label": "Access", "description": "Use an active client account and its registered field browser while connected. You can record a handover for your own client’s accepted shipment. If prompted to register, open Field device before returning to the submission."},
+      {"label": "Access", "description": "Open the form while connected using your active client account and registered field browser. You can record a handover for your own client’s accepted shipment. If prompted to register, open Field device before returning to the submission."},
       {"label": "Shipment and accepted version", "description": "Check the shipment number, accepted version, registered field device and displayed draft revision used for the labels. A change to a bottle plan can reassign a code. Reconcile any earlier printed label with the accepted container description and preservation before including it."}
     ]},
     {"title": "Bottles and transport", "items": [
@@ -36,10 +42,12 @@
     ]},
     {"title": "Save and follow the dispatch", "items": [
       {"label": "Record carrier dispatch", "description": "Record this handover under your signed-in account, registered browser and the server’s current time. Every selected bottle must still be eligible when you save. If a bottle was dispatched or its sample was received in the meantime, check the submission before trying again."},
+      {"label": "Save handover on this device", "description": "Use the open form during your offline period. The browser saves this handover, its bottle codes, the device clock time and its UTC offset. Wait for confirmation that the handover is saved. Keep the tab open until then. Saving does not send it to the laboratory."},
+      {"label": "Field device / Send handover", "description": "After reconnecting, open Field device with the same account and registered browser. Review the entry under Saved carrier handovers and send it. If the reply is interrupted, send the same entry again. If a selected bottle was already received or dispatched elsewhere, the observations stay on this device for follow-up."},
       {"label": "No bottles available for dispatch / Back to submission", "description": "Return to the submission and check past dispatches. If a bottle shows Expected but cannot be selected, ask intake to check for a direct receipt against its client sample ID on the same order."},
       {"label": "Maximize / Restore size / Close form / Cancel", "description": "In the dialog, change its size to see more of the form. Cancel or close it to leave without recording a handover. On the full page, Cancel returns to the submission."},
       {"label": "Carrier dispatches", "description": "Clients and intake staff can read the record on the submission. Expand the bottle count to see the codes for a dispatch with more than eight bottles. If the connection drops before you see confirmation, check that list before retrying. Physical receipt is a separate staff action."}
     ]}
   ],
-  "sources": ["commercial/field_urls.py", "commercial/field_dispatch.py", "commercial/field_device_forms.py", "commercial/field_device_views.py", "core/form_surfaces.py", "commercial/tests/test_field_dispatch.py", "e2e/test_field_dispatch.py", "commercial/templates/commercial/portal/carrier_dispatch.html", "commercial/templates/commercial/_carrier_dispatches.html"]
+  "sources": ["static/js/field-carrier-handovers.js", "commercial/templates/commercial/portal/_field_saved_handovers.html", "commercial/field_urls.py", "commercial/field_dispatch.py", "commercial/field_device_forms.py", "commercial/field_device_views.py", "core/form_surfaces.py", "commercial/tests/test_field_dispatch.py", "e2e/test_field_dispatch.py", "commercial/templates/commercial/portal/carrier_dispatch.html", "commercial/templates/commercial/_carrier_dispatches.html"]
 }

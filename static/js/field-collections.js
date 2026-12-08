@@ -4,6 +4,7 @@
   "use strict";
 
   const DATABASE = "vr-field-collections";
+  const HANDOVER_DATABASE = "vr-field-carrier-handovers";
   const KEY = ["scope", "submission_id", "sample_id"];
   const FIELDS = [
     "delivery_id", "expected_revision", "time_zone", "collection_started_at",
@@ -116,6 +117,63 @@
     });
   }
 
+  function handoverTransaction(mode, operation) {
+    // A version bump on the collection DB would strand installed offline shells and
+    // already-open tabs that still request version 2.
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open(HANDOVER_DATABASE, 1);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        db.createObjectStore("revoked", { keyPath: "scope" });
+        const handovers = db.createObjectStore("handovers", { keyPath: ["scope", "delivery_id"] });
+        handovers.createIndex("scope", "scope");
+        handovers.createIndex("shipment", ["scope", "submission_id", "snapshot_number"]);
+      };
+      request.onerror = () => reject(request.error);
+      request.onblocked = () => reject(new Error("Browser storage is blocked."));
+      request.onsuccess = () => {
+        const db = request.result;
+        db.onversionchange = () => db.close();
+        const tx = db.transaction(["handovers", "revoked"], mode);
+        let result;
+        tx.oncomplete = () => {
+          db.close();
+          resolve(result);
+        };
+        tx.onabort = () => {
+          db.close();
+          reject(tx.error);
+        };
+        operation(tx.objectStore("handovers"), tx.objectStore("revoked"), (value) => { result = value; });
+      };
+    });
+  }
+
+  function purgeHandovers(scope) {
+    return handoverTransaction("readwrite", (handovers, revoked) => {
+      revoked.put({ scope });
+      deleteScope(handovers, scope);
+    });
+  }
+
+  async function accessHandovers(scope, mode, operation) {
+    const revokedEarlier = await transaction("readonly", (_drafts, revoked, done) => {
+      const guard = revoked.get(scope);
+      guard.onsuccess = () => done(Boolean(guard.result));
+    });
+    if (revokedEarlier) {
+      await purgeHandovers(scope).catch(() => {});
+      return REVOKED;
+    }
+    return handoverTransaction(mode, (handovers, revoked, done) => {
+      const guard = revoked.get(scope);
+      guard.onsuccess = () => {
+        if (guard.result) done(REVOKED);
+        else operation(handovers, done);
+      };
+    });
+  }
+
   function key(row) {
     return KEY.map((name) => row[name]);
   }
@@ -173,23 +231,30 @@
     });
   }
 
-  function revoke(scope) {
+  function deleteScope(store, scope) {
+    const request = store.index("scope").openKeyCursor(scope);
+    request.onsuccess = () => {
+      const cursor = request.result;
+      if (cursor) {
+        store.delete(cursor.primaryKey);
+        cursor.continue();
+      }
+    };
+  }
+
+  async function revoke(scope) {
     reportDenial(scope, REVOKED);
-    return transaction("readwrite", (drafts, revoked) => {
+    const collections = transaction("readwrite", (drafts, revoked) => {
       const tx = drafts.transaction;
       revoked.put({ scope });
       tx.objectStore("preparationClock").delete(scope);
-      for (const store of [drafts, tx.objectStore("prepared")]) {
-        const request = store.index("scope").openKeyCursor(scope);
-        request.onsuccess = () => {
-          const cursor = request.result;
-          if (cursor) {
-            store.delete(cursor.primaryKey);
-            cursor.continue();
-          }
-        };
-      }
-    }, ["prepared", "preparationClock"]).finally(() => preparedWork?.notify({ scope, state: REVOKED }));
+      deleteScope(drafts, scope);
+      deleteScope(tx.objectStore("prepared"), scope);
+    }, ["prepared", "preparationClock"]);
+    const results = await Promise.allSettled([collections, purgeHandovers(scope)]);
+    preparedWork?.notify({ scope, state: REVOKED, handoversPurged: results[1].status === "fulfilled" });
+    const failed = results.find((result) => result.status === "rejected");
+    if (failed) throw failed.reason;
   }
 
   function reportDenial(scope, state) {
@@ -197,7 +262,12 @@
   }
 
   document.addEventListener("vr:field-plans-changed", (event) => {
-    if (event.detail?.state === REVOKED) reportDenial(event.detail.scope, REVOKED);
+    if (event.detail?.state === REVOKED) {
+      reportDenial(event.detail.scope, REVOKED);
+      // An older tab only knows about the collection DB. Its tombstone is
+      // also checked at each handover access if the notification never arrives.
+      if (!event.detail.handoversPurged) purgeHandovers(event.detail.scope).catch(() => {});
+    }
   });
 
   function denyAccess(scope, state) {
@@ -1913,7 +1983,7 @@
     }
   }
 
-  function confirmDiscard(button, discard) {
+  function confirmDiscard(button, discard, noun = "collection", prompt = `Discard this ${noun} from this browser?`) {
     button.addEventListener("click", () => {
       if (button.getAttribute("aria-expanded") === "true") {
         button.nextElementSibling.querySelector("button").focus();
@@ -1923,8 +1993,8 @@
       const confirmation = document.createElement("span");
       confirmation.className = "d-inline-flex flex-wrap gap-2 align-items-center";
       const message = document.createElement("span");
-      message.textContent = "Discard this collection from this browser?";
-      const keep = window.vrUi.button("Keep saved collection", "secondary", true);
+      message.textContent = prompt;
+      const keep = window.vrUi.button(`Keep saved ${noun}`, "secondary", true);
       const remove = window.vrUi.button("Discard", "destructive", true);
       const close = () => {
         confirmation.remove();
@@ -3301,7 +3371,13 @@
     });
   }
 
+  const initHandovers = window.vrCarrierHandovers?.({
+    accessHandovers, elapsedTimer, readRegistration, denyAccess, confirmDiscard, localSaveError,
+    REVOKED, UNVERIFIED, STORAGE_UNAVAILABLE, SCOPE_HEADER, STATE_HEADER, CONNECTION_TIMEOUT,
+  });
+
   function init() {
+    initHandovers?.();
     const shell = document.querySelector("[data-field-offline]:not([data-field-ready])");
     if (shell && preparedWork) {
       shell.dataset.fieldReady = "";
@@ -3353,7 +3429,7 @@
         revoke(root.dataset.scope).catch(() => {
           const status = document.createElement("p");
           status.setAttribute("role", "status");
-          status.textContent = STORAGE_UNAVAILABLE + " Saved collections could not be removed.";
+          status.textContent = STORAGE_UNAVAILABLE + " Some saved field records may still be on this device.";
           root.after(status);
         });
       }

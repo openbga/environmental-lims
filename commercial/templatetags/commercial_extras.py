@@ -1,8 +1,18 @@
+from datetime import datetime, timedelta, timezone
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 
 from django import template
 
 register = template.Library()
+
+
+@register.filter
+def handover_device_time(observation):
+    """Display a saved handover in the UTC offset the device reported at capture."""
+    instant = datetime.fromisoformat(observation["handed_over_at"])
+    local = instant.astimezone(timezone(timedelta(minutes=observation["offset_minutes"])))
+    wall_time = local.replace(tzinfo=None).isoformat(" ", timespec="milliseconds")
+    return f"{wall_time} {local.tzname()}"
 
 
 @register.filter

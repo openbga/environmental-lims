@@ -1,13 +1,18 @@
-{% load l10n ui %}
+{% load commercial_extras l10n ui %}
 {% panel title="Carrier dispatches" heading_id="carrier-dispatches-heading" flush=True class="mb-3" %}
   {% fill actions %}{% if dispatch_url %}
-    <a class="btn btn-outline-secondary btn-sm" href="{{ dispatch_url }}">Record carrier dispatch</a>
+    <a class="btn btn-outline-secondary btn-sm" href="{{ dispatch_url }}" data-vr-form-document>Record carrier dispatch</a>
   {% endif %}{% endfill %}
   {% for event in events %}
     {% panel_section rule=forloop.counter0 %}
       <h3 class="h5 text-break">{{ event.after.carrier }} · {{ event.after.tracking }}</h3>
       <dl class="vr-facts">
-        {% fact label="Handed over" %}<time datetime="{{ event.occurred_at|date:'c' }}">{{ event.occurred_at|date:"Y-m-d H:i:s T" }}</time>{% endfact %}
+        {% if event.after.handed_over_at %}
+          {% fact label="Handed over (device clock)" %}<time datetime="{{ event.after.handed_over_at }}">{{ event.after|handover_device_time }}</time>{% endfact %}
+          {% fact label="Recorded by laboratory" %}<time datetime="{{ event.occurred_at|date:'c' }}">{{ event.occurred_at|date:"Y-m-d H:i:s T" }}</time>{% endfact %}
+        {% else %}
+          {% fact label="Handed over" %}<time datetime="{{ event.occurred_at|date:'c' }}">{{ event.occurred_at|date:"Y-m-d H:i:s T" }}</time>{% endfact %}
+        {% endif %}
         {% fact label="Relinquished by" value=event.after.sampler_name %}
         {% fact label="Field device" value=event.after.field_device_name %}
         {% fact label="Accepted version" value=event.after.snapshot|unlocalize %}
