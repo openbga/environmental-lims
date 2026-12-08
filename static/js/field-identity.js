@@ -23,14 +23,18 @@
     return null;
   }
 
+  function signIn() {
+    try {
+      return readCookie("field_login_window");
+    } catch {
+      return "";
+    }
+  }
+
   window.vrFieldIdentity = {
-    current,
+    current, signIn,
     sameSignIn(marker) {
-      try {
-        return Boolean(marker) && marker === readCookie("field_login_window");
-      } catch {
-        return false;
-      }
+      return Boolean(marker) && marker === signIn();
     },
     matches(scope, verifiedAt) {
       const binding = current();
@@ -39,11 +43,14 @@
   };
 
   let last = current();
+  let lastSignIn = signIn();
   function check() {
     const next = current();
+    const nextSignIn = signIn();
     if (next?.scope !== last?.scope || next?.verifiedAt !== last?.verifiedAt ||
-        next?.loginMarker !== last?.loginMarker || next?.offlineUntil !== last?.offlineUntil) {
+        nextSignIn !== lastSignIn || next?.offlineUntil !== last?.offlineUntil) {
       last = next;
+      lastSignIn = nextSignIn;
       document.dispatchEvent(new Event("vr:field-identity-changed"));
     }
   }

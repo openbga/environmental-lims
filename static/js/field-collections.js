@@ -21,6 +21,8 @@
   };
   const OPTIONAL_PRINT_FIELDS = ["collection_started_at", "collection_started_at_occurrence", "collected_at_occurrence"];
   const SCOPE_HEADER = "X-Field-Collection-Scope";
+  const STATE_HEADER = "X-Field-Collection-State";
+  const RECORDED_HEADER = "X-Field-Collection-Recorded";
   const REVOKED = "registration-revoked";
   const UNVERIFIED = "registration-unverified";
   const STORAGE_UNAVAILABLE = "Browser storage is unavailable. Check that this browser allows site storage.";
@@ -29,6 +31,15 @@
   const REVIEW_COLLECTION_TIMES = "Review the highlighted times to save this collection.";
   const REVIEW_COLLECTION_FIELDS = "Review the highlighted fields to mark this collection ready.";
   const READY_TO_SEND = "Ready to send";
+  const SEND_CHECK_FAILED = "Could not check the saved collection. Check your connection and try again.";
+  const SEND_CHANGED = "The saved collection changed on this device. Review the current copy before sending.";
+  const SEND_REFUSED = "The laboratory could not record this collection. Open the sample to review the saved details.";
+  const SEND_UNCONFIRMED = "Delivery is unconfirmed. Check the saved collection before retrying.";
+  const SEND_CONFLICT = "This delivery identifier was used with different collection details. The saved copy was kept. Contact the laboratory.";
+  const SEND_DONE = "Collection recorded.";
+  const SEND_DONE_RETURN = "vr-field-send-confirmed";
+  const COLLECTION_CONFIRMED = "The laboratory confirmed a collection. The confirmed copy was removed from this device.";
+  const REFRESH_PLAN = "Refresh this page to see the current plan after finishing with any prepared samples in this tab.";
   const PRINT_ACCESS_FAILED = "Could not verify access to the saved collection. Check your connection and try again.";
   const PRINT_DENIED = "This saved collection is unavailable for printing.";
   const PRINT_UNAVAILABLE = "Printing is unavailable here. Open the site in this browser’s full view and try again.";
@@ -52,6 +63,7 @@
   const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
   const DAY = 24 * 60 * 60 * 1000;
   const forms = new WeakMap();
+  const preparations = new WeakMap();
   const zoneFormats = new Map();
   let connection;
   const preparedWork = window.vrPreparedWork?.(database);
@@ -145,7 +157,8 @@
     }, offlineForm ? ["prepared", "preparationClock"] : []).then((result) => {
       // A provisional send may be interrupted before it dispatches. Only refresh
       // recovery on a local save here, while the row still carries metadata alone.
-      const readinessChanged = !after?.attempted && isReadyToSend(before) !== isReadyToSend(after);
+      const readinessChanged = !after?.attempted &&
+        (isReadyToSend(before) !== isReadyToSend(after) || before?.directSend === true);
       if (result === "ok" && (Boolean(before) !== Boolean(after) || readinessChanged)) {
         preparedWork?.notify({ scope: entryKey[0], state: "drafts-changed", readinessChanged,
           removedVersion: !after ? before?.version : undefined });
@@ -356,6 +369,33 @@
       String(state.submission_id) === entry.submission_id && state.delivery_id === entry.delivery_id);
   }
 
+  function savedCollectionUrl(remote) {
+    if (!remote?.url) return null;
+    const url = new URL(remote.url, location.href);
+    return url.origin === location.origin ? url : null;
+  }
+
+  function directSendPending(entry) {
+    return entry?.attempted === true && entry.directSend === true;
+  }
+
+  function recoveryPayload(entry) {
+    return { ...collectionMetadata(entry), fields: entry.fields };
+  }
+
+  function deliveryBody(entry) {
+    const body = new URLSearchParams();
+    for (const name of FIELDS) {
+      if (Object.hasOwn(entry.fields, name)) body.set(name, entry.fields[name]);
+    }
+    body.set("field_scope", entry.scope);
+    if (entry.clockCheck?.proof?.token) {
+      body.set("collection_clock_check", JSON.stringify(entry.clockCheck.proof));
+    }
+    setDeliveryClock(body);
+    return body;
+  }
+
   async function checkPrintAccess(root, csrf, entry) {
     const signal = window.AbortSignal?.timeout?.(CONNECTION_TIMEOUT);
     const states = await checkRegistration(root, csrf, [collectionMetadata(entry)], signal).catch(() => null);
@@ -451,6 +491,22 @@
     let scanned;
     let expiryTimer;
     let generation = 0;
+
+    preparations.set(recovery, {
+      inUse: () => Boolean(pending) || Array.from(available.values()).some((record) => !record.durable),
+      retire(entry) {
+        const item = Array.from(items.values()).find(({ sampleId, submissionId }) =>
+          sampleId === entry.sample_id && submissionId === entry.submission_id);
+        if (!item) return false;
+        remove(item, PREPARATION_STALE, true);
+        items.delete(item.link.href);
+        const index = eligible.indexOf(item);
+        if (index !== -1) eligible.splice(index, 1);
+        item.link.closest("tr").hidden = true;
+        render();
+        return true;
+      },
+    });
 
     const now = () => serverBase + elapsed();
     const sameWindow = (verifiedAt, until) =>
@@ -696,7 +752,7 @@
 
     async function prepare(item, run) {
       const plan = await readPlan(item, await fetchPlan(item), run);
-      if (!plan || blocked || run !== generation) {
+      if (!plan || blocked || run !== generation || !items.has(item.link.href)) {
         return false;
       }
       // Keep markup in memory instead of a document tree and a time-zone option node per zone
@@ -727,6 +783,10 @@
           sample: collection.dataset.clientSampleId, shipment: collection.dataset.submissionNumber,
           url: item.link.pathname, html: planPanel.outerHTML + collection.outerHTML,
         }, now(), offlineUntil, boundIdentity.loginMarker).catch(() => false);
+      }
+      if (!items.has(item.link.href)) {
+        if (durable) forget(item, plan.entry.expected_revision);
+        return false;
       }
       if (blocked || run !== generation || sessionChanged()) {
         return false;
@@ -805,6 +865,7 @@
           }
           watchExpiry(check.server_now);
           for (const [item, { entry }] of batch) {
+            if (!items.has(item.link.href)) continue;
             const plan = collectionStatus(check.entries, entry);
             if (item === active?.item && active.form.hasAttribute("data-field-transcription")) {
               if (!plan?.owned) {
@@ -1656,8 +1717,12 @@
       ...(readyToSend ? { readyToSend } : {}),
       delivery_id: fields.delivery_id,
       expected_revision: fields.expected_revision,
-      version: crypto.getRandomValues(new Uint32Array(4)).join("-"),
+      version: draftVersion(),
     };
+  }
+
+  function draftVersion() {
+    return crypto.getRandomValues(new Uint32Array(4)).join("-");
   }
 
   function savedOffset(choice, wall, zone) {
@@ -2528,15 +2593,19 @@
     const csrf = root.querySelector("[name=csrfmiddlewaretoken]").value;
     const printTemplate = root.querySelector("[data-field-print-template]");
     const positionTemplate = root.querySelector("[data-field-recovery-position]");
+    const initialSignIn = window.vrFieldIdentity?.signIn();
+    const signInChanged = () => initialSignIn && !window.vrFieldIdentity.sameSignIn(initialSignIn);
     let checking = false;
     let printing = false;
+    let sending;
     let readinessRefreshPending = false;
     let denied;
+    let outcomeMessage;
     const discarding = new Set();
     root.hidden = false;
 
     function refreshReadiness() {
-      if (readinessRefreshPending && !checking && !printing) {
+      if (readinessRefreshPending && !checking && !printing && !sending) {
         readinessRefreshPending = false;
         refresh();
       }
@@ -2544,9 +2613,12 @@
 
     function showDenial(state) {
       denied = state;
+      sending?.abort();
+      const hadFocus = list.contains(document.activeElement);
       list.replaceChildren();
       list.hidden = true;
       status.textContent = state === REVOKED ? PREPARATION_REVOKED : RECONNECT;
+      if (hadFocus) focusStatus();
     }
 
     function focusStatus() {
@@ -2554,8 +2626,144 @@
       status.focus({ preventScroll: true });
     }
 
+    function reloadAfterSend() {
+      const preparation = preparations.get(root);
+      if (!preparation || preparation.inUse()) return false;
+      try {
+        sessionStorage.setItem(SEND_DONE_RETURN, scope);
+      } catch {
+        return false;
+      }
+      location.reload();
+      return true;
+    }
+
+    function returnedAfterSend() {
+      try {
+        if (sessionStorage.getItem(SEND_DONE_RETURN) !== scope) return false;
+        sessionStorage.removeItem(SEND_DONE_RETURN);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    async function sendEntry(button, entry) {
+      if (sending || printing || checking || discarding.size || denied || !navigator.onLine ||
+          !button.isConnected || button.closest("[inert]")) return;
+      const request = new AbortController();
+      const canSend = () => !request.signal.aborted && !denied && navigator.onLine &&
+        button.isConnected && !button.closest("[inert]") && !signInChanged();
+      const entryKey = key(entry);
+      sending = request;
+      outcomeMessage = undefined;
+      button.setAttribute("aria-disabled", "true");
+      status.textContent = "Checking the saved collection…";
+      const timeout = setTimeout(() => request.abort(), CONNECTION_TIMEOUT);
+      let dispatched = false;
+      let refreshNeeded = false;
+      let reloading = false;
+      let message = SEND_CHECK_FAILED;
+      try {
+        const metadata = collectionMetadata(entry);
+        const registration = await readRegistration(root, csrf, [metadata], request.signal);
+        const remote = registration.entries && collectionStatus(registration.entries, entry);
+        const url = savedCollectionUrl(remote);
+        if (!canSend()) return;
+        if (remote?.state !== "open" || remote.owned !== true || !url) {
+          refreshNeeded = true;
+          message = remote ? "This saved collection is unavailable to send. Check its status below." : SEND_CHECK_FAILED;
+          return;
+        }
+
+        // Claim this exact snapshot before dispatch. Another tab can only send
+        // or edit the version it opened, and a closed tab can recover this claim.
+        const pending = { ...entry, attempted: true, directSend: true, version: draftVersion() };
+        const claim = await replace(entryKey, entry, pending);
+        if (claim !== "ok") {
+          if (claim === REVOKED) showDenial(REVOKED);
+          refreshNeeded = true;
+          message = SEND_CHANGED;
+          return;
+        }
+        if (!canSend()) {
+          // A page closed before dispatch may leave a claim behind. On a later
+          // visit its metadata alone is safe to use to look for a receipt.
+          await replace(entryKey, pending, entry);
+          return;
+        }
+
+        const body = deliveryBody(pending);
+        status.textContent = "Sending collection…";
+        const response = fetch(url, {
+          method: "POST", body, credentials: "same-origin", redirect: "manual", cache: "no-store",
+          signal: request.signal,
+          headers: { "X-CSRFToken": csrf, "X-VR-Form": "1", "X-Field-Collection-Send": "1", [SCOPE_HEADER]: scope },
+        });
+        dispatched = true;
+        preparedWork?.notify({ scope, state: "drafts-changed", readinessChanged: true });
+        refreshNeeded = true;
+        message = SEND_UNCONFIRMED;
+
+        const result = await response;
+        clearTimeout(timeout);
+        const state = result.headers.get(STATE_HEADER);
+        if (result.type === "opaqueredirect" || result.status === 401 || result.status === 403) {
+          await denyAccess(scope, state === REVOKED ? REVOKED : UNVERIFIED);
+          return;
+        }
+        if (!canSend()) return;
+        if (result.status === 204 && result.headers.get(RECORDED_HEADER) === pending.delivery_id) {
+          const removed = await replace(entryKey, pending, undefined);
+          const alreadyRemoved = removed === "conflict" && (await lookup(scope, entryKey)) === undefined;
+          if (removed === "ok" || alreadyRemoved) {
+            message = SEND_DONE;
+            await preparedWork?.forget(scope, String(registration.verified_at), entry.submission_id, entry.sample_id)
+              .catch(() => {});
+            if (canSend()) {
+              // Keep the current page and filters, and refresh server-rendered
+              // plans unless a reload would discard other prepared forms.
+              reloading = reloadAfterSend();
+              if (!reloading && preparations.has(root)) {
+                preparations.get(root).retire(entry);
+                message += " " + REFRESH_PLAN;
+              }
+            }
+          } else if (removed === REVOKED) {
+            showDenial(REVOKED);
+          } else {
+            message = "The laboratory confirmed the sent collection. The saved copy on this device changed.";
+          }
+        } else if ((result.status === 422 && state === "collection-invalid") ||
+            (result.status === 409 && state === "collection-blocked")) {
+          // This response is a definitive refusal. Keep the observations and
+          // let the sampler correct or review them on the collection form.
+          const draft = { ...pending, attempted: false, directSend: false, readyToSend: false, version: draftVersion() };
+          const restored = await replace(entryKey, pending, draft);
+          if (restored === REVOKED) showDenial(REVOKED);
+          message = restored === "ok" ? SEND_REFUSED : SEND_CHANGED;
+        } else if (result.status === 409 && state === "delivery-conflict") {
+          message = SEND_CONFLICT;
+        }
+      } catch {
+        if (dispatched) message = SEND_UNCONFIRMED;
+      } finally {
+        clearTimeout(timeout);
+        if (!reloading) {
+          sending = undefined;
+          button.removeAttribute("aria-disabled");
+          if (signInChanged() && !denied) showDenial(UNVERIFIED);
+          if (!denied && root.isConnected) {
+            if (refreshNeeded || !navigator.onLine) await refresh({ message });
+            else status.textContent = outcomeMessage = message;
+          }
+          refreshReadiness();
+        }
+      }
+    }
+
     async function printEntry(button, item, entry) {
-      if (printing || denied || !navigator.onLine) {
+      if (printing || sending || denied || !navigator.onLine) {
         return;
       }
       if (typeof window.print !== "function") {
@@ -2662,28 +2870,32 @@
         "Saved collection");
       const description = document.createElement("p");
       description.className = "mb-0";
-      if (remote?.url && new URL(remote.url, location.href).origin === location.origin) {
-        const link = document.createElement("a");
-        link.href = remote.url;
+      const url = savedCollectionUrl(remote);
+      let link;
+      if (url) {
+        link = document.createElement("a");
+        link.href = url;
         link.textContent = label;
         description.append(link);
       } else {
         description.append(label);
       }
       const state = remote?.state;
+      const ready = remote?.owned === true && state === "open" && isReadyToSend(entry);
+      const pending = remote?.owned === true && directSendPending(entry);
       if (state === "stale") {
         description.append(" — " + STALE);
       } else if (state === "blocked") {
         description.append(" — This saved collection cannot be sent. Check the submission or contact the laboratory.");
-      } else if (state === "open" && remote.owned === true && isReadyToSend(entry)) {
+      } else if (ready || pending) {
         const readyLabel = document.createElement("span");
-        readyLabel.textContent = READY_TO_SEND;
+        readyLabel.textContent = pending ? "Delivery unconfirmed" : READY_TO_SEND;
         description.append(" — ", readyLabel);
       }
       const discard = window.vrUi.button("Discard saved collection", "destructive", true);
       discard.setAttribute("aria-label", "Discard saved collection for " + label);
       confirmDiscard(discard, async () => {
-        if (!navigator.onLine || printing || denied) {
+        if (!navigator.onLine || printing || sending || denied) {
           return;
         }
         discard.disabled = true;
@@ -2713,6 +2925,15 @@
       if (remote?.owned) {
         item.append(localDetails(entry));
       }
+      let send;
+      if (link && (ready || pending && state === "open")) {
+        const action = pending ? "Retry send collection" : "Send collection";
+        send = window.vrUi.button(action, "secondary", true);
+        send.setAttribute("aria-label", `${action} for ${label}`);
+        send.dataset.fieldRecoverySend = entry.delivery_id;
+        send.addEventListener("click", () => sendEntry(send, entry));
+        item.append(send);
+      }
       let print;
       if (printTemplate && canPrintSaved(remote)) {
         print = window.vrUi.button("Print saved collection", "secondary", true);
@@ -2724,25 +2945,35 @@
       }
       item.append(discard);
       list.append(item);
-      return print;
+      return { link, print, send };
     }
 
-    async function refresh() {
-      if (denied || (navigator.onLine && (checking || printing))) {
+    async function refresh({ message, focusConfirmation = false } = {}) {
+      if (sending) {
+        if (!navigator.onLine || signInChanged()) sending.abort();
         return;
       }
-      const focusedPrint = list.querySelector("[data-field-recovery-print]:focus");
+      if (denied || checking || printing) {
+        return;
+      }
+      if (signInChanged()) {
+        showDenial(UNVERIFIED);
+        return;
+      }
+      readinessRefreshPending = false;
+      if (message) outcomeMessage = message;
+      const focusedAction = list.querySelector(":is([data-field-recovery-print], [data-field-recovery-send]):focus");
       list.replaceChildren();
       list.hidden = true;
       if (!navigator.onLine) {
         status.textContent = "Reconnect to check saved collections.";
-        if (focusedPrint) {
+        if (focusedAction) {
           focusStatus();
         }
         return;
       }
       checking = true;
-      status.textContent = "Checking saved collections…";
+      status.textContent = outcomeMessage || "Checking saved collections…";
       let nextFocus;
       try {
         const entries = await lookup(scope).catch(() => null);
@@ -2768,23 +2999,36 @@
           !targets.has([entry.submission_id, entry.sample_id, entry.expected_revision].join("/")));
         const requests = entries.concat(metadata);
         const visible = [];
-        let confirmed = false;
         for (let start = 0; start < (requests.length || 1); start += 50) {
           const batch = requests.slice(start, start + 50);
-          // Records saved locally have never been sent. Include their details only
-          // after the sampler explicitly attempted delivery of that exact copy.
           const declarations = batch.filter((entry) => entry.sample_id === "");
           const payload = batch.filter((entry) => entry.sample_id !== "").map((entry) =>
-            ({ ...collectionMetadata(entry), ...(entry.attempted ? { fields: entry.fields } : {}) }));
-          const states = await checkRegistration(root, csrf, payload, undefined, declarations);
+            entry.attempted && !directSendPending(entry) ? recoveryPayload(entry) : collectionMetadata(entry));
+          const signal = window.AbortSignal?.timeout?.(CONNECTION_TIMEOUT);
+          const states = await checkRegistration(root, csrf, payload, signal, declarations);
+          if (signInChanged() && !denied) showDenial(UNVERIFIED);
           if (states === REVOKED || states === UNVERIFIED || denied || !navigator.onLine) {
             return;
           }
-          for (const entry of entries.slice(start, start + 50)) {
+          const localBatch = entries.slice(start, start + 50);
+          const receiptChecks = localBatch.filter((entry) => {
+            // A claim can survive a tab closing before it dispatches. For these
+            // rows send only metadata until the server sees an owned receipt.
             const remote = collectionStatus(states, entry);
-            if (remote?.state === "recorded" && entry.attempted) {
+            return directSendPending(entry) && remote?.owned === true && remote.has_receipt === true;
+          });
+          const receipts = receiptChecks.length ? await checkRegistration(root, csrf,
+            receiptChecks.map(recoveryPayload), window.AbortSignal?.timeout?.(CONNECTION_TIMEOUT)).catch(() => []) : [];
+          if (signInChanged() && !denied) showDenial(UNVERIFIED);
+          if (denied || !navigator.onLine) return;
+          for (const entry of localBatch) {
+            const metadata = collectionStatus(states, entry);
+            const receipt = collectionStatus(receipts, entry);
+            const remote = receipt || (receiptChecks.includes(entry) ? { ...metadata, state: "pending" } : metadata);
+            if (remote?.state === "recorded" && remote.owned === true && entry.attempted) {
               if (await replace(key(entry), entry, undefined) === "ok") {
-                confirmed = true;
+                outcomeMessage = COLLECTION_CONFIRMED;
+                if (directSendPending(entry) && preparations.get(root)?.retire(entry)) outcomeMessage += " " + REFRESH_PLAN;
               }
             } else {
               visible.push({ entry, remote });
@@ -2795,21 +3039,25 @@
           return;
         }
         for (const { entry, remote } of visible) {
-          const print = add(entry, remote);
-          if (focusedPrint?.dataset.fieldRecoveryPrint === entry.delivery_id) {
-            nextFocus = print;
+          const controls = add(entry, remote);
+          if (focusedAction?.dataset.fieldRecoveryPrint === entry.delivery_id) {
+            nextFocus = controls.print || controls.link;
+          } else if (focusedAction?.dataset.fieldRecoverySend === entry.delivery_id) {
+            nextFocus = controls.send || controls.link;
           }
         }
         list.hidden = !visible.length;
-        status.textContent = confirmed ? "The laboratory confirmed a collection. The confirmed copy was removed from this device." :
-          visible.length ? "Saved on this device until the laboratory confirms delivery." : "No collections are saved on this device.";
+        status.textContent = outcomeMessage || (visible.length ?
+          "Saved on this device until the laboratory confirms delivery." : "No collections are saved on this device.");
       } catch (error) {
         if (!denied && navigator.onLine) {
-          status.textContent = "Could not check saved collections. Check your connection and reload this page.";
+          status.textContent = [outcomeMessage, "Could not check saved collections. Check your connection and reload this page."]
+            .filter(Boolean).join(" ");
         }
       } finally {
         checking = false;
-        if (focusedPrint && document.activeElement === document.body && root.isConnected && !root.closest("[inert]")) {
+        if ((focusedAction || focusConfirmation) && document.activeElement === document.body &&
+            root.isConnected && !root.closest("[inert]")) {
           if (nextFocus) {
             nextFocus.focus({ preventScroll: true });
           } else {
@@ -2825,6 +3073,9 @@
         showDenial(event.detail.state);
       }
     });
+    document.addEventListener("vr:field-identity-changed", () => {
+      if (root.isConnected && signInChanged() && !denied) showDenial(UNVERIFIED);
+    });
     document.addEventListener("vr:field-drafts-changed", (event) => {
       const change = event.detail;
       if (change?.scope === scope && change.readinessChanged && !discarding.has(change.removedVersion) && root.isConnected) {
@@ -2832,8 +3083,10 @@
         refreshReadiness();
       }
     });
+    window.addEventListener("pagehide", () => sending?.abort());
     root.addEventListener("vr:field-refresh", refresh);
-    refresh();
+    const focusConfirmation = returnedAfterSend();
+    refresh({ message: focusConfirmation ? SEND_DONE : undefined, focusConfirmation });
   }
 
   function updateShipmentReview() {
