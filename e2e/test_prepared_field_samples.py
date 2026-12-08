@@ -31,6 +31,7 @@ pytestmark = pytest.mark.django_db(transaction=True)
 FIELD_NOTES = "Enter through the marked gate and call the site contact."
 PREPARE = "Prepare for offline use"
 PREPARE_SHIPMENT = "Prepare shipment for offline use"
+SAVED_COLLECTION_STATUS = "Saved on this device · Delivery unconfirmed"
 UNPREPARED = "This sample was not prepared for offline use. Reconnect to open it."
 SKIPPED_TIME = "The clock change skipped this local time. Enter the actual collection time."
 
@@ -197,13 +198,25 @@ def test_reopen_prepared_field_work_offline_and_deliver(
         prepare_samples(page, sample, another)
     wait_for_field_launch(page)
 
+    context = page.context
+    posts = []
+
+    def record_post(request):
+        if request.method == "POST":
+            posts.append(request.url)
+
+    context.on("request", record_post)
     launch = launch_field_offline(page)
-    expect(offline_sample(launch, sample)).to_be_visible()
+    prepared_sample = offline_sample(launch, sample)
+    expect(prepared_sample).to_be_visible()
     expect(offline_sample(launch, incomplete)).to_have_count(0)
     expect(offline_sample(launch, another)).to_be_visible()
+    expect(offline_sample(launch, another)).to_have_accessible_description("")
     if source == "shipment":
+        expect(prepared_sample).to_have_accessible_description(SAVED_COLLECTION_STATUS)
         expect(offline_sample(launch, unselected)).to_be_visible()
     else:
+        expect(prepared_sample).to_have_accessible_description("")
         expect(offline_sample(launch, unselected)).to_have_count(0)
     form = open_reopened_sample(launch, sample)
     plan = form.get_by_role("region", name="Collection plan")
@@ -213,9 +226,21 @@ def test_reopen_prepared_field_work_offline_and_deliver(
     launch.locator("[data-field-offline-back]").click()
     save_reopened_observation(launch, sample, location)
     wait_for_local_collection_count(launch, 1)
-    assert not FieldCollectionDelivery.objects.exists()
+    launch.get_by_role("button", name="Back to prepared samples", exact=True).click()
+    expect(prepared_sample).to_have_accessible_description(SAVED_COLLECTION_STATUS)
 
     launch = launch_field_offline(launch)
+    expect(offline_sample(launch, sample)).to_have_accessible_description(SAVED_COLLECTION_STATUS)
+    expect(offline_sample(launch, another)).to_have_accessible_description("")
+    saved_status = launch.get_by_text(SAVED_COLLECTION_STATUS, exact=True)
+    expect(saved_status).to_have_count(1)
+    expect(saved_status).to_be_visible()
+    assert posts == []
+    context.remove_listener("request", record_post)
+    sample.refresh_from_db()
+    assert sample.collected_at is None
+    assert not FieldCollectionDelivery.objects.exists()
+
     bottle = field(reopened_bottle_lookup(launch), "Planned bottle code")
     bottle.fill(f"PLN-{submission.pk}-{sample.pk}-01")
     bottle.press("Enter")
@@ -256,6 +281,69 @@ def test_reopen_prepared_field_work_offline_and_deliver(
     launch = launch_field_offline(launch)
     expect(offline_sample(launch, another)).to_be_visible()
     expect(offline_sample(launch, sample)).to_have_count(0)
+    expect(launch.get_by_text(SAVED_COLLECTION_STATUS, exact=True)).to_have_count(0)
+
+
+@pytest.mark.only_browser("chromium")
+def test_open_prepared_list_tracks_save_and_discard_in_another_tab(
+    page: Page, demo: Lab, planned_samples
+):
+    sample = planned_samples[0]
+    open_planned_samples(page, demo)
+    prepare_samples(page, sample)
+    wait_for_field_launch(page)
+
+    editor = page.context.new_page()
+    editor.goto(reverse("field:collect-sample", args=[sample.submission_id, sample.pk]))
+    launch = launch_field_offline(page)
+    editor.bring_to_front()
+    prepared_sample = offline_sample(launch, sample)
+    expect(prepared_sample).to_be_visible()
+    expect(prepared_sample).to_have_accessible_description("")
+    field(editor, "Collected at").fill("2025-01-15T08:45")
+    field(editor, "Collection location").fill("Synthetic marker saved from another tab")
+    save_collection_on_device(editor)
+    expect(prepared_sample).to_have_accessible_description(SAVED_COLLECTION_STATUS)
+
+    editor.context.set_offline(False)
+    editor.get_by_role("button", name="Discard saved collection", exact=True).click()
+    editor.get_by_role("button", name="Discard", exact=True).click()
+    expect(prepared_sample).to_have_accessible_description("")
+    expect(prepared_sample).to_be_visible()
+    wait_for_local_collection_count(editor, 0)
+    assert not FieldCollectionDelivery.objects.exists()
+
+
+@pytest.mark.only_browser("chromium")
+def test_prepared_samples_stay_available_if_saved_status_cannot_be_read(
+    page: Page, demo: Lab, planned_samples
+):
+    sample, another = planned_samples[:2]
+    location = "Synthetic marker saved before the status lookup failed"
+    open_planned_samples(page, demo)
+    prepare_samples(page, sample, another)
+    wait_for_field_launch(page)
+    launch = launch_field_offline(page)
+    save_reopened_observation(launch, sample, location)
+
+    launch.context.add_init_script("""const getKey = IDBObjectStore.prototype.getKey;
+        IDBObjectStore.prototype.getKey = function (...args) {
+            const request = getKey.apply(this, args);
+            if (this.name === 'drafts') {
+                request.addEventListener('success', () => this.transaction.abort(), { once: true });
+            }
+            return request;
+        };""")
+    launch = launch_field_offline(launch)
+    expect(launch.locator("[data-field-offline-status]")).to_contain_text(
+        "Saved collection status is unavailable."
+    )
+    expect(offline_sample(launch, sample)).to_be_visible()
+    expect(offline_sample(launch, another)).to_be_visible()
+    expect(launch.get_by_text(SAVED_COLLECTION_STATUS, exact=True)).to_have_count(0)
+    form = open_reopened_sample(launch, sample)
+    expect(field(form, "Collection location")).to_have_value(location)
+    assert not FieldCollectionDelivery.objects.exists()
 
 
 @pytest.mark.only_browser("chromium")
@@ -461,6 +549,7 @@ def test_offline_field_restart_keeps_plans_and_drafts_private_after_account_chan
     status = launch.locator("[data-field-offline-status]")
     expect(status).to_contain_text("Sign in again")
     expect(offline_sample(launch, sample)).to_have_count(0)
+    expect(launch.get_by_text(SAVED_COLLECTION_STATUS, exact=True)).to_have_count(0)
     expect(reopened_bottle_lookup(launch)).to_be_hidden()
     wait_for_local_collection_count(launch, 1)
 
@@ -476,6 +565,7 @@ def test_offline_field_restart_keeps_plans_and_drafts_private_after_account_chan
         "No shipments or samples are prepared on this device."
     )
     expect(offline_sample(launch, sample)).to_have_count(0)
+    expect(launch.get_by_text(SAVED_COLLECTION_STATUS, exact=True)).to_have_count(0)
     expect(reopened_bottle_lookup(launch)).to_be_hidden()
     wait_for_local_collection_count(launch, 1)
 
@@ -524,6 +614,7 @@ def test_offline_field_restart_expires_plans_without_losing_saved_observations(
         "Offline access has expired."
     )
     expect(offline_sample(expired_launch, sample)).to_have_count(0)
+    expect(expired_launch.get_by_text(SAVED_COLLECTION_STATUS, exact=True)).to_have_count(0)
     expect(reopened_bottle_lookup(expired_launch)).to_be_hidden()
     expired_launch.close()
     wait_for_local_collection_count(launch, 1)

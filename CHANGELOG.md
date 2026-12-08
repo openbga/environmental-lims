@@ -6,7 +6,7 @@ What was added or changed in OpenBGA Environmental LIMS, newest first. Changes a
 grouped by the calendar month they were merged in and ranked from high to low impact.
 The same list is shown in the application under What's new.
 
-## December 2026 (2026-12-01 to 2026-12-07)
+## December 2026 (2026-12-01 to 2026-12-08)
 
 ### High impact
 
@@ -59,6 +59,10 @@ The same list is shown in the application under What's new.
   > The PDF renders on request. Each sheet supports up to 1 MiB of frozen declaration data and 3,000 test and container entries combined. Shipment instructions and field notes share a limit of 64 KiB and 2,000 line breaks. A download that exceeds these limits or the 10 MiB PDF limit returns a message to arrange a paper copy with the laboratory.
 
 ### Medium impact
+
+- **Added:** See which prepared samples have observations saved on this device (2026-12-08, Field device)
+
+  Open Field work offline and look beside each prepared sample for “Saved on this device · Delivery unconfirmed”. Reconnect and open Saved collections to check delivery with the laboratory.
 
 - **Changed:** Check carrier handovers when receiving an expected sample (2026-12-07, Submissions)
 

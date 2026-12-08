@@ -118,12 +118,14 @@ def test_reopen_the_complete_prepared_declaration_without_network_or_sending(pag
     page.wait_for_function("!navigator.onLine")
     requests = []
     page.on("request", lambda request: requests.append((request.method, request.url)))
-    outstanding.get_by_role("link", name=planned.client_sample_id, exact=True).click()
+    collect_link = outstanding.get_by_role("link", name=planned.client_sample_id, exact=True)
+    collect_link.click()
     dialog = page.get_by_role("dialog", name="Record collection")
     unsent_location = "Synthetic outfall saved on this device only"
     field(dialog, "Collection location").fill(unsent_location)
     save_collection_on_device(dialog)
     dialog.get_by_role("button", name="Close form", exact=True).click()
+    expect(collect_link).to_be_focused()
 
     summary.press("Enter")
     expect(summary).to_be_focused()

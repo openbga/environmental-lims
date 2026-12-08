@@ -140,7 +140,12 @@
         const guard = revoked.get(entryKey[0]);
         guard.onsuccess = () => guard.result ? done(REVOKED) : write();
       }
-    }, offlineForm ? ["prepared", "preparationClock"] : []);
+    }, offlineForm ? ["prepared", "preparationClock"] : []).then((result) => {
+      if (result === "ok" && Boolean(before) !== Boolean(after)) {
+        preparedWork?.notify({ scope: entryKey[0], state: "drafts-changed" });
+      }
+      return result;
+    });
   }
 
   function revoke(scope) {

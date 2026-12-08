@@ -713,7 +713,9 @@ interrupted preparation before leaving. Samples that need a test stay visible fo
 As of 2026-12-07, a sampler can close the preparation tab and open Field work from the
 home-screen icon or its launch address while disconnected. The offline list shows samples
 prepared in that browser under the current sign-in and registration. The sampler can open a
-plan, enter observations and save on the device. Reading or editing a local copy requires
+plan, enter observations and save on the device. The prepared sample list marks each sample
+with observations saved on this browser. Delivery remains unconfirmed until the sampler
+reconnects and checks with the laboratory. Reading or editing a local copy requires
 the original offline period to remain open. A page that could only prepare a form for the
 current tab says so before departure. The browser must retain the sign-in and site data
 until the sampler returns. Signing out or switching accounts closes access to those plans.
