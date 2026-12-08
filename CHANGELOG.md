@@ -72,6 +72,10 @@ The same list is shown in the application under What's new.
 
   On the collection form, choose “Queue for delivery” for each finished sample you want to send. Open Field device, Planned samples or Prepare shipment under the same sign-in, and keep the page visible while the queued samples send. Samples marked “Ready to send” still wait for you to choose “Send collection”.
 
+- **Added:** Scan bottle labels at carrier handover (2026-12-08, Submissions)
+
+  On Record carrier dispatch, use the device camera to add bottles one label at a time. Scanning also works if the open form loses signal. Review the bottles before recording the dispatch or saving the handover on the device.
+
 - **Added:** See which prepared samples have observations saved on this device (2026-12-08, Field device)
 
   Open Field work offline and look beside each prepared sample for “Saved on this device · Delivery unconfirmed”. Reconnect and open Saved collections to check delivery with the laboratory.

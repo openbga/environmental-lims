@@ -151,8 +151,9 @@ records; it does not certify compliance or accreditation.
   whole draft and submit it to the laboratory. The submitted version records who sent it
   and which field browser they used. Once intake accepts the shipment, a registered
   sampler can open Record carrier dispatch before leaving coverage. At handover they
-  select the bottles, enter the carrier, tracking number, condition and any observed
-  seals. They can record the transfer online or save it on the device and send it
+  can scan each planned bottle label with the device camera or enter the bottles manually.
+  They add the carrier, tracking number, condition and any observed seals, then record
+  the transfer online or save it on the device and send it
   from Field device when they reconnect. For a saved handover, the client and intake
   staff see both the time on the sampler’s device and the time the laboratory recorded it. Staff record physical
   receipt when the samples arrive. The receipt form shows the carrier and tracking number

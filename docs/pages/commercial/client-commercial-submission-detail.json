@@ -34,7 +34,7 @@
       "title": "Record a common-carrier handover",
       "steps": [
         "While connected, open the accepted shipment on your registered field browser and select [[Record carrier dispatch]].",
-        "Match the bottle labels to the accepted declaration. Select the bottles you are handing over and enter the carrier, tracking number, condition and any observed seal numbers.",
+        "Match each label to the accepted declaration. Scan or manually enter the bottles leaving together, then add the carrier, tracking number, condition and any observed seal numbers.",
         "At handover, record the dispatch online or select [[Save handover on this device]]. Send a saved handover from Field device after reconnecting."
       ]
     },
@@ -208,7 +208,7 @@
       "items": [
         {
           "label": "Record carrier dispatch",
-          "description": "Open the form on a connected, registered browser before leaving coverage. At the time of transfer, record the dispatch online or save it on the device. If you save it, use Field device to send it once connected. The shipment must be accepted. Only codes from the accepted declaration for collected samples still awaiting receipt are eligible. A bottle already dispatched cannot be selected again. When a shipment is cancelled or has no eligible bottles, the page shows past dispatches only. If prompted, register the browser at Field device and return here."
+          "description": "Open the form on a connected, registered browser before leaving coverage. At handover you can use the camera to add each bottle from its label or enter the bottles manually. Record the dispatch online or save it on the device and send it from Field device once connected. The shipment must be accepted. Only codes from the accepted declaration for collected samples still awaiting receipt are eligible. A bottle already dispatched cannot be selected again. When a shipment is cancelled or has no eligible bottles, the page shows past dispatches only. If prompted, register the browser at Field device and return here."
         },
         {
           "label": "Handed over / Handed over (device clock) / Recorded by laboratory / Relinquished by / Field device",

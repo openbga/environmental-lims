@@ -96,6 +96,7 @@
     const announce = (message) => {
       if (status.textContent !== message) status.textContent = message;
     };
+    const focusField = (field) => (field.tomselect?.focus_node || field).focus();
 
     function stop(message = "") {
       const scan = session;
@@ -119,11 +120,17 @@
       return false;
     }
 
+    function destroy() {
+      stop();
+      clearTimeout(probeTimer);
+      lifetime.abort();
+    }
+
     function fail(scan, message) {
       if (!current(scan)) return;
       const restoreFocus = preview.contains(document.activeElement);
-      stop(`${message} ${CAMERA_FALLBACK}`);
-      if (restoreFocus && !scan.field.disabled) scan.field.focus();
+      stop(`${message} ${scan.manualEntry}`);
+      if (restoreFocus && !scan.field.matches(":disabled")) focusField(scan.field);
     }
 
     async function readFrame(scan) {
@@ -172,11 +179,11 @@
       }
     }
 
-    async function start(button, field, { canRead, check, fill }) {
+    async function start(button, field, { canRead, check, fill, manualEntry = CAMERA_FALLBACK }) {
       const detector = nativeDetector || fallback;
       if (!detector || lifetime.signal.aborted || button.disabled || !canRead() || document.hidden) return;
       stop();
-      const scan = { detector, button, field, canRead, check, fill, events: new AbortController() };
+      const scan = { detector, button, field, canRead, check, fill, manualEntry, events: new AbortController() };
       const scanOptions = { signal: scan.events.signal };
       session = scan;
       field.addEventListener("input", () => stop(), scanOptions);
@@ -215,7 +222,7 @@
       const scan = stop("Camera stopped.");
       if (!scan) return;
       if (!scan.button.disabled) scan.button.focus();
-      else if (!scan.field.disabled) scan.field.focus();
+      else if (!scan.field.matches(":disabled")) focusField(scan.field);
     }
     cancel.addEventListener("click", cancelScan, options);
     preview.addEventListener("keydown", (event) => {
@@ -230,11 +237,7 @@
       if (event.target.contains(root)) stop();
     }, options);
     document.addEventListener("htmx:beforeCleanupElement", (event) => {
-      if (event.detail.elt.contains(owner)) {
-        stop();
-        clearTimeout(probeTimer);
-        lifetime.abort();
-      }
+      if (event.detail.elt.contains(owner)) destroy();
     }, options);
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) stop("Camera stopped.");
@@ -263,7 +266,7 @@
       queueMicrotask(showStart);
     }
 
-    return { start, stop, announce, scanning: (button) => session?.button === button };
+    return { start, stop, destroy, announce, scanning: (button) => session?.button === button };
   }
 
   window.vrBottleCamera = createCamera;

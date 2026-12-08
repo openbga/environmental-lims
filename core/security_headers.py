@@ -8,6 +8,7 @@ DEFAULT_CONTENT_SECURITY_POLICY = (
     "form-action 'self'; frame-ancestors 'none'"
 )
 DEFAULT_PERMISSIONS_POLICY = "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+BOTTLE_CAMERA_POLICY = DEFAULT_PERMISSIONS_POLICY.replace("camera=()", "camera=(self)")
 
 
 class SecurityHeadersMiddleware:
