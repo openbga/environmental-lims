@@ -12,6 +12,7 @@ from playwright.sync_api import Locator, Page, Request, Response, expect
 from test_field_collection import (
     open_planned_samples,
     save_collection_on_device,
+    wait_for_browser_value,
     wait_for_local_collection_count,
 )
 from test_prepared_field_samples import (
@@ -157,7 +158,20 @@ def test_opening_saved_collections_delivers_only_the_offline_queue_serially(
     surface_url = reverse(
         surface, args=[submission.pk] if surface == "field:prepare-shipment" else []
     )
-    connected.goto(surface_url)
+    first_path, second_path = collection_path(first), collection_path(second)
+    with (
+        connected.expect_response(
+            lambda response: (
+                is_collection_post(response.request) and response.url.endswith(first_path)
+            )
+        ),
+        connected.expect_response(
+            lambda response: (
+                is_collection_post(response.request) and response.url.endswith(second_path)
+            )
+        ),
+    ):
+        connected.goto(surface_url)
     saved = connected.get_by_role("region", name="Saved collections")
     wait_for_local_collection_count(connected, 2)
     for sample in (first, second):
@@ -255,12 +269,15 @@ def test_visible_field_tab_takes_over_after_the_other_tab_releases_delivery(
     visible.goto(reverse("field:device"))
     saved = visible.get_by_role("region", name="Saved collections")
     expect(saved.get_by_text("Queued for delivery", exact=True)).to_be_visible()
-    visible.wait_for_function(
+    wait_for_browser_value(
+        visible,
         """async () => {
             const { scope } = document.querySelector("[data-field-recovery]").dataset;
             const locks = await navigator.locks.query();
-            return locks.pending.some(lock => lock.name === `vr-field-delivery:${scope}`);
-        }"""
+            return locks.pending.filter(lock => lock.name === `vr-field-delivery:${scope}`).length;
+        }""",
+        1,
+        "waiting delivery locks",
     )
     assert posts == []
     assert not FieldCollectionDelivery.objects.exists()
