@@ -27,6 +27,8 @@
   const RECONNECT = "Your browser registration could not be verified. Sign in again and check your connection.";
   const STALE = "The draft changed after this collection was saved.";
   const REVIEW_COLLECTION_TIMES = "Review the highlighted times to save this collection.";
+  const REVIEW_COLLECTION_FIELDS = "Review the highlighted fields to mark this collection ready.";
+  const READY_TO_SEND = "Ready to send";
   const PRINT_ACCESS_FAILED = "Could not verify access to the saved collection. Check your connection and try again.";
   const PRINT_DENIED = "This saved collection is unavailable for printing.";
   const PRINT_UNAVAILABLE = "Printing is unavailable here. Open the site in this browser’s full view and try again.";
@@ -141,8 +143,12 @@
         guard.onsuccess = () => guard.result ? done(REVOKED) : write();
       }
     }, offlineForm ? ["prepared", "preparationClock"] : []).then((result) => {
-      if (result === "ok" && Boolean(before) !== Boolean(after)) {
-        preparedWork?.notify({ scope: entryKey[0], state: "drafts-changed" });
+      // A provisional send may be interrupted before it dispatches. Only refresh
+      // recovery on a local save here, while the row still carries metadata alone.
+      const readinessChanged = !after?.attempted && isReadyToSend(before) !== isReadyToSend(after);
+      if (result === "ok" && (Boolean(before) !== Boolean(after) || readinessChanged)) {
+        preparedWork?.notify({ scope: entryKey[0], state: "drafts-changed", readinessChanged,
+          removedVersion: !after ? before?.version : undefined });
       }
       return result;
     });
@@ -1107,6 +1113,10 @@
     return FIELDS.every((name) => first[name] === second[name]);
   }
 
+  function isReadyToSend(row) {
+    return row?.readyToSend === true && !row.attempted;
+  }
+
   function setDeliveryClock(formData) {
     const sentAt = new Date();
     const offset = -sentAt.getTimezoneOffset();
@@ -1391,6 +1401,47 @@
     }
   }
 
+  function localSaveError(control) {
+    const field = control.closest(".vr-field");
+    const inputs = control.type === "radio" ? Array.from(field.querySelectorAll("input[type=radio]")) :
+      [control.tomselect?.focus_node || control];
+    const serverInvalid = new Set(inputs.filter((input) => input.getAttribute("aria-invalid") === "true"));
+    const errorId = control.id + "_save_error";
+    let saveError;
+    return (message) => {
+      // The bound form already describes its server errors through aria-describedby.
+      if (message && Array.from(field.querySelectorAll(".vr-field-errors li"))
+          .some((error) => error.textContent === message)) {
+        inputs.forEach((input) => input.setAttribute("aria-invalid", "true"));
+        message = "";
+      }
+      if (!message && !saveError) return;
+      if (message) {
+        if (!saveError) {
+          saveError = document.createElement("div");
+          saveError.className = "invalid-feedback d-block";
+          saveError.id = errorId;
+          field.append(saveError);
+        }
+        saveError.textContent = message;
+      } else {
+        saveError.remove();
+        saveError = undefined;
+      }
+      for (const input of inputs) {
+        const descriptions = (input.getAttribute("aria-describedby") || "").split(/\s+/)
+          .filter((id) => id && id !== errorId);
+        if (message) {
+          descriptions.push(errorId);
+          input.setAttribute("aria-invalid", "true");
+        } else if (!serverInvalid.has(input) && !control.vrDateField?.error.textContent) {
+          input.removeAttribute("aria-invalid");
+        }
+        input.setAttribute("aria-describedby", descriptions.join(" "));
+      }
+    };
+  }
+
   function collectionClocks(root, form) {
     const zone = form.elements.namedItem("time_zone");
     const template = root.querySelector("[data-field-clock-options]");
@@ -1400,11 +1451,9 @@
       const fieldName = date.vrDateField?.hidden.name || date.name;
       const name = fieldName + "_occurrence";
       const field = date.closest(".vr-field");
-      const serverInvalid = date.getAttribute("aria-invalid") === "true";
-      const errorId = date.id + "_save_error";
       let group = form.elements.namedItem(name)?.[0]?.closest("fieldset");
+      let occurrenceError;
       let retained;
-      let saveError;
       let key = root.dataset.bound === "true" ? currentKey() : "";
 
       function wall() {
@@ -1450,50 +1499,28 @@
 
       return {
         date, name, fieldName,
+        setSaveError: localSaveError(date),
+        setOccurrenceError(message) {
+          const radio = group?.querySelector("input[type=radio]");
+          if (radio && (message || occurrenceError)) {
+            occurrenceError ||= localSaveError(radio);
+            occurrenceError(message);
+          }
+          return radio;
+        },
         resolve(fields) {
           const selected = fields[name];
           const choices = localOccurrences(fields.time_zone, fields[fieldName] || "");
           // A saved occurrence or choices from Django may use different time zone rules.
           if (!choices || (group && !selected)) {
-            return {};
+            return { repeated: Boolean(group) };
           }
           if (!choices.length && !selected) {
             return { skipped: true };
           }
           const choice = selected ? choices.find(({ iso }) => selected === fields.time_zone + " " + iso) :
             choices.length === 1 ? choices[0] : undefined;
-          return { instant: choice?.epochMicroseconds };
-        },
-        setSaveError(message) {
-          // Bound fields already describe Django's inline errors through aria-describedby.
-          if (message && Array.from(field.querySelectorAll(".vr-field-errors li"))
-              .some((error) => error.textContent === message)) {
-            date.setAttribute("aria-invalid", "true");
-            message = "";
-          }
-          if (!message && !saveError) {
-            return;
-          }
-          const descriptions = (date.getAttribute("aria-describedby") || "").split(/\s+/)
-            .filter((id) => id && id !== errorId);
-          if (message) {
-            if (!saveError) {
-              saveError = document.createElement("div");
-              saveError.className = "invalid-feedback vr-date-error";
-              saveError.id = errorId;
-              field.append(saveError);
-            }
-            saveError.textContent = message;
-            descriptions.push(errorId);
-            date.setAttribute("aria-invalid", "true");
-          } else {
-            saveError.remove();
-            saveError = undefined;
-            if (!serverInvalid && !date.vrDateField?.error.textContent) {
-              date.removeAttribute("aria-invalid");
-            }
-          }
-          date.setAttribute("aria-describedby", descriptions.join(" "));
+          return { instant: choice?.epochMicroseconds, repeated: choices.length === 2 };
         },
         refresh(savedChoice, restoring = false) {
           const next = currentKey();
@@ -1503,6 +1530,7 @@
           key = next;
           group?.remove();
           group = undefined;
+          occurrenceError = undefined;
           retained?.remove();
           retained = undefined;
           const choices = template && zone ? localOccurrences(zone.value, wall()) : [];
@@ -1539,25 +1567,43 @@
           control === date || control === date.vrDateField?.hidden || control.name === name);
       },
       clearSaveErrors() {
-        clocks.forEach((clock) => clock.setSaveError(""));
+        clocks.forEach((clock) => {
+          clock.setSaveError("");
+          clock.setOccurrenceError("");
+        });
       },
-      validateSave(fields) {
+      validateSave(fields, complete) {
         const times = Object.fromEntries(clocks.map((clock) => [clock.fieldName, clock.resolve(fields)]));
         const start = times.collection_started_at?.instant;
         const end = times.collected_at?.instant;
-        const reversed = root.hasAttribute("data-field-composite") &&
-          start !== undefined && end !== undefined && start > end;
+        const composite = root.hasAttribute("data-field-composite");
+        const reversed = composite && start !== undefined && end !== undefined && start > end;
         const now = BigInt(Date.now()) * 1000n;
         let firstInvalid;
         for (const clock of clocks) {
-          const { instant, skipped } = times[clock.fieldName];
-          const message = skipped ? "The clock change skipped this local time. Enter the actual collection time." :
+          const { instant, repeated, skipped } = times[clock.fieldName];
+          const value = fields[clock.fieldName];
+          const dateError = complete && clock.date.vrDateField?.error.textContent;
+          const occurrenceMessage = complete && repeated && instant === undefined ?
+            "Choose an occurrence for the time shown." : "";
+          const occurrence = clock.setOccurrenceError(occurrenceMessage);
+          let message = skipped ? "The clock change skipped this local time. Enter the actual collection time." :
             instant !== undefined && instant > now ?
             "This time cannot be in the future according to this device’s clock." :
             reversed && clock.fieldName === "collection_started_at" ? "Start must not be after the end time." : "";
+          if (complete && !message && !dateError) {
+            if (!value && (composite || clock.fieldName === "collected_at")) {
+              message = "Enter the collection date and time.";
+            } else if (value && !wallTime(value)) {
+              message = "Enter a valid local date and time.";
+            } else if (value && fields.time_zone && instant === undefined) {
+              message = occurrenceMessage ? (occurrence ? "" : occurrenceMessage) :
+                "This time could not be checked in the selected time zone.";
+            }
+          }
           clock.setSaveError(message);
-          if (message) {
-            firstInvalid ||= clock.date;
+          if (message || dateError || occurrenceMessage) {
+            firstInvalid ||= message || dateError ? clock.date : occurrence || clock.date;
           }
         }
         return firstInvalid;
@@ -1567,6 +1613,26 @@
           zone?.removeAttribute("name"); // Older saves used the server's implicit site zone.
         }
         clocks.forEach((clock) => clock.refresh(fields[clock.name], true));
+      },
+      readyFields() {
+        const fields = values(form);
+        // Marking ready accepts the displayed zone for an implicit-zone draft.
+        // Change neither the editable form nor the draft until this save succeeds.
+        if (zone && !zone.name && zone.value) {
+          fields.time_zone = zone.value;
+          for (const { name } of clocks) {
+            if (fields[name] && !fields[name].includes(" ")) {
+              fields[name] = zone.value + " " + fields[name];
+            }
+          }
+        }
+        return fields;
+      },
+      adoptReadyZone(fields) {
+        if (zone && !zone.name) {
+          zone.name = zoneFieldName;
+          clocks.forEach((clock) => clock.refresh(fields[clock.name], true));
+        }
       },
       submittedFields() {
         const fields = values(form);
@@ -1583,10 +1649,11 @@
     };
   }
 
-  function rowFor(entryKey, fields, attempted, identity, optionalFields, clockCheck) {
+  function rowFor(entryKey, fields, { attempted, readyToSend, identity, optionalFields, clockCheck }) {
     const [scope, submission_id, sample_id] = entryKey;
     return {
       scope, submission_id, sample_id, fields, attempted, identity, optionalFields, clockCheck,
+      ...(readyToSend ? { readyToSend } : {}),
       delivery_id: fields.delivery_id,
       expected_revision: fields.expected_revision,
       version: crypto.getRandomValues(new Uint32Array(4)).join("-"),
@@ -1807,6 +1874,20 @@
     const form = root.querySelector("form");
     const clocks = collectionClocks(root, form);
     const save = root.querySelector("[data-field-save]");
+    // Prepared forms may contain markup saved before this action was available.
+    const markReady = window.vrUi.button("Mark ready to send", "secondary");
+    markReady.dataset.fieldMarkReady = "";
+    markReady.hidden = true;
+    save.after(markReady);
+    const zone = form.elements.namedItem("time_zone");
+    const requiredDetails = Object.entries({
+      time_zone: "Choose a collection time zone.",
+      collector_name: "Enter the collector.",
+      collection_location: "Enter the collection location.",
+    }).flatMap(([name, required]) => {
+      const control = form.elements.namedItem(name);
+      return control ? [{ name, control, required, setSaveError: localSaveError(control) }] : [];
+    });
     const discard = root.querySelector("[data-field-discard]");
     const print = root.querySelector("[data-field-print]");
     const send = form.querySelector("button[type=submit]");
@@ -1852,7 +1933,8 @@
     let conflicting = false;
     let unavailable = false;
     let resubmitting = false;
-    let edited = false;
+    let edits = 0;
+    let savedEdits = 0;
     let message = "";
     let printMessage = "";
     let printBlocked = false;
@@ -1880,7 +1962,10 @@
       leaseExpired ||= serverNow + elapsed() >= offlineUntil;
       return leaseExpired;
     };
-    const markClean = () => form.dispatchEvent(new CustomEvent("vr:form-saved", { bubbles: true }));
+    const markClean = () => {
+      savedEdits = edits;
+      form.dispatchEvent(new CustomEvent("vr:form-saved", { bubbles: true }));
+    };
     const confirmationPending = () => current?.attempted || Boolean(dispatched);
     const position = collectionPosition(form, () => busy || revoked || unverified || conflicting ||
       clockRequest || preparedOnline === null || needsPlanCheck() || confirmationPending() ||
@@ -1940,6 +2025,8 @@
       const verifying = preparedOnline === null;
       const captureExpired = expired();
       const working = busy || Boolean(clockRequest) || position?.pending;
+      const pending = confirmationPending();
+      const savedReady = isReadyToSend(current) && !pending;
       const state = revoked ? "This browser registration was revoked. Contact the laboratory." :
         unverified ? "Sign in again with the account that opened this collection, then reopen the form." :
         conflicting ? "The saved collection changed in another tab. Reopen this form to review it." :
@@ -1951,13 +2038,20 @@
         unavailable ? STORAGE_UNAVAILABLE :
         captureExpired ? expiryMessage :
         verifying ? "Checking the prepared collection plan…" :
-        message || (offline ? (navigator.onLine ? "The connection is unavailable." : "You are offline.") +
+        message || (pending ? "Delivery is unconfirmed. Send the saved collection again with the same details." :
+          savedReady ? (edits === savedEdits ? READY_TO_SEND + ". Saved on this device." +
+            (offline ? " Reconnect to send it." : "") : "Changes have not been saved to this device.") :
+          offline ? (navigator.onLine ? "The connection is unavailable." : "You are offline.") +
           " Save this collection on this device and reconnect to send it." :
           current ? "This collection is saved on this device." : "");
-      text.textContent = state;
+      if (text.textContent !== state) {
+        text.textContent = state;
+      }
       notice.hidden = !state;
       save.hidden = !ready || !send && !localOnly;
-      save.disabled = working || verifying || revoked || unavailable || conflicting || Boolean(needsPlanCheck()) || captureExpired;
+      save.disabled = working || verifying || revoked || unverified || unavailable || conflicting || Boolean(needsPlanCheck()) || captureExpired;
+      markReady.hidden = save.hidden || requiredDetails.length < 3;
+      markReady.disabled = save.disabled || markReady.hidden || pending;
       discard.hidden = !current || revoked || localOnly;
       discard.disabled = working || offline || conflicting;
       print.hidden = !current || revoked || unverified;
@@ -1981,7 +2075,7 @@
       return result === "ok";
     }
 
-    async function saveRow(fields, attempted) {
+    async function saveRow(fields, attempted, readyToSend = false) {
       // FormData omits unchecked radios, even when the form displayed those choices.
       const optionalFields = OPTIONAL_PRINT_FIELDS.filter((name) => form.elements.namedItem(name));
       const sameRevision = fields.expected_revision === root.dataset.revision;
@@ -1991,8 +2085,9 @@
       if (!identity && sameRevision) {
         identity = current ? planIdentity : { ...planIdentity, classification: planClassification, plan };
       }
-      const next = current?.attempted === attempted && current.clockCheck === clockCheck &&
-        sameFields(current.fields, fields) ? current : rowFor(entryKey, fields, attempted, identity, optionalFields, clockCheck);
+      const next = current?.attempted === attempted && isReadyToSend(current) === readyToSend &&
+        current.clockCheck === clockCheck && sameFields(current.fields, fields) ? current :
+        rowFor(entryKey, fields, { attempted, readyToSend, identity, optionalFields, clockCheck });
       if (outcome(await replace(entryKey, current, next, offlineForm))) {
         current = next;
         return true;
@@ -2089,8 +2184,8 @@
       },
       dispatch() {
         dispatched = values(form);
-        updateClock();
-        position?.update();
+        message = "";
+        update();
       },
       confirm() {
         current = undefined;
@@ -2106,17 +2201,19 @@
 
     function clearSaveErrors() {
       clocks.clearSaveErrors();
-      if (message === REVIEW_COLLECTION_TIMES) {
+      requiredDetails.forEach(({ setSaveError }) => setSaveError(""));
+      if (message === REVIEW_COLLECTION_TIMES || message === REVIEW_COLLECTION_FIELDS) {
         message = "";
         update();
       }
     }
 
     function noteEdit(event) {
-      edited = true;
-      if (clocks.isTimeControl(event.target)) {
+      edits += 1;
+      if (clocks.isTimeControl(event.target) || message === REVIEW_COLLECTION_FIELDS) {
         clearSaveErrors();
       }
+      if (isReadyToSend(current)) update();
     }
 
     form.addEventListener("input", noteEdit);
@@ -2184,37 +2281,54 @@
       }
     });
 
-    save.addEventListener("click", async () => {
-      if (expired() || lostIdentity() || busy || clockRequest || position?.pending || revoked || unverified ||
-          preparedOnline === null || needsPlanCheck()) {
+    async function saveOnDevice(asReady) {
+      if (expired() || lostIdentity() || (asReady ? markReady.disabled : save.disabled)) {
         update();
         return;
       }
+      clearSaveErrors();
       commitDates(form);
       clocks.refresh();
-      const fields = values(form);
+      const readFields = asReady ? clocks.readyFields : () => values(form);
+      const fields = readFields();
       if (current?.attempted && !sameFields(current.fields, fields)) {
         message = "Confirmation is pending. Reopen this form to retry with the saved details.";
         update();
         return;
       }
-      const invalidTime = clocks.validateSave(fields);
-      if (invalidTime) {
-        message = REVIEW_COLLECTION_TIMES;
+      const invalidTime = clocks.validateSave(fields, asReady);
+      let invalidDetail;
+      if (asReady) {
+        for (const { name, control, required, setSaveError } of requiredDetails) {
+          const value = fields[name]?.trim();
+          const maxlength = control.maxLength;
+          const error = !value ? required : maxlength >= 0 && Array.from(value).length > maxlength ?
+            `Enter ${maxlength} characters or fewer.` : "";
+          setSaveError(error);
+          if (error) invalidDetail ||= control;
+        }
+      }
+      const invalid = invalidDetail === zone ? invalidDetail : invalidTime || invalidDetail;
+      if (invalid) {
+        message = asReady ? REVIEW_COLLECTION_FIELDS : REVIEW_COLLECTION_TIMES;
         update();
-        invalidTime.focus();
+        (invalid.tomselect?.focus_node || invalid).focus();
         return;
       }
+      const capturedEdits = edits;
       busy = true;
+      message = "";
       update();
       try {
         const attempted = Boolean(current?.attempted || dispatched && sameFields(dispatched, fields));
-        if (await saveRow(fields, attempted)) {
-          const unchanged = sameFields(fields, values(form));
+        if (await saveRow(fields, attempted, asReady)) {
+          const unchanged = capturedEdits === edits && sameFields(fields, readFields());
           if (unchanged) {
+            if (asReady) clocks.adoptReadyZone(fields);
             markClean();
           }
-          message = unchanged ? "Collection saved on this device." :
+          printMessage = "";
+          message = asReady ? "" : unchanged ? "Collection saved on this device." :
             "Collection saved on this device. You have newer changes in the form.";
         }
       } catch (error) {
@@ -2223,7 +2337,10 @@
         busy = false;
         update();
       }
-    });
+    }
+
+    save.addEventListener("click", () => saveOnDevice(false));
+    markReady.addEventListener("click", () => saveOnDevice(true));
 
     print.addEventListener("click", async () => {
       if (print.hidden || print.disabled || lostIdentity()) {
@@ -2380,7 +2497,7 @@
           if (!conflicting && saved.attempted) {
             await saveRow(saved.fields, false);
           }
-        } else if (edited) {
+        } else if (edits) {
           conflicting = true;
         } else {
           restore(form, saved.fields);
@@ -2391,7 +2508,7 @@
             // An unreadable local clock check does not prevent restoring the observations.
           }
           markClean();
-          message = "Saved collection restored from this device.";
+          if (!isReadyToSend(saved) && !saved.attempted) message = "Saved collection restored from this device.";
         }
       }
     }).catch(() => { unavailable = true; }).finally(() => {
@@ -2413,8 +2530,17 @@
     const positionTemplate = root.querySelector("[data-field-recovery-position]");
     let checking = false;
     let printing = false;
+    let readinessRefreshPending = false;
     let denied;
+    const discarding = new Set();
     root.hidden = false;
+
+    function refreshReadiness() {
+      if (readinessRefreshPending && !checking && !printing) {
+        readinessRefreshPending = false;
+        refresh();
+      }
+    }
 
     function showDenial(state) {
       denied = state;
@@ -2494,6 +2620,7 @@
         } else {
           restoreFocus();
         }
+        refreshReadiness();
       }
     }
 
@@ -2548,6 +2675,10 @@
         description.append(" — " + STALE);
       } else if (state === "blocked") {
         description.append(" — This saved collection cannot be sent. Check the submission or contact the laboratory.");
+      } else if (state === "open" && remote.owned === true && isReadyToSend(entry)) {
+        const readyLabel = document.createElement("span");
+        readyLabel.textContent = READY_TO_SEND;
+        description.append(" — ", readyLabel);
       }
       const discard = window.vrUi.button("Discard saved collection", "destructive", true);
       discard.setAttribute("aria-label", "Discard saved collection for " + label);
@@ -2556,6 +2687,7 @@
           return;
         }
         discard.disabled = true;
+        discarding.add(entry.version);
         try {
           const registration = await checkRegistration(root, csrf, []);
           if (registration === REVOKED || registration === UNVERIFIED || denied) {
@@ -2573,6 +2705,8 @@
         } catch (error) {
           status.textContent = RECONNECT + " The saved collection was kept.";
           discard.disabled = false;
+        } finally {
+          discarding.delete(entry.version);
         }
       });
       item.append(description);
@@ -2657,7 +2791,7 @@
             }
           }
         }
-        if (denied || !navigator.onLine) {
+        if (denied || !navigator.onLine || readinessRefreshPending) {
           return;
         }
         for (const { entry, remote } of visible) {
@@ -2682,12 +2816,20 @@
             focusStatus();
           }
         }
+        refreshReadiness();
       }
     }
 
     document.addEventListener("vr:field-access-denied", (event) => {
       if (event.detail.scope === scope && root.isConnected) {
         showDenial(event.detail.state);
+      }
+    });
+    document.addEventListener("vr:field-drafts-changed", (event) => {
+      const change = event.detail;
+      if (change?.scope === scope && change.readinessChanged && !discarding.has(change.removedVersion) && root.isConnected) {
+        readinessRefreshPending = true;
+        refreshReadiness();
       }
     });
     root.addEventListener("vr:field-refresh", refresh);

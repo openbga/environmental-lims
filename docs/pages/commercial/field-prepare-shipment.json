@@ -14,7 +14,7 @@
     {"title": "Collect a prepared sample in the field", "steps": [
       "Select a sample under [[Uncollected samples]]. For a bottle label, select [[Scan with camera]] or enter its full code in [[Planned bottle code]] and choose [[Open prepared sample]].",
       "Check the printed draft revision and the container description against the collection plan.",
-      "Enter the observations and choose [[Save on this device]]. Wait for confirmation before closing the form. You can reopen another ready sample from this page."
+      "Choose [[Save on this device]] to keep unfinished observations or [[Mark ready to send]] for a complete collection. Wait for confirmation before closing the form."
     ]},
     {"title": "Reopen a declaration or sample after closing the preparation tab", "steps": [
       "Without signal, open the Field work icon or the Field device address ending in /field/ using the same browser profile.",
@@ -66,7 +66,7 @@
       {"label": "Expired or revoked registration", "description": "If the offline period has expired, reconnect, sign in again and prepare the shipment again. To recover observations already saved, open Saved collections online with the same account and registration. If staff revoked this registration, contact the laboratory. The browser clears its prepared declarations, forms and saved observations when it learns the registration was revoked."}
     ]},
     {"title": "Saved collections", "items": [
-      {"label": "Saved collections / View saved details", "description": "This panel covers entries saved under this browser registration, including other shipments. Reconnect to check whether the laboratory received an entry. Open available entries to finish or send them. Saved details include the coordinates, accuracy and reading time when the sampler captured a device position. If a plan changed, compare the saved details with the current record."},
+      {"label": "Saved collections / View saved details", "description": "This panel covers entries saved under this browser registration, including other shipments. Reconnect to check whether the laboratory received an entry. Ready to send identifies a collection marked complete on this device. Open the entry to send it. Saved details include the coordinates, accuracy and reading time when the sampler captured a device position. If a plan changed, compare the saved details with the current record."},
       {"label": "Print saved collection", "description": "While connected, print the saved observations, including any device position, the original plan and handover page when the shipment still belongs to your client and delivery remains unconfirmed. The printout preserves the local copy."},
       {"label": "Discard saved collection / Keep saved collection / Discard", "description": "While connected, review the sample identity before confirming Discard to remove the local entry. Keep saved collection cancels. Discarding a local copy leaves previously delivered collection records in the laboratory."}
     ]}

@@ -719,8 +719,11 @@ reconnects and checks with the laboratory. Reading or editing a local copy requi
 the original offline period to remain open. A page that could only prepare a form for the
 current tab says so before departure. The browser must retain the sign-in and site data
 until the sampler returns. Signing out or switching accounts closes access to those plans.
-After reconnecting, the sampler opens the current online form to check and send each saved
-collection. Expiry leaves saved observations available for authenticated recovery.
+As of 2026-12-08, a sampler can mark a complete local collection ready to send. The form
+checks the collector, location and site time, including the start time for a composite and
+the chosen UTC offset at a repeated time. Saving an entry as a draft clears its ready mark.
+On reconnecting, the sampler can find marked entries in Saved collections and open the current
+online form to send each one. Expiry leaves saved observations available for authenticated recovery.
 A registered sampler who opens Prepare shipment while connected can keep the tab open
 and consult the full draft after losing signal. Shipment instructions, collected samples
 and samples still missing tests appear together at the revision and load time shown.

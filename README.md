@@ -122,7 +122,9 @@ records; it does not certify compliance or accreditation.
   On the shipment page, typing or scanning a bottle’s full code opens its prepared sample,
   even after the browser loses its connection.
   At the site they can open a prepared sample without a connection, check
-  the plan and save unfinished observations on the browser. They can also save if the
+  the plan and save unfinished observations on the browser. Once the collection details are
+  complete, they can select **Mark ready to send**. After reconnecting, they can find the marked
+  entry in **Saved collections** and choose **Send saved collection**. They can also save if the
   connection drops while a collection form is already open. If the site clock showed a time
   twice, samplers can choose the observed UTC offset while offline and print it with the
   saved observations. Before saving, the browser checks each site time it can resolve against its
