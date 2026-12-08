@@ -5,6 +5,7 @@ import re
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode
+from uuid import uuid4
 
 import pytest
 from conftest import Lab
@@ -520,6 +521,248 @@ def _store_saved_row(page: Page, row):
         })""",
         arg=row,
     )
+
+
+def _open_saved_ready_collection(page: Page, demo: Lab, sample: SubmissionSample):
+    open_planned_samples(page, demo)
+    dialog = open_collection(page, sample)
+    pick(field(dialog, "Collection time zone"), "America/Phoenix")
+    field(dialog, "Collected at").fill("2025-01-15T08:45")
+    field(dialog, "Collection location").fill("Synthetic saved collection location")
+    dialog.get_by_role("button", name="Mark ready to send", exact=True).click()
+    expect(dialog.get_by_text("Ready to send. Saved on this device.", exact=False)).to_be_visible()
+    page.goto(reverse("field:device"))
+    saved = page.get_by_role("region", name="Saved collections")
+    send = saved.get_by_role("button", name=f"Send collection for {sample.client_sample_id}")
+    expect(send).to_be_enabled()
+    return saved, send
+
+
+@pytest.mark.parametrize("acknowledgment", ["lost", "wrong identifier"])
+def test_direct_send_recovers_only_from_matching_laboratory_confirmation(
+    page: Page,
+    playwright: Playwright,
+    demo: Lab,
+    planned_sample: SubmissionSample,
+    acknowledgment: str,
+):
+    sample = planned_sample
+    submission = sample.submission
+    revision = submission.revision
+    collect_url = reverse("field:collect-sample", args=[submission.pk, sample.pk])
+    status_url = reverse("field:collection-status")
+    saved, send = _open_saved_ready_collection(page, demo, sample)
+    [before] = _saved_rows(page)
+    delivery_id = before["delivery_id"]
+
+    posts = []
+    page.context.on(
+        "request",
+        lambda request: (
+            posts.append(request)
+            if request.method == "POST" and request.url.endswith(collect_url)
+            else None
+        ),
+    )
+
+    # Keep reconciliation unavailable until the user opens Field device again.
+    def hold_confirmation(route: Route):
+        if any("fields" in entry for entry in route.request.post_data_json["entries"]):
+            route.fulfill(status=503)
+        else:
+            route.continue_()
+
+    page.route(f"**{status_url}", hold_confirmation)
+    context = page.context
+    server = playwright.request.new_context(storage_state=context.storage_state())
+
+    def interrupt_acknowledgment(route: Route):
+        response = server.fetch(route.request, max_redirects=0)
+        assert response.status == 204
+        assert response.headers["x-field-collection-recorded"] == delivery_id
+        if acknowledgment == "lost":
+            route.abort()
+        else:
+            route.fulfill(status=204, headers={"x-field-collection-recorded": str(uuid4())})
+
+    try:
+        page.route(f"**{collect_url}", interrupt_acknowledgment, times=1)
+        send.click()
+        expect(saved).to_contain_text("Delivery is unconfirmed.")
+    finally:
+        server.dispose()
+    [pending] = _saved_rows(page)
+    assert pending["fields"] == before["fields"]
+    assert len(posts) == 1
+    page.close()
+
+    reopened = context.new_page()
+    with reopened.expect_response(
+        lambda response: (
+            response.url.endswith(status_url)
+            and any("fields" in entry for entry in response.request.post_data_json["entries"])
+        )
+    ) as checked:
+        reopened.goto(reverse("field:device"))
+    [entry] = checked.value.request.post_data_json["entries"]
+    assert entry["fields"] == before["fields"]
+    [confirmed] = checked.value.json()["entries"]
+    assert confirmed["delivery_id"] == delivery_id
+    assert confirmed["state"] == "recorded"
+    expect(reopened.get_by_role("region", name="Saved collections")).to_contain_text(
+        "The laboratory confirmed a collection. The confirmed copy was removed from this device."
+    )
+    wait_for_local_collection_count(reopened, 0)
+    assert len(posts) == 1
+    submission.refresh_from_db()
+    assert submission.revision == revision + 1
+    delivery = FieldCollectionDelivery.objects.get()
+    assert str(delivery.delivery_id) == delivery_id
+    assert delivery.event == AuditEvent.objects.get(
+        action="submission.sample_collected", object_id=str(submission.pk)
+    )
+
+
+def test_direct_send_retries_an_unreceived_collection_only_when_requested(
+    page: Page, demo: Lab, planned_sample: SubmissionSample
+):
+    sample = planned_sample
+    collect_url = reverse("field:collect-sample", args=[sample.submission_id, sample.pk])
+    status_url = reverse("field:collection-status")
+    saved, send = _open_saved_ready_collection(page, demo, sample)
+    [before] = _saved_rows(page)
+
+    page.route(f"**{collect_url}", lambda route: route.abort(), times=1)
+    with page.expect_request(
+        lambda request: request.method == "POST" and request.url.endswith(collect_url)
+    ) as interrupted:
+        send.click()
+    expect(saved).to_contain_text("Delivery is unconfirmed.")
+    wait_for_local_collection_count(page, 1)
+    assert not FieldCollectionDelivery.objects.exists()
+
+    with page.expect_response(lambda response: response.url.endswith(status_url)) as reopened:
+        page.reload()
+    [entry] = reopened.value.request.post_data_json["entries"]
+    assert set(entry) == {"submission_id", "sample_id", "expected_revision", "delivery_id"}
+    assert entry["delivery_id"] == before["delivery_id"]
+    retry = saved.get_by_role("button", name=f"Retry send collection for {sample.client_sample_id}")
+    expect(retry).to_be_enabled()
+    assert not FieldCollectionDelivery.objects.exists()
+
+    with page.expect_response(lambda response: response.url.endswith(collect_url)) as sent:
+        retry.click()
+    assert sent.value.status == 204
+    assert sent.value.headers["x-field-collection-recorded"] == before["delivery_id"]
+    payload = parse_qs(sent.value.request.post_data, keep_blank_values=True)
+    original_payload = parse_qs(interrupted.value.post_data, keep_blank_values=True)
+    for name in before["fields"]:
+        assert payload[name] == original_payload[name]
+    expect(page.get_by_text("Collection recorded.", exact=True)).to_be_visible()
+    wait_for_local_collection_count(page, 0)
+    assert str(FieldCollectionDelivery.objects.get().delivery_id) == before["delivery_id"]
+
+
+@pytest.mark.parametrize("change", ["local draft", "shipment revision", "removed sample"])
+def test_direct_send_refuses_a_copy_that_changes_after_the_list_check(
+    page: Page, demo: Lab, planned_sample: SubmissionSample, change: str
+):
+    sample = planned_sample
+    submission = sample.submission
+    status_url = reverse("field:collection-status")
+    collect_url = reverse("field:collect-sample", args=[submission.pk, sample.pk])
+    saved, send = _open_saved_ready_collection(page, demo, sample)
+    [expected] = _saved_rows(page)
+    posts = []
+    page.on(
+        "request",
+        lambda request: (
+            posts.append(request)
+            if request.method == "POST" and request.url.endswith(collect_url)
+            else None
+        ),
+    )
+
+    def change_before_preflight_reply(route: Route):
+        if change == "local draft":
+            expected["fields"]["collection_location"] = "Synthetic correction in another tab"
+            expected["version"] = str(uuid4())
+            expected["readyToSend"] = False
+            _store_saved_row(page, expected)
+        elif change == "shipment revision":
+            submissions.update_submission(
+                actor=submission.created_by,
+                submission_id=submission.pk,
+                expected_revision=submission.revision,
+                project=submission.project,
+                quote=submission.quote,
+                special_instructions="Use the newly marked access point.",
+            )
+        else:
+            submissions.delete_sample(
+                actor=submission.created_by,
+                submission_id=submission.pk,
+                expected_revision=submission.revision,
+                sample_id=sample.pk,
+            )
+        route.continue_()
+
+    page.route(f"**{status_url}", change_before_preflight_reply, times=1)
+    with page.expect_response(lambda response: response.url.endswith(status_url)) as checked:
+        send.click()
+    [result] = checked.value.json()["entries"]
+    assert (
+        result["state"]
+        == {"local draft": "open", "shipment revision": "stale", "removed sample": "blocked"}[
+            change
+        ]
+    )
+    if change == "shipment revision":
+        expect(saved).to_contain_text("The draft changed after this collection was saved.")
+    elif change == "removed sample":
+        expect(saved).to_contain_text("This saved collection cannot be sent.")
+    expect(send).to_have_count(0)
+    assert _saved_rows(page) == [expected]
+    assert posts == []
+    assert not FieldCollectionDelivery.objects.exists()
+
+
+def test_direct_send_preserves_observations_when_the_server_refuses_the_post(
+    page: Page, demo: Lab, planned_sample: SubmissionSample
+):
+    sample = planned_sample
+    submission = sample.submission
+    collect_url = reverse("field:collect-sample", args=[submission.pk, sample.pk])
+    saved, send = _open_saved_ready_collection(page, demo, sample)
+    [before] = _saved_rows(page)
+
+    def revise_after_preflight(route: Route):
+        submissions.update_submission(
+            actor=submission.created_by,
+            submission_id=submission.pk,
+            expected_revision=submission.revision,
+            project=submission.project,
+            quote=submission.quote,
+            special_instructions="Use the newly marked access point.",
+        )
+        route.continue_()
+
+    page.route(f"**{collect_url}", revise_after_preflight, times=1)
+    with page.expect_response(lambda response: response.url.endswith(collect_url)) as rejected:
+        send.click()
+    assert rejected.value.status == 422
+    expect(saved).to_contain_text("The draft changed after this collection was saved.")
+    expect(send).to_have_count(0)
+    [after] = _saved_rows(page)
+    assert after["fields"] == before["fields"]
+    assert after["delivery_id"] == before["delivery_id"]
+    saved.get_by_role("link", name=sample.client_sample_id, exact=True).click()
+    dialog = page.get_by_role("dialog", name="Record collection")
+    expect(field(dialog, "Collection location")).to_have_value(
+        before["fields"]["collection_location"]
+    )
+    expect(dialog.get_by_role("button", name="Send saved collection")).to_be_disabled()
+    assert not FieldCollectionDelivery.objects.exists()
 
 
 def test_recover_when_the_server_disagrees_with_a_saved_occurrence(

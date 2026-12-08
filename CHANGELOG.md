@@ -68,6 +68,10 @@ The same list is shown in the application under What's new.
 
   Open Field work offline and look beside each prepared sample for “Saved on this device · Delivery unconfirmed”. Reconnect and open Saved collections to check delivery with the laboratory.
 
+- **Added:** Send a marked sample directly from Saved collections (2026-12-08, Field device)
+
+  After reconnecting, choose “Send collection” beside a sample marked “Ready to send” on Field device, Planned samples or Prepare shipment. The browser keeps the saved observations until the laboratory confirms that sample’s delivery.
+
 - **Changed:** Check carrier handovers when receiving an expected sample (2026-12-07, Submissions)
 
   Intake staff can compare a sample’s dispatched bottle codes, carriers and tracking numbers with the handover paperwork. When every declared bottle went to one carrier, the receipt form fills in Relinquished by so staff can confirm or edit the name.

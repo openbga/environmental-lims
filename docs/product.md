@@ -722,8 +722,10 @@ until the sampler returns. Signing out or switching accounts closes access to th
 As of 2026-12-08, a sampler can mark a complete local collection ready to send. The form
 checks the collector, location and site time, including the start time for a composite and
 the chosen UTC offset at a repeated time. Saving an entry as a draft clears its ready mark.
-On reconnecting, the sampler can find marked entries in Saved collections and open the current
-online form to send each one. Expiry leaves saved observations available for authenticated recovery.
+After reconnecting, the sampler can send a marked sample directly from Saved collections on
+Field device, Planned samples or Prepare shipment. The action sends the selected saved copy
+after checking its registration and draft revision. If confirmation is lost, the sampler can
+check the entry again. Confirming one sample leaves the other saved collections available. Expiry leaves saved observations available for authenticated recovery.
 A registered sampler who opens Prepare shipment while connected can keep the tab open
 and consult the full draft after losing signal. Shipment instructions, collected samples
 and samples still missing tests appear together at the revision and load time shown.

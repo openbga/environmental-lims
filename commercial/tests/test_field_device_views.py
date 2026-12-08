@@ -753,17 +753,30 @@ def test_status_confirms_only_exact_receipts_after_collection_leaves_planned_lis
     sample.delete()
     mismatch = {**saved, "fields": {**saved["fields"], "collection_location": "Different site"}}
     wrong_sample = {**saved, "sample_id": saved["sample_id"] + 1}
+    other_submission = _submission(lab["a"], "SUB-002", "COC-002")
+    wrong_submission = {**metadata, "submission_id": other_submission.pk}
     wrong_revision = {**saved, "expected_revision": submission.revision}
-    checks = _check_saved(client, scope, metadata, saved, mismatch, wrong_sample, wrong_revision)
-    assert [result["state"] for result in checks.json()["entries"]] == [
+    checks = _check_saved(
+        client, scope, metadata, saved, mismatch, wrong_sample, wrong_submission, wrong_revision
+    ).json()["entries"]
+    assert [result["state"] for result in checks] == [
         "blocked",
         "recorded",
         "blocked",
         "blocked",
         "blocked",
+        "blocked",
     ]
-    assert all(result["owned"] for result in checks.json()["entries"])
-    assert not any(result["can_print_saved"] for result in checks.json()["entries"])
+    assert all(result["owned"] for result in checks)
+    assert not any(result["can_print_saved"] for result in checks)
+    assert [result.get("has_receipt") for result in checks] == [True, True, True, None, None, True]
+
+    foreign_client = Client()
+    _register_browser(foreign_client, lab["b"]["user"])
+    foreign_scope = foreign_client.get(reverse("field:device")).context["field_scope"]
+    [foreign] = _check_saved(foreign_client, foreign_scope, metadata).json()["entries"]
+    assert foreign["owned"] is False and "has_receipt" not in foreign
+
     assert not AuditEvent.objects.filter(action=field_devices.COLLECTION_DELIVERY_CONFLICT).exists()
     assert (
         client.post(path, saved["fields"], headers=headers)[RECORDED_HEADER] == saved["delivery_id"]
@@ -779,7 +792,7 @@ def test_status_confirms_only_exact_receipts_after_collection_leaves_planned_lis
     result = _check_saved(client, scope, saved).json()["entries"][0]
     assert result["state"] == "blocked" and result["owned"] is False
     assert result["can_print_saved"] is False
-    assert "label" not in result and "url" not in result
+    assert not {"has_receipt", "label", "url"}.intersection(result)
 
 
 def test_collection_delivery_keeps_the_original_clock_and_server_receipt(client, lab, monkeypatch):

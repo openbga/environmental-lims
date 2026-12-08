@@ -78,11 +78,7 @@ def parse_status_request(body):
 
 
 def _receipt_matches(receipt, submission, sample_id, expected_revision, fields):
-    if (
-        fields is None
-        or receipt.event.object_id != str(submission.pk)
-        or receipt.event.after["sample_id"] != sample_id
-    ):
+    if fields is None:
         return False
     form = FieldSampleCollectionForm(
         {**fields, "expected_revision": expected_revision, "delivery_id": receipt.delivery_id},
@@ -120,6 +116,14 @@ def _entry_status(entry, submission, sample, receipt, compatible_plans):
     if sample is not None:
         result["label"] = sample.client_sample_id
     if receipt is not None:
+        if (
+            receipt.event.object_id != str(submission_id)
+            or receipt.event.after["sample_id"] != sample_id
+        ):
+            return result
+        # The same registration has a receipt for this owned target. A browser
+        # can check its observations separately for an exact acknowledgement.
+        result["has_receipt"] = True
         if _receipt_matches(
             receipt, submission, sample_id, entry["expected_revision"], entry["fields"]
         ):

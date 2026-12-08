@@ -533,6 +533,11 @@ def _delivery_clock(post, received_at):
 def collect_sample(request, submission_id, sample_id):
     received_at = now() if request.method == "POST" else None
     scope_header = request.headers.get(SCOPE_HEADER)
+    saved_send = (
+        received_at is not None
+        and scope_header is not None
+        and request.headers.get("X-Field-Collection-Send") == "1"
+    )
     if not request.user.is_authenticated:
         if scope_header is not None:
             return HttpResponse(status=401, headers={STATE_HEADER: "sign-in-required"})
@@ -549,7 +554,7 @@ def collect_sample(request, submission_id, sample_id):
                 if error in {"registration-revoked", "registration-required"}:
                     return _registration_required(request)
                 raise PermissionDenied("Open a new collection form for this browser registration.")
-        if request.method == "POST" and not request.POST.get("delivery_id"):
+        if request.method == "POST" and not request.POST.get("delivery_id", "").strip():
             return HttpResponseBadRequest("A valid delivery identifier is required.")
     elif device is None or device.revoked_at is not None:
         return _registration_required(request)
@@ -564,6 +569,8 @@ def collect_sample(request, submission_id, sample_id):
     if sample is None and not same_target:
         raise Http404
     if previous_event is None and not field_devices.collection_is_eligible(sample):
+        if saved_send:
+            return HttpResponse(status=409, headers={STATE_HEADER: "collection-blocked"})
         messages.error(
             request, "This sample is no longer awaiting collection on a draft submission."
         )
@@ -611,6 +618,11 @@ def collect_sample(request, submission_id, sample_id):
         except ValidationError as exc:
             apply_errors(form, exc)
         else:
+            delivery_id = form.cleaned_data.get("delivery_id")
+            if saved_send:
+                if outcome == "conflict":
+                    return HttpResponse(status=409, headers={STATE_HEADER: "delivery-conflict"})
+                return HttpResponse(status=204, headers={RECORDED_HEADER: str(delivery_id)})
             response = redirect("field:planned-samples")
             if outcome == "conflict":
                 messages.error(
@@ -619,7 +631,7 @@ def collect_sample(request, submission_id, sample_id):
                     "The laboratory has kept both entries for review.",
                 )
             else:
-                if (delivery_id := form.cleaned_data.get("delivery_id")) is not None:
+                if delivery_id is not None:
                     response[RECORDED_HEADER] = str(delivery_id)
                 messages.success(
                     request,
@@ -628,6 +640,8 @@ def collect_sample(request, submission_id, sample_id):
                     else "Collection recorded.",
                 )
             return response
+    if saved_send:
+        return HttpResponse(status=422, headers={STATE_HEADER: "collection-invalid"})
     if sample is None:
         messages.error(
             request, "This sample was removed from the shipment. Check the original submission."

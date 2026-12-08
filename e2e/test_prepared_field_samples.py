@@ -1,5 +1,6 @@
 """Prepare individual samples or a draft shipment and open their plans while disconnected."""
 
+import json
 import re
 from datetime import UTC, date, datetime, timedelta
 from urllib.parse import parse_qs
@@ -9,9 +10,11 @@ import pytest
 from conftest import Lab
 from django.core.management import call_command
 from django.urls import reverse
+from django.utils import timezone
 from helpers import field, make_user, pick, sign_in, sign_out
 from playwright.sync_api import Error, Page, expect
 from test_field_collection import (
+    assert_request_clock,
     open_planned_samples,
     save_collection_on_device,
     wait_for_local_collection_count,
@@ -390,6 +393,158 @@ def test_mark_prepared_collection_ready_then_send_explicitly(
     assert sample.collected_at == datetime(2025, 1, 15, 16, 45, tzinfo=UTC)
     assert submission.revision == revision + 1
     assert FieldCollectionDelivery.objects.filter(delivery_id=delivery_id).exists()
+
+
+@pytest.mark.parametrize(
+    "surface", ["field:device", "field:planned-samples", "field:prepare-shipment"]
+)
+def test_send_only_the_selected_ready_collection_from_saved_collections(
+    page: Page, demo: Lab, planned_samples, surface: str
+):
+    sample, ready_sibling, unfinished, _ = planned_samples
+    submission = sample.submission
+    submission.refresh_from_db()
+    revision = submission.revision
+    sample.collection_type = "composite"
+    sample.save(update_fields=["collection_type"])
+    collect_url = reverse("field:collect-sample", args=[submission.pk, sample.pk])
+    status_url = reverse("field:collection-status")
+    page.context.grant_permissions(["geolocation"])
+    page.context.set_geolocation({"latitude": 35.125, "longitude": -91.25, "accuracy": 6.25})
+    open_planned_samples(page, demo)
+
+    dialog = page.get_by_role("dialog", name="Record collection")
+    for sibling in (ready_sibling, unfinished):
+        open_sample(page, sibling)
+        if sibling == ready_sibling:
+            field(dialog, "Collected at").fill("2025-01-15T08:45")
+            dialog.get_by_role("button", name=MARK_READY, exact=True).click()
+            expect(dialog.get_by_text(READY_COLLECTION_STATUS, exact=False)).to_be_visible()
+        else:
+            field(dialog, "Collection location").fill("Synthetic unfinished observation")
+            save_collection_on_device(dialog)
+        dialog.get_by_role("button", name="Close form", exact=True).click()
+
+    open_sample(page, sample)
+    with page.expect_response(
+        lambda response: (
+            response.url.endswith(status_url)
+            and response.request.post_data_json.get("clock_check") is True
+        )
+    ) as checked:
+        dialog.get_by_role("button", name="Check device clock", exact=True).click()
+    clock_check = checked.value.json()
+    expect(dialog.locator("[data-field-collection-clock-reading]")).to_be_visible()
+    dialog.get_by_role("button", name="Capture device position", exact=True).click()
+    expect(dialog.locator("[data-field-position-reading]")).to_be_visible()
+    position = json.loads(dialog.locator('input[name="device_position"]').input_value())
+    pick(field(dialog, "Collection time zone"), "America/Los_Angeles")
+    field(dialog, "Collection started at").fill("2024-11-03T01:15")
+    field(dialog, "Collected at").fill("2024-11-03T01:45")
+    field(dialog, "Collector").fill("Example field sampler")
+    field(dialog, "Collection location").fill("Synthetic composite location")
+    dialog.get_by_role("group", name="Collection start occurrence").get_by_role(
+        "radio", name=re.compile(r"First occurrence .*UTC-07:00")
+    ).check()
+    dialog.get_by_role("group", name="Collected time occurrence").get_by_role(
+        "radio", name=re.compile(r"Second occurrence .*UTC-08:00")
+    ).check()
+    dialog.get_by_role("button", name=MARK_READY, exact=True).click()
+    expect(dialog.get_by_text(READY_COLLECTION_STATUS, exact=False)).to_be_visible()
+    delivery_id = dialog.locator('input[name="delivery_id"]').input_value()
+    site_times = {
+        name: dialog.locator(f'[name="{name}"]').input_value()
+        for name in ("collection_started_at", "collected_at")
+    }
+    wait_for_local_collection_count(page, 3)
+
+    surface_url = reverse(
+        surface, args=[submission.pk] if surface == "field:prepare-shipment" else []
+    )
+    page.goto(surface_url)
+    sample_table_name = {
+        "field:planned-samples": "Planned samples",
+        "field:prepare-shipment": "Uncollected samples",
+    }.get(surface)
+    if sample_table_name:
+        table = page.get_by_role("table", name=sample_table_name)
+        sample_link = table.get_by_role("link", name=sample.client_sample_id, exact=True)
+        expect(sample_link).to_be_visible()
+    saved = page.get_by_role("region", name="Saved collections")
+    send = saved.get_by_role("button", name=f"Send collection for {sample.client_sample_id}")
+    sibling_send = saved.get_by_role(
+        "button", name=f"Send collection for {ready_sibling.client_sample_id}"
+    )
+    expect(send).to_be_enabled()
+    expect(sibling_send).to_be_enabled()
+    expect(saved.get_by_role("link", name=unfinished.client_sample_id, exact=True)).to_be_visible()
+    expect(saved.get_by_role("button", name="Send collection", exact=False)).to_have_count(2)
+    assert not FieldCollectionDelivery.objects.exists()
+
+    dispatch = timezone.now().replace(microsecond=321000)
+    page.clock.set_fixed_time(dispatch)
+    posts = []
+    page.on("request", lambda request: posts.append(request) if request.method == "POST" else None)
+    with page.expect_response(lambda response: response.url.endswith(collect_url)) as sent:
+        send.press("Enter")
+    response = sent.value
+    assert response.status == 204
+    assert response.headers["x-field-collection-recorded"] == delivery_id
+    preflight = next(request for request in posts if request.url.endswith(status_url))
+    assert preflight.post_data_json == {
+        "entries": [
+            {
+                "submission_id": str(submission.pk),
+                "sample_id": str(sample.pk),
+                "expected_revision": str(revision),
+                "delivery_id": delivery_id,
+            }
+        ]
+    }
+    assert (
+        response.request.headers["x-field-collection-scope"]
+        == preflight.headers["x-field-collection-scope"]
+    )
+    payload = parse_qs(response.request.post_data)
+    assert_request_clock(payload, dispatch)
+    assert json.loads(payload["collection_clock_check"][0])["token"] == clock_check["clock_token"]
+    assert json.loads(payload["device_position"][0]) == position
+    for name, value in {
+        **site_times,
+        "delivery_id": delivery_id,
+        "expected_revision": str(revision),
+        "time_zone": "America/Los_Angeles",
+        "collector_name": "Example field sampler",
+        "collection_location": "Synthetic composite location",
+    }.items():
+        assert payload[name] == [value]
+
+    expect(page.get_by_text("Collection recorded.", exact=True)).to_be_visible()
+    expect(page).to_have_url(re.compile(f"{re.escape(surface_url)}$"))
+    expect(dialog).to_be_hidden()
+    if sample_table_name:
+        expect(sample_link).to_have_count(0)
+        expect(table.get_by_role("link", name=ready_sibling.client_sample_id)).to_be_visible()
+    expect(send).to_have_count(0)
+    expect(sibling_send).to_be_enabled()
+    expect(saved.get_by_role("link", name=unfinished.client_sample_id, exact=True)).to_be_visible()
+    wait_for_local_collection_count(page, 2)
+    assert [request.url for request in posts if not request.url.endswith(status_url)] == [
+        response.url
+    ]
+    submission.refresh_from_db()
+    assert submission.status == Submission.Status.DRAFT
+    assert submission.revision == revision + 1
+    sample.refresh_from_db()
+    assert sample.collection_started_at == datetime(2024, 11, 3, 8, 15, tzinfo=UTC)
+    assert sample.collected_at == datetime(2024, 11, 3, 9, 45, tzinfo=UTC)
+    for sibling in (ready_sibling, unfinished):
+        sibling.refresh_from_db()
+        assert sibling.collected_at is None
+    delivery = FieldCollectionDelivery.objects.get()
+    assert str(delivery.delivery_id) == delivery_id
+    assert delivery.event.after["device_position"] == position
+    assert delivery.event.after["collection_clock_check"]["server_now"] == clock_check["server_now"]
 
 
 def test_mark_prepared_composite_ready_validates_incomplete_observations(
