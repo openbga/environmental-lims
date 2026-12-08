@@ -233,8 +233,8 @@
       ],
       "items": [
         {
-          "label": "Handed over / Relinquished by / Field device",
-          "description": "Identifies when the laboratory server recorded the handover, the account that recorded it and the registered browser used."
+          "label": "Handed over / Handed over (device clock) / Recorded by laboratory / Relinquished by / Field device",
+          "description": "A dispatch recorded online shows the laboratory’s time under Handed over. A handover first saved on the device shows the device’s local time and UTC offset at handover, then the time the laboratory first recorded it. Relinquished by and Field device identify the sampler and their registered browser."
         },
         {
           "label": "Carrier / Tracking number / Bottle condition / Observed seal numbers",

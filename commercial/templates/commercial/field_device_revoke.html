@@ -2,7 +2,7 @@
 {% load ui %}
 {% block breadcrumbs %}{% url 'commercial:field-device-list' as list_url %}{% url 'commercial:field-device-detail' device.pk as record_url %}{% breadcrumbs section="Field devices" section_url=list_url record=device.name record_url=record_url current="Revoke device" %}{% endblock %}
 {% block content %}
-{% notice tone="warning" label="Permanent revocation" %}Revoke {{ device.name }}, registered by {{ device.owner.username }} for {{ device.client.name }}. When this browser checks its registration again, it will delete this sampler’s locally saved collections. The registration and reason stay on record.{% endnotice %}
+{% notice tone="warning" label="Permanent revocation" %}Revoke {{ device.name }}, registered by {{ device.owner.username }} for {{ device.client.name }}. When this browser checks its registration again, it will delete this sampler’s locally saved collections and carrier handovers. The registration and reason stay on record.{% endnotice %}
 {% url 'commercial:field-device-detail' device.pk as cancel_url %}
 {% form_page form=form cancel_url=cancel_url submit_label="Revoke device" destructive=True %}{% endform_page %}
 {% endblock %}

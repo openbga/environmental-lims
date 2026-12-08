@@ -493,7 +493,7 @@ def test_revocation_seen_in_another_tab_stops_an_open_camera(
     expect(other.locator(".vr-page-meta .vr-status")).to_have_text("Revoked")
     if not can_purge:
         expect(
-            other.get_by_text("Saved collections could not be removed.", exact=False)
+            other.get_by_text("Some saved field records may still be on this device.", exact=False)
         ).to_be_visible()
     else:
         other.wait_for_function(

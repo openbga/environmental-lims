@@ -765,7 +765,16 @@ all went to the same carrier, Relinquished by starts with that carrier’s name.
 check it against the handover paperwork and can enter a different party. A partial
 dispatch, multiple carrier names or an older plan without bottle codes requires manual
 entry. The receipt custody event records the value staff confirm.
-Offline dispatch and handovers signed by a receiving person remain planned.
+As of 2026-12-08, a sampler can open the dispatch form on a registered browser before
+leaving coverage and save the handover on that device when the bottles change hands.
+The saved observation includes the device’s time and UTC offset and survives closing
+the tab. After reconnecting, the sampler can send it from Field device using the same
+account and registration. On first delivery the laboratory checks every bottle again. If a bottle
+was received or dispatched in the meantime, the sampler keeps the observations for
+reconciliation. Sending the same saved handover again after a lost reply confirms the
+original event and its timestamps. Client and intake staff can see when the sampler
+saved the handover and when the laboratory recorded it. Handovers signed by a receiving
+person remain planned.
 
 Delivery: an installable web app served by this application at its own path, sharing its
 accounts, roles, audit trail and deployment. It is the one place where the application works

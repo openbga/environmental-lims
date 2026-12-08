@@ -10,6 +10,10 @@ The same list is shown in the application under What's new.
 
 ### High impact
 
+- **Added:** Save a carrier handover when the field browser is offline (2026-12-08, Field device)
+
+  Open Record carrier dispatch before leaving coverage. When the bottles change hands, save the handover on the device and send it from Field device after reconnecting. The client and intake staff can see the handover time from the device alongside the time the laboratory recorded it.
+
 - **Added:** Record bottles handed to a common carrier (2026-12-07, Submissions)
 
   After the laboratory accepts a shipment, a registered sampler can record which collected bottles they hand to a common carrier while connected. The client and intake staff can see who handed them over, when, the carrier and tracking number, the condition of the bottles and any seal numbers the sampler observed.

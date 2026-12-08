@@ -5,6 +5,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 
 from accounts.models import User
 from commercial import field_devices, field_dispatch, submissions
+from commercial.field_collection_access import collection_scope
 from commercial.models import Submission
 from core.models import AuditEvent
 from receipt import corrections
@@ -29,6 +30,28 @@ def dispatch(submission, sampler, device, **changes):
             "submission_id": submission.pk,
             "snapshot_number": snapshot.number,
             "bottle_codes": codes,
+            "carrier": "Example Carrier",
+            "tracking": "000ab-12",
+            "condition": "Upright, caps intact",
+            "seal_numbers": "000A\n000B",
+            **changes,
+        }
+    )
+
+
+def deliver(submission, sampler, device, delivery_id, **changes):
+    snapshot = submission.snapshots.get(outcome="accepted")
+    return field_dispatch.deliver_dispatch(
+        **{
+            "actor": sampler,
+            "browser_id": device.browser_id,
+            "scope": collection_scope(device),
+            "submission_id": submission.pk,
+            "snapshot_number": snapshot.number,
+            "delivery_id": str(delivery_id),
+            "handed_over_at": "2026-01-02T03:04:05.678Z",
+            "offset_minutes": 345,
+            "bottle_codes": snapshot.data["samples"][0]["containers"][0]["bottle_codes"],
             "carrier": "Example Carrier",
             "tracking": "000ab-12",
             "condition": "Upright, caps intact",
@@ -302,3 +325,41 @@ def test_receipt_and_dispatch_race_only_allows_handover_before_receipt(lab, dire
     else:
         assert isinstance(recorded, ValidationError)
         assert not field_dispatch.dispatch_events(submission).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_equivalent_deliveries_confirm_one_event(lab):
+    submission = accepted(lab)
+    sampler = lab["a"]["user"]
+    device = register(sampler)
+    delivery_id = uuid4()
+    first, second = race(
+        lambda: deliver(submission, sampler, device, delivery_id),
+        lambda: deliver(submission, sampler, device, delivery_id),
+    )
+    assert first == second == field_dispatch.dispatch_events(submission).get()
+    assert first.after["delivery_id"] == str(delivery_id)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_concurrent_reuse_of_delivery_id_on_other_shipment_is_refused(lab):
+    first, second = accepted(lab), accepted(lab)
+    sampler = lab["a"]["user"]
+    device = register(sampler)
+    delivery_id = uuid4()
+    results = race(
+        lambda: deliver(first, sampler, device, delivery_id),
+        lambda: deliver(second, sampler, device, delivery_id),
+    )
+    assert sum(isinstance(result, field_dispatch.DispatchConflict) for result in results) == 1
+    assert sum(isinstance(result, AuditEvent) for result in results) == 1
+    assert AuditEvent.objects.filter(action=field_dispatch.DISPATCH_ACTION).count() == 1
+
+
+def test_delivery_rechecks_original_scope_inside_transaction(lab):
+    submission = accepted(lab)
+    sampler = lab["a"]["user"]
+    device = register(sampler)
+    with pytest.raises(PermissionDenied):
+        deliver(submission, sampler, device, uuid4(), scope="changed")
+    assert not field_dispatch.dispatch_events(submission).exists()
