@@ -52,6 +52,8 @@ def _shell():
         {
             "bottle_lookup_form": FieldPreparedBottleLookupForm(),
             "launch_url": reverse("field:device"),
+            "status_url": reverse("field:collection-status"),
+            "csrf_cookie_name": settings.CSRF_COOKIE_NAME,
             "styles": [static(name) for name in _STYLES],
             "scripts": [static(name) for name in _SCRIPTS],
             "theme_url": static(_THEME),

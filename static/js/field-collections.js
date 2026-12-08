@@ -41,7 +41,7 @@
   const POSITION_UNAVAILABLE = "The device could not provide a position.";
   const POSITION_NUMBER = /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
   const POSITION_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
-  const PREPARATION_EXPIRED = "Offline access has expired. Sign in again and prepare the samples again.";
+  const PREPARATION_EXPIRED = "Offline access has expired. Sign in again and prepare your field work again.";
   const PREPARATION_UNVERIFIED = "This browser registration could not be verified. Sign in again and reload this page.";
   const PREPARATION_REVOKED = "This browser registration was revoked. Contact the laboratory.";
   const PREPARATION_STALE = "The prepared collection plan changed. Reconnect and reopen the sample to see the current plan.";
@@ -174,12 +174,13 @@
     return state === REVOKED ? revoke(scope).catch(() => {}) : reportDenial(scope, UNVERIFIED);
   }
 
-  async function readRegistration(root, csrf, entries, signal, clockCheck = false) {
+  async function readRegistration(root, csrf, entries, signal, clockCheck = false, declarations = []) {
     const { scope, collectionCheckUrl } = root.dataset;
     const response = await fetch(collectionCheckUrl, {
       method: "POST", credentials: "same-origin", redirect: "manual", cache: "no-store", signal,
       headers: { "Content-Type": "application/json", "X-CSRFToken": csrf, [SCOPE_HEADER]: scope },
-      body: JSON.stringify({ entries, ...(clockCheck ? { clock_check: true } : {}) }),
+      body: JSON.stringify({ entries, ...(clockCheck ? { clock_check: true } : {}),
+        ...(declarations.length ? { shipments: declarations.map((row) => row.submission_id) } : {}) }),
     });
     if (response.type === "opaqueredirect" || response.status === 401 || response.status === 403) {
       const result = await response.json().catch(() => null);
@@ -198,6 +199,17 @@
     if (preparedWork) {
       // Persist a definitive refusal before acknowledging or removing a saved draft.
       const verifiedAt = String(result.verified_at);
+      const revisions = result.shipment_revisions;
+      if (declarations.length && revisions && typeof revisions === "object" && !Array.isArray(revisions)) {
+        const stale = declarations.filter((row) => revisions[row.submission_id] !== row.expected_revision);
+        await Promise.all(stale.map((row) => {
+          const stillDraft = Object.hasOwn(revisions, row.submission_id);
+          // A newer owned draft may still accept compatible sibling collections. A
+          // shipment no longer available as a draft cannot offer any of its plans.
+          return preparedWork.forget(scope, verifiedAt, row.submission_id, stillDraft ? "" : undefined,
+            stillDraft ? row.expected_revision : undefined, stillDraft);
+        }));
+      }
       const refused = entries.filter((entry) => {
         const remote = collectionStatus(result.entries, entry);
         return remote && remote.state !== "open";
@@ -209,8 +221,8 @@
     return result;
   }
 
-  async function checkRegistration(root, csrf, entries, signal) {
-    const result = await readRegistration(root, csrf, entries, signal);
+  async function checkRegistration(root, csrf, entries, signal, declarations = []) {
+    const result = await readRegistration(root, csrf, entries, signal, false, declarations);
     return result.entries || result;
   }
 
@@ -385,6 +397,9 @@
     const csrf = recovery.querySelector("[name=csrfmiddlewaretoken]").value;
     const scope = recovery.dataset.scope;
     const shipmentRevision = root.dataset.fieldShipmentRevision;
+    const declarationPanel = document.querySelector("[data-field-shipment-declaration] details");
+    const declarationStatus = root.querySelector("[data-field-declaration-preparation-status]");
+    const declarationEntry = { submission_id: root.dataset.submissionId, expected_revision: shipmentRevision };
     const plannedPath = root.dataset.fieldPlannedUrl || location.pathname;
     const filters = shipmentRevision ? null : panel.querySelector("form[role=search]");
     const scanner = panel.querySelector("[data-field-shipment-lookup]");
@@ -415,6 +430,7 @@
     const elapsed = elapsedTimer();
     let serverBase = Number(root.dataset.serverNow);
     let active;
+    let declarationReady = false;
     let pending = "";
     let recheck = false;
     let blocked = "";
@@ -483,9 +499,11 @@
       if (select) {
         select.disabled = !canSelect || !Array.from(items.values()).some(({ box }) => box);
       }
-      root.hidden = !items.size && !offline;
-      button.hidden = !items.size;
-      button.disabled = !canSelect || !checked;
+      const canPrepareDeclaration = declarationPanel?.isConnected && !declarationReady;
+      root.hidden = !shipmentRevision && !items.size && !offline;
+      button.hidden = !items.size && !declarationPanel?.isConnected;
+      button.disabled = !canSelect || !checked && !canPrepareDeclaration;
+      if (declarationStatus) declarationStatus.hidden = Boolean(blocked);
       for (const item of items.values()) {
         if (item.box) {
           item.box.disabled = !canSelect;
@@ -533,12 +551,13 @@
       }
     }
 
-    function block(message, preserve = false) {
+    function block(message, preserve = false, forgetShipment = true) {
       if (blocked === PREPARATION_REVOKED) return;
       blocked = message;
       if (message === SHIPMENT_CHANGED) {
-        const first = eligible[0];
-        if (first) forget({ submissionId: first.submissionId }, shipmentRevision);
+        declarationReady = false;
+        declarationPanel?.dispatchEvent(new Event("vr:field-shipment-changed"));
+        if (forgetShipment) forget({ submissionId: declarationEntry.submission_id }, shipmentRevision);
       } else if (message === PREPARATION_UNVERIFIED) {
         forget();
       }
@@ -562,7 +581,7 @@
         expiryTimer = setTimeout(watchExpiry, Math.min(remaining, 2147483647));
       } else {
         block(offlineUntil && offlineUntil === Number(root.dataset.verifiedAt) ?
-          "The laboratory has disabled preparing samples for offline use." : PREPARATION_EXPIRED, true);
+          "The laboratory has disabled preparing field work for offline use." : PREPARATION_EXPIRED, true);
       }
     }
 
@@ -705,6 +724,34 @@
       return true;
     }
 
+    async function prepareDeclaration(run) {
+      if (!preparedWork || !boundIdentity || !await window.vrFieldLaunchReady) return;
+      // Check the displayed revision even when there are no collection forms to fetch.
+      const check = await readRegistration(recovery, csrf, [], AbortSignal.timeout(CONNECTION_TIMEOUT), false, [declarationEntry]);
+      if (blocked || run !== generation || !declarationPanel.isConnected || sessionChanged() || !navigator.onLine) return;
+      if (!sameWindow(check.verified_at, check.offline_until)) {
+        accessFailure(UNVERIFIED);
+        return;
+      }
+      watchExpiry(check.server_now);
+      if (blocked || !check.shipment_revisions) return;
+      if (check.shipment_revisions[declarationEntry.submission_id] !== shipmentRevision) {
+        block(SHIPMENT_CHANGED);
+        return;
+      }
+      // An empty sample ID is reserved for the read-only shipment. No form, private
+      // navigation, session proof or local observation belongs in its stored markup.
+      const saved = await preparedWork.remember({
+        scope, verifiedAt: root.dataset.verifiedAt, ...declarationEntry, revision: shipmentRevision,
+        // The array sorts beyond the original sample-only label index range.
+        // Older open tabs continue to see only their compatible collection forms.
+        sample_id: "", sample: [], delivery_id: "", shipment: root.dataset.submissionNumber,
+        loadedAt: Date.parse(declarationPanel.querySelector("time").dateTime),
+        url: document.querySelector("[data-field-review-url]").dataset.fieldReviewUrl, html: declarationPanel.outerHTML,
+      }, now(), offlineUntil, boundIdentity.loginMarker);
+      return saved && !blocked && run === generation && !sessionChanged();
+    }
+
     async function verify() {
       watchExpiry();
       const opened = active?.form.isConnected ? active : null;
@@ -825,11 +872,19 @@
       }
       const batch = selected();
       const run = generation;
-      pending = shipmentRevision ? "Preparing shipment samples…" : "Preparing selected samples…";
+      pending = shipmentRevision ? "Preparing shipment…" : "Preparing selected samples…";
       result = "";
       render();
       let failed = 0;
       try {
+        if (declarationPanel?.isConnected && !declarationReady) {
+          declarationStatus.textContent = "";
+          declarationReady = Boolean(await prepareDeclaration(run).catch(() => false));
+          if (run === generation && !blocked) {
+            declarationStatus.textContent = declarationReady ? "Shipment declaration ready offline." :
+              "The declaration is available only in this tab. Keep it open, or try preparing the shipment again.";
+          }
+        }
         for (let start = 0; start < batch.length && !blocked && navigator.onLine && run === generation; start += 4) {
           const outcomes = await Promise.allSettled(batch.slice(start, start + 4).map((item) => prepare(item, run)));
           failed += outcomes.filter((outcome) => outcome.value !== true).length;
@@ -956,6 +1011,14 @@
       } else if (existing && collection?.dataset.revision !== existing.entry.expected_revision) {
         remove(item);
         render();
+      }
+    });
+    document.addEventListener("vr:field-plans-changed", (event) => {
+      const change = event.detail;
+      if (shipmentRevision && !blocked && change?.scope === scope && change.verifiedAt === root.dataset.verifiedAt &&
+          change.submissionId === declarationEntry.submission_id && !change.sampleId &&
+          (!change.revision || +change.revision >= +shipmentRevision)) {
+        block(SHIPMENT_CHANGED, change.owned, false);
       }
     });
     document.addEventListener("vr:field-access-denied", (event) => {
@@ -2571,9 +2634,10 @@
           const batch = requests.slice(start, start + 50);
           // Records saved locally have never been sent. Include their details only
           // after the sampler explicitly attempted delivery of that exact copy.
-          const payload = batch.map((entry) =>
+          const declarations = batch.filter((entry) => entry.sample_id === "");
+          const payload = batch.filter((entry) => entry.sample_id !== "").map((entry) =>
             ({ ...collectionMetadata(entry), ...(entry.attempted ? { fields: entry.fields } : {}) }));
-          const states = await checkRegistration(root, csrf, payload);
+          const states = await checkRegistration(root, csrf, payload, undefined, declarations);
           if (states === REVOKED || states === UNVERIFIED || denied || !navigator.onLine) {
             return;
           }
@@ -2681,6 +2745,7 @@
     root.hidden = false;
     check();
     declaration.addEventListener("toggle", check);
+    declaration.addEventListener("vr:field-shipment-changed", () => hide(SHIPMENT_CHANGED));
     document.addEventListener("vr:field-identity-changed", check);
     document.addEventListener("visibilitychange", () => {
       check();
@@ -2709,7 +2774,17 @@
         window.vrControls?.init(root);
         root.dataset.fieldReady = "";
         collection(root, offlineForm);
-      }, preserveObservations, bottleCamera);
+      }, preserveObservations, bottleCamera, async (scope, submissionId, revision) => {
+        // On an explicit return to online review, retire a known stale or closed copy
+        // before navigation. Only the public URL and cookie name belong in the shell.
+        const prefix = shell.dataset.csrfCookieName + "=";
+        const csrf = document.cookie.split("; ").find((part) => part.startsWith(prefix))?.slice(prefix.length);
+        if (csrf) {
+          const check = { dataset: { scope, collectionCheckUrl: shell.dataset.collectionCheckUrl } };
+          await readRegistration(check, csrf, [], AbortSignal.timeout(CONNECTION_TIMEOUT), false,
+            [{ submission_id: submissionId, expected_revision: revision }]).catch(() => {});
+        }
+      });
     }
     updateShipmentReview();
     document.querySelectorAll("[data-field-shipment-declaration]:not([data-field-ready])").forEach((root) => {

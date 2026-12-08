@@ -76,6 +76,10 @@ The same list is shown in the application under What's new.
 
   > For a browser that already has Field work installed, open Field work while connected and let the update finish before closing the field tabs. The updated offline page can look up bottles in existing prepared plans that include bottle codes.
 
+- **Added:** Reopen a prepared shipment declaration offline (2026-12-07, Field device)
+
+  Before leaving coverage, choose Prepare shipment for offline use on a draft. After closing the tab, open Field work in the same registered browser to check the saved revision, including samples already collected and samples without requested tests.
+
 - **Added:** Scan a planned bottle label at receipt (2026-12-07, Client submissions)
 
   On Receive sample, select Scan with camera on the row for the bottle in hand. A matching label fills that row’s planned bottle code. Check it against the printed revision and custody paperwork before recording receipt.

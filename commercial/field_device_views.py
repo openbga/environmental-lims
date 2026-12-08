@@ -420,11 +420,22 @@ def collection_status(request):
     try:
         if request.content_type != "application/json":
             raise ValueError
-        entries, clock_check = field_collection_recovery.parse_status_request(request.body)
+        entries, clock_check, shipment_ids = field_collection_recovery.parse_status_request(
+            request.body
+        )
     except ValueError, RecursionError:
         return JsonResponse({"state": "invalid-request"}, status=400)
     statuses = field_collection_recovery.collection_statuses(request.user, device, entries)
     access = collection_access(request, device)
+    if shipment_ids:
+        drafts = Submission.objects.filter(
+            pk__in=shipment_ids,
+            client_id=device.client_id,
+            client__users=request.user,
+            client__users__is_active=True,
+            status=Submission.Status.DRAFT,
+        ).values_list("pk", "revision")
+        access["shipment_revisions"] = {str(pk): str(revision) for pk, revision in drafts}
     if clock_check and statuses[0]["state"] == "open":
         entry = entries[0]
         access["clock_token"] = field_collection_clock.issue_token(

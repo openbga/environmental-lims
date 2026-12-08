@@ -45,6 +45,10 @@ def parse_status_request(body):
     entries = payload.get("entries")
     if not isinstance(entries, list) or len(entries) > _MAX_ENTRIES:
         raise ValueError
+    shipments = payload.get("shipments", [])
+    if not isinstance(shipments, list) or len(shipments) > _MAX_ENTRIES:
+        raise ValueError
+    shipment_ids = [_positive_integer(pk) for pk in shipments]
     parsed = []
     for entry in entries:
         if not isinstance(entry, dict) or not isinstance(entry.get("delivery_id"), str):
@@ -70,7 +74,7 @@ def parse_status_request(body):
         and len(entries) == 1
         and entries[0].keys() == _ENTRY_METADATA
     )
-    return parsed, clock_check
+    return parsed, clock_check, shipment_ids
 
 
 def _receipt_matches(receipt, submission, sample_id, expected_revision, fields):
