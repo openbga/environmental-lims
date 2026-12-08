@@ -29,7 +29,8 @@ window.vrPreparedWork = function (database) {
 
   const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("vr-field-plans") : null;
   function changed(detail) {
-    document.dispatchEvent(new CustomEvent("vr:field-plans-changed", { detail }));
+    const name = detail?.state === "drafts-changed" ? "vr:field-drafts-changed" : "vr:field-plans-changed";
+    document.dispatchEvent(new CustomEvent(name, { detail }));
   }
   const revokedKey = "vr-field-registration-revoked";
   if (channel) {
@@ -56,10 +57,10 @@ window.vrPreparedWork = function (database) {
     }
   }
 
-  async function transaction(operation) {
+  async function transaction(operation, extraStores = []) {
     const db = await database();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction(stores, "readwrite");
+      const tx = db.transaction([...stores, ...extraStores], "readwrite");
       let result;
       tx.oncomplete = () => resolve(result);
       tx.onabort = () => reject(tx.error);
@@ -248,6 +249,7 @@ window.vrPreparedWork = function (database) {
   function readLabels(tx, scope, tag, done) {
     // Return only identifiers and labels to the list. Load form markup on opening or bottle lookup.
     const rows = [];
+    const drafts = tx.objectStoreNames.contains("drafts") ? tx.objectStore("drafts") : null;
     const index = tx.objectStore("prepared").index("labels");
     // Include all labels with this exact fixed-length sign-in fingerprint.
     const request = index.openKeyCursor(IDBKeyRange.bound([scope, tag], [scope, tag + "\0"], false, true));
@@ -256,9 +258,16 @@ window.vrPreparedWork = function (database) {
       if (cursor) {
         const [, , sample, shipment, expected_revision, delivery_id] = cursor.key;
         const key = cursor.primaryKey;
-        rows.push({ sample, shipment, key, entry: {
+        const row = { sample, shipment, key, entry: {
           submission_id: key[1], sample_id: key[2], expected_revision, delivery_id,
-        } });
+        } };
+        rows.push(row);
+        if (drafts && key[2] !== "") {
+          // A saved observation follows the sample across plan revisions, just as on the form.
+          // Read only its key. The request completes before the next cursor result.
+          const saved = drafts.getKey(key);
+          saved.onsuccess = () => { row.saved = saved.result !== undefined; };
+        }
         cursor.continue();
       } else {
         done(rows);
@@ -266,11 +275,11 @@ window.vrPreparedWork = function (database) {
     };
   }
 
-  async function read(binding, entryKey, bottleLookup) {
+  async function read(binding, entryKey, bottleLookup, showSaved = false) {
     if (!binding) return { error: UNVERIFIED };
     const tag = await windowKey(binding.loginMarker);
     const { scope, verifiedAt } = binding;
-    return transaction((tx, done) => {
+    const readPrepared = (extraStores) => transaction((tx, done) => {
       const deny = (error) => done({ error });
       const list = (clock, lookupError) => readLabels(tx, scope, tag, (rows) => done({ rows, clock, lookupError }));
       if (bottleLookup) {
@@ -292,7 +301,12 @@ window.vrPreparedWork = function (database) {
         return;
       }
       access(tx, scope, verifiedAt, tag, list, deny);
-    });
+    }, extraStores);
+    if (!showSaved || entryKey) return readPrepared();
+    // If checking draft keys fails, recheck access and keep eligible plans available.
+    return readPrepared(["drafts"]).catch(async () => ({
+      ...await readPrepared(), savedStatusUnavailable: true,
+    }));
   }
 
   function shell(root, initForm, preserve, bottleCamera, checkShipment) {
@@ -394,7 +408,7 @@ window.vrPreparedWork = function (database) {
       const opening = binding && requested?.scope === binding.scope && requested.verifiedAt === binding.verifiedAt &&
         requested.loginMarker === binding.loginMarker ? selection : null;
       let entryKey = opening?.key || active?.key;
-      const result = await read(binding, entryKey, opening?.bottleLookup).catch(() => ({ error: UNAVAILABLE }));
+      const result = await read(binding, entryKey, opening?.bottleLookup, true).catch(() => ({ error: UNAVAILABLE }));
       if (version !== request) return;
       selection = null;
       if (!binding || !window.vrFieldIdentity.sameSignIn(binding.loginMarker) || !matches(binding.scope, binding.verifiedAt) || result.error) {
@@ -473,15 +487,24 @@ window.vrPreparedWork = function (database) {
           button.dataset[declaration ? "fieldOfflineShipment" : "fieldOfflineSample"] = row.key.join("/");
           button.addEventListener("click", () => open({ key: row.key }));
           item.append(button);
+          if (row.saved) {
+            const saved = document.createElement("span");
+            saved.className = "vr-muted d-block";
+            saved.id = "field-offline-saved-" + row.entry.sample_id;
+            saved.textContent = "Saved on this device · Delivery unconfirmed";
+            button.setAttribute("aria-describedby", saved.id);
+            item.append(saved);
+          }
           target.append(item);
         }
         shipments.hidden = !shipmentList.childElementCount;
         list.hidden = !list.childElementCount;
         if (focusKey) focusItem(focusKey);
         showLookup(!list.hidden);
-        const message = !shipments.hidden ? "Open a prepared shipment to review its declaration." +
+        let message = !shipments.hidden ? "Open a prepared shipment to review its declaration." +
           (list.hidden ? "" : " Open a prepared sample to record a collection.") :
           !list.hidden ? "Open a prepared sample to record a collection on this device." : EMPTY;
+        if (!list.hidden && result.savedStatusUnavailable) message += " Saved collection status is unavailable.";
         if (status.textContent !== message) status.textContent = message;
         if (result.rows.length && result.lookupError) bottleError(result.lookupError);
       }
@@ -575,6 +598,9 @@ window.vrPreparedWork = function (database) {
     document.addEventListener("vr:field-identity-changed", () => {
       if (!active) clear();
       recheck();
+    });
+    document.addEventListener("vr:field-drafts-changed", (event) => {
+      if (!active && event.detail.scope === identity()?.scope) refresh();
     });
     document.addEventListener("vr:field-plans-changed", (event) => {
       const change = event.detail;

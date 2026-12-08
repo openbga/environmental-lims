@@ -115,8 +115,9 @@ records; it does not certify compliance or accreditation.
   statuses before leaving coverage. In a supported browser, samplers can close the tab and
   open Field work at `/field/` without signal during the same sign-in and offline period.
   Choose the shipment to read its saved revision, or choose a prepared sample by ID or bottle
-  code to record observations. The declaration shows the revision and time loaded from the
-  laboratory. To see later edits or delivered observations, check the current draft online.
+  code to record observations. The prepared list marks samples with observations saved on this
+  browser. Reconnect to check delivery with the laboratory. The declaration shows the revision
+  and time loaded from the laboratory. To see later edits or delivered observations, check the current draft online.
   If preparation is available only in the current tab, keep it open.
   On the shipment page, typing or scanning a bottle’s full code opens its prepared sample,
   even after the browser loses its connection.
