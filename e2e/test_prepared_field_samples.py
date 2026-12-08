@@ -32,6 +32,10 @@ FIELD_NOTES = "Enter through the marked gate and call the site contact."
 PREPARE = "Prepare for offline use"
 PREPARE_SHIPMENT = "Prepare shipment for offline use"
 SAVED_COLLECTION_STATUS = "Saved on this device · Delivery unconfirmed"
+MARK_READY = "Mark ready to send"
+READY_TO_SEND = "Ready to send"
+READY_COLLECTION_STATUS = "Ready to send. Saved on this device."
+READY_VALIDATION = "Review the highlighted fields to mark this collection ready."
 UNPREPARED = "This sample was not prepared for offline use. Reconnect to open it."
 SKIPPED_TIME = "The clock change skipped this local time. Enter the actual collection time."
 
@@ -282,6 +286,173 @@ def test_reopen_prepared_field_work_offline_and_deliver(
     expect(offline_sample(launch, another)).to_be_visible()
     expect(offline_sample(launch, sample)).to_have_count(0)
     expect(launch.get_by_text(SAVED_COLLECTION_STATUS, exact=True)).to_have_count(0)
+
+
+@pytest.mark.only_browser("chromium")
+def test_mark_prepared_collection_ready_then_send_explicitly(
+    page: Page, demo: Lab, planned_samples
+):
+    sample = planned_samples[0]
+    submission = sample.submission
+    submission.refresh_from_db()
+    revision = submission.revision
+    collection_url = reverse("field:collect-sample", args=[submission.pk, sample.pk])
+    location = "Synthetic field station marking a completed grab collection"
+    open_planned_samples(page, demo)
+    prepare_samples(page, sample)
+    wait_for_field_launch(page)
+
+    collection_posts = []
+
+    def record_collection_post(request):
+        if request.method == "POST" and request.url.endswith(collection_url):
+            collection_posts.append(request)
+
+    page.context.on("request", record_collection_post)
+    launch = launch_field_offline(page)
+    form = open_reopened_sample(launch, sample)
+    pick(field(form, "Collection time zone"), "America/Los_Angeles")
+    field(form, "Collected at").fill("2025-01-15T08:45")
+    field(form, "Collector").fill("Example field sampler")
+    field(form, "Collection location").fill(location)
+    form.get_by_role("button", name=MARK_READY, exact=True).click()
+    expect(form.get_by_text(READY_COLLECTION_STATUS, exact=False)).to_be_visible()
+    wait_for_local_collection_count(launch, 1)
+    launch.get_by_role("button", name="Back to prepared samples", exact=True).click()
+    expect(offline_sample(launch, sample)).to_have_accessible_description(SAVED_COLLECTION_STATUS)
+    offline_list = launch.locator("[data-field-offline-list]")
+    expect(offline_list.get_by_text(READY_TO_SEND)).to_have_count(0)
+
+    launch = launch_field_offline(launch)
+    expect(offline_sample(launch, sample)).to_have_accessible_description(SAVED_COLLECTION_STATUS)
+    form = open_reopened_sample(launch, sample)
+    expect(form.get_by_text(READY_COLLECTION_STATUS, exact=False)).to_be_visible()
+    expect(field(form, "Collection location")).to_have_value(location)
+    delivery_id = form.locator('input[name="delivery_id"]').input_value()
+
+    with launch.context.expect_event(
+        "request",
+        predicate=lambda request: (
+            request.method == "POST"
+            and request.url.endswith(reverse("field:collection-status"))
+            and bool(request.post_data_json.get("entries"))
+        ),
+    ) as status_check:
+        connected = open_field_connected(launch)
+    saved = connected.get_by_role("region", name="Saved collections")
+    saved_sample = saved.get_by_role("link", name=sample.client_sample_id, exact=True)
+    expect(saved_sample).to_be_visible()
+    expect(saved.get_by_text(READY_TO_SEND)).to_be_visible()
+    assert status_check.value.post_data_json == {
+        "entries": [
+            {
+                "submission_id": str(submission.pk),
+                "sample_id": str(sample.pk),
+                "expected_revision": str(revision),
+                "delivery_id": delivery_id,
+            }
+        ]
+    }
+    saved_sample.click()
+    dialog = connected.get_by_role("dialog", name="Record collection")
+    expect(dialog.get_by_text(READY_COLLECTION_STATUS, exact=False)).to_be_visible()
+    expect(dialog.locator('input[name="delivery_id"]')).to_have_value(delivery_id)
+    amended_location = "Synthetic field station corrected after local review"
+    field(dialog, "Collection location").fill(amended_location)
+    expect(dialog.get_by_text(READY_COLLECTION_STATUS, exact=False)).to_be_hidden()
+    expect(dialog.get_by_text("Changes have not been saved to this device.")).to_be_visible()
+    save_collection_on_device(dialog)
+
+    connected.goto(reverse("field:device"))
+    expect(saved_sample).to_be_visible()
+    expect(saved.get_by_text(READY_TO_SEND)).to_have_count(0)
+    saved_sample.click()
+    expect(field(dialog, "Collection location")).to_have_value(amended_location)
+    expect(dialog.get_by_text(READY_COLLECTION_STATUS, exact=False)).to_be_hidden()
+    dialog.get_by_role("button", name=MARK_READY, exact=True).click()
+    expect(dialog.get_by_text(READY_COLLECTION_STATUS, exact=False)).to_be_visible()
+    expect(dialog.locator('input[name="delivery_id"]')).to_have_value(delivery_id)
+    assert collection_posts == []
+    sample.refresh_from_db()
+    submission.refresh_from_db()
+    assert sample.collected_at is None
+    assert submission.revision == revision
+    assert not FieldCollectionDelivery.objects.exists()
+
+    dialog.get_by_role("button", name="Send saved collection", exact=True).click()
+    expect(connected.get_by_text("Collection recorded.", exact=True)).to_be_visible()
+    assert len(collection_posts) == 1
+    assert parse_qs(collection_posts[0].post_data)["delivery_id"] == [delivery_id]
+    wait_for_local_collection_count(connected, 0)
+    sample.refresh_from_db()
+    submission.refresh_from_db()
+    assert sample.collection_location == amended_location
+    assert sample.collected_at == datetime(2025, 1, 15, 16, 45, tzinfo=UTC)
+    assert submission.revision == revision + 1
+    assert FieldCollectionDelivery.objects.filter(delivery_id=delivery_id).exists()
+
+
+def test_mark_prepared_composite_ready_validates_incomplete_observations(
+    page: Page, demo: Lab, planned_samples
+):
+    sample = planned_samples[0]
+    sample.collection_type = "composite"
+    sample.save(update_fields=["collection_type"])
+    open_planned_samples(page, demo)
+    prepare_samples(page, sample)
+    disconnect(page)
+    open_sample(page, sample)
+
+    dialog = page.get_by_role("dialog", name="Record collection")
+    mark_ready = dialog.get_by_role("button", name=MARK_READY, exact=True)
+    start = field(dialog, "Collection started at")
+    end = field(dialog, "Collected at")
+    collector = field(dialog, "Collector")
+    location = field(dialog, "Collection location")
+    pick(field(dialog, "Collection time zone"), "America/Los_Angeles")
+    collector.clear()
+    location.clear()
+    mark_ready.click()
+    expect(dialog.get_by_text(READY_VALIDATION, exact=True)).to_be_visible()
+    for control in (start, end, collector, location):
+        expect(control).to_have_attribute("aria-invalid", "true")
+    expect(start).to_be_focused()
+    wait_for_local_collection_count(page, 0)
+    save_collection_on_device(dialog)
+    wait_for_local_collection_count(page, 1)
+
+    collector.fill("Example field sampler")
+    location.fill("Synthetic station where the composite ended")
+    start.fill("2024-11-03T01:15")
+    end.fill("2024-11-03T01:45")
+    start_choices = dialog.get_by_role("group", name="Collection start occurrence")
+    end_choices = dialog.get_by_role("group", name="Collected time occurrence")
+    mark_ready.click()
+    occurrence_error = "Choose an occurrence for the time shown."
+    for choices in (start_choices, end_choices):
+        first_occurrence = choices.get_by_role("radio", name=re.compile(r"^First occurrence"))
+        expect(choices.get_by_text(occurrence_error, exact=True)).to_be_visible()
+        expect(first_occurrence).to_have_accessible_description(
+            re.compile(re.escape(occurrence_error))
+        )
+    first_start = start_choices.get_by_role("radio", name=re.compile(r"^First occurrence"))
+    expect(first_start).to_be_focused()
+    expect(collector).to_have_value("Example field sampler")
+    expect(location).to_have_value("Synthetic station where the composite ended")
+
+    start_choices.get_by_role("radio", name=re.compile(r"^Second occurrence")).check()
+    end_choices.get_by_role("radio", name=re.compile(r"^First occurrence")).check()
+    mark_ready.click()
+    expect(dialog.get_by_text("Start must not be after the end time.", exact=True)).to_be_visible()
+    end_choices.get_by_role("radio", name=re.compile(r"^Second occurrence")).check()
+    mark_ready.click()
+    expect(dialog.get_by_text(READY_COLLECTION_STATUS, exact=False)).to_be_visible()
+    dialog.get_by_role("button", name="Close form", exact=True).click()
+    open_sample(page, sample)
+    expect(dialog.get_by_text(READY_COLLECTION_STATUS, exact=False)).to_be_visible()
+    for choices in (start_choices, end_choices):
+        expect(choices.get_by_role("radio", name=re.compile(r"^Second occurrence"))).to_be_checked()
+    assert not FieldCollectionDelivery.objects.exists()
 
 
 @pytest.mark.only_browser("chromium")
@@ -541,7 +712,12 @@ def test_offline_field_restart_keeps_plans_and_drafts_private_after_account_chan
     prepare_samples(page, sample)
     wait_for_field_launch(page)
     launch = launch_field_offline(page)
-    save_reopened_observation(launch, sample, location)
+    form = open_reopened_sample(launch, sample)
+    field(form, "Collected at").fill("2025-01-15T08:45")
+    field(form, "Collector").fill("Example field sampler")
+    field(form, "Collection location").fill(location)
+    form.get_by_role("button", name=MARK_READY, exact=True).click()
+    expect(form.get_by_text(READY_COLLECTION_STATUS, exact=False)).to_be_visible()
 
     device = open_field_connected(launch)
     sign_out(device, "^demo_client")
@@ -559,6 +735,8 @@ def test_offline_field_restart_keeps_plans_and_drafts_private_after_account_chan
     field(device, "Device name").fill("Coworker offline launch tablet")
     device.get_by_role("button", name="Register this browser").click()
     expect(device.locator(".vr-page-meta .vr-status")).to_have_text("Active")
+    saved = device.get_by_role("region", name="Saved collections")
+    expect(saved.get_by_text(READY_TO_SEND)).to_have_count(0)
     wait_for_field_launch(device)
     launch = launch_field_offline(device)
     expect(launch.locator("[data-field-offline-status]")).to_contain_text(
@@ -574,6 +752,7 @@ def test_offline_field_restart_keeps_plans_and_drafts_private_after_account_chan
     device.goto(reverse("field:device"))
     sign_in(device, "demo_client", demo.password, visit=False)
     saved = device.get_by_role("region", name="Saved collections")
+    expect(saved.get_by_text(READY_TO_SEND)).to_be_visible()
     saved.get_by_role("link", name=sample.client_sample_id, exact=True).click()
     dialog = device.get_by_role("dialog", name="Record collection")
     expect(field(dialog, "Collection location")).to_have_value(location)
@@ -642,14 +821,20 @@ def test_offline_field_restart_expires_plans_without_losing_saved_observations(
 
 
 @pytest.mark.only_browser("chromium")
+@pytest.mark.parametrize(
+    "implicit_occurrence", [False, True], ids=["explicit-zone", "implicit-zone"]
+)
 def test_field_database_upgrade_preserves_version_one_observation(
-    page: Page, demo: Lab, planned_samples
+    page: Page, demo: Lab, planned_samples, settings, implicit_occurrence
 ):
     sample = planned_samples[0]
     submission = sample.submission
     submission.refresh_from_db()
+    settings.TIME_ZONE = "America/New_York"
     device_url = reverse("field:device")
     location = "Synthetic location saved by the previous field app"
+    collected_at = "2024-11-03T01:45" if implicit_occurrence else "2025-01-15T08:45"
+    legacy_occurrence = "2024-11-03T06:45:00+00:00"
     sign_in(page, "demo_client", demo.password)
     expect(page.get_by_role("navigation", name="Portal")).to_be_visible()
 
@@ -677,11 +862,14 @@ def test_field_database_upgrade_preserves_version_one_observation(
             "delivery_id": delivery_id,
             "expected_revision": revision,
             "time_zone": "America/Los_Angeles",
-            "collected_at": "2025-01-15T08:45",
+            "collected_at": collected_at,
             "collection_location": location,
             "collector_name": "Example legacy field sampler",
         },
     }
+    if implicit_occurrence:
+        del draft["fields"]["time_zone"]
+        draft["fields"]["collected_at_occurrence"] = legacy_occurrence
     assert (
         page.evaluate(
             """({ draft, revokedScope }) => new Promise((resolve, reject) => {
@@ -708,13 +896,16 @@ def test_field_database_upgrade_preserves_version_one_observation(
     )
 
     page.goto(device_url)
-    page.get_by_role("region", name="Saved collections").get_by_role(
-        "link", name=sample.client_sample_id, exact=True
-    ).click()
+    saved = page.get_by_role("region", name="Saved collections")
+    saved_sample = saved.get_by_role("link", name=sample.client_sample_id, exact=True)
+    expect(saved_sample).to_be_visible()
+    expect(saved.get_by_text(READY_TO_SEND)).to_have_count(0)
+    saved_sample.click()
     dialog = page.get_by_role("dialog", name="Record collection")
     expect(field(dialog, "Collection location")).to_have_value(location)
-    expect(field(dialog, "Collected at")).to_have_value("2025-01-15 08:45")
+    expect(field(dialog, "Collected at")).to_have_value(collected_at.replace("T", " "))
     expect(dialog.locator('input[name="delivery_id"]')).to_have_value(delivery_id)
+    expect(dialog.get_by_text(READY_COLLECTION_STATUS, exact=False)).to_be_hidden()
     assert page.evaluate(
         """scope => new Promise((resolve, reject) => {
             const opening = indexedDB.open('vr-field-collections');
@@ -729,6 +920,50 @@ def test_field_database_upgrade_preserves_version_one_observation(
         })""",
         revoked_scope,
     ) == [2, {"scope": revoked_scope}]
+
+    if implicit_occurrence:
+        zone = dialog.locator('select[name="time_zone"]')
+        occurrences = dialog.get_by_role("group", name="Collected time occurrence")
+        second_occurrence = occurrences.get_by_role("radio", name=re.compile(r"^Second occurrence"))
+        expect(zone).to_have_count(0)
+        expect(second_occurrence).to_be_checked()
+        expect(second_occurrence).to_have_value(legacy_occurrence)
+
+        mark_ready = dialog.get_by_role("button", name=MARK_READY, exact=True)
+        collector = field(dialog, "Collector")
+        collector.clear()
+        mark_ready.click()
+        expect(collector).to_have_attribute("aria-invalid", "true")
+        expect(dialog.get_by_text(READY_VALIDATION, exact=True)).to_be_visible()
+        expect(zone).to_have_count(0)
+        expect(second_occurrence).to_have_value(legacy_occurrence)
+
+        collector.fill(draft["fields"]["collector_name"])
+        mark_ready.click()
+        expect(dialog.get_by_text(READY_COLLECTION_STATUS, exact=False)).to_be_visible()
+        expect(zone).to_have_value(settings.TIME_ZONE)
+        expected_occurrence = f"{settings.TIME_ZONE} {legacy_occurrence}"
+        expect(second_occurrence).to_have_value(expected_occurrence)
+        assert not FieldCollectionDelivery.objects.exists()
+
+        page.goto(device_url)
+        expect(saved.get_by_text(READY_TO_SEND, exact=True)).to_be_visible()
+        saved_sample.click()
+        expect(dialog.get_by_text(READY_COLLECTION_STATUS, exact=False)).to_be_visible()
+        expect(second_occurrence).to_be_checked()
+        expect(second_occurrence).to_have_value(expected_occurrence)
+        collection_url = reverse("field:collect-sample", args=[submission.pk, sample.pk])
+        with page.expect_request(
+            lambda request: request.method == "POST" and request.url.endswith(collection_url)
+        ) as send:
+            dialog.get_by_role("button", name="Send saved collection", exact=True).click()
+        payload = parse_qs(send.value.post_data)
+        assert payload["time_zone"] == [settings.TIME_ZONE]
+        assert payload["collected_at_occurrence"] == [expected_occurrence]
+        expect(page.get_by_text("Collection recorded.", exact=True)).to_be_visible()
+        sample.refresh_from_db()
+        assert sample.collected_at == datetime.fromisoformat(legacy_occurrence)
+        assert FieldCollectionDelivery.objects.filter(delivery_id=delivery_id).exists()
 
 
 @pytest.mark.only_browser("chromium")
@@ -2084,8 +2319,10 @@ def test_prepared_plan_with_a_stale_revision_cannot_deliver_saved_collection(
     expect(prepared_plan).to_contain_text(code)
     expect(prepared_plan).to_contain_text(f"Draft revision {revision}.")
     field(dialog, "Collected at").fill("2025-01-15T08:45")
+    field(dialog, "Collector").fill("Example field sampler")
     field(dialog, "Collection location").fill(location)
-    save_collection_on_device(dialog)
+    dialog.get_by_role("button", name=MARK_READY, exact=True).click()
+    expect(dialog.get_by_text(READY_COLLECTION_STATUS, exact=False)).to_be_visible()
     unsaved = "Unsaved correction recorded before reconnecting"
     field(dialog, "Collection location").fill(unsaved)
 
@@ -2100,8 +2337,10 @@ def test_prepared_plan_with_a_stale_revision_cannot_deliver_saved_collection(
     page.goto(reverse("field:device"))
     saved = page.get_by_role("region", name="Saved collections")
     expect(saved).to_contain_text("The draft changed after this collection was saved.")
+    expect(saved.get_by_text(READY_TO_SEND)).to_have_count(0)
     saved.get_by_role("link", name=sample.client_sample_id, exact=True).click()
     expect(field(dialog, "Collection location")).to_have_value(location)
+    expect(dialog.get_by_text(READY_COLLECTION_STATUS, exact=False)).to_be_hidden()
     expect(dialog.get_by_role("button", name="Send saved collection", exact=True)).to_be_disabled()
     current_plan = dialog.get_by_role("region", name="Collection plan")
     revised_plan = [
