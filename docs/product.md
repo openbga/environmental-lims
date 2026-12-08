@@ -776,6 +776,13 @@ original event and its timestamps. Client and intake staff can see when the samp
 saved the handover and when the laboratory recorded it. Handovers signed by a receiving
 person remain planned.
 
+On Record carrier dispatch, a sampler can add bottles one at a time by scanning their
+planned labels with the device camera, including when the open form loses its connection.
+The form checks the code against the eligible bottles it loaded for the accepted version.
+A successful scan adds the bottle to the current selection or to the list of codes on a
+larger shipment. A repeated or unavailable code leaves the other entries in place. The
+sampler checks the printed revision and bottle details before recording or saving the handover.
+
 Delivery: an installable web app served by this application at its own path, sharing its
 accounts, roles, audit trail and deployment. It is the one place where the application works
 offline (see Architecture); the server stays the system of record. Not chosen: native iOS and
@@ -795,7 +802,7 @@ Browser capabilities reviewed 2026-12-01, with barcode lookup updated 2026-12-06
 | Web Locks can grant one tab at a time access to a shared resource | Field pages take turns sending queued samples from the same registration | [W3C Web Locks](https://www.w3.org/TR/web-locks/) and [WebKit’s Safari 15.4 release notes](https://webkit.org/blog/12445/new-webkit-features-in-safari-15-4/) |
 | Safari and iOS Safari do not support Background Sync | The app sends when it is open and connected and shows what is waiting; no record depends on background sending | [MDN browser compat data](https://raw.githubusercontent.com/mdn/browser-compat-data/main/api/ServiceWorkerRegistration.json) |
 | Supported barcode formats depend on the browser and platform | Planned bottle lookups prefer the native Code 128 reader and include a local decoder for browsers without it. Typed entry and keyboard scanners also work | [WICG Shape Detection, consulted 2026-12-06](https://wicg.github.io/shape-detection-api/#barcode-detection-api) |
-| Camera and geolocation need a secure context and the person's permission; position accuracy is reported in metres | Field pages that host a registered sampler’s collection form allow same-origin geolocation. Planned samples, shipment preparation and Field work offline also allow same-origin camera access for bottle lookup. Custody photos remain planned | [MDN getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia); [MDN accuracy](https://developer.mozilla.org/en-US/docs/Web/API/GeolocationCoordinates/accuracy) |
+| Camera and geolocation need a secure context and the person's permission; position accuracy is reported in metres | Field pages that host a registered sampler’s collection form allow same-origin geolocation. Planned samples, shipment preparation and Field work offline also allow same-origin camera access for bottle lookup. The carrier dispatch form permits the camera when the accepted version has bottles available to hand over. Custody photos remain planned | [MDN getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia); [MDN accuracy](https://developer.mozilla.org/en-US/docs/Web/API/GeolocationCoordinates/accuracy) |
 | `Clear-Site-Data` is supported on current Safari and Chrome for Android | Revoking a device clears its stored data at its next contact; a device that never reconnects keeps what it held | [MDN browser compat data](https://raw.githubusercontent.com/mdn/browser-compat-data/main/http/headers/Clear-Site-Data.json) |
 
 Rules:

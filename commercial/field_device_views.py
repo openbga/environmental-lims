@@ -25,6 +25,8 @@ from django.utils.timezone import now
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST, require_safe
 
+from core.security_headers import BOTTLE_CAMERA_POLICY
+
 from . import (
     field_collection_clock,
     field_collection_recovery,
@@ -370,7 +372,7 @@ def carrier_dispatch(request, submission_id, snapshot_number):
         else:
             messages.success(request, "Carrier dispatch recorded.")
             return redirect("client_commercial:submission-detail", pk=shipment.pk)
-    return render(
+    response = render(
         request,
         "commercial/portal/carrier_dispatch.html",
         {
@@ -383,6 +385,9 @@ def carrier_dispatch(request, submission_id, snapshot_number):
             **collection_context(request, device),
         },
     )
+    if form.has_choices:
+        response["Permissions-Policy"] = BOTTLE_CAMERA_POLICY
+    return response
 
 
 def _json_object(pairs):

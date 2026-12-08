@@ -13,7 +13,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.roles import has_role
-from core.security_headers import DEFAULT_PERMISSIONS_POLICY
+from core.security_headers import BOTTLE_CAMERA_POLICY
 
 from . import field_collection_clock, field_dispatch, pricing, quotes, submissions
 from .field_devices import COLLECTION_DELIVERY_CONFLICT
@@ -694,9 +694,7 @@ def submission_receive(request, pk, sample_pk):
         },
     )
     if codes:
-        response["Permissions-Policy"] = DEFAULT_PERMISSIONS_POLICY.replace(
-            "camera=()", "camera=(self)"
-        )
+        response["Permissions-Policy"] = BOTTLE_CAMERA_POLICY
     return response
 
 

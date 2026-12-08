@@ -1,5 +1,11 @@
 {% extends "layouts/portal.html" %}
 {% load l10n ui %}
+{% block extra_js %}
+  {% if not form_dialog %}
+    {% if form.has_choices %}{% include "includes/bottle_camera_scripts.html" only %}{% endif %}
+    {{ block.super }}
+  {% endif %}
+{% endblock %}
 {% block breadcrumbs %}{% url 'client_commercial:submission-list' as list_url %}{% url 'client_commercial:submission-detail' shipment.pk as record_url %}{% breadcrumbs section="Submissions" section_url=list_url record=shipment.number record_url=record_url current=page_title %}{% endblock %}
 {% block page_meta %}{% page_meta %}
   <li>Shipment <span class="vr-id">{{ shipment.number }}</span></li>
@@ -36,6 +42,17 @@
       <a class="btn btn-outline-secondary" href="{% url 'field:device' %}" data-field-handover-device hidden>Field device</a>
     {% endif %}
     {% form_page form=form cancel_url=cancel_url submit_label="Record carrier dispatch" no_submit=form.has_choices|yesno:",True" %}
+      <fieldset class="vr-form-section">
+        {% for field in form.visible_fields %}
+          {{ field.as_field_group }}
+          {% if field.name == "bottle_codes" and form.has_choices %}
+            <div class="vr-field" data-field-dispatch-camera hidden>
+              {% include "includes/bottle_camera.html" with preview_id="dispatch-camera-preview" launch_button=True only %}
+            </div>
+          {% endif %}
+        {% endfor %}
+        {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+      </fieldset>
       {% fill actions %}
         {% if field_scope and form.has_choices %}
           <button type="button" class="btn btn-outline-secondary" data-field-handover-save hidden disabled>Save handover on this device</button>

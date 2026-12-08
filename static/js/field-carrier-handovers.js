@@ -64,6 +64,57 @@ window.vrCarrierHandovers = function (field) {
     });
   }
 
+  function bottleLines(value) {
+    return value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  }
+
+  function bottleCamera(form, bottles, available, multiline) {
+    const section = form.querySelector("[data-field-dispatch-camera]");
+    if (!section) return;
+    const root = section.querySelector("[data-bottle-camera]");
+    const start = root.querySelector("[data-field-camera-start]");
+    const camera = window.vrBottleCamera?.(root, () => {
+      section.hidden = start.hidden = false;
+    }, form);
+    if (!camera) return;
+
+    function appended(code) {
+      const text = bottles.value;
+      const separator = text && !text.endsWith("\n") ? "\n" : "";
+      return `${text}${separator}${code}`;
+    }
+
+    start.addEventListener("click", () => camera.start(start, bottles, {
+      canRead: () => form.isConnected && !form.closest("[inert]") && !bottles.matches(":disabled"),
+      manualEntry: multiline ? undefined : "Choose the bottles from the list.",
+      check(code) {
+        if (!available.has(code)) return `${code} is unavailable for this dispatch.`;
+        const selected = multiline ? bottleLines(bottles.value).includes(code) :
+          Array.from(bottles.selectedOptions).some((option) => option.value === code);
+        if (selected) return `${code} is already selected.`;
+        if (multiline && appended(code).length > bottles.maxLength) {
+          return "There is no room to add this bottle code. Review the existing entries.";
+        }
+      },
+      fill(code) {
+        if (multiline) {
+          bottles.value = appended(code);
+          bottles.dispatchEvent(new Event("input", { bubbles: true }));
+        } else if (bottles.tomselect) {
+          bottles.tomselect.addItem(code);
+        } else {
+          Array.from(bottles.options).find((option) => option.value === code).selected = true;
+          bottles.dispatchEvent(new Event("input", { bubbles: true }));
+          bottles.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        start.focus();
+        camera.announce(`${code} added to Bottles handed over.`);
+      },
+    }));
+    bottles.addEventListener("input", () => camera.announce(""));
+    return camera;
+  }
+
   function capture(root) {
     const {
       scope, submissionId, snapshotNumber, shipmentNumber, cocReference, serverNow, offlineUntil, verifiedAt,
@@ -80,16 +131,31 @@ window.vrCarrierHandovers = function (field) {
     const codesFrom = root.querySelector("[data-field-handover-bottles]");
     const available = codesFrom ? new Set(Array.from(codesFrom.querySelectorAll("dd .vr-id"),
       (code) => code.textContent)) : new Set(Array.from(bottles.options, (option) => option.value));
+    const camera = bottleCamera(form, bottles, available, Boolean(codesFrom));
     const controls = OBSERVATIONS.map((name) => form.elements.namedItem(name));
     const errors = new Map([bottles, ...controls].map((control) => [control, field.localSaveError(control)]));
     const elapsed = field.elapsedTimer();
     const signIn = window.vrFieldIdentity.signIn();
     const ends = Number(offlineUntil);
+    const lifetime = new AbortController();
+    const options = { signal: lifetime.signal };
+    const removal = new MutationObserver(() => {
+      if (!form.isConnected) dispose();
+    });
+    // The form dialog removes its content directly on close, without an HTMX cleanup event.
+    removal.observe(root.closest("#vr-form-content") || root.parentElement, { childList: true, subtree: true });
     let busy = false;
     let saved = false;
     let denied;
     let checking = false;
     let expiryTimer;
+
+    function dispose() {
+      camera?.destroy();
+      clearTimeout(expiryTimer);
+      removal.disconnect();
+      lifetime.abort();
+    }
 
     function blocked() {
       if (denied) return denied;
@@ -117,12 +183,17 @@ window.vrCarrierHandovers = function (field) {
 
     function deny(state) {
       denied = state === field.REVOKED ? REVOKED : denied || SIGN_IN;
+      const restoreFocus = form.contains(document.activeElement);
+      dispose();
       form.dispatchEvent(new CustomEvent("vr:form-saved", { bubbles: true }));
       form.remove();
       codesFrom?.remove();
       deviceLink.hidden = true;
-      clearTimeout(expiryTimer);
       status.textContent = denied;
+      if (restoreFocus) {
+        status.tabIndex = -1;
+        status.focus();
+      }
     }
 
     function identityChanged() {
@@ -145,8 +216,7 @@ window.vrCarrierHandovers = function (field) {
 
     function readObservations() {
       const data = new FormData(form);
-      const codes = codesFrom ? bottles.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean) :
-        data.getAll("bottle_codes");
+      const codes = codesFrom ? bottleLines(bottles.value) : data.getAll("bottle_codes");
       const observations = { bottle_codes: codes };
       const invalid = new Map();
       if (!codes.length) {
@@ -172,6 +242,7 @@ window.vrCarrierHandovers = function (field) {
     }
 
     save.addEventListener("click", async () => {
+      camera?.stop();
       if (save.disabled || blocked()) {
         update();
         return;
@@ -208,6 +279,7 @@ window.vrCarrierHandovers = function (field) {
           if (refusal === ALREADY_SAVED) deviceLink.hidden = false;
         } else {
           saved = true;
+          camera?.destroy();
           notify(scope);
           form.dispatchEvent(new CustomEvent("vr:form-saved", { bubbles: true }));
           deviceLink.hidden = false;
@@ -224,26 +296,26 @@ window.vrCarrierHandovers = function (field) {
         busy = false;
         if (!denied) update(message);
       }
-    });
+    }, options);
     form.addEventListener("submit", (event) => {
       if (busy || saved) {
         event.preventDefault();
         event.stopImmediatePropagation();
       }
-    }, true);
+    }, { ...options, capture: true });
     for (const name of ["input", "change"]) {
-      form.addEventListener(name, (event) => errors.get(event.target)?.());
+      form.addEventListener(name, (event) => errors.get(event.target)?.(), options);
     }
     document.addEventListener("vr:field-access-denied", (event) => {
       if (event.detail.scope === scope) deny(event.detail.state);
-    });
-    document.addEventListener("vr:field-identity-changed", identityChanged);
-    window.addEventListener("focus", verify);
-    window.addEventListener("online", verify);
-    window.addEventListener("pageshow", identityChanged);
+    }, options);
+    document.addEventListener("vr:field-identity-changed", identityChanged, options);
+    window.addEventListener("focus", verify, options);
+    window.addEventListener("online", verify, options);
+    window.addEventListener("pageshow", identityChanged, options);
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) verify();
-    });
+    }, options);
     save.hidden = false;
     status.hidden = false;
     update();

@@ -8,6 +8,7 @@ from django.utils.timezone import now
 from commercial import field_devices, field_dispatch, submissions
 from commercial.field_collection_access import SCOPE_HEADER, STATE_HEADER, collection_scope
 from commercial.models import SubmissionContainer, SubmissionSample
+from core.security_headers import DEFAULT_PERMISSIONS_POLICY
 from receipt.models import CustodyEvent, Sample
 
 from .conftest import sample_data
@@ -76,7 +77,9 @@ def test_dispatch_view_requires_client_ownership_accepted_version_and_registrati
     client.force_login(lab["a"]["user"])
     assert client.get(entry).status_code == 404
     accept(lab, shipment)
-    assert client.get(entry)["Location"] == device_url
+    unregistered = client.get(entry)
+    assert unregistered["Location"] == device_url
+    assert unregistered["Permissions-Policy"] == DEFAULT_PERMISSIONS_POLICY
     assert client.post(entry)["Location"] == device_url
     _register_browser(client, lab["b"]["user"])
     assert client.get(entry).status_code == client.post(entry).status_code == 404
@@ -98,9 +101,15 @@ def test_dispatch_form_shows_unavailable_bottles_and_keeps_handover_details(clie
     first, second = [f"PLN-{shipment.pk}-{sample.pk}-{n}" for n in ["01", "02"]]
     entry, detail, staff = dispatch_urls(shipment)
     _register_browser(client, lab["a"]["user"])
-    assert f'href="{entry}"'.encode() in client.get(detail).content
+    submission_page = client.get(detail)
+    assert f'href="{entry}"'.encode() in submission_page.content
+    assert submission_page["Permissions-Policy"] == DEFAULT_PERMISSIONS_POLICY
     ready = client.get(entry)
     assert ready.status_code == 200 and "no-store" in ready["Cache-Control"]
+    assert (
+        ready["Permissions-Policy"]
+        == "camera=(self), microphone=(), geolocation=(), payment=(), usb=()"
+    )
     options = dict(ready.context["form"].fields["bottle_codes"].choices)
     assert set(options) == {first, second} and sample.client_sample_id in options[first]
 
@@ -108,12 +117,14 @@ def test_dispatch_form_shows_unavailable_bottles_and_keeps_handover_details(clie
     assert client.post(entry, observed([first, second]))["Location"] == detail
     refused = client.post(entry, observed([first, second]))
     assert refused.status_code == 200
+    assert refused["Permissions-Policy"] == DEFAULT_PERMISSIONS_POLICY
     form = refused.context["form"]
     assert not form.has_choices and first in form.errors["bottle_codes"][0]
     assert form["condition"].value() == "Caps secure" and b"Caps secure" in refused.content
     assert b"Record carrier dispatch</button>" not in refused.content
     assert field_dispatch.dispatch_events(shipment).count() == 1
     empty = client.get(entry)
+    assert empty["Permissions-Policy"] == DEFAULT_PERMISSIONS_POLICY
     assert b"No bottles available for dispatch" in empty.content
     client_detail = client.get(detail).content
     assert f'href="{entry}"'.encode() not in client_detail
