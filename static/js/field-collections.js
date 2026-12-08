@@ -31,6 +31,10 @@
   const REVIEW_COLLECTION_TIMES = "Review the highlighted times to save this collection.";
   const REVIEW_COLLECTION_FIELDS = "Review the highlighted fields to mark this collection ready.";
   const READY_TO_SEND = "Ready to send";
+  const QUEUED_FOR_DELIVERY = "Queued for delivery";
+  const QUEUE_REVIEW_FIELDS = "Review the highlighted fields to queue this collection.";
+  const QUEUE_INSTRUCTIONS = "Open Field device, Planned samples, or Prepare shipment while connected to send it.";
+  const QUEUE_UNAVAILABLE = "Automatic delivery is unavailable here. Use Send collection for saved samples.";
   const SEND_CHECK_FAILED = "Could not check the saved collection. Check your connection and try again.";
   const SEND_CHANGED = "The saved collection changed on this device. Review the current copy before sending.";
   const SEND_REFUSED = "The laboratory could not record this collection. Open the sample to review the saved details.";
@@ -130,7 +134,7 @@
     });
   }
 
-  function replace(entryKey, before, after, offlineForm) {
+  function replace(entryKey, before, after, offlineForm, queuedBySampler = false) {
     // The version check, offline access checks and write share one transaction across tabs.
     return transaction("readwrite", (drafts, revoked, done) => {
       function write() {
@@ -158,9 +162,11 @@
       // A provisional send may be interrupted before it dispatches. Only refresh
       // recovery on a local save here, while the row still carries metadata alone.
       const readinessChanged = !after?.attempted &&
-        (isReadyToSend(before) !== isReadyToSend(after) || before?.directSend === true);
-      if (result === "ok" && (Boolean(before) !== Boolean(after) || readinessChanged)) {
-        preparedWork?.notify({ scope: entryKey[0], state: "drafts-changed", readinessChanged,
+        (isReadyToSend(before) !== isReadyToSend(after) || before?.directSend === true ||
+          isQueuedForDelivery(before) !== isQueuedForDelivery(after) ||
+          (isQueuedForDelivery(after) && before?.version !== after.version));
+      if (result === "ok" && (Boolean(before) !== Boolean(after) || readinessChanged || queuedBySampler)) {
+        preparedWork?.notify({ scope: entryKey[0], state: "drafts-changed", readinessChanged, queuedBySampler,
           removedVersion: !after ? before?.version : undefined });
       }
       return result;
@@ -494,16 +500,19 @@
 
     preparations.set(recovery, {
       inUse: () => Boolean(pending) || Array.from(available.values()).some((record) => !record.durable),
-      retire(entry) {
+      retire(entry, restoreFocus) {
         const item = Array.from(items.values()).find(({ sampleId, submissionId }) =>
           sampleId === entry.sample_id && submissionId === entry.submission_id);
         if (!item) return false;
+        const row = item.link.closest("tr");
+        const focused = document.activeElement;
         remove(item, PREPARATION_STALE, true);
         items.delete(item.link.href);
         const index = eligible.indexOf(item);
         if (index !== -1) eligible.splice(index, 1);
-        item.link.closest("tr").hidden = true;
+        row.hidden = true;
         render();
+        if (row.contains(focused) && [focused, document.body].includes(document.activeElement)) restoreFocus();
         return true;
       },
     });
@@ -1178,6 +1187,10 @@
     return row?.readyToSend === true && !row.attempted;
   }
 
+  function isQueuedForDelivery(row) {
+    return isReadyToSend(row) && Boolean(row.queuedFor?.signInKey);
+  }
+
   function setDeliveryClock(formData) {
     const sentAt = new Date();
     const offset = -sentAt.getTimezoneOffset();
@@ -1710,11 +1723,12 @@
     };
   }
 
-  function rowFor(entryKey, fields, { attempted, readyToSend, identity, optionalFields, clockCheck }) {
+  function rowFor(entryKey, fields, { attempted, readyToSend, queuedFor, identity, optionalFields, clockCheck }) {
     const [scope, submission_id, sample_id] = entryKey;
     return {
       scope, submission_id, sample_id, fields, attempted, identity, optionalFields, clockCheck,
       ...(readyToSend ? { readyToSend } : {}),
+      ...(queuedFor ? { queuedFor } : {}),
       delivery_id: fields.delivery_id,
       expected_revision: fields.expected_revision,
       version: draftVersion(),
@@ -1943,7 +1957,10 @@
     const markReady = window.vrUi.button("Mark ready to send", "secondary");
     markReady.dataset.fieldMarkReady = "";
     markReady.hidden = true;
-    save.after(markReady);
+    const queue = window.vrUi.button("Queue for delivery", "secondary");
+    queue.dataset.fieldQueue = "";
+    queue.hidden = true;
+    save.after(markReady, queue);
     const zone = form.elements.namedItem("time_zone");
     const requiredDetails = Object.entries({
       time_zone: "Choose a collection time zone.",
@@ -1968,6 +1985,8 @@
     const clockReady = clockStatus?.textContent;
     const clockSupported = supportsClockCheck();
     const scope = root.dataset.scope;
+    const formSignIn = offlineForm?.loginMarker || window.vrFieldIdentity?.signIn();
+    const sameFormSignIn = () => window.vrFieldIdentity?.sameSignIn(formSignIn);
     const entryKey = [scope, root.dataset.submissionId, root.dataset.sampleId];
     const planIdentity = {
       sample: root.dataset.clientSampleId,
@@ -2092,6 +2111,8 @@
       const working = busy || Boolean(clockRequest) || position?.pending;
       const pending = confirmationPending();
       const savedReady = isReadyToSend(current) && !pending;
+      const savedQueued = isQueuedForDelivery(current) && preparedWork?.canQueue && sameFormSignIn() &&
+        current.queuedFor.verifiedAt === root.dataset.verifiedAt;
       const state = revoked ? "This browser registration was revoked. Contact the laboratory." :
         unverified ? "Sign in again with the account that opened this collection, then reopen the form." :
         conflicting ? "The saved collection changed in another tab. Reopen this form to review it." :
@@ -2104,8 +2125,9 @@
         captureExpired ? expiryMessage :
         verifying ? "Checking the prepared collection plan…" :
         message || (pending ? "Delivery is unconfirmed. Send the saved collection again with the same details." :
-          savedReady ? (edits === savedEdits ? READY_TO_SEND + ". Saved on this device." +
-            (offline ? " Reconnect to send it." : "") : "Changes have not been saved to this device.") :
+          savedReady ? (edits !== savedEdits ? "Changes have not been saved to this device." :
+            savedQueued ? QUEUED_FOR_DELIVERY + ". Saved on this device. " + QUEUE_INSTRUCTIONS :
+            READY_TO_SEND + ". Saved on this device." + (offline ? " Reconnect to send it." : "")) :
           offline ? (navigator.onLine ? "The connection is unavailable." : "You are offline.") +
           " Save this collection on this device and reconnect to send it." :
           current ? "This collection is saved on this device." : "");
@@ -2117,6 +2139,8 @@
       save.disabled = working || verifying || revoked || unverified || unavailable || conflicting || Boolean(needsPlanCheck()) || captureExpired;
       markReady.hidden = save.hidden || requiredDetails.length < 3;
       markReady.disabled = save.disabled || markReady.hidden || pending;
+      queue.hidden = markReady.hidden || !formSignIn || !preparedWork?.canQueue;
+      queue.disabled = markReady.disabled || !sameFormSignIn();
       discard.hidden = !current || revoked || localOnly;
       discard.disabled = working || offline || conflicting;
       print.hidden = !current || revoked || unverified;
@@ -2140,7 +2164,7 @@
       return result === "ok";
     }
 
-    async function saveRow(fields, attempted, readyToSend = false) {
+    async function saveRow(fields, attempted, readyToSend = false, queuedFor = undefined) {
       // FormData omits unchecked radios, even when the form displayed those choices.
       const optionalFields = OPTIONAL_PRINT_FIELDS.filter((name) => form.elements.namedItem(name));
       const sameRevision = fields.expected_revision === root.dataset.revision;
@@ -2151,9 +2175,10 @@
         identity = current ? planIdentity : { ...planIdentity, classification: planClassification, plan };
       }
       const next = current?.attempted === attempted && isReadyToSend(current) === readyToSend &&
+        current.queuedFor?.signInKey === queuedFor?.signInKey && current.queuedFor?.verifiedAt === queuedFor?.verifiedAt &&
         current.clockCheck === clockCheck && sameFields(current.fields, fields) ? current :
-        rowFor(entryKey, fields, { attempted, readyToSend, identity, optionalFields, clockCheck });
-      if (outcome(await replace(entryKey, current, next, offlineForm))) {
+        rowFor(entryKey, fields, { attempted, readyToSend, queuedFor, identity, optionalFields, clockCheck });
+      if (outcome(await replace(entryKey, current, next, offlineForm, Boolean(queuedFor)))) {
         current = next;
         return true;
       }
@@ -2267,7 +2292,7 @@
     function clearSaveErrors() {
       clocks.clearSaveErrors();
       requiredDetails.forEach(({ setSaveError }) => setSaveError(""));
-      if (message === REVIEW_COLLECTION_TIMES || message === REVIEW_COLLECTION_FIELDS) {
+      if ([REVIEW_COLLECTION_TIMES, REVIEW_COLLECTION_FIELDS, QUEUE_REVIEW_FIELDS].includes(message)) {
         message = "";
         update();
       }
@@ -2275,7 +2300,7 @@
 
     function noteEdit(event) {
       edits += 1;
-      if (clocks.isTimeControl(event.target) || message === REVIEW_COLLECTION_FIELDS) {
+      if (clocks.isTimeControl(event.target) || message === REVIEW_COLLECTION_FIELDS || message === QUEUE_REVIEW_FIELDS) {
         clearSaveErrors();
       }
       if (isReadyToSend(current)) update();
@@ -2346,8 +2371,10 @@
       }
     });
 
-    async function saveOnDevice(asReady) {
-      if (expired() || lostIdentity() || (asReady ? markReady.disabled : save.disabled)) {
+    async function saveOnDevice(action) {
+      const asQueue = action === queue;
+      const asReady = action !== save;
+      if (expired() || lostIdentity() || action.disabled || action.hidden) {
         update();
         return;
       }
@@ -2375,7 +2402,7 @@
       }
       const invalid = invalidDetail === zone ? invalidDetail : invalidTime || invalidDetail;
       if (invalid) {
-        message = asReady ? REVIEW_COLLECTION_FIELDS : REVIEW_COLLECTION_TIMES;
+        message = asQueue ? QUEUE_REVIEW_FIELDS : asReady ? REVIEW_COLLECTION_FIELDS : REVIEW_COLLECTION_TIMES;
         update();
         (invalid.tomselect?.focus_node || invalid).focus();
         return;
@@ -2386,7 +2413,11 @@
       update();
       try {
         const attempted = Boolean(current?.attempted || dispatched && sameFields(dispatched, fields));
-        if (await saveRow(fields, attempted, asReady)) {
+        const queuedFor = asQueue ? {
+          signInKey: await preparedWork.signInKey(formSignIn), verifiedAt: root.dataset.verifiedAt,
+        } : undefined;
+        if (asQueue && (!sameFormSignIn() || expired())) return;
+        if (await saveRow(fields, attempted, asReady, queuedFor)) {
           const unchanged = capturedEdits === edits && sameFields(fields, readFields());
           if (unchanged) {
             if (asReady) clocks.adoptReadyZone(fields);
@@ -2404,8 +2435,9 @@
       }
     }
 
-    save.addEventListener("click", () => saveOnDevice(false));
-    markReady.addEventListener("click", () => saveOnDevice(true));
+    for (const action of [save, markReady, queue]) {
+      action.addEventListener("click", () => saveOnDevice(action));
+    }
 
     print.addEventListener("click", async () => {
       if (print.hidden || print.disabled || lostIdentity()) {
@@ -2594,7 +2626,12 @@
     const printTemplate = root.querySelector("[data-field-print-template]");
     const positionTemplate = root.querySelector("[data-field-recovery-position]");
     const initialSignIn = window.vrFieldIdentity?.signIn();
+    const signInKey = initialSignIn && preparedWork?.canQueue && preparedWork.signInKey(initialSignIn).catch(() => undefined);
     const signInChanged = () => initialSignIn && !window.vrFieldIdentity.sameSignIn(initialSignIn);
+    let queueRequested = true;
+    let queueUnavailable = !signInKey;
+    let drainingQueue = false;
+    let leaving = false;
     let checking = false;
     let printing = false;
     let sending;
@@ -2602,12 +2639,54 @@
     let denied;
     let outcomeMessage;
     const discarding = new Set();
+    const queueIssues = new Map();
     root.hidden = false;
 
     function refreshReadiness() {
-      if (readinessRefreshPending && !checking && !printing && !sending) {
+      if (readinessRefreshPending && !checking && !printing && !sending && !drainingQueue) {
         readinessRefreshPending = false;
         refresh();
+        return true;
+      }
+      return false;
+    }
+
+    function canAutoSend() {
+      return !queueUnavailable && !leaving && !denied && navigator.onLine && !document.hidden && root.isConnected &&
+        !signInChanged() && !root.closest("[inert]") &&
+        !document.querySelector(".modal.show, [data-field-collection] form:not([hidden])");
+    }
+
+    async function drainQueue(entries) {
+      if (!queueRequested || drainingQueue || checking || printing || sending || discarding.size || !canAutoSend()) return;
+      queueRequested = false;
+      if (!entries.length) return;
+      drainingQueue = true;
+      let started = false;
+      try {
+        // The next foreground tab waits for this pass to finish. Every snapshot
+        // is checked and claimed again before posting, including after a handoff.
+        await navigator.locks.request(`vr-field-delivery:${scope}`, async () => {
+          for (const entry of entries) {
+            if (!canAutoSend() || printing || sending || checking || discarding.size) {
+              queueRequested = true;
+              break;
+            }
+            started = true;
+            if (!await sendEntry(null, entry, true)) {
+              if (!canAutoSend()) queueRequested = true;
+              break;
+            }
+          }
+        });
+      } catch {
+        if (!denied && root.isConnected) {
+          queueUnavailable = true;
+          status.textContent = outcomeMessage = QUEUE_UNAVAILABLE;
+        }
+      } finally {
+        drainingQueue = false;
+        if (started || queueUnavailable || readinessRefreshPending || queueRequested && canAutoSend()) await refresh();
       }
     }
 
@@ -2648,53 +2727,61 @@
       }
     }
 
-    async function sendEntry(button, entry) {
-      if (sending || printing || checking || discarding.size || denied || !navigator.onLine ||
-          !button.isConnected || button.closest("[inert]")) return;
+    async function sendEntry(button, entry, automatic = false) {
+      const active = () => automatic ? root.isConnected : button.isConnected && !button.closest("[inert]");
+      if (sending || printing || checking || discarding.size || denied || !navigator.onLine || !active() ||
+          (automatic && !canAutoSend())) return false;
       const request = new AbortController();
-      const canSend = () => !request.signal.aborted && !denied && navigator.onLine &&
-        button.isConnected && !button.closest("[inert]") && !signInChanged();
+      const canContinue = () => !request.signal.aborted && !denied && navigator.onLine && active() && !signInChanged();
+      const canDispatch = () => canContinue() && (!automatic || canAutoSend());
       const entryKey = key(entry);
       sending = request;
       outcomeMessage = undefined;
-      button.setAttribute("aria-disabled", "true");
-      status.textContent = "Checking the saved collection…";
+      button?.setAttribute("aria-disabled", "true");
+      status.textContent = automatic ? "Checking the queued collection…" : "Checking the saved collection…";
       const timeout = setTimeout(() => request.abort(), CONNECTION_TIMEOUT);
       let dispatched = false;
       let refreshNeeded = false;
       let reloading = false;
+      let canSendNext = false;
       let message = SEND_CHECK_FAILED;
       try {
         const metadata = collectionMetadata(entry);
         const registration = await readRegistration(root, csrf, [metadata], request.signal);
+        const { queuedFor, ...snapshot } = entry;
         const remote = registration.entries && collectionStatus(registration.entries, entry);
         const url = savedCollectionUrl(remote);
-        if (!canSend()) return;
+        if (!canDispatch()) {
+          if (automatic) message = undefined;
+          return false;
+        }
+        if (automatic && queuedFor?.verifiedAt !== String(registration.verified_at)) return false;
         if (remote?.state !== "open" || remote.owned !== true || !url) {
           refreshNeeded = true;
           message = remote ? "This saved collection is unavailable to send. Check its status below." : SEND_CHECK_FAILED;
-          return;
+          return remote?.state === "stale" || remote?.state === "blocked";
         }
 
         // Claim this exact snapshot before dispatch. Another tab can only send
         // or edit the version it opened, and a closed tab can recover this claim.
-        const pending = { ...entry, attempted: true, directSend: true, version: draftVersion() };
+        const pending = { ...snapshot, attempted: true, directSend: true, version: draftVersion() };
         const claim = await replace(entryKey, entry, pending);
         if (claim !== "ok") {
           if (claim === REVOKED) showDenial(REVOKED);
           refreshNeeded = true;
           message = SEND_CHANGED;
-          return;
+          return claim === "conflict";
         }
-        if (!canSend()) {
-          // A page closed before dispatch may leave a claim behind. On a later
-          // visit its metadata alone is safe to use to look for a receipt.
+        if (!canDispatch()) {
+          // If execution continues before dispatch, release this unchanged claim.
+          // Recovery treats an interrupted claim as unconfirmed after a tab closes.
           await replace(entryKey, pending, entry);
-          return;
+          if (automatic) message = undefined;
+          return false;
         }
 
         const body = deliveryBody(pending);
-        status.textContent = "Sending collection…";
+        status.textContent = automatic ? "Sending queued collection…" : "Sending collection…";
         const response = fetch(url, {
           method: "POST", body, credentials: "same-origin", redirect: "manual", cache: "no-store",
           signal: request.signal,
@@ -2712,20 +2799,20 @@
           await denyAccess(scope, state === REVOKED ? REVOKED : UNVERIFIED);
           return;
         }
-        if (!canSend()) return;
+        if (!canContinue()) return false;
         if (result.status === 204 && result.headers.get(RECORDED_HEADER) === pending.delivery_id) {
           const removed = await replace(entryKey, pending, undefined);
           const alreadyRemoved = removed === "conflict" && (await lookup(scope, entryKey)) === undefined;
           if (removed === "ok" || alreadyRemoved) {
             message = SEND_DONE;
+            canSendNext = true;
             await preparedWork?.forget(scope, String(registration.verified_at), entry.submission_id, entry.sample_id)
               .catch(() => {});
-            if (canSend()) {
-              // Keep the current page and filters, and refresh server-rendered
-              // plans unless a reload would discard other prepared forms.
-              reloading = reloadAfterSend();
-              if (!reloading && preparations.has(root)) {
-                preparations.get(root).retire(entry);
+            if (canContinue() && preparations.has(root)) {
+              // Automatic delivery leaves every open page and form in place.
+              reloading = !automatic && reloadAfterSend();
+              if (!reloading) {
+                if (!automatic || canAutoSend()) preparations.get(root).retire(entry, focusStatus);
                 message += " " + REFRESH_PLAN;
               }
             }
@@ -2733,6 +2820,7 @@
             showDenial(REVOKED);
           } else {
             message = "The laboratory confirmed the sent collection. The saved copy on this device changed.";
+            canSendNext = removed === "conflict";
           }
         } else if ((result.status === 422 && state === "collection-invalid") ||
             (result.status === 409 && state === "collection-blocked")) {
@@ -2742,8 +2830,14 @@
           const restored = await replace(entryKey, pending, draft);
           if (restored === REVOKED) showDenial(REVOKED);
           message = restored === "ok" ? SEND_REFUSED : SEND_CHANGED;
+          canSendNext = restored === "ok" || restored === "conflict";
+          if (automatic && restored === "ok") {
+            queueIssues.set(draft.delivery_id, { version: draft.version, message });
+          }
         } else if (result.status === 409 && state === "delivery-conflict") {
           message = SEND_CONFLICT;
+          canSendNext = true;
+          if (automatic) queueIssues.set(pending.delivery_id, { version: pending.version, message });
         }
       } catch {
         if (dispatched) message = SEND_UNCONFIRMED;
@@ -2751,15 +2845,21 @@
         clearTimeout(timeout);
         if (!reloading) {
           sending = undefined;
-          button.removeAttribute("aria-disabled");
+          button?.removeAttribute("aria-disabled");
           if (signInChanged() && !denied) showDenial(UNVERIFIED);
           if (!denied && root.isConnected) {
-            if (refreshNeeded || !navigator.onLine) await refresh({ message });
-            else status.textContent = outcomeMessage = message;
+            if (automatic) {
+              if (message) status.textContent = outcomeMessage = message;
+            } else if (refreshNeeded || !navigator.onLine) {
+              await refresh({ message });
+            } else {
+              status.textContent = outcomeMessage = message;
+            }
           }
-          refreshReadiness();
+          if (!automatic && !refreshReadiness() && queueRequested && canAutoSend()) refresh();
         }
       }
+      return canSendNext;
     }
 
     async function printEntry(button, item, entry) {
@@ -2828,7 +2928,7 @@
         } else {
           restoreFocus();
         }
-        refreshReadiness();
+        if (!refreshReadiness() && queueRequested && canAutoSend()) refresh();
       }
     }
 
@@ -2838,6 +2938,7 @@
       const summary = document.createElement("summary");
       const facts = document.createElement("dl");
       summary.textContent = "View saved details";
+      summary.dataset.fieldRecoveryFocus = "summary";
       facts.className = "vr-facts";
       for (const [name, label] of Object.entries(FIELD_LABELS)) {
         if (!entry.fields[name]) {
@@ -2860,12 +2961,13 @@
         showDevicePosition(reading, position);
         details.append(reading);
       }
-      return details;
+      return { details, summary };
     }
 
-    function add(entry, remote) {
+    function add(entry, remote, queued) {
       const item = document.createElement("li");
       item.className = "d-flex flex-column align-items-start gap-2 mb-3";
+      item.dataset.fieldRecoveryDelivery = entry.delivery_id;
       const label = remote?.label || (remote?.owned ? entry.identity?.sample || "Sample record " + entry.sample_id :
         "Saved collection");
       const description = document.createElement("p");
@@ -2876,6 +2978,7 @@
         link = document.createElement("a");
         link.href = url;
         link.textContent = label;
+        link.dataset.fieldRecoveryFocus = "link";
         description.append(link);
       } else {
         description.append(label);
@@ -2889,10 +2992,11 @@
         description.append(" — This saved collection cannot be sent. Check the submission or contact the laboratory.");
       } else if (ready || pending) {
         const readyLabel = document.createElement("span");
-        readyLabel.textContent = pending ? "Delivery unconfirmed" : READY_TO_SEND;
+        readyLabel.textContent = pending ? "Delivery unconfirmed" : queued ? QUEUED_FOR_DELIVERY : READY_TO_SEND;
         description.append(" — ", readyLabel);
       }
       const discard = window.vrUi.button("Discard saved collection", "destructive", true);
+      discard.dataset.fieldRecoveryFocus = "discard";
       discard.setAttribute("aria-label", "Discard saved collection for " + label);
       confirmDiscard(discard, async () => {
         if (!navigator.onLine || printing || sending || denied) {
@@ -2919,11 +3023,22 @@
           discard.disabled = false;
         } finally {
           discarding.delete(entry.version);
+          if (queueRequested && canAutoSend()) refresh();
         }
       });
+      const issue = queueIssues.get(entry.delivery_id);
+      const needsReview = remote?.owned === true && issue?.version === entry.version;
       item.append(description);
+      let details, summary;
       if (remote?.owned) {
-        item.append(localDetails(entry));
+        if (needsReview) {
+          const note = document.createElement("p");
+          note.className = "vr-form-note mb-0";
+          note.textContent = issue.message;
+          item.append(note);
+        }
+        ({ details, summary } = localDetails(entry));
+        item.append(details);
       }
       let send;
       if (link && (ready || pending && state === "open")) {
@@ -2931,6 +3046,7 @@
         send = window.vrUi.button(action, "secondary", true);
         send.setAttribute("aria-label", `${action} for ${label}`);
         send.dataset.fieldRecoverySend = entry.delivery_id;
+        send.dataset.fieldRecoveryFocus = "send";
         send.addEventListener("click", () => sendEntry(send, entry));
         item.append(send);
       }
@@ -2940,20 +3056,22 @@
         print.insertAdjacentHTML("afterbegin", window.vrUi.icon("printer"));
         print.setAttribute("aria-label", "Print saved collection for " + label);
         print.dataset.fieldRecoveryPrint = entry.delivery_id;
+        print.dataset.fieldRecoveryFocus = "print";
         print.addEventListener("click", () => printEntry(print, item, entry));
         item.append(print);
       }
       item.append(discard);
       list.append(item);
-      return { link, print, send };
+      return { link, print, send, discard, details, summary, needsReview };
     }
 
-    async function refresh({ message, focusConfirmation = false } = {}) {
+    async function refresh({ message, focusConfirmation = false, detail } = {}) {
+      if (detail?.queue) queueRequested = true;
       if (sending) {
         if (!navigator.onLine || signInChanged()) sending.abort();
         return;
       }
-      if (denied || checking || printing) {
+      if (denied || checking || printing || drainingQueue) {
         return;
       }
       if (signInChanged()) {
@@ -2962,7 +3080,10 @@
       }
       readinessRefreshPending = false;
       if (message) outcomeMessage = message;
-      const focusedAction = list.querySelector(":is([data-field-recovery-print], [data-field-recovery-send]):focus");
+      const focused = document.activeElement;
+      const focusedAction = list.contains(focused) ? focused : null;
+      const focusedDelivery = focusedAction?.closest("[data-field-recovery-delivery]")?.dataset.fieldRecoveryDelivery;
+      const focusedDetailsOpen = focusedAction?.closest("details")?.open;
       list.replaceChildren();
       list.hidden = true;
       if (!navigator.onLine) {
@@ -2975,6 +3096,7 @@
       checking = true;
       status.textContent = outcomeMessage || "Checking saved collections…";
       let nextFocus;
+      let queuedEntries = [];
       try {
         const entries = await lookup(scope).catch(() => null);
         if (denied || !navigator.onLine) {
@@ -3028,27 +3150,36 @@
             if (remote?.state === "recorded" && remote.owned === true && entry.attempted) {
               if (await replace(key(entry), entry, undefined) === "ok") {
                 outcomeMessage = COLLECTION_CONFIRMED;
-                if (directSendPending(entry) && preparations.get(root)?.retire(entry)) outcomeMessage += " " + REFRESH_PLAN;
+                if (directSendPending(entry) && canAutoSend() && preparations.get(root)?.retire(entry, focusStatus)) {
+                  outcomeMessage += " " + REFRESH_PLAN;
+                }
               }
             } else {
               visible.push({ entry, remote });
             }
           }
         }
+        const currentSignInKey = await signInKey;
+        if (signInChanged() && !denied) showDenial(UNVERIFIED);
         if (denied || !navigator.onLine || readinessRefreshPending) {
           return;
         }
+        let needsReview = false;
         for (const { entry, remote } of visible) {
-          const controls = add(entry, remote);
-          if (focusedAction?.dataset.fieldRecoveryPrint === entry.delivery_id) {
-            nextFocus = controls.print || controls.link;
-          } else if (focusedAction?.dataset.fieldRecoverySend === entry.delivery_id) {
-            nextFocus = controls.send || controls.link;
+          const queued = !queueUnavailable && isQueuedForDelivery(entry) && entry.queuedFor.signInKey === currentSignInKey;
+          if (queued && remote?.owned === true && remote.state === "open") queuedEntries.push(entry);
+          const controls = add(entry, remote, queued);
+          needsReview ||= controls.needsReview;
+          if (focusedDelivery === entry.delivery_id) {
+            if (focusedDetailsOpen && controls.details) controls.details.open = true;
+            nextFocus = controls[focusedAction.dataset.fieldRecoveryFocus] || controls.link || controls.discard;
           }
         }
         list.hidden = !visible.length;
-        status.textContent = outcomeMessage || (visible.length ?
+        const summary = outcomeMessage || (visible.length ?
           "Saved on this device until the laboratory confirms delivery." : "No collections are saved on this device.");
+        status.textContent = needsReview && outcomeMessage !== SEND_REFUSED && outcomeMessage !== SEND_CONFLICT ?
+          summary + " Some queued collections need review." : summary;
       } catch (error) {
         if (!denied && navigator.onLine) {
           status.textContent = [outcomeMessage, "Could not check saved collections. Check your connection and reload this page."]
@@ -3064,7 +3195,7 @@
             focusStatus();
           }
         }
-        refreshReadiness();
+        if (!refreshReadiness()) void drainQueue(queuedEntries).catch(() => {});
       }
     }
 
@@ -3078,12 +3209,16 @@
     });
     document.addEventListener("vr:field-drafts-changed", (event) => {
       const change = event.detail;
-      if (change?.scope === scope && change.readinessChanged && !discarding.has(change.removedVersion) && root.isConnected) {
-        readinessRefreshPending = true;
-        refreshReadiness();
-      }
+      if (change?.scope !== scope || !root.isConnected) return;
+      if (change.queuedBySampler) queueRequested = true;
+      if (change.readinessChanged && !discarding.has(change.removedVersion)) readinessRefreshPending = true;
+      if (!refreshReadiness() && change.queuedBySampler && canAutoSend()) refresh();
     });
-    window.addEventListener("pagehide", () => sending?.abort());
+    document.addEventListener("hidden.bs.modal", (event) => {
+      if (event.target.id !== "vr-form-dialog" && queueRequested && canAutoSend()) refresh();
+    });
+    window.addEventListener("pagehide", () => { leaving = true; sending?.abort(); });
+    window.addEventListener("pageshow", (event) => { if (event.persisted) leaving = false; });
     root.addEventListener("vr:field-refresh", refresh);
     const focusConfirmation = returnedAfterSend();
     refresh({ message: focusConfirmation ? SEND_DONE : undefined, focusConfirmation });
@@ -3277,11 +3412,11 @@
     });
   }
 
-  function refresh(verify = false) {
+  function refresh(verify = false, queue = false) {
     updateShipmentReview();
     refreshForms(verify);
     document.querySelectorAll("[data-field-recovery]").forEach((root) => {
-      root.dispatchEvent(new Event("vr:field-refresh"));
+      root.dispatchEvent(new CustomEvent("vr:field-refresh", { detail: { queue } }));
     });
   }
 
@@ -3298,12 +3433,15 @@
       refresh();
     }
   });
-  window.addEventListener("online", () => refresh(true));
+  window.addEventListener("online", () => refresh(true, true));
   window.addEventListener("offline", () => refresh());
   window.addEventListener("focus", () => refresh(true));
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refresh(true, true);
+  });
   window.addEventListener("pageshow", (event) => {
     if (event.persisted) {
-      refresh(true);
+      refresh(true, true);
     }
   });
 })();

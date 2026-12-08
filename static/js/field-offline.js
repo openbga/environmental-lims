@@ -14,6 +14,7 @@ window.vrPreparedWork = function (database) {
   const BOTTLE_INVALID = "Enter the full PLN code printed on the bottle label.";
   const BOTTLE_MISSING = "No prepared sample matches this bottle code. Check the label or open a sample below.";
   const stores = ["prepared", "preparationClock", "revoked"];
+  const canQueue = typeof navigator.locks?.request === "function" && Boolean(crypto.subtle);
   const identity = () => window.vrFieldIdentity?.current();
   const matches = (scope, verifiedAt) => window.vrFieldIdentity?.matches(scope, verifiedAt);
   let elapsedAnchor;
@@ -33,12 +34,16 @@ window.vrPreparedWork = function (database) {
     document.dispatchEvent(new CustomEvent(name, { detail }));
   }
   const revokedKey = "vr-field-registration-revoked";
+  const queuedKey = "vr-field-collection-queued";
   if (channel) {
     channel.addEventListener("message", (event) => changed(event.data));
   } else {
     window.addEventListener("storage", (event) => {
-      if (event.key === revokedKey && event.newValue) {
+      if (!event.newValue) return;
+      if (event.key === revokedKey) {
         changed({ scope: event.newValue, state: "registration-revoked" });
+      } else if (event.key === queuedKey) {
+        changed({ scope: event.newValue, state: "drafts-changed", queuedBySampler: true });
       }
     });
   }
@@ -46,11 +51,13 @@ window.vrPreparedWork = function (database) {
     changed(detail);
     if (channel) {
       channel.postMessage(detail);
-    } else if (detail.state === "registration-revoked") {
+    } else {
+      const signalKey = detail.state === "registration-revoked" ? revokedKey : detail.queuedBySampler ? queuedKey : null;
+      if (!signalKey) return;
       try {
-        // Only signal that the registration was revoked. IndexedDB owns its durable state.
-        localStorage.setItem(revokedKey, detail.scope);
-        localStorage.removeItem(revokedKey);
+        // Signal the affected scope only. IndexedDB owns the durable state.
+        localStorage.setItem(signalKey, detail.scope);
+        localStorage.removeItem(signalKey);
       } catch {
         // Browser privacy settings can prevent cross-tab notification.
       }
@@ -264,9 +271,13 @@ window.vrPreparedWork = function (database) {
         rows.push(row);
         if (drafts && key[2] !== "") {
           // A saved observation follows the sample across plan revisions, just as on the form.
-          // Read only its key. The request completes before the next cursor result.
-          const saved = drafts.getKey(key);
-          saved.onsuccess = () => { row.saved = saved.result !== undefined; };
+          // Return only the delivery status to the list, without the saved observations.
+          const saved = drafts.get(key);
+          saved.onsuccess = () => {
+            const draft = saved.result;
+            row.saved = draft !== undefined;
+            row.queued = canQueue && draft?.readyToSend === true && !draft.attempted && draft.queuedFor?.signInKey === tag;
+          };
         }
         cursor.continue();
       } else {
@@ -303,7 +314,7 @@ window.vrPreparedWork = function (database) {
       access(tx, scope, verifiedAt, tag, list, deny);
     }, extraStores);
     if (!showSaved || entryKey) return readPrepared();
-    // If checking draft keys fails, recheck access and keep eligible plans available.
+    // If reading draft status fails, recheck access and keep eligible plans available.
     return readPrepared(["drafts"]).catch(async () => ({
       ...await readPrepared(), savedStatusUnavailable: true,
     }));
@@ -491,7 +502,8 @@ window.vrPreparedWork = function (database) {
             const saved = document.createElement("span");
             saved.className = "vr-muted d-block";
             saved.id = "field-offline-saved-" + row.entry.sample_id;
-            saved.textContent = "Saved on this device · Delivery unconfirmed";
+            saved.textContent = row.queued ? "Saved on this device · Queued for delivery" :
+              "Saved on this device · Delivery unconfirmed";
             button.setAttribute("aria-describedby", saved.id);
             item.append(saved);
           }
@@ -622,7 +634,7 @@ window.vrPreparedWork = function (database) {
     refresh();
   }
 
-  return { remember, forget, prune, notify, guardDraft, canUse, shell,
+  return { remember, forget, prune, notify, guardDraft, canUse, shell, canQueue, signInKey: windowKey,
     async entries(binding) { return (await read(binding)).rows?.map((row) => row.entry) || []; },
   };
 };

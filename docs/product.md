@@ -725,7 +725,16 @@ the chosen UTC offset at a repeated time. Saving an entry as a draft clears its 
 After reconnecting, the sampler can send a marked sample directly from Saved collections on
 Field device, Planned samples or Prepare shipment. The action sends the selected saved copy
 after checking its registration and draft revision. If confirmation is lost, the sampler can
-check the entry again. Confirming one sample leaves the other saved collections available. Expiry leaves saved observations available for authenticated recovery.
+check the entry again. Confirming one sample leaves the other saved collections available.
+
+A sampler can also queue a completed sample for automatic delivery from the collection form.
+Field device, Planned samples and Prepare shipment send queued observations one at a time
+while the page is visible and connected under the sign-in that queued them. Each send uses
+the saved observations and draft revision. A draft or a manually marked sample waits for the
+sampler to send it. Either local save action can withdraw a queued sample before dispatch.
+After a new sign-in or an interrupted delivery, the sampler can check the saved entry and
+send it manually if needed. Expiry leaves saved observations available for authenticated recovery.
+Browsers that support Web Locks coordinate automatic delivery across tabs. Other browsers offer manual delivery. Submitting the completed shipment for laboratory review is a separate decision.
 A registered sampler who opens Prepare shipment while connected can keep the tab open
 and consult the full draft after losing signal. Shipment instructions, collected samples
 and samples still missing tests appear together at the revision and load time shown.
@@ -767,12 +776,14 @@ release, and app store usage terms that the FSF held in 2010 to conflict with th
 including the AGPL, so every contributor's consent would be needed for an added permission.
 Current store terms were not reviewed.
 
-Browser capabilities reviewed 2026-12-01, with barcode lookup updated 2026-12-06 and offline launch updated 2026-12-07.
+Browser capabilities reviewed 2026-12-01, with barcode lookup updated 2026-12-06, offline launch updated 2026-12-07 and foreground delivery updated 2026-12-08.
 
 | Fact | Consequence | Source |
 |---|---|---|
 | Safari deletes script-writable storage of a site not used for 7 days of browser use. Home-screen web apps keep their own count and are not meant to lose first-party data | Samplers install the app to the home screen; the app asks for persistent storage and sends records at the first chance | [WebKit, 2020](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/); [WebKit storage policy, Safari 17](https://webkit.org/blog/14403/updates-to-storage-policy/) |
 | A service worker can handle navigation and serve previously cached resources after a tab has closed | Field work first requests its launch page from the laboratory. On connection failure, it can open a public offline page and read eligible prepared samples and shipment declarations from this browser | [W3C Service Workers draft, 2026-11-23](https://www.w3.org/TR/2026/CRD-service-workers-20261123/) |
+| The browser can signal a connection even when the laboratory is unreachable | Opening or returning to a visible field page lets the browser check with the laboratory. A queued sample stays on the device until the laboratory confirms its delivery | [WHATWG HTML, browser state](https://html.spec.whatwg.org/multipage/system-state.html#browser-state) and [page visibility](https://html.spec.whatwg.org/multipage/interaction.html#page-visibility) |
+| Web Locks can grant one tab at a time access to a shared resource | Field pages take turns sending queued samples from the same registration | [W3C Web Locks](https://www.w3.org/TR/web-locks/) and [WebKit’s Safari 15.4 release notes](https://webkit.org/blog/12445/new-webkit-features-in-safari-15-4/) |
 | Safari and iOS Safari do not support Background Sync | The app sends when it is open and connected and shows what is waiting; no record depends on background sending | [MDN browser compat data](https://raw.githubusercontent.com/mdn/browser-compat-data/main/api/ServiceWorkerRegistration.json) |
 | Supported barcode formats depend on the browser and platform | Planned bottle lookups prefer the native Code 128 reader and include a local decoder for browsers without it. Typed entry and keyboard scanners also work | [WICG Shape Detection, consulted 2026-12-06](https://wicg.github.io/shape-detection-api/#barcode-detection-api) |
 | Camera and geolocation need a secure context and the person's permission; position accuracy is reported in metres | Field pages that host a registered sampler’s collection form allow same-origin geolocation. Planned samples, shipment preparation and Field work offline also allow same-origin camera access for bottle lookup. Custody photos remain planned | [MDN getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia); [MDN accuracy](https://developer.mozilla.org/en-US/docs/Web/API/GeolocationCoordinates/accuracy) |

@@ -22,6 +22,7 @@ from helpers import (
     sign_out,
 )
 from playwright.sync_api import Page, Playwright, Route, expect
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from accounts.models import User
 from commercial import field_devices, submissions
@@ -47,21 +48,50 @@ def save_collection_on_device(dialog):
     expect(dialog.get_by_text("Collection saved on this device.", exact=True)).to_be_visible()
 
 
+def wait_for_browser_value(page: Page, read: str, expected: int, description: str):
+    # Playwright treats an unresolved Promise as truthy. Poll the last completed read.
+    probe = page.evaluate_handle(f"() => ({{ read: {read}, reading: false }})")
+    try:
+        page.wait_for_function(
+            """({probe, expected}) => {
+                if (probe.error) throw probe.error;
+                if (probe.value === expected) return true;
+                if (!probe.reading) {
+                    probe.reading = true;
+                    probe.read().then(
+                        value => { probe.value = value; },
+                        error => { probe.error = error; },
+                    ).finally(() => { probe.reading = false; });
+                }
+                return false;
+            }""",
+            arg={"probe": probe, "expected": expected},
+            timeout=5_000,
+        )
+    except PlaywrightTimeoutError:
+        observed = probe.evaluate("probe => probe.value")
+        pytest.fail(f"Expected {description}: {expected}. Last observed: {observed}.")
+    finally:
+        probe.dispose()
+
+
 def wait_for_local_collection_count(page: Page, count: int):
     # Check physical deletion as well as the visible list, which could just hide saved data.
-    page.wait_for_function(
-        """count => new Promise((resolve, reject) => {
+    wait_for_browser_value(
+        page,
+        """() => new Promise((resolve, reject) => {
             const opening = indexedDB.open('vr-field-collections');
             opening.onerror = () => reject(opening.error);
             opening.onsuccess = () => {
                 const db = opening.result;
                 const request = db.transaction('drafts').objectStore('drafts').count();
-                request.onsuccess = () => resolve(request.result === count);
+                request.onsuccess = () => resolve(request.result);
                 request.onerror = () => reject(request.error);
                 db.close();
             };
         })""",
-        arg=count,
+        count,
+        "locally stored collections",
     )
 
 
