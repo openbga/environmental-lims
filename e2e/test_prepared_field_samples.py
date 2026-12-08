@@ -636,7 +636,8 @@ def test_open_prepared_list_tracks_save_and_discard_in_another_tab(
     editor.get_by_role("button", name="Discard", exact=True).click()
     expect(prepared_sample).to_have_accessible_description("")
     expect(prepared_sample).to_be_visible()
-    wait_for_local_collection_count(editor, 0)
+    # The editor reloads after discard. The launch tab stays open and shares its IndexedDB.
+    wait_for_local_collection_count(launch, 0)
     assert not FieldCollectionDelivery.objects.exists()
 
 

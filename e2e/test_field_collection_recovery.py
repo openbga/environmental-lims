@@ -1387,7 +1387,8 @@ def test_print_saved_collection_offline(
 
     page.context.set_offline(False)
     dialog.get_by_role("button", name="Discard saved collection", exact=True).click()
-    dialog.get_by_role("button", name="Discard", exact=True).click()
+    with page.expect_event("framenavigated", predicate=lambda frame: frame == page.main_frame):
+        dialog.get_by_role("button", name="Discard", exact=True).click()
     expect(page.get_by_role("heading", name="Record collection", level=1)).to_be_visible()
     expect(page.get_by_role("button", name="Print saved collection", exact=True)).to_be_hidden()
     wait_for_local_collection_count(page, 0)
