@@ -8,6 +8,7 @@ window.vrCarrierHandovers = function (field) {
   const SIGN_IN = "Sign in again on this registered browser to use saved handovers.";
   const REVOKED = "This browser registration was revoked. Contact the laboratory.";
   const RECONNECT = "Reconnect to check saved carrier handovers.";
+  const EMPTY = "No carrier handovers are saved on this device.";
   const EXPIRED = "The offline capture period has expired. Sign in again before saving a new handover.";
   const ALREADY_SAVED = "One or more bottles are in a handover already saved on this device. Check Saved carrier handovers on Field device.";
   const OBSERVATIONS = ["carrier", "tracking", "condition", "seal_numbers"];
@@ -320,20 +321,26 @@ window.vrCarrierHandovers = function (field) {
       for (const button of list.querySelectorAll("button")) button.disabled = busy;
     }
 
-    async function load(focusDelivery) {
-      const entries = await field.accessHandovers(scope, "readonly", (handovers, done) => {
-        const rows = handovers.index("scope").getAll(scope);
-        rows.onsuccess = () => done(rows.result);
+    async function readHandovers(query) {
+      const result = await field.accessHandovers(scope, "readonly", (handovers, done) => {
+        const request = query(handovers.index("scope"));
+        request.onsuccess = () => done(request.result);
       }).catch(() => null);
-      if (entries === field.REVOKED) {
+      if (result === field.REVOKED) {
         deny(field.REVOKED);
         return;
       }
       if (!active()) return;
-      if (!entries) {
+      if (result === null) {
         hide(field.STORAGE_UNAVAILABLE);
         return;
       }
+      return result;
+    }
+
+    async function load(focusDelivery) {
+      const entries = await readHandovers((index) => index.getAll(scope));
+      if (!entries || !active()) return;
 
       const focused = list.contains(document.activeElement) && document.activeElement;
       const focusedId = focused && focused.closest("[data-field-handover-delivery]").dataset.fieldHandoverDelivery;
@@ -371,7 +378,7 @@ window.vrCarrierHandovers = function (field) {
       }
       list.hidden = !entries.length;
       status.textContent = outcome || (entries.length ?
-        "Saved on this device until the laboratory confirms delivery." : "No carrier handovers are saved on this device.");
+        "Saved on this device until the laboratory confirms delivery." : EMPTY);
       if (deliveryNotice) deliveryNotice.focus({ preventScroll: true });
       else if (nextFocus) nextFocus.focus({ preventScroll: true });
       else if (focused || focusDelivery) focusStatus();
@@ -400,9 +407,23 @@ window.vrCarrierHandovers = function (field) {
         return;
       }
       const check = request = new AbortController();
+      const hadListFocus = list.contains(document.activeElement);
       setBusy(true);
-      const timeout = setTimeout(() => check.abort(), field.CONNECTION_TIMEOUT);
+      let timeout;
       try {
+        // Empty storage needs no additional registration request. Only load the
+        // saved observations after the server approves this scope.
+        const count = await readHandovers((index) => index.count(scope));
+        if (count === undefined || !active() || check.signal.aborted) return;
+        if (count === 0) {
+          const focused = document.activeElement;
+          const movedToBody = hadListFocus && focused === document.body;
+          const restoreFocus = list.contains(focused) || movedToBody;
+          hide(outcome || EMPTY);
+          if (restoreFocus) focusStatus();
+          return;
+        }
+        timeout = setTimeout(() => check.abort(), field.CONNECTION_TIMEOUT);
         const registration = await field.readRegistration(root, csrf, [], check.signal);
         if (!registration.entries || !active() || check.signal.aborted) return;
         connected = true;
