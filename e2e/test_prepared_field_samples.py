@@ -652,10 +652,10 @@ def test_prepared_samples_stay_available_if_saved_status_cannot_be_read(
     launch = launch_field_offline(page)
     save_reopened_observation(launch, sample, location)
 
-    launch.context.add_init_script("""const getKey = IDBObjectStore.prototype.getKey;
-        IDBObjectStore.prototype.getKey = function (...args) {
-            const request = getKey.apply(this, args);
-            if (this.name === 'drafts') {
+    launch.context.add_init_script("""const get = IDBObjectStore.prototype.get;
+        IDBObjectStore.prototype.get = function (...args) {
+            const request = get.apply(this, args);
+            if (this.name === 'drafts' && this.transaction.objectStoreNames.contains('prepared')) {
                 request.addEventListener('success', () => this.transaction.abort(), { once: true });
             }
             return request;

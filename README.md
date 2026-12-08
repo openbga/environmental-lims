@@ -123,9 +123,11 @@ records; it does not certify compliance or accreditation.
   even after the browser loses its connection.
   At the site they can open a prepared sample without a connection, check
   the plan and save unfinished observations on the browser. Once the collection details are
-  complete, they can select **Mark ready to send**. After reconnecting, they can choose **Send collection** beside the marked
-  sample in **Saved collections** on Field device, Planned samples or Prepare shipment.
-  The browser keeps the entry until the laboratory confirms delivery. They can also save if the
+  complete, they can select **Queue for delivery**. Queued samples send one at a time when
+  Field device, Planned samples or Prepare shipment is open and connected under the same sign-in.
+  To choose the time of delivery themselves, samplers select **Mark ready to send**, then
+  **Send collection** beside the sample in **Saved collections**. The browser keeps each
+  entry until the laboratory confirms delivery. They can also save if the
   connection drops while a collection form is already open. If the site clock showed a time
   twice, samplers can choose the observed UTC offset while offline and print it with the
   saved observations. Before saving, the browser checks each site time it can resolve against its

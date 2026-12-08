@@ -64,6 +64,10 @@ The same list is shown in the application under What's new.
 
   On the collection form, choose “Mark ready to send” to save a completed entry, even without signal. After reconnecting, look for “Ready to send” in Saved collections and open the entry to send it to the laboratory.
 
+- **Added:** Queue completed field samples for delivery after reconnecting (2026-12-08, Field device)
+
+  On the collection form, choose “Queue for delivery” for each finished sample you want to send. Open Field device, Planned samples or Prepare shipment under the same sign-in, and keep the page visible while the queued samples send. Samples marked “Ready to send” still wait for you to choose “Send collection”.
+
 - **Added:** See which prepared samples have observations saved on this device (2026-12-08, Field device)
 
   Open Field work offline and look beside each prepared sample for “Saved on this device · Delivery unconfirmed”. Reconnect and open Saved collections to check delivery with the laboratory.
