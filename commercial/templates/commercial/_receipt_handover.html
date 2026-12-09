@@ -1,3 +1,4 @@
+{% load ui %}
 <section aria-labelledby="receipt-carrier-dispatches">
   <h2 class="h5" id="receipt-carrier-dispatches">Carrier dispatches for this sample</h2>
   {% if handover.carrier %}
@@ -5,21 +6,24 @@
   {% else %}
     <p>Check the handover paperwork and enter who relinquished this sample.</p>
   {% endif %}
-  <div class="vr-table-wrap">
-    <table class="table vr-table">
-      <caption class="visually-hidden">Recorded carrier and tracking number for each dispatch</caption>
-      <thead><tr>
-        <th scope="col" class="text-wrap">Carrier</th>
-        <th scope="col" class="text-wrap">Tracking number</th>
-        <th scope="col" class="text-wrap">Bottle codes</th>
-      </tr></thead>
-      <tbody>{% for dispatch in handover.dispatches %}
-        <tr>
-          <th scope="row" class="text-wrap text-break">{{ dispatch.carrier }}</th>
-          <td class="text-wrap text-break">{{ dispatch.tracking }}</td>
-          <td class="text-wrap">{% include "commercial/_dispatch_codes.html" with codes=dispatch.codes only %}</td>
-        </tr>
-      {% endfor %}</tbody>
-    </table>
-  </div>
+  <p>Condition, observed seals and any photos describe the whole dispatch. Record what you find on arrival in the inspection fields.</p>
+  <ul class="list-group">
+    {% for row in handover.dispatches %}
+      <li class="list-group-item">
+        <dl class="vr-facts">
+          {% fact label="Carrier" value=row.event.after.carrier %}
+          {% fact label="Tracking number" value=row.event.after.tracking class="vr-id text-wrap text-break" %}
+          {% fact label="Bottle codes for this sample" %}
+            {% include "commercial/_dispatch_codes.html" with codes=row.codes only %}
+          {% endfact %}
+          {% fact label="Bottle condition at handover" value=row.event.after.condition empty="Not recorded" %}
+          {% fact label="Observed seal numbers" value=row.event.after.seal_numbers empty="Not recorded" class="vr-preserve-space" %}
+          {% fact wide=True %}
+            {% fill label %}Handover photos ({{ row.event.handover_photos|length }}){% endfill %}
+            {% include "commercial/_dispatch_photo_links.html" with event=row.event submission_id=submission_id download_view="commercial:dispatch-photo-download" only %}
+          {% endfact %}
+        </dl>
+      </li>
+    {% endfor %}
+  </ul>
 </section>

@@ -1,6 +1,9 @@
 """A registered sampler hands selected bottles to a carrier before physical receipt."""
 
+import re
 from datetime import datetime, timedelta
+from io import BytesIO
+from pathlib import Path
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
@@ -9,7 +12,8 @@ from conftest import Lab
 from django.core.management import call_command
 from django.urls import reverse
 from django.utils import timezone
-from helpers import field, pick, sign_in, sign_out
+from helpers import expect_chosen, field, pick, sign_in, sign_out
+from PIL import Image
 from playwright.sync_api import Page, Request, Route, expect
 from test_commercial_intake import inspect_shipment
 
@@ -326,8 +330,8 @@ def test_carrier_dispatch_of_selected_bottles_is_visible_to_client_and_custodian
     assert not page.console_errors
 
 
-def test_expected_receipt_reconciles_the_sample_bottles_and_keeps_the_confirmed_handover(
-    page: Page, sign_in_as, accepted_shipment
+def test_expected_receipt_compares_dispatch_evidence_and_preserves_inspection(
+    page: Page, demo: Lab, accepted_shipment
 ):
     shipment = accepted_shipment
     snapshot = shipment.snapshots.get()
@@ -335,21 +339,51 @@ def test_expected_receipt_reconciles_the_sample_bottles_and_keeps_the_confirmed_
     first_code = first["containers"][0]["bottle_codes"][0]
     remaining = first["containers"][1]["bottle_codes"][0]
     second_codes = [code for group in second["containers"] for code in group["bottle_codes"]]
-    actor = shipment.created_by
-    device = field_devices.register_device(actor=actor, browser_id=uuid4(), name="Receipt tablet")
     carrier = "Synthetic parcel carrier"
     tracking = "000-SYN456"
+    condition = "Caps secure beneath cooler lid"
+    seals = "000032\n00043-A"
+    _register_browser(page, demo.password, "Synthetic evidence tablet")
+    page.goto(reverse("client_commercial:submission-detail", args=[shipment.pk]))
+    record = "Record carrier dispatch"
+    page.get_by_role("link", name=record, exact=True).click()
+    dispatch = page.get_by_role("dialog", name=record, exact=True)
+    pick(field(dispatch, "Bottles handed over"), [first_code, *second_codes])
+    field(dispatch, "Carrier").fill(carrier)
+    field(dispatch, "Tracking number").fill(tracking)
+    field(dispatch, "Bottle condition").fill(condition)
+    field(dispatch, "Observed seal numbers").fill(seals)
+    dispatch.get_by_role("button", name=record, exact=True).click()
+    expect(page.get_by_text("Carrier dispatch recorded.", exact=True)).to_be_visible()
+
+    action = "Add handover photo"
+    page.get_by_role("link", name=action, exact=True).click()
+    upload = page.get_by_role("dialog", name=action, exact=True)
+    pick(field(upload, "Photo type"), "seal")
+    photo = BytesIO()
+    Image.new("RGB", (32, 24), "darkgreen").save(photo, format="PNG")
+    original = photo.getvalue()
+    field(upload, "Photo file").set_input_files(
+        {"name": "synthetic-seal.png", "mimeType": "image/png", "buffer": original}
+    )
+    upload.get_by_role("button", name=action, exact=True).click()
+    expect(page.get_by_text("Handover photo recorded.", exact=True)).to_be_visible()
+
+    actor = shipment.created_by
+    device = field_devices.register_device(actor=actor, browser_id=uuid4(), name="Receipt tablet")
+    other_tracking = "000-OTHER-DISPATCH"
     field_dispatch.record_dispatch(
         actor=actor,
         browser_id=device.browser_id,
         submission_id=shipment.pk,
         snapshot_number=snapshot.number,
-        bottle_codes=[first_code, *second_codes],
-        carrier=carrier,
-        tracking=tracking,
-        condition="Caps secure",
+        bottle_codes=[remaining],
+        carrier="Synthetic local carrier",
+        tracking=other_tracking,
+        condition="Separate cooler",
     )
-    sign_in_as("custodian")
+    sign_out(page, "^demo_client")
+    sign_in(page, "demo_custodian", demo.password)
     page.goto(reverse("commercial:submission-detail", args=[shipment.pk]))
     receive = page.get_by_role("region", name="Receive samples")
     receipt = page.get_by_role("dialog", name="Receive sample")
@@ -357,23 +391,35 @@ def test_expected_receipt_reconciles_the_sample_bottles_and_keeps_the_confirmed_
     handover = field(receipt, "Relinquished by")
     receive.get_by_role("link", name=f"Receive {first['client_sample_id']}", exact=True).click()
     expect(handover).to_have_value("")
-    for value in (carrier, tracking, first_code):
+    for value in (carrier, tracking, first_code, other_tracking, remaining):
         expect(evidence).to_contain_text(value)
-    for code in (remaining, *second_codes):
+    for code in second_codes:
         expect(evidence).not_to_contain_text(code)
     receipt.get_by_role("button", name="Close form", exact=True).click()
 
     receive.get_by_role("link", name=f"Receive {second['client_sample_id']}", exact=True).click()
     expect(handover).to_have_value(carrier)
-    for code in second_codes:
-        expect(evidence).to_contain_text(code)
-    expect(evidence).not_to_contain_text(first_code)
+    for value in (tracking, *second_codes, condition, seals):
+        expect(evidence.get_by_text(value, exact=True)).to_be_visible()
+    expect(evidence.get_by_text(seals, exact=True)).to_have_js_property("textContent", seals)
+    for value in (first_code, remaining, other_tracking):
+        expect(evidence).not_to_contain_text(value)
     override = "Synthetic delivery driver"
     handover.fill(override)
     receipt.get_by_role("button", name="Receive sample", exact=True).click()
     expect(receipt.get_by_text("Your entries were kept", exact=False)).to_be_visible()
     expect(handover).to_have_value(override)
     inspect_shipment(receipt, relinquished_by=override)
+
+    download = evidence.get_by_role("link", name=re.compile(r"^Download custody seal\b"))
+    with page.expect_download() as downloaded:
+        download.click()
+    assert Path(downloaded.value.path()).read_bytes() == original
+    expect(receipt).to_be_visible()
+    expect(handover).to_have_value(override)
+    expect(field(receipt, "Cooler temperature")).to_have_value("3.900")
+    expect_chosen(field(receipt, "Custody seal"), "Intact")
+
     receipt.get_by_role("button", name="Receive sample", exact=True).click()
     expect(receipt).to_be_hidden()
     lab_sample = shipment.samples.get(pk=second["id"]).sample

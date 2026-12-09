@@ -15,7 +15,7 @@ from receipt.models import Order, Sample
 from . import field_collection_clock, field_devices
 from .field_collection_access import scope_error
 from .models import Submission, SubmissionSnapshot
-from .selectors import history
+from .selectors import history, load_dispatch_photo_metadata
 
 DISPATCH_ACTION = "submission.carrier_dispatched"
 
@@ -34,22 +34,27 @@ def receipt_handover(submission, declaration):
     planned_codes = set(declaration["planned_bottle_codes"])
     if not planned_codes:
         return None
-    events = dispatch_events(submission).filter(
-        after__snapshot_id=declaration["snapshot_id"],
-        after__bottle_codes__has_any_keys=list(planned_codes),
+    events = list(
+        dispatch_events(submission)
+        .filter(
+            after__snapshot_id=declaration["snapshot_id"],
+            after__bottle_codes__has_any_keys=list(planned_codes),
+        )
+        .select_related(None)
+        .only("after")
     )
+    if not events:
+        return None
+    load_dispatch_photo_metadata(events)
     rows = []
     dispatched_codes = set()
     carriers = set()
-    for details in events.values_list("after", flat=True):
+    for event in events:
+        details = event.after
         codes = [code for code in details["bottle_codes"] if code in planned_codes]
-        rows.append(
-            {"carrier": details["carrier"], "tracking": details["tracking"], "codes": codes}
-        )
+        rows.append({"event": event, "codes": codes})
         dispatched_codes.update(codes)
         carriers.add(details["carrier"])
-    if not rows:
-        return None
 
     # Legacy declarations can have uncoded bottles. Matching every known code alone would
     # incorrectly assign those bottles to the same carrier.
@@ -59,7 +64,7 @@ def receipt_handover(submission, declaration):
     )
     carrier = None
     if complete_plan and dispatched_codes == planned_codes and len(carriers) == 1:
-        carrier = rows[0]["carrier"]
+        carrier = next(iter(carriers))
     return {"dispatches": rows, "carrier": carrier}
 
 

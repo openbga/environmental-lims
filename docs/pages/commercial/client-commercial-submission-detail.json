@@ -310,6 +310,7 @@
     "e2e/test_prepared_carrier_dispatch.py",
     "commercial/field_dispatch.py",
     "commercial/templates/commercial/_carrier_dispatches.html",
+    "commercial/templates/commercial/_dispatch_photo_links.html",
     "commercial/tests/test_field_dispatch.py",
     "e2e/test_dispatch_photos.py",
     "commercial/dispatch_photo_views.py",

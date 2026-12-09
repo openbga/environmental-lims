@@ -10,7 +10,7 @@
     {
       "title": "Receive the sample",
       "steps": [
-        "Compare the labels and seals with the declaration. Check [[Relinquished by]] against the handover paperwork, including any carrier shown for this sample.",
+        "Compare the labels and seals with the declaration and any [[Carrier dispatches for this sample]]. Check [[Relinquished by]] against the handover paperwork.",
         "If a declared collection detail differs, enter the actual value and explain the difference in [[Reason for changing declared details]].",
         "Enter the actual [[Collected / composite ended at]] time, [[Received at]], [[Cooler temperature]] and the inspection fields.",
         "Confirm the [[Tests]] and each container's [[Condition at receipt]], then select [[Receive sample]]."
@@ -136,7 +136,11 @@
         },
         {
           "label": "Carrier dispatches for this sample",
-          "description": "When a dispatch includes a bottle code from this sample’s accepted declaration, the form shows the carrier, tracking number and matching codes. Bottles from other samples in the same dispatch appear on the submission history."
+          "description": "Each dispatch lists its carrier, tracking number and matching bottle codes from this sample’s accepted declaration. Bottle condition at handover, Observed seal numbers and any photos describe the whole dispatch, which may include other samples. Compare them with the bottles and seals in front of you. Enter your own arrival observations in the inspection fields."
+        },
+        {
+          "label": "Handover photos",
+          "description": "The count is for this dispatch. Download a bottle label, custody seal or cooler photo to inspect the original file while keeping the receipt form open. The date beside each link is the upload time. No photos recorded means the dispatch has no attached photo."
         },
         {
           "label": "Relinquished by",
@@ -324,6 +328,10 @@
     "commercial/tests/test_receipt_clock_confirmation.py",
     "commercial/templates/commercial/_receipt_clock_check.html",
     "commercial/templates/commercial/_receipt_handover.html",
+    "commercial/templates/commercial/_dispatch_photo_links.html",
+    "commercial/selectors.py",
+    "commercial/dispatch_photo_views.py",
+    "e2e/test_field_dispatch.py",
     "commercial/tests/test_receipt_bottle_code_views.py",
     "static/js/bottle-camera.js",
     "static/js/receipt-bottle-camera.js",

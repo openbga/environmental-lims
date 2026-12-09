@@ -161,9 +161,10 @@ records; it does not certify compliance or accreditation.
   staff see both the time on the sampler’s device and the time the laboratory recorded it.
   Once the dispatch is recorded, the sampler can reconnect with the same registered browser
   and attach photos of the bottle labels, seals or cooler. The client and intake staff can
-  download the original files from that dispatch. Staff record physical
-  receipt when the samples arrive. The receipt form shows the carrier and tracking number
-  for each dispatch that included this sample. If one carrier handled every declared bottle,
+  download the original files from that dispatch. At physical receipt, staff can compare the
+  bottles in hand with the condition, observed seal numbers and original photos from each
+  dispatch that included this sample. The form shows its matching bottle codes, carrier and
+  tracking number. If one carrier handled every declared bottle,
   staff can confirm or edit that carrier in Relinquished by.
   In the submission history, intake staff can compare the time a field browser sent a collection
   with the time the server received it. The comparison includes network transit. The declared

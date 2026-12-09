@@ -32,18 +32,7 @@
         {% endfact %}
         {% fact wide=True %}
           {% fill label %}Handover photos ({{ event.handover_photos|length }}){% endfill %}
-          {% if event.handover_photos %}
-            <ul class="list-unstyled mb-0">
-              {% for photo in event.handover_photos %}
-                <li>
-                  <a href="{% url download_view submission_id event.pk photo.pk %}">Download {{ photo.get_kind_display|lower }}<span class="visually-hidden">, photo {{ forloop.counter }} for tracking number {{ event.after.tracking }}</span></a> ·
-                  <time datetime="{{ photo.uploaded_at|date:'c' }}">{{ photo.uploaded_at|date:"Y-m-d H:i:s T" }}</time>
-                </li>
-              {% endfor %}
-            </ul>
-          {% else %}
-            <span class="vr-muted">No photos recorded.</span>
-          {% endif %}
+          {% include "commercial/_dispatch_photo_links.html" with event=event submission_id=submission_id download_view=download_view only %}
         {% endfact %}
       </dl>
       {% if event.actor_id == dispatch_sampler_id %}

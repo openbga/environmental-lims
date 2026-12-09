@@ -764,7 +764,11 @@ bottles from this sample in each dispatch. When every declared bottle has a code
 all went to the same carrier, Relinquished by starts with that carrier’s name. Staff
 check it against the handover paperwork and can enter a different party. A partial
 dispatch, multiple carrier names or an older plan without bottle codes requires manual
-entry. The receipt custody event records the value staff confirm.
+entry. The receipt custody event records the value staff confirm. As of 2026-12-09, the
+receipt form also shows the bottle condition and seal numbers recorded at each matching
+handover, with downloads of its original photos. Those observations and photos belong to
+the whole dispatch, which can include other samples. The custodian records the condition
+of the bottles and seals observed on arrival.
 As of 2026-12-08, a sampler can open the dispatch form on a registered browser before
 leaving coverage and save the handover on that device when the bottles change hands.
 The saved observation includes the device’s time and UTC offset and survives closing
