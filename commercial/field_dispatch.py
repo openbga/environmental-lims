@@ -173,12 +173,17 @@ def _handover_observations(delivery_id, handed_over_at, offset_minutes):
     }
 
 
-def deliver_dispatch(*, scope, delivery_id, handed_over_at, offset_minutes, **dispatch):
+def deliver_dispatch(
+    *, scope, delivery_id, handed_over_at, offset_minutes, photo=None, uploaded=None, **dispatch
+):
     """Record a saved handover or confirm an equivalent delivery from this registration."""
+    delivery = _handover_observations(delivery_id, handed_over_at, offset_minutes)
+    if photo is not None or uploaded is not None:
+        if not isinstance(photo, dict) or photo.keys() != {"kind", "sha256"}:
+            raise ValidationError("Send the handover photo kind and checksum.")
+        delivery["photo"] = photo
     return record_dispatch(
-        **dispatch,
-        _delivery_scope=scope,
-        _delivery=_handover_observations(delivery_id, handed_over_at, offset_minutes),
+        **dispatch, _delivery_scope=scope, _delivery=delivery, _uploaded=uploaded
     )
 
 
@@ -196,8 +201,11 @@ def record_dispatch(
     seal_numbers="",
     _delivery_scope="",
     _delivery=None,
+    _uploaded=None,
 ):
     """Record one dispatch against its accepted declaration and registration."""
+    from . import dispatch_photos
+
     actor = field_devices._lock_client_actor(actor)
     device = field_devices._lock_active_device(actor, browser_id)
     if _delivery is not None and scope_error(device, _delivery_scope):
@@ -216,28 +224,51 @@ def record_dispatch(
             "seal_numbers", "observed seal numbers", seal_numbers, max_length=500, required=False
         ),
     }
+    event = None
     if _delivery is not None:
         observations.update(_delivery)
+        if "photo" in observations:
+            content, checksum = dispatch_photos.read_photo(
+                uploaded=_uploaded, **observations["photo"]
+            )
+            observations["photo"] = {"kind": observations["photo"]["kind"], "sha256": checksum}
         # The locked registration serializes delivery IDs even across different shipments.
-        previous = AuditEvent.objects.filter(
+        event = AuditEvent.objects.filter(
             object_type=Submission._meta.label_lower,
             action=DISPATCH_ACTION,
             actor=actor,
             after__field_device_id=device.pk,
             after__delivery_id=_delivery["delivery_id"],
         ).first()
-        if previous is not None:
-            if (
-                previous.object_id == str(submission.pk)
-                and previous.after["snapshot"] == snapshot_number
-                and set(previous.after["bottle_codes"]) == selected
-                and all(previous.after[key] == value for key, value in observations.items())
-            ):
-                return previous
+        if event is not None and (
+            event.object_id != str(submission.pk)
+            or event.after["snapshot"] != snapshot_number
+            or set(event.after["bottle_codes"]) != selected
+            or ("photo" in event.after) != ("photo" in observations)
+            or any(event.after[key] != value for key, value in observations.items())
+        ):
             raise DispatchConflict(
                 "This delivery identifier was already used for a different carrier handover."
             )
 
+    if event is None:
+        event = _record_new_dispatch(
+            actor, device, submission, snapshot_number, selected, observations
+        )
+    if "photo" in observations:
+        dispatch_photos.store_locked_photo(
+            actor=actor,
+            device=device,
+            submission=submission,
+            dispatch=event,
+            kind=observations["photo"]["kind"],
+            content=content,
+            checksum=checksum,
+        )
+    return event
+
+
+def _record_new_dispatch(actor, device, submission, snapshot_number, selected, observations):
     snapshot = submission.snapshots.filter(outcome=SubmissionSnapshot.Outcome.ACCEPTED).last()
     if (
         submission.status != Submission.Status.ACCEPTED

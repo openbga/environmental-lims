@@ -1,17 +1,21 @@
+import hashlib
+import json
 from uuid import uuid4
 
 import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.urls import reverse
 from django.utils.timezone import now
 
-from commercial import field_devices, field_dispatch, submissions
+from commercial import dispatch_photos, field_devices, field_dispatch, submissions
 from commercial.field_collection_access import SCOPE_HEADER, STATE_HEADER, collection_scope
-from commercial.models import SubmissionContainer, SubmissionSample
+from commercial.models import DispatchPhoto, SubmissionContainer, SubmissionSample
 from core.security_headers import DEFAULT_PERMISSIONS_POLICY
 from receipt.models import CustodyEvent, Sample
 
 from .conftest import sample_data
+from .test_dispatch_photos import photo_events, picture
 from .test_field_device_views import _register_browser
 from .test_field_dispatch import receive
 from .test_submissions import accepted, add_sample, draft, submit
@@ -333,3 +337,135 @@ def test_delivery_rejects_ambiguous_and_oversized_json(client, lab):
         response = post_delivery(client, shipment, device, data)
         assert response.status_code == 400 and message in response.json()["error"]
     assert not field_dispatch.dispatch_events(shipment).exists()
+
+
+def post_pair(client, shipment, device, payload, content, **metadata):
+    photo = {"kind": "seal", "sha256": hashlib.sha256(content).hexdigest(), **metadata}
+    return client.post(
+        delivery_url(shipment),
+        {
+            "handover": json.dumps({**payload, "photo": photo}),
+            "uploaded": SimpleUploadedFile("seal.jpg", content),
+        },
+        headers={SCOPE_HEADER: collection_scope(device)},
+    )
+
+
+def test_paired_delivery_preserves_original_and_confirms_exact_retry_after_receipt(client, lab):
+    shipment = accepted(lab)
+    device = _register_browser(client, lab["a"]["user"])
+    codes = shipment.snapshots.get().data["samples"][0]["containers"][0]["bottle_codes"]
+    payload = saved_handover(codes)
+    # The 1 MiB handover limit applies to the text part only.
+    content = picture(size=(700, 700), compress_level=0)
+    checksum = hashlib.sha256(content).hexdigest()
+    photo = {"kind": "seal", "sha256": checksum}
+    confirmed = {"delivery_id": payload["delivery_id"], "photo": photo}
+
+    response = post_pair(client, shipment, device, payload, content, sha256=checksum.upper())
+    assert response.status_code == 200 and response.json() == confirmed
+    event = field_dispatch.dispatch_events(shipment).get()
+    assert event.after["photo"] == photo
+    original = DispatchPhoto.objects.with_content().get(dispatch=event, device=device)
+    assert bytes(original.content) == content and original.content_type == "image/png"
+    audit = photo_events().get()
+    assert audit.after["photo_id"] == str(original.pk) and audit.actor == event.actor
+    assert not CustodyEvent.objects.exists()
+
+    receive(lab, shipment, shipment.samples.get().pk)
+    assert post_pair(client, shipment, device, payload, content).json() == confirmed
+    assert post_delivery(client, shipment, device, payload).status_code == 409
+    assert post_pair(client, shipment, device, payload, content, kind="label").status_code == 409
+    assert post_pair(client, shipment, device, payload, picture("red")).status_code == 409
+    tampered = post_pair(client, shipment, device, payload, picture("red"), sha256=checksum)
+    assert tampered.status_code == 400 and "does not match" in tampered.json()["error"]
+    field_devices.revoke_device(actor=lab["admin"], pk=device.pk, reason="Retired")
+    denied = post_pair(client, shipment, device, payload, content)
+    assert denied.status_code == 403 and denied[STATE_HEADER] == "registration-revoked"
+    assert list(field_dispatch.dispatch_events(shipment)) == [event]
+    assert list(DispatchPhoto.objects.all()) == [original]
+    assert list(photo_events()) == [audit]
+
+
+def test_rejected_photo_rolls_back_handover_and_photo_free_delivery_stays_photo_free(
+    client, lab, monkeypatch
+):
+    shipment = accepted(lab)
+    device = _register_browser(client, lab["a"]["user"])
+    codes = shipment.snapshots.get().data["samples"][0]["containers"][0]["bottle_codes"]
+    payload = saved_handover(codes)
+    content = picture()
+    for supplied, metadata, error in (
+        (b"not an image", {}, "still JPEG or PNG"),
+        (content, {"sha256": "0" * 64}, "does not match"),
+        (content, {"kind": "other"}, "photo kind"),
+    ):
+        response = post_pair(client, shipment, device, payload, supplied, **metadata)
+        assert response.status_code == 400 and error in response.json()["error"]
+        assert not field_dispatch.dispatch_events(shipment).exists()
+        assert not DispatchPhoto.objects.exists() and not photo_events().exists()
+
+    def failed_audit(**event):
+        raise RuntimeError("Photo audit unavailable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(dispatch_photos, "record_event", failed_audit)
+        with pytest.raises(RuntimeError, match="Photo audit unavailable"):
+            post_pair(client, shipment, device, payload, content)
+    assert not field_dispatch.dispatch_events(shipment).exists()
+    assert not DispatchPhoto.objects.exists() and not photo_events().exists()
+
+    assert post_delivery(client, shipment, device, payload).json() == {
+        "delivery_id": payload["delivery_id"]
+    }
+    assert post_pair(client, shipment, device, payload, content).status_code == 409
+    assert not DispatchPhoto.objects.exists() and not photo_events().exists()
+
+    # A later online attachment doesn't become part of a legacy client's delivery.
+    event = field_dispatch.dispatch_events(shipment).get()
+    dispatch_photos.add_dispatch_photo(
+        actor=lab["a"]["user"],
+        browser_id=device.browser_id,
+        submission_id=shipment.pk,
+        dispatch_id=event.pk,
+        kind="seal",
+        sha256=hashlib.sha256(content).hexdigest(),
+        uploaded=SimpleUploadedFile("seal.png", content),
+    )
+    assert post_pair(client, shipment, device, payload, content).status_code == 409
+    assert post_delivery(client, shipment, device, payload).json() == {
+        "delivery_id": payload["delivery_id"]
+    }
+    assert DispatchPhoto.objects.count() == photo_events().count() == 1
+
+
+def test_pair_requires_exactly_one_metadata_part_and_one_photo(client, lab):
+    shipment = accepted(lab)
+    device = _register_browser(client, lab["a"]["user"])
+    codes = shipment.snapshots.get().data["samples"][0]["containers"][0]["bottle_codes"]
+    content = picture()
+    payload = saved_handover(codes)
+    photo = {"kind": "seal", "sha256": hashlib.sha256(content).hexdigest()}
+    combined = {**payload, "photo": photo}
+    text = json.dumps(combined)
+    upload = SimpleUploadedFile("seal.png", content)
+    assert post_delivery(client, shipment, device, combined).status_code == 400
+    for data in (
+        {"handover": text},
+        {"uploaded": upload},
+        {"handover": json.dumps(payload), "uploaded": upload},
+        {"handover": json.dumps({**payload, "photo": None}), "uploaded": upload},
+        {"handover": json.dumps({**payload, "photo": {**photo, "extra": 1}}), "uploaded": upload},
+        {"handover": text.replace('"kind":', '"kind":"label","kind":'), "uploaded": upload},
+        {"handover": text + " " * (1024 * 1024), "uploaded": upload},
+        {"handover": [text, text], "uploaded": upload},
+        {"handover": text, "uploaded": [upload, SimpleUploadedFile("second.png", content)]},
+        {"handover": text, "uploaded": upload, "extra": "ambiguous"},
+    ):
+        upload.seek(0)
+        response = client.post(
+            delivery_url(shipment), data, headers={SCOPE_HEADER: collection_scope(device)}
+        )
+        assert response.status_code == 400
+    assert not field_dispatch.dispatch_events(shipment).exists()
+    assert not DispatchPhoto.objects.exists() and not photo_events().exists()

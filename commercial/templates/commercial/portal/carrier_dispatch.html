@@ -41,10 +41,10 @@
       <p class="vr-form-note" data-field-handover-status role="status" hidden></p>
       <a class="btn btn-outline-secondary" href="{% url 'field:device' %}" data-field-handover-device hidden>Field device</a>
     {% endif %}
-    {% form_page form=form cancel_url=cancel_url submit_label="Record carrier dispatch" no_submit=form.has_choices|yesno:",True" %}
+    {% form_page form=form cancel_url=cancel_url submit_label="Record carrier dispatch" multipart=True no_submit=form.has_choices|yesno:",True" %}
       <fieldset class="vr-form-section">
         {% for field in form.visible_fields %}
-          {{ field.as_field_group }}
+          {% if field.name != "photo_kind" and field.name != "photo_file" %}{{ field.as_field_group }}{% endif %}
           {% if field.name == "bottle_codes" and form.has_choices %}
             <div class="vr-field" data-field-dispatch-camera hidden>
               {% include "includes/bottle_camera.html" with preview_id="dispatch-camera-preview" launch_button=True only %}
@@ -53,6 +53,15 @@
         {% endfor %}
         {% for field in form.hidden_fields %}{{ field }}{% endfor %}
       </fieldset>
+      {% if field_scope and form.has_choices %}
+        <fieldset class="vr-form-section" data-field-handover-photo hidden>
+          <legend>Handover photo (optional)</legend>
+          <p class="vr-form-note">Add one original photo when you save the handover on this device.</p>
+          {{ form.photo_kind.as_field_group }}
+          {{ form.photo_file.as_field_group }}
+          <button type="button" class="btn btn-outline-secondary" data-field-handover-clear-photo hidden>Clear photo</button>
+        </fieldset>
+      {% endif %}
       {% fill actions %}
         {% if field_scope and form.has_choices %}
           <button type="button" class="btn btn-outline-secondary" data-field-handover-save hidden disabled>Save handover on this device</button>

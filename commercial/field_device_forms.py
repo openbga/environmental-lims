@@ -16,6 +16,13 @@ from . import dispatch_photos, field_collection_clock, field_devices, field_disp
 from .forms import DATETIME, FilterForm, SubmissionActionForm
 from .models import DispatchPhoto, FieldDevice, SubmissionSample
 
+PHOTO_KINDS = [("", "Choose a type"), *DispatchPhoto.Kind.choices]
+PHOTO_FILE_ATTRS = {
+    "accept": ".jpg,.jpeg,.png",
+    "data-photo-max-bytes": dispatch_photos.MAX_PHOTO_BYTES,
+}
+PHOTO_FILE_HELP = "Choose a still JPEG or PNG up to 10 MiB and 16 million pixels."
+
 
 class FieldDeviceRegistrationForm(StyledForm, forms.Form):
     name = forms.CharField(
@@ -62,18 +69,11 @@ class FieldPreparedBottleLookupForm(StyledForm, forms.Form):
 
 
 class DispatchPhotoForm(StyledForm, forms.Form):
-    kind = forms.ChoiceField(
-        label="Photo type", choices=[("", "Choose a type"), *DispatchPhoto.Kind.choices]
-    )
+    kind = forms.ChoiceField(label="Photo type", choices=PHOTO_KINDS)
     uploaded = forms.FileField(
         label="Photo file",
-        widget=forms.FileInput(
-            attrs={
-                "accept": ".jpg,.jpeg,.png",
-                "data-photo-max-bytes": dispatch_photos.MAX_PHOTO_BYTES,
-            }
-        ),
-        help_text="Choose a still JPEG or PNG up to 10 MiB and 16 million pixels.",
+        widget=forms.FileInput(attrs=PHOTO_FILE_ATTRS),
+        help_text=PHOTO_FILE_HELP,
     )
     sha256 = forms.RegexField(
         r"\A[0-9a-fA-F]{64}\Z",
@@ -106,6 +106,16 @@ class CarrierDispatchForm(StyledForm, forms.Form):
         widget=forms.Textarea(attrs={"rows": 2}),
     )
 
+    photo_kind = forms.ChoiceField(required=False, label="Photo type", choices=PHOTO_KINDS)
+    photo_file = forms.FileField(
+        required=False,
+        label="Photo file",
+        widget=forms.FileInput(
+            attrs={**PHOTO_FILE_ATTRS, "data-photo-max-pixels": dispatch_photos.MAX_PHOTO_PIXELS}
+        ),
+        help_text=PHOTO_FILE_HELP,
+    )
+
     def __init__(self, *args, shipment, snapshot, **kwargs):
         super().__init__(*args, **kwargs)
         # Use the whole frozen list so a concurrent receipt cannot change the input format.
@@ -135,6 +145,17 @@ class CarrierDispatchForm(StyledForm, forms.Form):
             choices = list(field_dispatch.dispatch_choices(shipment, snapshot))
             self.fields["bottle_codes"].choices = choices
             self.has_choices = bool(choices)
+
+    def clean(self):
+        data = super().clean()
+        photo_kind = data.pop("photo_kind", "")
+        photo_file = data.pop("photo_file", None)
+        if photo_kind or photo_file:
+            raise forms.ValidationError(
+                "Save the handover on this device to keep its photo, "
+                "or clear the photo before recording."
+            )
+        return data
 
     def clean_bottle_codes(self):
         value = self.cleaned_data["bottle_codes"]

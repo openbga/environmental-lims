@@ -1,11 +1,14 @@
-{% load ui %}
+{% load l10n ui %}
 {% url 'field:deliver-carrier-dispatch' 0 0 as handover_delivery_url %}
-<div data-field-handover-recovery data-scope="{{ field_scope }}" data-collection-check-url="{{ field_collection_check_url }}" data-delivery-url="{{ handover_delivery_url }}" hidden>
+<div data-field-handover-recovery data-scope="{{ field_scope }}" data-collection-check-url="{{ field_collection_check_url }}" data-delivery-url="{{ handover_delivery_url }}" data-photo-max-bytes="{{ handover_photo_max_bytes|unlocalize }}" hidden>
   {% panel title="Saved carrier handovers" %}
     {% csrf_token %}
     <p data-field-handover-recovery-status role="status" tabindex="-1"></p>
     <ul data-field-handover-list class="list-unstyled mb-0" hidden></ul>
   {% endpanel %}
+  {% for kind, label in handover_photo_kinds %}
+    <template data-handover-photo-kind="{{ kind }}">{{ label }}</template>
+  {% endfor %}
   <template data-field-handover-entry>
     <li class="d-flex flex-column align-items-start gap-2 mb-3">
       <p class="mb-0"><strong data-handover-shipment></strong></p>
@@ -21,6 +24,7 @@
           {% fact label="Carrier" class="text-break" %}<span class="vr-preserve-space" data-handover-carrier></span>{% endfact %}
           {% fact label="Tracking number" class="text-break" %}<span class="vr-preserve-space" data-handover-tracking></span>{% endfact %}
           {% fact label="Bottle condition" class="text-break" %}<span class="vr-preserve-space" data-handover-condition></span>{% endfact %}
+          {% fact label="Handover photo" %}<span data-handover-photo></span>{% endfact %}
           {% fact label="Observed seal numbers" wide=True class="text-break" %}<span class="vr-preserve-space" data-handover-seals></span>{% endfact %}
         </dl>
       </details>

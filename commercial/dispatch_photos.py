@@ -38,7 +38,9 @@ def get_dispatch(*, submission, dispatch_id):
     return dispatch
 
 
-def _read_photo(uploaded, sha256):
+def read_photo(*, kind, uploaded, sha256):
+    if kind not in DispatchPhoto.Kind.values:
+        raise ValidationError({"kind": "Choose a photo kind."})
     if not isinstance(sha256, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", sha256):
         raise ValidationError({"sha256": "A valid SHA-256 checksum is required."})
     if uploaded is None:
@@ -110,9 +112,20 @@ def add_dispatch_photo(*, actor, browser_id, submission_id, dispatch_id, kind, u
             "Use the account and browser registration that recorded this dispatch."
         )
 
-    if kind not in DispatchPhoto.Kind.values:
-        raise ValidationError({"kind": "Choose a photo kind."})
-    content, checksum = _read_photo(uploaded, sha256)
+    content, checksum = read_photo(kind=kind, uploaded=uploaded, sha256=sha256)
+    return store_locked_photo(
+        actor=actor,
+        device=device,
+        submission=submission,
+        dispatch=dispatch,
+        kind=kind,
+        content=content,
+        checksum=checksum,
+    )
+
+
+def store_locked_photo(*, actor, device, submission, dispatch, kind, content, checksum):
+    """Store verified bytes under the caller's actor, registration and shipment locks."""
     photos = DispatchPhoto.objects.filter(dispatch=dispatch)
     existing = photos.filter(sha256=checksum).first()
     if existing is not None:

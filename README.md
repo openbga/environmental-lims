@@ -153,8 +153,9 @@ records; it does not certify compliance or accreditation.
   sampler can open Record carrier dispatch before leaving coverage. At handover they
   can scan each planned bottle label with the device camera or enter the bottles manually.
   They add the carrier, tracking number, condition and any observed seals, then record
-  the transfer online or save it on the device and send it
-  from Field device when they reconnect. For a saved handover, the client and intake
+  the transfer online or save it on the device. A sampler can save one original photo
+  of a label, seal or cooler with the handover. After reconnection, Send handover on
+  Field device delivers both together. For a saved handover, the client and intake
   staff see both the time on the sampler’s device and the time the laboratory recorded it.
   Once the dispatch is recorded, the sampler can reconnect with the same registered browser
   and attach photos of the bottle labels, seals or cooler. The client and intake staff can

@@ -57,6 +57,8 @@ from .forms import SubmissionActionForm, apply_errors
 from .labels import planned_bottle_groups
 from .lists import grid_response
 from .models import (
+    MAX_DISPATCH_PHOTO_BYTES,
+    DispatchPhoto,
     FieldCollectionDelivery,
     FieldDevice,
     Submission,
@@ -181,6 +183,8 @@ def client_device(request):
             "page_title": "Field device",
             "device": device,
             "form": form,
+            "handover_photo_kinds": DispatchPhoto.Kind.choices,
+            "handover_photo_max_bytes": MAX_DISPATCH_PHOTO_BYTES,
             **collection_context(request, device),
         },
     )
@@ -351,6 +355,7 @@ def carrier_dispatch(request, submission_id, snapshot_number):
         return redirect("client_commercial:submission-detail", pk=shipment.pk)
     form = CarrierDispatchForm(
         request.POST if request.method == "POST" else None,
+        request.FILES if request.method == "POST" else None,
         shipment=shipment,
         snapshot=snapshot,
     )
@@ -425,15 +430,29 @@ def deliver_carrier_dispatch(request, submission_id, snapshot_number):
         return _dispatch_registration_error(error)
 
     try:
-        if request.content_type != "application/json":
+        uploaded = None
+        fields = _DISPATCH_DELIVERY_FIELDS
+        if request.content_type == "application/json":
+            body = request.read(_MAX_DISPATCH_BODY_BYTES + 1)
+        elif request.content_type == "multipart/form-data":
+            if (
+                request.POST.keys() != {"handover"}
+                or request.FILES.keys() != {"uploaded"}
+                or len(request.POST.getlist("handover")) != 1
+                or len(request.FILES.getlist("uploaded")) != 1
+            ):
+                raise ValueError
+            body = request.POST["handover"].encode("utf-8")
+            uploaded = request.FILES["uploaded"]
+            fields = fields | {"photo"}
+        else:
             raise ValueError
-        body = request.read(_MAX_DISPATCH_BODY_BYTES + 1)
         if len(body) > _MAX_DISPATCH_BODY_BYTES:
             return JsonResponse(
                 {"error": "This handover is too large. Send fewer bottles at a time."}, status=400
             )
         payload = json.loads(body.decode(), object_pairs_hook=_json_object)
-        if not isinstance(payload, dict) or payload.keys() != _DISPATCH_DELIVERY_FIELDS:
+        if not isinstance(payload, dict) or payload.keys() != fields:
             raise ValueError
     except ValueError, OSError, RecursionError:
         return JsonResponse({"error": "Send valid carrier handover details."}, status=400)
@@ -445,6 +464,7 @@ def deliver_carrier_dispatch(request, submission_id, snapshot_number):
             scope=scope,
             submission_id=submission_id,
             snapshot_number=snapshot_number,
+            uploaded=uploaded,
             **payload,
         )
     except PermissionDenied:
@@ -456,7 +476,10 @@ def deliver_carrier_dispatch(request, submission_id, snapshot_number):
     except ValidationError as exc:
         status = 409 if isinstance(exc, field_dispatch.DispatchConflict) else 400
         return JsonResponse({"error": " ".join(exc.messages)}, status=status)
-    return JsonResponse({"delivery_id": event.after["delivery_id"]})
+    confirmation = {"delivery_id": event.after["delivery_id"]}
+    if "photo" in event.after:
+        confirmation["photo"] = event.after["photo"]
+    return JsonResponse(confirmation)
 
 
 @never_cache
