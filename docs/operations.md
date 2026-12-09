@@ -652,8 +652,9 @@ days after sign-in (default 7). Set it to 0 to disable new local saves. An exist
 session from before the upgrade needs a fresh sign-in for this feature. Expiry preserves
 saved entries. A revoked registration clears its saved entries when the browser learns
 of the revocation. Protect field devices with disk encryption and a screen lock. Database
-backups cover only the entries the laboratory has received. Samplers send saved carrier
-handovers from Field device after reconnecting.
+backups cover only the entries the laboratory has received. A handover can hold one
+original photo on the device, up to 10 MiB. Samplers send the saved handover and its
+photo together from Field device after reconnecting.
 
 `FIELD_CLOCK_CONFIRMATION_MINUTES` sets the device clock difference that requires a
 collection time check at receipt. It accepts whole minutes from zero upward and defaults to 5.

@@ -791,7 +791,12 @@ The browser computes SHA-256 over the selected file. The laboratory confirms an 
 only when the original bytes match that checksum. Resending the same file and photo type to
 the same handover confirms the existing attachment. Each dispatch accepts up to six still
 JPEG or PNG files of up to 10 MiB and 16 million pixels each. These are application storage
-limits. Saving photos for later upload from inside the offline field app remains planned.
+limits. A sampler can also include one original photo when saving a carrier handover on the
+device. Its type, original bytes and checksum stay with the saved observations through tab
+closure. After reconnecting, the sampler sends the entry from Field device. The laboratory
+checks the bottles and the photo and records them together. If confirmation is interrupted,
+sending the same entry again confirms the original dispatch and attachment. A refusal leaves
+the entry on the device for follow-up. The photo counts toward the six for that dispatch.
 
 Delivery: an installable web app served by this application at its own path, sharing its
 accounts, roles, audit trail and deployment. It is the one place where the application works
@@ -802,7 +807,7 @@ release, and app store usage terms that the FSF held in 2010 to conflict with th
 including the AGPL, so every contributor's consent would be needed for an added permission.
 Current store terms were not reviewed.
 
-Browser capabilities reviewed 2026-12-01, with barcode lookup updated 2026-12-06, offline launch updated 2026-12-07 and foreground delivery updated 2026-12-08.
+Browser capabilities reviewed 2026-12-01, with barcode lookup updated 2026-12-06, offline launch updated 2026-12-07 and offline handover photos updated 2026-12-09.
 
 | Fact | Consequence | Source |
 |---|---|---|
@@ -813,7 +818,8 @@ Browser capabilities reviewed 2026-12-01, with barcode lookup updated 2026-12-06
 | Safari and iOS Safari do not support Background Sync | The app sends when it is open and connected and shows what is waiting; no record depends on background sending | [MDN browser compat data](https://raw.githubusercontent.com/mdn/browser-compat-data/main/api/ServiceWorkerRegistration.json) |
 | Supported barcode formats depend on the browser and platform | Planned bottle lookups prefer the native Code 128 reader and include a local decoder for browsers without it. Typed entry and keyboard scanners also work | [WICG Shape Detection, consulted 2026-12-06](https://wicg.github.io/shape-detection-api/#barcode-detection-api) |
 | Camera and geolocation need a secure context and the person's permission; position accuracy is reported in metres | Field pages that host a registered sampler’s collection form allow same-origin geolocation. Planned samples, shipment preparation and Field work offline also allow same-origin camera access for bottle lookup. The carrier dispatch form permits the camera when the accepted version has bottles available to hand over. | [MDN getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia); [MDN accuracy](https://developer.mozilla.org/en-US/docs/Web/API/GeolocationCoordinates/accuracy) |
-| A secure page can compute SHA-256 with Web Crypto | The connected handover photo form hashes each selected file before sending it | [W3C Web Cryptography API, digest](https://www.w3.org/TR/webcrypto/#SubtleCrypto-method-digest) (checked 2026-12-08) |
+| A secure page can compute SHA-256 with Web Crypto | The browser hashes the original photo for both online attachment and a locally saved handover | [W3C Web Cryptography API, digest](https://www.w3.org/TR/webcrypto/#SubtleCrypto-method-digest) (checked 2026-12-08) |
+| IndexedDB can store a file or blob as a record value | A handover can keep the selected image bytes with its observations when the capture tab closes | [W3C Indexed Database API, values](https://www.w3.org/TR/IndexedDB-3/#value-construct) (working draft, checked 2026-12-09) |
 | `Clear-Site-Data` is supported on current Safari and Chrome for Android | Revoking a device clears its stored data at its next contact; a device that never reconnects keeps what it held | [MDN browser compat data](https://raw.githubusercontent.com/mdn/browser-compat-data/main/http/headers/Clear-Site-Data.json) |
 
 Rules:
@@ -833,8 +839,9 @@ Rules:
   record whole or not at all, in one transaction with its audit events. The same identifier with
   the same content returns the stored record; with different content it is refused and kept for
   staff. Nothing sent from the field overwrites a laboratory record. A submitted field record is
-  frozen; a later change is a correction with a reason. Photos follow the record one at a time,
-  each with a SHA-256 the device computed, and count only when the stored file matches it.
+  frozen; a later change is a correction with a reason. A saved handover can carry one photo.
+  The sampler can attach additional photos to the recorded dispatch one at a time. Each counts
+  when its stored bytes match the SHA-256 the device computed.
 - **Time.** From 2026-12-04, the first successful delivery of a field collection can record
   the browser's dispatch time and UTC offset alongside the server's receipt time. After the
   shipment is submitted, intake staff can compare those timestamps to the millisecond. For a

@@ -229,7 +229,7 @@
         },
         {
           "label": "Handover photos / Download bottle label / Download custody seal / Download cooler",
-          "description": "The count includes files the laboratory has received and checked. Select a download beside its recorded time to get the original photo. No photos recorded means this dispatch has no confirmed attachment."
+          "description": "The count includes a photo sent with a saved handover and any photos subsequently attached to that dispatch. Each download beside its recorded time gives you the original file the laboratory checked. No photos recorded means this dispatch has no confirmed attachment."
         },
         {
           "label": "Add handover photo",
@@ -310,6 +310,7 @@
     "commercial/field_dispatch.py",
     "commercial/templates/commercial/_carrier_dispatches.html",
     "commercial/tests/test_field_dispatch.py",
+    "e2e/test_dispatch_photos.py",
     "commercial/dispatch_photo_views.py",
     "commercial/dispatch_photos.py"
   ]
