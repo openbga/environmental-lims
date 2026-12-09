@@ -229,7 +229,7 @@
     {
       "title": "Carrier dispatches",
       "paragraphs": [
-        "On the accepted version, read the common-carrier handovers from newest to oldest. You can still read them if the shipment is cancelled. Use Receive when the sample physically arrives. The receipt form shows which bottles from that sample were in each dispatch and suggests the carrier when it handled them all."
+        "On the accepted version, read the common-carrier handovers from newest to oldest. You can still read them if the shipment is cancelled. Use Receive when the sample physically arrives. The receipt form shows that sample’s bottles alongside the condition, observed seal numbers and photos from each matching dispatch. It suggests the carrier when it handled every declared bottle."
       ],
       "items": [
         {
@@ -310,6 +310,7 @@
     "commercial/tests/test_receipt_bottle_code_views.py",
     "commercial/field_dispatch.py",
     "commercial/templates/commercial/_carrier_dispatches.html",
+    "commercial/templates/commercial/_dispatch_photo_links.html",
     "commercial/tests/test_field_dispatch.py",
     "e2e/test_dispatch_photos.py",
     "commercial/dispatch_photo_views.py",

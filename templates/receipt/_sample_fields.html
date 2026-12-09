@@ -36,7 +36,7 @@ field sample whose clock check requires confirmation).
 <fieldset class="vr-form-section">
   <legend>Receipt inspection</legend>
   {% if receipt_handover %}
-    {% include "commercial/_receipt_handover.html" with handover=receipt_handover only %}
+    {% include "commercial/_receipt_handover.html" with handover=receipt_handover submission_id=submission.pk only %}
   {% endif %}
   <div class="row g-3">
     {% if form.received_at %}<div class="col-md-6">{{ form.received_at.as_field_group }}</div>{% endif %}
