@@ -19,6 +19,10 @@ window.vrCarrierHandovers = function (field) {
   const PHOTO_UNAVAILABLE = "The saved photo could not be read. The handover is still on this device.";
   const PHOTO_DIRECT = "Use Save handover on this device to keep the photo with this handover, or clear the photo to record directly.";
   const PHOTO_DELIVERY_TIMEOUT = 180_000;
+  const PRINT_CHECK_FAILED = "Could not check this saved handover with the laboratory. Check your connection and try again.";
+  const PRINT_DENIED = "This shipment version is unavailable. Check the submission before printing.";
+  const PRINT_RECORDED = "The laboratory already recorded this delivery identifier. Check the dispatch on the submission.";
+  const PRINT_MISSING = "This handover is no longer saved on this device.";
   const PREPARED = "Dispatch ready offline. Reopen it from Field work on this browser.";
   const PREPARE_HINT = "Prepare this dispatch to reopen it from Field work after closing this tab.";
   const PREPARE_RECONNECT = "Reconnect to prepare this dispatch. You can save a handover while this tab stays open.";
@@ -225,6 +229,9 @@ window.vrCarrierHandovers = function (field) {
     let busy = false;
     let saved = false;
     let savedPhoto = false;
+    let print;
+    let printMessage = "";
+    let printRefused = false;
     let denied;
     let checking = false;
     let leaving = false;
@@ -274,11 +281,12 @@ window.vrCarrierHandovers = function (field) {
         photoFields.hidden = !photoSupported || Boolean(reason && !kind && !file && !savedPhoto);
         clearPhoto.hidden = saved || (!kind && !file);
       }
-      status.textContent = saved ? (savedPhoto ? PHOTO_SAVED : SAVED) : reason || message ||
+      if (print) print.disabled = Boolean(reason || printRefused);
+      status.textContent = saved ? (reason || printMessage || (savedPhoto ? PHOTO_SAVED : SAVED)) : reason || message ||
         (localOnly ? "Save the handover here before leaving this form." :
           "Save the handover here if you need to send it from Field device later.");
       updatePreparation(reason);
-      if (!reason && !saved) {
+      if (!reason && (!saved || print && !printRefused)) {
         const remaining = ends - Number(serverNow) - elapsed();
         expiryTimer = setTimeout(update, Math.max(1, Math.min(remaining, 2147483647)));
       }
@@ -289,6 +297,7 @@ window.vrCarrierHandovers = function (field) {
       const restoreFocus = root.contains(document.activeElement);
       dispose();
       form.dispatchEvent(new CustomEvent("vr:form-saved", { bubbles: true }));
+      print?.remove();
       form.remove();
       codesFrom?.remove();
       preparation?.remove();
@@ -375,6 +384,8 @@ window.vrCarrierHandovers = function (field) {
       fresh.dataset.fieldLocalOnly = "";
       fresh.querySelector("[data-field-handover-preparation]").remove();
       fresh.querySelector("[data-field-handover-device]").remove();
+      // Reopened forms use the print template from the offline launch page.
+      fresh.querySelector("[data-handover-print-template]")?.remove();
       blank.querySelectorAll("input[type=hidden], button[type=submit], .vr-form-actions a").forEach((node) => node.remove());
       blank.setAttribute("method", "dialog");
       blank.removeAttribute("action");
@@ -499,6 +510,7 @@ window.vrCarrierHandovers = function (field) {
       const entry = {
         scope, delivery_id: crypto.randomUUID(), submission_id: submissionId, snapshot_number: snapshotNumber,
         shipmentNumber, cocReference, observations,
+        samplerName: root.dataset.samplerName, deviceName: root.dataset.deviceName,
       };
       busy = true;
       lockForm(true);
@@ -555,6 +567,21 @@ window.vrCarrierHandovers = function (field) {
           saved = true;
           savedPhoto = Boolean(photo.file);
           if (savedPhoto) clearSelectedPhoto();
+          const template = root.querySelector("[data-handover-print-template]") ||
+            root.closest("[data-field-offline]")?.querySelector("[data-handover-print-template]");
+          if (template) {
+            const kinds = new Map(Array.from(photoKind?.options || [], (option) => [option.value, option.text]));
+            print = printButton(template, entry, {
+              allowed: () => active() && !blocked() && !printRefused,
+              describePhoto: (row) => photoDescription(storedPhoto(row, kinds, photoMaxBytes), kinds),
+              report(message) {
+                printMessage = message;
+                printRefused = [PRINT_DENIED, PRINT_RECORDED, PRINT_MISSING].includes(message);
+                update();
+              },
+            });
+            (deviceLink || status).after(print);
+          }
           camera?.destroy();
           form.dispatchEvent(new CustomEvent("vr:form-saved", { bubbles: true }));
           if (deviceLink) {
@@ -625,14 +652,14 @@ window.vrCarrierHandovers = function (field) {
     if (localOnly) verify();
   }
 
-  function deliveryUrl(root, entry) {
+  function shipmentUrl(template, entry) {
     const positiveInteger = /^[1-9][0-9]*$/;
     if (!positiveInteger.test(entry.submission_id) || !positiveInteger.test(entry.snapshot_number)) return;
-    const url = new URL(root.dataset.deliveryUrl, location.href);
-    const pattern = /\/shipments\/0\/versions\/0\/dispatch\/deliver\/$/;
+    const url = new URL(template, location.href);
+    const pattern = /\/shipments\/0\/versions\/0\/dispatch\/(deliver\/)?$/;
     if (url.origin !== location.origin || url.search || url.hash || !pattern.test(url.pathname)) return;
     url.pathname = url.pathname.replace(pattern,
-      `/shipments/${entry.submission_id}/versions/${entry.snapshot_number}/dispatch/deliver/`);
+      `/shipments/${entry.submission_id}/versions/${entry.snapshot_number}/dispatch/$1`);
     return url;
   }
 
@@ -643,18 +670,145 @@ window.vrCarrierHandovers = function (field) {
     const clockPart = (value) => String(value).padStart(2, "0");
     const offsetLabel = `UTC${offset < 0 ? "−" : "+"}${clockPart(Math.floor(absoluteOffset / 60))}:${clockPart(absoluteOffset % 60)}`;
     const facts = {
-      shipment: `Shipment ${entry.shipmentNumber} · Accepted version ${entry.snapshot_number}`,
+      sampler: entry.samplerName || "Unavailable in this copy",
+      "device-name": entry.deviceName || "Unavailable in this copy",
       "shipment-number": entry.shipmentNumber, coc: entry.cocReference || "—", version: entry.snapshot_number,
-      time: observations.handed_over_at, offset: offsetLabel, bottles: observations.bottle_codes.join(", "),
+      time: observations.handed_over_at, offset: offsetLabel,
       carrier: observations.carrier, tracking: observations.tracking, condition: observations.condition,
       seals: observations.seal_numbers || "None recorded",
     };
     for (const [name, value] of Object.entries(facts)) {
       item.querySelector(`[data-handover-${name}]`).textContent = value;
     }
+    const bottles = item.querySelector("[data-handover-bottles]");
+    if (item.hasAttribute("data-field-print-sheet")) {
+      // Keep each printed label code together across line and page breaks.
+      for (const code of observations.bottle_codes) {
+        const label = document.createElement("span");
+        label.className = "d-inline-block";
+        label.textContent = code;
+        if (bottles.hasChildNodes()) bottles.append(", ");
+        bottles.append(label);
+      }
+    } else {
+      bottles.textContent = observations.bottle_codes.join(", ");
+    }
     item.querySelector("[data-handover-time]").dateTime = observations.handed_over_at;
     const photoFact = item.querySelector("[data-handover-photo]");
     if (photoFact) photoFact.textContent = photoStatus;
+  }
+
+  function storedPhoto(entry, photoKinds, photoMaxBytes) {
+    const { photo } = entry.observations;
+    const { photoBlob } = entry;
+    if (!Object.hasOwn(entry.observations, "photo") && !Object.hasOwn(entry, "photoBlob")) return null;
+    if (photo && photoKinds.has(photo.kind) && typeof photo.sha256 === "string" &&
+        /^[0-9a-f]{64}$/.test(photo.sha256) && photoBlob instanceof Blob &&
+        photoBlob.size > 0 && photoBlob.size <= photoMaxBytes) return photo;
+    return false;
+  }
+
+  function photoDescription(photo, kinds) {
+    if (photo === false) return "Could not read saved photo";
+    return photo ? `${kinds.get(photo.kind)} · Saved on this device` : "None saved";
+  }
+
+  async function checkPrintAccess(template, entry) {
+    const url = shipmentUrl(template.dataset.dispatchUrl, entry);
+    if (!url) return PRINT_CHECK_FAILED;
+    url.searchParams.set("delivery_id", entry.delivery_id);
+    try {
+      const response = await fetch(url, {
+        method: "HEAD", credentials: "same-origin", redirect: "manual", cache: "no-store",
+        headers: { [field.SCOPE_HEADER]: entry.scope }, signal: window.AbortSignal?.timeout?.(field.CONNECTION_TIMEOUT),
+      });
+      const state = response.headers.get(field.STATE_HEADER);
+      if (response.type === "opaqueredirect" || [401, 403].includes(response.status)) {
+        await field.denyAccess(entry.scope, state);
+        return SIGN_IN;
+      }
+      if (response.status === 404) return PRINT_DENIED;
+      if (response.status === 204 && state === "recorded") return PRINT_RECORDED;
+      return response.status === 204 && state === "unconfirmed" ? "" : PRINT_CHECK_FAILED;
+    } catch {
+      return PRINT_CHECK_FAILED;
+    }
+  }
+
+  function savedHandover(entry) {
+    return field.accessHandovers(entry.scope, "readonly", (handovers, done) => {
+      const read = handovers.get(key(entry));
+      read.onsuccess = () => done(read.result);
+    });
+  }
+
+  function printButton(template, entry, { allowed, describePhoto, report, small = false }) {
+    const button = window.vrUi.button("Print saved handover", "secondary", small);
+    button.insertAdjacentHTML("afterbegin", window.vrUi.icon("printer"));
+    button.dataset.handoverAction = "print";
+    const eligible = () => button.isConnected && !button.closest("[inert]") && allowed();
+    button.addEventListener("click", async () => {
+      if (!eligible() || button.getAttribute("aria-busy") === "true") return;
+      if (typeof window.print !== "function") {
+        report("Printing is unavailable in this browser.");
+        return;
+      }
+      const restoreFocus = field.printFocus(button);
+      button.setAttribute("aria-busy", "true");
+      const online = navigator.onLine;
+      try {
+        const before = await savedHandover(entry);
+        if (before === field.REVOKED) {
+          await field.denyAccess(entry.scope, field.REVOKED);
+          return;
+        }
+        if (!eligible()) return;
+        if (!before) {
+          report(PRINT_MISSING);
+          return;
+        }
+        if (online) {
+          const refusal = await checkPrintAccess(template, entry);
+          if (!eligible()) return;
+          if (refusal) {
+            report(refusal);
+            return;
+          }
+        }
+        // A different tab may have sent or discarded the entry since it was displayed.
+        const row = online ? await savedHandover(entry) : before;
+        if (row === field.REVOKED) {
+          await field.denyAccess(entry.scope, field.REVOKED);
+          return;
+        }
+        if (!eligible()) return;
+        if (!row || row.submission_id !== entry.submission_id || row.snapshot_number !== entry.snapshot_number) {
+          report(PRINT_MISSING);
+          return;
+        }
+        // A lost reply leaves the entry in storage even if a concurrent send committed
+        // after the server answered our check. Take a fresh reading on the next click.
+        const sendTimeout = row.observations.photo ? PHOTO_DELIVERY_TIMEOUT : field.CONNECTION_TIMEOUT;
+        const pending = row.sendStartedAt && Math.abs(Date.now() - row.sendStartedAt) < sendTimeout;
+        if (row.sendAttempt !== before.sendAttempt || row.deliveryStatus !== before.deliveryStatus || pending) {
+          report("A delivery attempt is in progress or changed during the check. Try printing again in a moment.");
+          return;
+        }
+        if (!online && navigator.onLine) {
+          report("The connection returned. Select Print saved handover again to check delivery.");
+          return;
+        }
+        const sheet = template.content.firstElementChild.cloneNode(true);
+        showObservations(sheet, row, describePhoto(row));
+        report("");
+        field.printSheet(sheet, restoreFocus);
+      } catch {
+        if (eligible()) report("Could not print this handover. Check the saved entry and try again.");
+      } finally {
+        button.removeAttribute("aria-busy");
+      }
+    });
+    return button;
   }
 
   function recovery(root) {
@@ -663,6 +817,7 @@ window.vrCarrierHandovers = function (field) {
     const status = root.querySelector("[data-field-handover-recovery-status]");
     const list = root.querySelector("[data-field-handover-list]");
     const template = root.querySelector("[data-field-handover-entry]");
+    const printTemplate = root.querySelector("[data-handover-print-template]");
     const photoKinds = new Map(Array.from(root.querySelectorAll("[data-handover-photo-kind]"),
       (choice) => [choice.dataset.handoverPhotoKind, choice.content.textContent]));
     const photoMaxBytes = Number(root.dataset.photoMaxBytes);
@@ -677,16 +832,6 @@ window.vrCarrierHandovers = function (field) {
 
     const active = () => !denied && !leaving && root.isConnected && navigator.onLine && identity.sameSignIn(signIn);
     const focusStatus = () => status.focus({ preventScroll: true });
-
-    function storedPhoto(entry) {
-      const { photo } = entry.observations;
-      const { photoBlob } = entry;
-      if (!Object.hasOwn(entry.observations, "photo") && !Object.hasOwn(entry, "photoBlob")) return null;
-      if (photo && photoKinds.has(photo.kind) && typeof photo.sha256 === "string" &&
-          /^[0-9a-f]{64}$/.test(photo.sha256) && photoBlob instanceof Blob &&
-          photoBlob.size > 0 && photoBlob.size <= photoMaxBytes) return photo;
-      return false;
-    }
 
     function hide(message) {
       connected = false;
@@ -749,10 +894,10 @@ window.vrCarrierHandovers = function (field) {
         item.dataset.fieldHandoverDelivery = entry.delivery_id;
         details.open = expanded.has(entry.delivery_id);
         summary.dataset.handoverAction = "details";
-        const photo = storedPhoto(entry);
-        const photoStatus = photo ? `${photoKinds.get(photo.kind)} · Saved on this device` :
-          photo === false ? "Could not read saved photo" : "None saved";
-        showObservations(item, entry, photoStatus);
+        const photo = storedPhoto(entry, photoKinds, photoMaxBytes);
+        item.querySelector("[data-handover-shipment]").textContent =
+          `Shipment ${entry.shipmentNumber} · Accepted version ${entry.snapshot_number}`;
+        showObservations(item, entry, photoDescription(photo, photoKinds));
         if (photo === false || entry.deliveryStatus) {
           notice.textContent = photo === false ? PHOTO_UNAVAILABLE : entry.deliveryStatus;
           notice.hidden = false;
@@ -763,6 +908,16 @@ window.vrCarrierHandovers = function (field) {
           send.dataset.handoverAction = "send";
           send.addEventListener("click", () => change(entry, true));
           item.append(send);
+        }
+        if (printTemplate) {
+          item.append(printButton(printTemplate, entry, {
+            small: true,
+            allowed: () => connected && active() && !request,
+            describePhoto: (row) => photoDescription(storedPhoto(row, photoKinds, photoMaxBytes), photoKinds),
+            report(message) {
+              status.textContent = message || "Saved on this device until the laboratory confirms delivery.";
+            },
+          }));
         }
         const discard = window.vrUi.button("Discard saved handover", "destructive", true);
         discard.dataset.handoverAction = "discard";
@@ -836,7 +991,7 @@ window.vrCarrierHandovers = function (field) {
     }
 
     async function send(entry, photo, signal) {
-      const url = deliveryUrl(root, entry);
+      const url = shipmentUrl(root.dataset.deliveryUrl, entry);
       if (!url) return "Could not open the dispatch delivery address. The saved handover is still on this device.";
       try {
         const headers = { "X-CSRFToken": csrf, [field.SCOPE_HEADER]: scope };
@@ -885,9 +1040,14 @@ window.vrCarrierHandovers = function (field) {
       outcome = "";
       status.textContent = sending ? "Sending handover…" : "Discarding handover…";
       try {
+        let attempt;
         const current = await changeEntry(entry, operationActive, (store, row) => {
-          if (sending) store.put({ ...row, deliveryStatus: UNCONFIRMED });
-          else store.delete(key(row));
+          if (sending) {
+            attempt = (row.sendAttempt || 0) + 1;
+            store.put({ ...row, sendAttempt: attempt, sendStartedAt: Date.now(), deliveryStatus: UNCONFIRMED });
+          } else {
+            store.delete(key(row));
+          }
         });
         if (current === field.REVOKED) {
           deny(field.REVOKED);
@@ -898,15 +1058,19 @@ window.vrCarrierHandovers = function (field) {
             outcome = "Saved handover discarded from this device.";
             notify(scope);
           } else {
-            const photo = storedPhoto(current);
+            const photo = storedPhoto(current, photoKinds, photoMaxBytes);
             clearTimeout(timeout);
             timeout = setTimeout(() => action.abort(), photo ? PHOTO_DELIVERY_TIMEOUT : field.CONNECTION_TIMEOUT);
             const result = photo === false ? PHOTO_UNAVAILABLE : await send(current, photo, action.signal);
             if (result && active()) {
               const canUpdate = result === true ? operationActive : active;
               const changed = await changeEntry(current, canUpdate, (store, row) => {
-                if (result === true) store.delete(key(row));
-                else store.put({ ...row, deliveryStatus: result });
+                if (result === true) {
+                  store.delete(key(row));
+                } else if (row.sendAttempt === attempt) {
+                  delete row.sendStartedAt;
+                  store.put({ ...row, deliveryStatus: result });
+                }
               });
               if (changed === field.REVOKED) {
                 deny(field.REVOKED);

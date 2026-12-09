@@ -19,6 +19,7 @@ from test_commercial_intake import inspect_shipment
 
 from accounts.models import User
 from commercial import field_devices, field_dispatch, submissions
+from commercial.field_collection_access import STATE_HEADER
 from commercial.models import Submission
 from receipt.models import CustodyEvent
 
@@ -154,9 +155,35 @@ def test_saved_carrier_handover_reopens_and_retries_without_duplicate_dispatch(
             route.abort()
 
     reopened.route(f"**{delivery_path}", lose_confirmation, times=1)
+    printing = context.new_page()
+    # A second tab may receive the storage event after a completed print check.
+    printing.add_init_script("""window.addEventListener('storage', (event) => {
+        if (event.key === 'vr-field-handover-changed') event.stopImmediatePropagation();
+    }, true);""")
+    printing.goto(reverse("field:device"))
+    print_panel = printing.get_by_role("region", name="Saved carrier handovers", exact=True)
+    racing_print = print_panel.get_by_role("button", name="Print saved handover", exact=True)
+    expect(racing_print).to_be_enabled()
+    printing.evaluate("() => { window.print = () => { window.handoverPrinted = true; }; }")
+    print_path = reverse("field:carrier-dispatch", args=[shipment.pk, snapshot.number])
+    print_check = re.compile(rf"{re.escape(print_path)}\?delivery_id=")
+
+    def deliver_during_print_check(route: Route):
+        check = route.fetch(max_redirects=0)
+        assert check.status == 204
+        assert check.headers[STATE_HEADER.lower()] == "unconfirmed"
+        send.evaluate("button => button.click()")
+        expect(panel).to_contain_text("Delivery is unconfirmed.")
+        expect(racing_print).to_have_attribute("aria-busy", "true")
+        route.fulfill(response=check)
+
+    printing.route(print_check, deliver_during_print_check, times=1)
     before_send = timezone.now()
-    send.click()
-    expect(panel).to_contain_text("Delivery is unconfirmed.")
+    with printing.expect_response(print_check):
+        racing_print.press("Enter")
+    expect(racing_print).not_to_have_attribute("aria-busy", "true")
+    assert not printing.evaluate("Boolean(window.handoverPrinted)")
+    printing.close()
     after_first_send = timezone.now()
     assert len(posts) == 1
     first_post = posts[0]
@@ -177,6 +204,15 @@ def test_saved_carrier_handover_reopens_and_retries_without_duplicate_dispatch(
     assert dispatch.after["handed_over_at"] == payload["handed_over_at"]
     assert dispatch.after["offset_minutes"] == payload["offset_minutes"]
     assert handed_over < before_send <= dispatch.occurred_at <= after_first_send
+
+    reopened.evaluate("() => { window.print = () => { window.handoverPrinted = true; }; }")
+    print_button = panel.get_by_role("button", name="Print saved handover", exact=True)
+    expect(print_button).to_be_enabled()
+    print_button.press("Enter")
+    expect(panel).to_contain_text(re.compile(r"already (?:been )?recorded", re.IGNORECASE))
+    assert not reopened.evaluate("Boolean(window.handoverPrinted)")
+    assert len(posts) == 1
+    assert field_dispatch.dispatch_events(shipment).get() == dispatch
 
     with reopened.expect_response(
         lambda response: response.request.method == "POST" and response.url.endswith(delivery_path)

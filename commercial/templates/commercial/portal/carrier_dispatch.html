@@ -23,6 +23,7 @@
        data-scope="{{ field_scope }}" data-submission-id="{{ shipment.pk|unlocalize }}" data-snapshot-number="{{ snapshot.number|unlocalize }}"
        data-dispatch-url="{{ dispatch_url }}" data-bound="{{ form.is_bound|yesno:"true,false" }}"
        data-shipment-number="{{ shipment.number }}" data-coc-reference="{{ snapshot.data.coc_reference|default_if_none:'' }}"
+       data-sampler-name="{{ request.user.get_full_name|default:request.user.get_username }}" data-device-name="{{ device.name }}"
        data-server-now="{{ field_server_now|unlocalize }}" data-offline-until="{{ field_offline_until|unlocalize }}" data-verified-at="{{ field_verified_at|unlocalize }}"
   {% endif %}>
     {% if field_scope and form.has_choices %}
@@ -46,6 +47,7 @@
       </details>
     {% endif %}
     {% if field_scope and form.has_choices %}
+      {% include "commercial/portal/_field_handover_print.html" only %}
       <p class="vr-form-note" data-field-handover-status role="status" hidden></p>
       <a class="btn btn-outline-secondary" href="{% url 'field:device' %}" data-field-handover-device hidden>Field device</a>
     {% endif %}

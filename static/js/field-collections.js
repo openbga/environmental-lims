@@ -1965,19 +1965,28 @@
       target.textContent = value?.trim() ? value : "Not saved";
     });
     showDevicePosition(sheet.querySelector("[data-field-position-reading]"), readDevicePosition(fields.device_position));
-    document.querySelector("body > [data-field-print-sheet]")?.remove();
     printSavedShipment(sheet, plan?.shipment);
     printSavedPlan(sheet, plan, row.expected_revision);
+    printSheet(sheet, restoreFocus);
+  }
+
+  function printSheet(sheet, restoreFocus) {
+    document.querySelector("body > [data-field-print-sheet]")?.remove();
+    const lifetime = new AbortController();
     const cleanup = () => {
+      lifetime.abort();
       sheet.remove();
       restoreFocus();
     };
     document.body.append(sheet);
-    window.addEventListener("afterprint", cleanup, { once: true });
+    const options = { signal: lifetime.signal };
+    window.addEventListener("afterprint", cleanup, options);
+    window.addEventListener("pagehide", cleanup, options);
+    document.addEventListener("vr:field-access-denied", cleanup, options);
+    document.addEventListener("vr:field-identity-changed", cleanup, options);
     try {
       window.print();
     } catch (error) {
-      window.removeEventListener("afterprint", cleanup);
       cleanup();
       throw error;
     }
@@ -3373,6 +3382,7 @@
 
   const initHandovers = window.vrCarrierHandovers?.({
     accessHandovers, preparedWork, elapsedTimer, readRegistration, denyAccess, confirmDiscard, localSaveError,
+    printFocus, printSheet,
     REVOKED, UNVERIFIED, STORAGE_UNAVAILABLE, SCOPE_HEADER, STATE_HEADER, CONNECTION_TIMEOUT,
   });
 

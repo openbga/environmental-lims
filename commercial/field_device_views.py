@@ -358,6 +358,26 @@ def carrier_dispatch(request, submission_id, snapshot_number):
     )
     if device is None or device.revoked_at is not None:
         return _registration_required(request, registration_message)
+    if scope is not None and request.method == "HEAD" and "delivery_id" in request.GET:
+        # Access to the saved observations is independent of whether the bottles can
+        # still be dispatched. A lost reply can leave a recorded delivery on the device.
+        try:
+            delivery_id = UUID(request.GET["delivery_id"])
+        except ValueError:
+            return HttpResponseBadRequest()
+        recorded = (
+            field_dispatch.dispatch_events(shipment)
+            .filter(
+                actor=request.user,
+                after__field_device_id=device.pk,
+                after__snapshot_id=str(snapshot.pk),
+                after__delivery_id=str(delivery_id),
+            )
+            .exists()
+        )
+        return HttpResponse(
+            status=204, headers={STATE_HEADER: "recorded" if recorded else "unconfirmed"}
+        )
     preparing = scope is not None and request.method != "POST"
     if shipment.status != Submission.Status.ACCEPTED:
         if preparing:
