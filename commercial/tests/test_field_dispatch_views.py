@@ -9,12 +9,18 @@ from django.urls import reverse
 from django.utils.timezone import now
 
 from commercial import dispatch_photos, field_devices, field_dispatch, submissions
-from commercial.field_collection_access import SCOPE_HEADER, STATE_HEADER, collection_scope
+from commercial.field_collection_access import (
+    GRANT_COOKIE,
+    LOGIN_COOKIE,
+    SCOPE_HEADER,
+    STATE_HEADER,
+    collection_scope,
+)
 from commercial.models import DispatchPhoto, SubmissionContainer, SubmissionSample
 from core.security_headers import DEFAULT_PERMISSIONS_POLICY
 from receipt.models import CustodyEvent, Sample
 
-from .conftest import sample_data
+from .conftest import PASSWORD, sample_data
 from .test_dispatch_photos import photo_events, picture
 from .test_field_device_views import _register_browser
 from .test_field_dispatch import receive
@@ -96,6 +102,83 @@ def test_dispatch_view_requires_client_ownership_accepted_version_and_registrati
     field_devices.revoke_device(actor=lab["admin"], pk=device.pk, reason="Test retirement")
     assert client.get(entry)["Location"] == client.post(entry)["Location"] == device_url
     assert not field_dispatch.dispatch_events(shipment).exists()
+
+
+def test_scoped_dispatch_preparation_requires_owned_version_and_active_registration(
+    client, lab, settings
+):
+    settings.FIELD_OFFLINE_CAPTURE_DAYS = 7
+    shipment = accepted(lab)
+    entry, _, _ = dispatch_urls(shipment)
+    codes = shipment.snapshots.get().data["samples"][0]["containers"][0]["bottle_codes"]
+    device = _register_browser(client, lab["a"]["user"])
+    headers = {SCOPE_HEADER: collection_scope(device), "X-VR-Form": "1"}
+
+    prepared = client.get(entry, headers=headers)
+    assert prepared.status_code == 200 and "no-store" in prepared["Cache-Control"]
+    assert not prepared.context["form"].is_bound
+    assert prepared.context["field_scope"] == headers[SCOPE_HEADER]
+    assert set(dict(prepared.context["form"].fields["bottle_codes"].choices)) == set(codes)
+
+    other = _register_browser(client, lab["b"]["user"])
+    mismatch = client.get(entry, headers=headers)
+    assert mismatch.status_code == 403 and mismatch[STATE_HEADER] == "scope-mismatch"
+    assert client.get(entry, headers={SCOPE_HEADER: collection_scope(other)}).status_code == 404
+    assert Client().get(entry, headers=headers)[STATE_HEADER] == "sign-in-required"
+
+    client.force_login(lab["custodian"])
+    assert client.get(entry, headers=headers).status_code == 403
+    client.force_login(lab["a"]["user"])
+    field_devices.revoke_device(actor=lab["admin"], pk=device.pk, reason="Test retirement")
+    revoked = client.head(entry, headers=headers)
+    assert revoked.status_code == 403 and revoked[STATE_HEADER] == "registration-revoked"
+
+
+def test_scoped_dispatch_recheck_retires_expired_or_unavailable_work(client, lab, settings):
+    settings.FIELD_OFFLINE_CAPTURE_DAYS = 7
+    shipment = accepted(lab)
+    entry, _, _ = dispatch_urls(shipment)
+    device_path = reverse("field:device")
+    login = client.post(
+        reverse("account_login"), {"login": lab["a"]["user"].username, "password": PASSWORD}
+    )
+    assert login.status_code == 302
+    client.get(device_path)
+    assert client.post(device_path, {"name": "Recovery tablet"}).status_code == 302
+    device = client.get(device_path).context["device"]
+    headers = {SCOPE_HEADER: collection_scope(device)}
+    available = client.head(entry, headers=headers)
+    assert available.status_code == 204 and not available.content
+    assert "no-store" in available["Cache-Control"]
+    grant = client.cookies[GRANT_COOKIE].value
+    marker = client.cookies[LOGIN_COOKIE].value
+    assert grant.startswith(marker + "." + headers[SCOPE_HEADER] + ".")
+
+    settings.FIELD_OFFLINE_CAPTURE_DAYS = 0
+    for check in (client.get, client.head):
+        client.cookies[GRANT_COOKIE] = grant
+        response = check(entry, headers=headers)
+        assert response.status_code == 409 and response[STATE_HEADER] == "offline-window-expired"
+        expired = response.cookies[GRANT_COOKIE]
+        assert expired.value == "" and expired["max-age"] == 0
+        assert expired["path"] == device_path
+        assert LOGIN_COOKIE not in response.cookies and client.cookies[LOGIN_COOKIE].value == marker
+    assert client.get(entry).status_code == 200
+
+    # Delivery still uses the same active registration and the original saved identifier.
+    first = shipment.snapshots.get().data["samples"][0]["containers"][0]["bottle_codes"][0]
+    handover = saved_handover([first])
+    sent = post_delivery(client, shipment, device, handover)
+    assert sent.status_code == 200 and sent.json() == {"delivery_id": handover["delivery_id"]}
+    assert not sent.cookies[GRANT_COOKIE].value and LOGIN_COOKIE not in sent.cookies
+
+    settings.FIELD_OFFLINE_CAPTURE_DAYS = 7
+    reopened = client.head(entry, headers=headers)
+    assert reopened.status_code == 204 and reopened.cookies[GRANT_COOKIE].value == grant
+    receive(lab, shipment, shipment.samples.get().pk)
+    assert client.get(entry, headers=headers).status_code == 409
+    assert client.head(entry, headers=headers).status_code == 409
+    assert field_dispatch.dispatch_events(shipment).count() == 1
 
 
 def test_dispatch_form_shows_unavailable_bottles_and_keeps_handover_details(client, lab):

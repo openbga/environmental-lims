@@ -896,7 +896,7 @@ def test_offline_field_restart_keeps_plans_and_drafts_private_after_account_chan
     wait_for_field_launch(device)
     launch = launch_field_offline(device)
     expect(launch.locator("[data-field-offline-status]")).to_contain_text(
-        "No shipments or samples are prepared on this device."
+        "No field work is prepared on this device."
     )
     expect(offline_sample(launch, sample)).to_have_count(0)
     expect(launch.get_by_text(SAVED_COLLECTION_STATUS, exact=True)).to_have_count(0)
@@ -1145,7 +1145,7 @@ def test_offline_field_restart_hides_plans_after_device_revocation(
     launch = launch_field_offline(device)
     expect(offline_sample(launch, sample)).to_have_count(0)
     expect(launch.locator("[data-field-offline-status]")).to_contain_text(
-        re.compile("Sign in again|revoked|No shipments or samples are prepared", re.I)
+        re.compile("Sign in again|revoked|No field work is prepared", re.I)
     )
     expect(reopened_bottle_lookup(launch)).to_be_hidden()
     assert not FieldCollectionDelivery.objects.exists()

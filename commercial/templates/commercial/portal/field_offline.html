@@ -27,9 +27,13 @@
         </div>
       </div>
       {% panel title="Prepared field work" class="mb-3" %}
-        <p role="status" data-field-offline-status>Shipments and samples prepared on this browser are available from Field work.</p>
+        <p role="status" data-field-offline-status>Checking the field work prepared on this browser…</p>
         <div data-field-offline-shipments hidden>
           <h3 class="h5">Prepared shipments</h3>
+          <ul class="list-group"></ul>
+        </div>
+        <div data-field-offline-dispatches hidden>
+          <h3 class="h5">Prepared carrier dispatches</h3>
           <ul class="list-group"></ul>
         </div>
         <div data-field-offline-lookup hidden>

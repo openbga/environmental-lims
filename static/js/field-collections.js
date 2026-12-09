@@ -3372,7 +3372,7 @@
   }
 
   const initHandovers = window.vrCarrierHandovers?.({
-    accessHandovers, elapsedTimer, readRegistration, denyAccess, confirmDiscard, localSaveError,
+    accessHandovers, preparedWork, elapsedTimer, readRegistration, denyAccess, confirmDiscard, localSaveError,
     REVOKED, UNVERIFIED, STORAGE_UNAVAILABLE, SCOPE_HEADER, STATE_HEADER, CONNECTION_TIMEOUT,
   });
 
@@ -3383,8 +3383,12 @@
       shell.dataset.fieldReady = "";
       preparedWork.shell(shell, (root, offlineForm) => {
         window.vrControls?.init(root);
-        root.dataset.fieldReady = "";
-        collection(root, offlineForm);
+        if (root.hasAttribute("data-field-handover")) {
+          initHandovers();
+        } else {
+          root.dataset.fieldReady = "";
+          collection(root, offlineForm);
+        }
       }, preserveObservations, bottleCamera, async (scope, submissionId, revision) => {
         // On an explicit return to online review, retire a known stale or closed copy
         // before navigation. Only the public URL and cookie name belong in the shell.

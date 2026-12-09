@@ -43,7 +43,7 @@ core/templatetags/navigation.py (PORTAL_NAV); Home is current on the landing pag
   {% if request.resolver_match.namespace == "field" %}
     <script src="{% static 'js/field-identity.js' %}" defer></script>
     {% if field_collection_check_url %}
-      {% if request.resolver_match.url_name == "device" or request.resolver_match.url_name == "planned-samples" or request.resolver_match.url_name == "prepare-shipment" %}
+      {% if request.resolver_match.url_name == "device" or request.resolver_match.url_name == "planned-samples" or request.resolver_match.url_name == "prepare-shipment" or request.resolver_match.url_name == "carrier-dispatch" %}
         <script src="{% static 'js/field-launch.js' %}" data-worker-url="{% url 'field:service-worker' %}" data-launch-url="{% url 'field:device' %}" defer></script>
       {% endif %}
     {% endif %}

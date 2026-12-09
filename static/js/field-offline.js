@@ -6,9 +6,11 @@ window.vrPreparedWork = function (database) {
   const EXPIRED = "Offline access has expired. Sign in again and prepare your field work again.";
   const UNVERIFIED = "Sign in again and prepare your field work on this registered browser.";
   const REVOKED = "This browser registration was revoked. Contact the laboratory.";
-  const EMPTY = "No shipments or samples are prepared on this device.";
+  const EMPTY = "No field work is prepared on this device.";
   const STALE = "The prepared plan changed. Reopen the sample online to see the current plan.";
   const SHIPMENT_STALE = "This prepared shipment changed. Reconnect and prepare its current draft again.";
+  const DISPATCH_STALE = "This prepared dispatch changed. Return to prepared work or reconnect to prepare it again.";
+  const DISPATCH = "dispatch";
   const UNAVAILABLE = "Browser storage is unavailable. Check that this browser allows site storage.";
   const BOTTLE_CODE = /^PLN-([1-9][0-9]{0,18})-([1-9][0-9]{0,18})-(?:0[1-9]|[1-9][0-9]{1,18})$/;
   const BOTTLE_INVALID = "Enter the full PLN code printed on the bottle label.";
@@ -26,6 +28,12 @@ window.vrPreparedWork = function (database) {
       fingerprint = { marker, digest };
     }
     return fingerprint.digest;
+  }
+
+  // Older tabs query the label index using the exact sign-in fingerprint. Keep
+  // dispatches outside that range so those tabs never send them as draft samples.
+  function labelWindow(tag, sampleId) {
+    return sampleId === DISPATCH ? tag + ":dispatch" : tag;
   }
 
   const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("vr-field-plans") : null;
@@ -86,18 +94,28 @@ window.vrPreparedWork = function (database) {
     };
   }
 
-  function forget(scope, verifiedAt, submissionId, sampleId, revision, owned) {
-    return transaction((tx) => {
+  function forget(scope, verifiedAt, submissionId, sampleId, revision, owned, loadedAt) {
+    return transaction((tx, done) => {
       const store = tx.objectStore("prepared");
-      const stale = (row) => row?.verifiedAt === verifiedAt && (!revision || +row.revision <= +revision);
+      const stale = (row) => row?.verifiedAt === verifiedAt && (!revision || +row.revision <= +revision) &&
+        (loadedAt === undefined || row.loadedAt <= loadedAt);
       if (sampleId !== undefined) {
         const key = [scope, submissionId, sampleId];
         const read = store.get(key);
-        read.onsuccess = () => { if (stale(read.result)) store.delete(key); };
+        read.onsuccess = () => {
+          if (stale(read.result)) {
+            store.delete(key);
+            done(true);
+          }
+        };
       } else {
-        deleteMatching(store, scope, (row) => stale(row) && (!submissionId || row.submission_id === submissionId));
+        // Retiring a collection or an entire draft does not retire an accepted dispatch.
+        deleteMatching(store, scope, (row) => row.sample_id !== DISPATCH && stale(row) &&
+          (!submissionId || row.submission_id === submissionId));
       }
-    }).then(() => notify({ scope, verifiedAt, submissionId, sampleId, revision, owned }));
+    }).then((removed) => {
+      if (loadedAt === undefined || removed) notify({ scope, verifiedAt, submissionId, sampleId, revision, owned });
+    });
   }
 
   // Clean expired grants even after the associated cookie has expired. A new verified
@@ -170,6 +188,7 @@ window.vrPreparedWork = function (database) {
 
   async function remember(record, server, until, marker) {
     const tag = await windowKey(marker);
+    const label = labelWindow(tag, record.sample_id);
     const eligible = () => matches(record.scope, record.verifiedAt) && window.vrFieldIdentity.sameSignIn(marker);
     return transaction((tx, done) => {
       const { scope, verifiedAt } = record;
@@ -184,19 +203,19 @@ window.vrPreparedWork = function (database) {
           const read = store.get([scope, record.submission_id, record.sample_id]);
           read.onsuccess = () => {
             if (!eligible()) return;
-            if (read.result?.windowKey === tag && (+read.result.revision > +record.revision ||
+            if (read.result?.windowKey === label && (+read.result.revision > +record.revision ||
                 read.result.revision === record.revision && read.result.loadedAt > record.loadedAt)) return;
             const wall = Date.now();
             const prior = previous.result;
             if (prior && prior.windowKey !== tag) {
-              deleteMatching(store, scope, (row) => row.windowKey !== tag);
+              deleteMatching(store, scope, (row) => row.windowKey !== labelWindow(tag, row.sample_id));
             }
             if (prior?.windowKey === tag) {
               server = Math.max(server, prior.server + Math.max(0, wall - prior.wall));
             }
             if (!(server < until)) return;
             clocks.put({ scope, verifiedAt, until, server, wall, windowKey: tag });
-            store.put({ ...record, windowKey: tag });
+            store.put({ ...record, windowKey: label });
             done(true);
           };
         };
@@ -218,7 +237,7 @@ window.vrPreparedWork = function (database) {
         const record = request.result;
         if (!matches(scope, verifiedAt)) {
           deny(UNVERIFIED);
-        } else if (record?.windowKey !== tag || record.verifiedAt !== verifiedAt) {
+        } else if (record?.windowKey !== labelWindow(tag, entryKey[2]) || record.verifiedAt !== verifiedAt) {
           deny(STALE, clock);
         } else {
           accept(record, clock);
@@ -229,7 +248,8 @@ window.vrPreparedWork = function (database) {
 
   function guardDraft(tx, form, entryKey, accept, deny) {
     getRecord(tx, form.scope, form.verifiedAt, form.windowKey, entryKey, (record) => {
-      if (record.revision === form.revision && window.vrFieldIdentity.sameSignIn(form.loginMarker)) accept();
+      if (record.revision === form.revision && (entryKey[2] !== DISPATCH || record.loadedAt === form.loadedAt) &&
+          window.vrFieldIdentity.sameSignIn(form.loginMarker)) accept();
       else deny();
     }, deny);
   }
@@ -253,13 +273,14 @@ window.vrPreparedWork = function (database) {
     }
   }
 
-  function readLabels(tx, scope, tag, done) {
+  function readLabels(tx, scope, tag, includeDispatches, done) {
     // Return only identifiers and labels to the list. Load form markup on opening or bottle lookup.
     const rows = [];
     const drafts = tx.objectStoreNames.contains("drafts") ? tx.objectStore("drafts") : null;
     const index = tx.objectStore("prepared").index("labels");
-    // Include all labels with this exact fixed-length sign-in fingerprint.
-    const request = index.openKeyCursor(IDBKeyRange.bound([scope, tag], [scope, tag + "\0"], false, true));
+    // Both label keys begin with this exact fixed-length sign-in fingerprint.
+    const lastTag = includeDispatches ? labelWindow(tag, DISPATCH) : tag;
+    const request = index.openKeyCursor(IDBKeyRange.bound([scope, tag], [scope, lastTag + "\0"], false, true));
     request.onsuccess = () => {
       const cursor = request.result;
       if (cursor) {
@@ -269,7 +290,7 @@ window.vrPreparedWork = function (database) {
           submission_id: key[1], sample_id: key[2], expected_revision, delivery_id,
         } };
         rows.push(row);
-        if (drafts && key[2] !== "") {
+        if (drafts && key[2] !== "" && key[2] !== DISPATCH) {
           // A saved observation follows the sample across plan revisions, just as on the form.
           // Return only the delivery status to the list, without the saved observations.
           const saved = drafts.get(key);
@@ -292,7 +313,7 @@ window.vrPreparedWork = function (database) {
     const { scope, verifiedAt } = binding;
     const readPrepared = (extraStores) => transaction((tx, done) => {
       const deny = (error) => done({ error });
-      const list = (clock, lookupError) => readLabels(tx, scope, tag, (rows) => done({ rows, clock, lookupError }));
+      const list = (clock, lookupError) => readLabels(tx, scope, tag, showSaved, (rows) => done({ rows, clock, lookupError }));
       if (bottleLookup) {
         // The printed IDs address one record. The saved bottle plan confirms the ordinal exists.
         const { code, submissionId, sampleId } = bottleLookup;
@@ -325,6 +346,8 @@ window.vrPreparedWork = function (database) {
     const list = root.querySelector("[data-field-offline-list]");
     const shipments = root.querySelector("[data-field-offline-shipments]");
     const shipmentList = shipments.querySelector("ul");
+    const dispatches = root.querySelector("[data-field-offline-dispatches]");
+    const dispatchList = dispatches.querySelector("ul");
     const body = root.querySelector("[data-field-offline-form]");
     const status = root.querySelector("[data-field-offline-status]");
     const back = root.querySelector("[data-field-offline-back]");
@@ -358,9 +381,10 @@ window.vrPreparedWork = function (database) {
     }
 
     function clearLists() {
-      list.hidden = shipments.hidden = true;
+      list.hidden = shipments.hidden = dispatches.hidden = true;
       list.replaceChildren();
       shipmentList.replaceChildren();
+      dispatchList.replaceChildren();
     }
 
     function clear() {
@@ -379,7 +403,7 @@ window.vrPreparedWork = function (database) {
     function connectivity() {
       if (active && !active.retained) {
         online.hidden = !navigator.onLine;
-        if (active.declaration) {
+        if (active.declaration || active.dispatch) {
           status.textContent = active.label;
           return;
         }
@@ -396,7 +420,7 @@ window.vrPreparedWork = function (database) {
     }
 
     function refuse(message, canRetain) {
-      if (dirty && active && canRetain) {
+      if (dirty && active && canRetain && body.querySelector("form")) {
         if (!active.retained) {
           body.replaceChildren(preserve(body.querySelector("form")));
           document.querySelector("body > [data-field-print-sheet]")?.remove();
@@ -407,7 +431,7 @@ window.vrPreparedWork = function (database) {
         online.hidden = true;
       } else {
         clear();
-        if (message === STALE || message === SHIPMENT_STALE) back.hidden = false;
+        if ([STALE, SHIPMENT_STALE, DISPATCH_STALE].includes(message)) back.hidden = false;
       }
       status.textContent = message;
     }
@@ -424,10 +448,12 @@ window.vrPreparedWork = function (database) {
       selection = null;
       if (!binding || !window.vrFieldIdentity.sameSignIn(binding.loginMarker) || !matches(binding.scope, binding.verifiedAt) || result.error) {
         const expired = !binding && expiredHere();
-        const staleDeclaration = result.error === STALE && entryKey?.[2] === "";
-        const message = expired ? EXPIRED : staleDeclaration ? SHIPMENT_STALE : result.error || UNVERIFIED;
+        let message = expired ? EXPIRED : result.error || UNVERIFIED;
+        if (message === STALE && entryKey?.[2] === "") message = SHIPMENT_STALE;
+        if (message === STALE && entryKey?.[2] === DISPATCH) message = DISPATCH_STALE;
         const same = active && matches(active.key[0], active.verifiedAt);
-        refuse(message, expired || same && (message === EXPIRED || message === STALE && active.ownedChange));
+        const retainStale = active?.ownedChange && (message === STALE || message === DISPATCH_STALE);
+        refuse(message, expired || same && (message === EXPIRED || retainStale));
         return;
       }
       clearTimeout(timer);
@@ -436,6 +462,10 @@ window.vrPreparedWork = function (database) {
       entryKey ||= result.key;
       if (entryKey) {
         const record = result.record;
+        if (active?.dispatch && active.loadedAt !== record.loadedAt) {
+          refuse(DISPATCH_STALE, true);
+          return;
+        }
         if (active && active.revision !== record.revision) {
           active.ownedChange = true;
           refuse(active.declaration ? SHIPMENT_STALE : STALE, !active.declaration);
@@ -446,6 +476,9 @@ window.vrPreparedWork = function (database) {
           template.innerHTML = record.html;
           const collection = template.content.querySelector("[data-field-collection]");
           const declaration = entryKey[2] === "";
+          const dispatch = entryKey[2] === DISPATCH;
+          const handover = template.content.firstElementChild;
+          let label = record.sample + " · " + record.shipment;
           if (declaration) {
             const panel = template.content.firstElementChild;
             if (!panel?.matches("details") || template.content.childElementCount !== 1) {
@@ -453,6 +486,26 @@ window.vrPreparedWork = function (database) {
               return;
             }
             panel.open = true;
+            label = record.shipment + " · Draft revision " + record.revision;
+          } else if (dispatch) {
+            if (template.content.childElementCount !== 1 || !handover?.matches("[data-field-handover][data-field-local-only]") ||
+                handover.dataset.scope !== binding.scope || handover.dataset.submissionId !== entryKey[1] ||
+                handover.dataset.snapshotNumber !== record.revision || !Number.isFinite(record.loadedAt)) {
+              refuse(DISPATCH_STALE);
+              return;
+            }
+            Object.assign(handover.dataset, {
+              verifiedAt: binding.verifiedAt, offlineUntil: result.clock.until, serverNow: result.clock.server,
+              windowKey: result.clock.windowKey, loadedAt: record.loadedAt,
+              dispatchUrl: record.url,
+            });
+            const coc = handover.dataset.cocReference;
+            label = `${record.shipment}${coc ? " · COC " + coc : ""} · Accepted version ${record.revision}. ` +
+              `Bottles available as of ${new Date(record.loadedAt).toLocaleString()}.`;
+            const heading = document.createElement("h2");
+            heading.className = "h5";
+            heading.textContent = "Record carrier dispatch";
+            template.content.prepend(heading);
           } else if (collection) {
             collection.dataset.serverNow = String(result.clock.server);
           } else {
@@ -463,18 +516,20 @@ window.vrPreparedWork = function (database) {
           clearLists();
           body.replaceChildren(template.content);
           back.hidden = false;
-          back.textContent = declaration ? "Back to prepared work" : "Back to prepared samples";
-          online.textContent = declaration ? "Review current shipment online" : "Review current collection online";
+          back.textContent = collection ? "Back to prepared samples" : "Back to prepared work";
+          if (dispatch) online.textContent = "Review current dispatch online";
+          else online.textContent = declaration ? "Review current shipment online" : "Review current collection online";
           online.href = record.url;
           active = {
-            key: entryKey, revision: record.revision, declaration,
-            label: declaration ? record.shipment + " · Draft revision " + record.revision : record.sample + " · " + record.shipment,
+            key: entryKey, revision: record.revision, declaration, dispatch, label, loadedAt: record.loadedAt,
             matchedBottle: Boolean(result.key),
             verifiedAt: binding.verifiedAt, loginMarker: binding.loginMarker,
             server: result.clock.server, until: result.clock.until, mono: performance.now(), wall: Date.now(),
           };
           dirty = false;
-          if (!declaration) {
+          if (dispatch) {
+            initForm(handover);
+          } else if (collection) {
             initForm(collection, { ...collection.dataset, windowKey: record.windowKey, loginMarker: binding.loginMarker });
           }
           connectivity();
@@ -488,14 +543,31 @@ window.vrPreparedWork = function (database) {
         clearLists();
         for (const row of result.rows) {
           const declaration = row.key[2] === "";
-          const target = declaration ? shipmentList : list;
+          const dispatch = row.key[2] === DISPATCH;
+          let target = list;
+          let label = row.sample + " · " + row.shipment;
+          let itemType = "fieldOfflineSample";
+          if (declaration) {
+            target = shipmentList;
+            label = `Review ${row.shipment} · Draft revision ${row.entry.expected_revision}`;
+            itemType = "fieldOfflineShipment";
+          } else if (dispatch) {
+            target = dispatchList;
+            label = `Open ${row.shipment} · `;
+            itemType = "fieldOfflineDispatch";
+          }
           const item = document.createElement("li");
           item.className = "list-group-item";
-          const label = declaration ? `Review ${row.shipment} · Draft revision ${row.entry.expected_revision}` :
-            row.sample + " · " + row.shipment;
           const button = window.vrUi.button(label, "quiet");
+          if (dispatch) {
+            button.classList.add("d-inline-block");
+            const version = document.createElement("span");
+            version.className = "text-nowrap";
+            version.textContent = "Accepted version " + row.entry.expected_revision;
+            button.append(version);
+          }
           button.classList.add("text-wrap", "text-start");
-          button.dataset[declaration ? "fieldOfflineShipment" : "fieldOfflineSample"] = row.key.join("/");
+          button.dataset[itemType] = row.key.join("/");
           button.addEventListener("click", () => open({ key: row.key }));
           item.append(button);
           if (row.saved) {
@@ -510,12 +582,15 @@ window.vrPreparedWork = function (database) {
           target.append(item);
         }
         shipments.hidden = !shipmentList.childElementCount;
+        dispatches.hidden = !dispatchList.childElementCount;
         list.hidden = !list.childElementCount;
         if (focusKey) focusItem(focusKey);
         showLookup(!list.hidden);
-        let message = !shipments.hidden ? "Open a prepared shipment to review its declaration." +
-          (list.hidden ? "" : " Open a prepared sample to record a collection.") :
-          !list.hidden ? "Open a prepared sample to record a collection on this device." : EMPTY;
+        const actions = [];
+        if (!shipments.hidden) actions.push("Open a prepared shipment to review its declaration.");
+        if (!dispatches.hidden) actions.push("Open a prepared dispatch to record a carrier handover on this device.");
+        if (!list.hidden) actions.push("Open a prepared sample to record a collection on this device.");
+        let message = actions.join(" ") || EMPTY;
         if (!list.hidden && result.savedStatusUnavailable) message += " Saved collection status is unavailable.";
         if (status.textContent !== message) status.textContent = message;
         if (result.rows.length && result.lookupError) bottleError(result.lookupError);
@@ -523,11 +598,11 @@ window.vrPreparedWork = function (database) {
     }
 
     function itemKey(node) {
-      return node?.dataset.fieldOfflineSample || node?.dataset.fieldOfflineShipment;
+      return node?.dataset.fieldOfflineSample || node?.dataset.fieldOfflineShipment || node?.dataset.fieldOfflineDispatch;
     }
 
     function focusItem(key) {
-      Array.from(root.querySelectorAll("[data-field-offline-sample], [data-field-offline-shipment]"))
+      Array.from(root.querySelectorAll("[data-field-offline-sample], [data-field-offline-shipment], [data-field-offline-dispatch]"))
         .find((node) => itemKey(node) === key)?.focus({ preventScroll: true });
     }
 
@@ -580,7 +655,9 @@ window.vrPreparedWork = function (database) {
     online.addEventListener("auxclick", reviewOnline);
 
     back.addEventListener("click", () => {
-      if (dirty && !window.confirm("Leave this collection and discard unsaved changes?")) return;
+      const question = active?.dispatch ? "Leave this handover and discard unsaved changes?" :
+        "Leave this collection and discard unsaved changes?";
+      if (dirty && !window.confirm(question)) return;
       const key = active?.key.join("/");
       const matchedBottle = active?.matchedBottle;
       clear();
