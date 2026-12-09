@@ -17,6 +17,7 @@ from receipt.models import Client, Order, Project, Sample
 MONEY = {"max_digits": 12, "decimal_places": 2}
 MISSING_TITLE = "Title not recorded"
 MISSING_CLIENT = "Client not recorded"
+MAX_DISPATCH_PHOTO_BYTES = 10 * 1024 * 1024
 
 
 class FieldDevice(models.Model):
@@ -68,6 +69,43 @@ class FieldCollectionDelivery(models.Model):
             models.UniqueConstraint(
                 fields=["device", "delivery_id"], name="field_collection_delivery_unique"
             )
+        ]
+
+
+class DispatchPhotoManager(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().defer("content")
+
+    def with_content(self):
+        return super().get_queryset()
+
+
+class DispatchPhoto(models.Model):
+    """Original photographic evidence added to a sampler's recorded carrier dispatch."""
+
+    class Kind(models.TextChoices):
+        LABEL = "label", "Bottle label"
+        SEAL = "seal", "Custody seal"
+        COOLER = "cooler", "Cooler"
+
+    dispatch = models.ForeignKey("core.AuditEvent", on_delete=models.PROTECT, related_name="photos")
+    device = models.ForeignKey(FieldDevice, on_delete=models.PROTECT)
+    kind = models.CharField(max_length=8, choices=Kind)
+    content = models.BinaryField()
+    content_type = models.CharField(max_length=16)
+    size = models.PositiveIntegerField()
+    sha256 = models.CharField(max_length=64)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    objects = DispatchPhotoManager()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["dispatch", "sha256"], name="dispatch_photo_unique"),
+            models.CheckConstraint(
+                condition=models.Q(size__gt=0, size__lte=MAX_DISPATCH_PHOTO_BYTES),
+                name="dispatch_photo_size",
+            ),
         ]
 
 

@@ -35,7 +35,8 @@
       "steps": [
         "While connected, open the accepted shipment on your registered field browser and select [[Record carrier dispatch]].",
         "Match each label to the accepted declaration. Scan or manually enter the bottles leaving together, then add the carrier, tracking number, condition and any observed seal numbers.",
-        "At handover, record the dispatch online or select [[Save handover on this device]]. Send a saved handover from Field device after reconnecting."
+        "At handover, record the dispatch online or select [[Save handover on this device]]. Send a saved handover from Field device after reconnecting.",
+        "To attach a photo, open [[Add handover photo]] beside the recorded dispatch on the same field browser while connected."
       ]
     },
     {
@@ -225,6 +226,14 @@
         {
           "label": "No carrier dispatch has been recorded for this version.",
           "description": "The laboratory has no electronic carrier handover for this version. Review the paper custody record for any handovers recorded there."
+        },
+        {
+          "label": "Handover photos / Download bottle label / Download custody seal / Download cooler",
+          "description": "The count includes files the laboratory has received and checked. Select a download beside its recorded time to get the original photo. No photos recorded means this dispatch has no confirmed attachment."
+        },
+        {
+          "label": "Add handover photo",
+          "description": "On your own recorded dispatch, open the form while connected on the field browser you used for the handover. Choose one original label, seal or cooler photo to attach. The same device can add photos after the bottles have been received."
         }
       ]
     },
@@ -300,6 +309,8 @@
     "commercial/tests/test_custody_views.py",
     "commercial/field_dispatch.py",
     "commercial/templates/commercial/_carrier_dispatches.html",
-    "commercial/tests/test_field_dispatch.py"
+    "commercial/tests/test_field_dispatch.py",
+    "commercial/dispatch_photo_views.py",
+    "commercial/dispatch_photos.py"
   ]
 }

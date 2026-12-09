@@ -155,7 +155,10 @@ records; it does not certify compliance or accreditation.
   They add the carrier, tracking number, condition and any observed seals, then record
   the transfer online or save it on the device and send it
   from Field device when they reconnect. For a saved handover, the client and intake
-  staff see both the time on the sampler’s device and the time the laboratory recorded it. Staff record physical
+  staff see both the time on the sampler’s device and the time the laboratory recorded it.
+  Once the dispatch is recorded, the sampler can reconnect with the same registered browser
+  and attach photos of the bottle labels, seals or cooler. The client and intake staff can
+  download the original files from that dispatch. Staff record physical
   receipt when the samples arrive. The receipt form shows the carrier and tracking number
   for each dispatch that included this sample. If one carrier handled every declared bottle,
   staff can confirm or edit that carrier in Relinquished by.

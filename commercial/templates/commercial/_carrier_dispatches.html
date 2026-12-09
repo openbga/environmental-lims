@@ -30,7 +30,25 @@
             {% include "commercial/_dispatch_codes.html" with codes=event.after.bottle_codes only %}
           {% endif %}
         {% endfact %}
+        {% fact wide=True %}
+          {% fill label %}Handover photos ({{ event.handover_photos|length }}){% endfill %}
+          {% if event.handover_photos %}
+            <ul class="list-unstyled mb-0">
+              {% for photo in event.handover_photos %}
+                <li>
+                  <a href="{% url download_view submission_id event.pk photo.pk %}">Download {{ photo.get_kind_display|lower }}<span class="visually-hidden">, photo {{ forloop.counter }} for tracking number {{ event.after.tracking }}</span></a> ·
+                  <time datetime="{{ photo.uploaded_at|date:'c' }}">{{ photo.uploaded_at|date:"Y-m-d H:i:s T" }}</time>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <span class="vr-muted">No photos recorded.</span>
+          {% endif %}
+        {% endfact %}
       </dl>
+      {% if event.actor_id == dispatch_sampler_id %}
+        <div><a class="btn btn-sm btn-outline-secondary" href="{% url 'field:add-dispatch-photo' submission_id event.pk %}">Add handover photo</a></div>
+      {% endif %}
     {% endpanel_section %}
   {% empty %}
     {% panel_section %}<p>No carrier dispatch has been recorded for this version.</p>{% endpanel_section %}

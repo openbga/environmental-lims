@@ -1,11 +1,14 @@
 {% extends "layouts/portal.html" %}
-{% load ui %}
+{% load static ui %}
 {% comment %}
 Client submission. Context: submission, samples (prefetched), snapshots, returned (latest returned snapshot),
 editable, planned_label_count, planned_label_limit, declared_seal_numbers (live when editable,
 frozen otherwise), submit_form.
 Clients can edit draft and returned submissions.
 {% endcomment %}
+{% block extra_js %}{{ block.super }}
+  {% if dispatches %}<script src="{% static 'js/dispatch-photos.js' %}" defer></script>{% endif %}
+{% endblock %}
 {% block breadcrumbs %}{% url 'client_commercial:submission-list' as list_url %}{% breadcrumbs section="Submissions" section_url=list_url current=submission.number %}{% endblock %}
 {% block page_heading %}<span class="vr-id">{{ submission.number }}</span>{% endblock %}
 {% block page_meta %}{% page_meta %}
@@ -54,7 +57,7 @@ Clients can edit draft and returned submissions.
 {% endpanel %}
 {% if accepted %}
   {% if can_dispatch %}{% url 'field:carrier-dispatch' submission.pk accepted.number as dispatch_url %}{% endif %}
-  {% include "commercial/_carrier_dispatches.html" with events=dispatches dispatch_url=dispatch_url show_availability=submission.status only %}
+  {% include "commercial/_carrier_dispatches.html" with events=dispatches dispatch_url=dispatch_url show_availability=submission.status submission_id=submission.pk dispatch_sampler_id=dispatch_sampler_id download_view="client_commercial:dispatch-photo-download" only %}
 {% endif %}
 {% panel title="Samples" heading_id="samples-heading" count=samples|length table=True flush=True class="mb-3" %}
   {% fill actions %}

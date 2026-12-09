@@ -5,6 +5,7 @@ from datetime import timedelta
 from decimal import Decimal
 from hashlib import sha256
 from io import StringIO
+from uuid import uuid4
 
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -18,10 +19,13 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from psycopg import sql
 
+from accounts.models import User
 from analytical.models import Batch, ImportSourceFile
-from commercial import invoices
+from commercial import field_dispatch, invoices
 from commercial.models import (
     CustodySheetFile,
+    DispatchPhoto,
+    FieldDevice,
     InvoiceDraft,
     IssuedInvoice,
     PriceList,
@@ -54,6 +58,7 @@ CATEGORIES = (
     "Report PDFs",
     "Issued invoice PDFs",
     "Custody sheet PDFs",
+    "Handover photos",
     "Subcontract source PDFs",
     "EDD export ZIPs",
     "Laboratory logos",
@@ -519,9 +524,40 @@ def test_empty_database(output_format):
     assert stderr.getvalue() == ""
 
 
+@pytest.fixture
+def handover_photo(custody_sheet):
+    snapshot = custody_sheet.snapshot
+    submission = snapshot.submission
+    sampler = User.objects.create_user("restore-photo-sampler", client=submission.client)
+    device = FieldDevice.objects.create(
+        owner=sampler, client=submission.client, name="Synthetic field phone", browser_id=uuid4()
+    )
+    event = AuditEvent.objects.create(
+        actor=sampler,
+        action=field_dispatch.DISPATCH_ACTION,
+        object_type=submission._meta.label_lower,
+        object_id=str(submission.pk),
+        after={
+            "snapshot": snapshot.number,
+            "snapshot_id": str(snapshot.pk),
+            "field_device_id": device.pk,
+        },
+    )
+    return DispatchPhoto.objects.create(
+        dispatch=event,
+        device=device,
+        kind=DispatchPhoto.Kind.SEAL,
+        content=PNG,
+        content_type="image/png",
+        size=len(PNG),
+        sha256=sha256(PNG).hexdigest(),
+    )
+
+
 @pytest.mark.parametrize("output_format", OUTPUT_FORMATS, ids=OUTPUT_FORMAT_IDS)
 def test_intact_documents_and_optional_evidence(
     custody_sheet,
+    handover_photo,
     document_records,
     nonconformance_note_factory,
     import_source,
@@ -3186,6 +3222,7 @@ def test_snapshot_does_not_reuse_caller_transaction(caller_transaction, export_s
 @pytest.mark.parametrize("output_format", OUTPUT_FORMATS, ids=OUTPUT_FORMAT_IDS)
 def test_corrupt_and_missing_rows_report_ids_and_fail(
     custody_sheet,
+    handover_photo,
     document_records,
     nonconformance_note_factory,
     import_source,
@@ -3227,6 +3264,8 @@ def test_corrupt_and_missing_rows_report_ids_and_fail(
         CustodySheetFile.objects.filter(pk=custody_sheet.pk).update(
             content=custody_sheet.content + b"x"
         )
+    with _restore_with_history_defect(DispatchPhoto, "dispatch_photo_immutable"):
+        DispatchPhoto.objects.filter(pk=handover_photo.pk).update(content=PNG[:-1])
     export.data = b""
     logo.sha256 = "1" * 64
     for document in (report_file, invoice, export, logo):
@@ -3251,14 +3290,14 @@ def test_corrupt_and_missing_rows_report_ids_and_fail(
             "Report PDFs": {"checked": 2, "failures": 2},
             "Issued invoice PDFs": {"checked": 3, "failures": 3},
             **{category: {"checked": 1, "failures": 1} for category in CATEGORIES[2:]},
-            "Total": {"checked": 13, "failures": 13},
+            "Total": {"checked": 14, "failures": 14},
         }
     else:
         assert stdout.getvalue().splitlines() == [
             "Report PDFs: checked=2 failures=2",
             "Issued invoice PDFs: checked=3 failures=3",
             *(f"{category}: checked=1 failures=1" for category in CATEGORIES[2:]),
-            "Total: checked=13 failures=13",
+            "Total: checked=14 failures=14",
         ]
     assert stderr.getvalue().splitlines() == [
         f"reporting.ReportVersion pk={version.pk}: SHA-256 mismatch, report content SHA-256 does "
@@ -3270,6 +3309,7 @@ def test_corrupt_and_missing_rows_report_ids_and_fail(
         f"commercial.InvoiceDraft pk={missing_issued.pk}: missing IssuedInvoice",
         f"commercial.InvoiceDraft pk={missing_voided.pk}: missing IssuedInvoice",
         f"commercial.CustodySheetFile pk={custody_sheet.pk}: SHA-256 mismatch",
+        f"commercial.DispatchPhoto pk={handover_photo.pk}: SHA-256 mismatch, byte length mismatch",
         f"{_source_entry_problem(subcontract)}, byte length mismatch",
         f"reporting.EddExport pk={export.pk}: empty stored file, SHA-256 mismatch, "
         "byte length mismatch",

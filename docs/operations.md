@@ -8,9 +8,10 @@ shell or secret manager, never in Git, tickets or logs.
 ## What is protected
 
 All state is in PostgreSQL: results and revisions, custody and audit events, issued report PDFs
-and snapshots, stored custody sheet PDFs, subcontract source PDFs, EDD exports and confirmed
+and snapshots, stored custody sheet PDFs, carrier handover photos, subcontract source PDFs, EDD exports and confirmed
 result import uploads. Allow up to 1 MiB of source data per confirmed file import when sizing
-the database and its backups, including separate imports of worksheets from one file.
+the database and its backups, including separate imports of worksheets from one file. Each
+carrier dispatch can also hold up to six original photos of up to 10 MiB each.
 There is no file storage to back up separately. The container filesystem is disposable.
 
 Treat every dump as sensitive. It holds lab records and account data, including each user's
@@ -239,7 +240,8 @@ union all select 'issued_invoices', count(*), max(id)::text from commercial_issu
    records and nonconformance events. Each issued report version and each issued or voided
    invoice must have its file. Custody sheet checks validate stored PDFs against their
    recorded SHA-256. A submission version gets a stored PDF on its first successful download.
-   Compare against the file inventory saved with the backup to detect a missing sheet.
+   The `Handover photos` category checks each stored photo’s byte length and SHA-256.
+   Compare against the file inventory saved with the backup to detect a missing sheet or photo.
    For each original and amended report, the command also recalculates the checksum of the
    frozen report content used for result downloads. It compares that checksum with the one
    on the issued version and the copy in its snapshot. If the snapshot names a laboratory logo,
@@ -326,7 +328,9 @@ union all select 'issued_invoices', count(*), max(id)::text from commercial_issu
    Compare backups taken before custody sheet storage with their source release. After
    migrating those backups, a fresh inventory includes the new `Custody sheet PDFs`
    category, initially with zero files, and the history trigger inventory includes the
-   new custody sheet trigger.
+   new custody sheet trigger. Likewise, backups made before migration
+   `commercial.0016_dispatch_photo` use their source release for comparison. After migration,
+   new inventories include the handover photo category and its immutable-row trigger.
 
    To save the comparison for a recovery script, run:
 

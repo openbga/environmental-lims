@@ -10,6 +10,14 @@ The same list is shown in the application under What's new.
 
 ### High impact
 
+- **Added:** Attach photos to a recorded carrier handover (2026-12-08, Submissions)
+
+  Samplers can attach photos of bottle labels, seals and coolers to a recorded dispatch while connected on the field browser that recorded it. Clients and intake staff can download each original photo from the shipment.
+
+  Technical notes:
+
+  > Migration `commercial.0016_dispatch_photo` adds immutable PostgreSQL storage for up to six original photos per dispatch. Each file can be up to 10 MiB. The migration refuses reversal once photos are stored. File and trigger inventories now cover handover photos. Verify older backups with their source release before migrating.
+
 - **Added:** Save a carrier handover when the field browser is offline (2026-12-08, Field device)
 
   Open Record carrier dispatch before leaving coverage. When the bottles change hands, save the handover on the device and send it from Field device after reconnecting. The client and intake staff can see the handover time from the device alongside the time the laboratory recorded it.

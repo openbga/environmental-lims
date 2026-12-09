@@ -12,9 +12,9 @@ from django.utils.dateparse import parse_datetime
 from receipt.forms import StyledForm
 from receipt.labels import MAX_LABELS
 
-from . import field_collection_clock, field_devices, field_dispatch, field_position
+from . import dispatch_photos, field_collection_clock, field_devices, field_dispatch, field_position
 from .forms import DATETIME, FilterForm, SubmissionActionForm
-from .models import FieldDevice, SubmissionSample
+from .models import DispatchPhoto, FieldDevice, SubmissionSample
 
 
 class FieldDeviceRegistrationForm(StyledForm, forms.Form):
@@ -58,6 +58,32 @@ class FieldPreparedBottleLookupForm(StyledForm, forms.Form):
                 "disabled": True,
             }
         ),
+    )
+
+
+class DispatchPhotoForm(StyledForm, forms.Form):
+    kind = forms.ChoiceField(
+        label="Photo type", choices=[("", "Choose a type"), *DispatchPhoto.Kind.choices]
+    )
+    uploaded = forms.FileField(
+        label="Photo file",
+        widget=forms.FileInput(
+            attrs={
+                "accept": ".jpg,.jpeg,.png",
+                "data-photo-max-bytes": dispatch_photos.MAX_PHOTO_BYTES,
+            }
+        ),
+        help_text="Choose a still JPEG or PNG up to 10 MiB and 16 million pixels.",
+    )
+    sha256 = forms.RegexField(
+        r"\A[0-9a-fA-F]{64}\Z",
+        label="Photo checksum",
+        max_length=64,
+        widget=forms.HiddenInput,
+        error_messages={
+            "required": "Your browser did not prepare the photo. Reselect it and try again.",
+            "invalid": "The checksum is invalid. Reselect the photo and try again.",
+        },
     )
 
 
