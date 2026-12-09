@@ -74,10 +74,10 @@ def history(obj):
     ).select_related("actor")
 
 
-def load_dispatch_photo_metadata(dispatches):
-    """Populate photo labels and timestamps for the dispatches already authorized by the caller."""
+def load_dispatch_photo_metadata(handovers):
+    """Populate photo labels and upload times for the handovers authorized by the caller."""
     prefetch_related_objects(
-        dispatches,
+        handovers,
         Prefetch(
             "photos",
             queryset=DispatchPhoto.objects.only("dispatch_id", "kind", "uploaded_at").order_by(

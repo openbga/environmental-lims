@@ -11,7 +11,8 @@
       "Select [[Record handover]] when you give the bottles to laboratory staff."
     ]},
     {"title": "Check the receipt after delivery", "steps": [
-      "Return to the submission and find the sample under Direct handovers.",
+      "Return to the submission and find the sample under [[Direct handovers]].",
+      "If you have a label, seal or cooler photo, select [[Add handover photo]] beside your recorded handover on the submission.",
       "When the custodian confirms, check the receipt time, laboratory label and condition for each bottle."
     ]}
   ],
@@ -30,6 +31,7 @@
       {"label": "Bottle condition", "description": "Required. Describe the condition you see for this group of bottles, in up to 160 characters."},
       {"label": "Observed seal numbers", "description": "Optional. Enter the identifiers visible on the seals, in up to 500 characters. Include letters and leading zeros."},
       {"label": "Record handover", "description": "Record the full bottle list, your observations, account, registered browser, accepted version and the laboratory server time. The submission shows Pending laboratory confirmation until intake records a receipt or the shipment is cancelled."},
+      {"label": "Add handover photo on the submission", "description": "After recording the handover, you can attach an original photo from this registered browser while connected. Intake staff can open the photo during their inspection."},
       {"label": "Cancel / Close form / Back to submission", "description": "Leave the form and return to the submission. Entered observations are recorded only when Record handover succeeds."}
     ]},
     {"title": "When the form is unavailable", "paragraphs": [
@@ -37,5 +39,5 @@
       "If a sample is unavailable for direct handover, check its current status, carrier dispatches and direct handovers on the submission. If a receipt or dispatch happened while you had the form open, review the current record before proceeding."
     ]}
   ],
-  "sources": ["commercial/direct_handover_views.py", "commercial/direct_handover.py", "commercial/field_urls.py", "commercial/templates/commercial/portal/direct_handover.html", "commercial/templates/commercial/_direct_handovers.html", "commercial/tests/test_direct_handover_views.py", "e2e/test_direct_intake_handover.py"]
+  "sources": ["commercial/direct_handover_views.py", "commercial/dispatch_photo_views.py", "commercial/direct_handover.py", "commercial/field_urls.py", "commercial/templates/commercial/portal/direct_handover.html", "commercial/templates/commercial/_direct_handovers.html", "commercial/tests/test_direct_handover_views.py", "e2e/test_direct_intake_handover.py"]
 }

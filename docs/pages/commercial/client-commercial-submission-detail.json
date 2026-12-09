@@ -35,7 +35,8 @@
       "steps": [
         "For a walk-in delivery, find the sample under [[Direct handovers]] and choose [[Hand over to laboratory]]. Match all the listed bottles before recording the handover.",
         "For a carrier, open [[Record carrier dispatch]]. Select the bottles traveling together, enter the tracking and condition, and record the dispatch. You can prepare the form before leaving coverage.",
-        "Send a saved carrier handover from Field device after reconnecting. Select [[Add handover photo]] beside a recorded dispatch to attach an original image."
+        "Send a carrier handover saved on your device from Field device after reconnecting.",
+        "To attach an original image, select [[Add handover photo]] beside your recorded carrier dispatch or direct handover."
       ]
     },
     {
@@ -258,6 +259,14 @@
         {
           "label": "Bottle condition at handover / Observed seal numbers",
           "description": "Read the sampler’s description of the bottles and any seal identifiers they recorded when delivering the sample."
+        },
+        {
+          "label": "Handover photos / Download bottle label / Download custody seal / Download cooler",
+          "description": "Download an original photo of the label, seal or cooler for this sample’s direct handover. The count and upload times show what the laboratory has received. The links stay available after physical receipt."
+        },
+        {
+          "label": "Add handover photo",
+          "description": "If you recorded this handover, use your original active field browser to attach a photo while connected. You can add photos before or after the custodian confirms receipt."
         },
         {
           "label": "Status",

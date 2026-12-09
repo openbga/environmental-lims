@@ -1,4 +1,4 @@
-"""Keep original photographs with the recorded carrier handover they show."""
+"""Keep original photographs with the recorded custody handover they show."""
 
 import hashlib
 import io
@@ -12,9 +12,10 @@ from core.audit import record_event
 from core.lab_profile import _strict_decoding
 from core.models import AuditEvent
 
-from . import field_devices, field_dispatch
+from . import direct_handover, field_devices, field_dispatch
 from .models import MAX_DISPATCH_PHOTO_BYTES as MAX_PHOTO_BYTES
 from .models import DispatchPhoto, Submission, SubmissionSnapshot
+from .selectors import history
 
 MAX_PHOTO_PIXELS = 16_000_000
 MAX_PHOTOS_PER_DISPATCH = 6
@@ -25,7 +26,10 @@ _PNG_IEND = bytes.fromhex("00000000 49454e44 ae426082")  # Empty data, IEND type
 
 def get_dispatch(*, submission, dispatch_id):
     """Find a recorded handover and its accepted version on an already authorized shipment."""
-    dispatch = field_dispatch.dispatch_events(submission).get(pk=dispatch_id)
+    dispatch = history(submission).get(
+        pk=dispatch_id,
+        action__in=(field_dispatch.DISPATCH_ACTION, direct_handover.DIRECT_HANDOVER_ACTION),
+    )
     snapshot_id = (
         submission.snapshots.filter(
             number=dispatch.after.get("snapshot"), outcome=SubmissionSnapshot.Outcome.ACCEPTED
@@ -99,17 +103,17 @@ def _photo_content_type(content):
 
 @transaction.atomic
 def add_dispatch_photo(*, actor, browser_id, submission_id, dispatch_id, kind, uploaded, sha256):
-    """Attach original bytes from the dispatch's sampler and device, or confirm a retry."""
+    """Attach original bytes from the handover's sampler and device, or confirm a retry."""
     actor = field_devices._lock_client_actor(actor)
     device = field_devices._lock_active_device(actor, browser_id)
-    # Keep ownership and the per-dispatch limit stable through the insert and audit event.
+    # Keep ownership and the per-handover limit stable through the insert and audit event.
     submission = Submission.objects.select_for_update(no_key=True).get(
         pk=submission_id, client_id=actor.client_id
     )
     dispatch = get_dispatch(submission=submission, dispatch_id=dispatch_id)
     if dispatch.actor_id != actor.pk or dispatch.after.get("field_device_id") != device.pk:
         raise PermissionDenied(
-            "Use the account and browser registration that recorded this dispatch."
+            "Use the account and browser registration that recorded this handover."
         )
 
     content, checksum = read_photo(kind=kind, uploaded=uploaded, sha256=sha256)
@@ -137,7 +141,7 @@ def store_locked_photo(*, actor, device, submission, dispatch, kind, content, ch
             )
         return existing, False
     if photos.count() >= MAX_PHOTOS_PER_DISPATCH:
-        raise ValidationError(f"Attach at most {MAX_PHOTOS_PER_DISPATCH} photos per dispatch.")
+        raise ValidationError(f"Attach at most {MAX_PHOTOS_PER_DISPATCH} photos per handover.")
 
     photo = photos.create(
         dispatch=dispatch,

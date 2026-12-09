@@ -1,11 +1,18 @@
 import pytest
+from django.db import connection
 from django.test import Client
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
 from commercial import direct_handover, field_devices, field_dispatch, submissions
 from receipt.models import CustodyEvent, Sample
 
+from .conftest import make_user
+from .test_direct_handover import handover
+from .test_dispatch_photos import upload
 from .test_field_device_views import _register_browser
+from .test_field_dispatch import dispatch
+from .test_receipt_clock_confirmation import accept
 from .test_submissions import accepted, add_sample, draft, receipt_data, submit
 
 pytestmark = pytest.mark.django_db
@@ -114,6 +121,79 @@ def test_portal_launch_and_dialog_show_the_accepted_bottles_and_keep_validation_
     stale = client.post(entry, {"condition": "Dry"})
     assert b"This sample is unavailable for direct handover" in stale.content
     assert not direct_handover.handover_history(shipment)
+
+
+def test_photo_upload_context_and_metadata_follow_the_recorded_handover_version(client, lab):
+    shipment = draft(lab)
+    expected = add_sample(lab, shipment)
+    carrier_sample = add_sample(lab, shipment, client_sample_id="To be dispatched")
+    submit(lab, shipment)
+    submissions.return_submission(
+        actor=lab["custodian"],
+        submission_id=shipment.pk,
+        snapshot_number=1,
+        reason="Confirm shipment contents",
+    )
+    shipment = accept(lab, shipment, version=2)
+    sampler = lab["a"]["user"]
+    device = _register_browser(client, sampler)
+    sender = handover(shipment, sampler, device, sample_id=expected.pk)
+    add_url = reverse("field:add-dispatch-photo", args=[shipment.pk, sender.pk])
+    portal = reverse("client_commercial:submission-detail", args=[shipment.pk])
+    staff = reverse("commercial:submission-detail", args=[shipment.pk])
+
+    page = client.get(portal)
+    assert add_url.encode() in _history_panel(page)
+    assert b"dispatch-photos.js" in page.content
+    assert b"No photos recorded." in _history_panel(page)
+    for headers in ({}, {"X-VR-Form": "1"}):
+        page = client.get(add_url, headers=headers)
+        assert page.status_code == 200
+        assert b"Add handover photo" in page.content
+        assert b"Accepted version 2" in page.content
+        assert b"Bottles handed over" in page.content
+        for value in (expected.client_sample_id, device.name, *sender.after["bottle_codes"]):
+            assert value.encode() in page.content
+        assert carrier_sample.client_sample_id.encode() not in page.content
+        assert (b"<!doctype html>" not in page.content) == bool(headers)
+
+    direct_photo, _ = upload((shipment, sampler, device, sender), kind="label")
+    snapshot = shipment.snapshots.get(number=2)
+    carrier_bottles = next(
+        sample["containers"][0]["bottle_codes"]
+        for sample in snapshot.data["samples"]
+        if sample["id"] == carrier_sample.pk
+    )
+    carrier = dispatch(shipment, sampler, device, snapshot_number=2, bottle_codes=carrier_bottles)
+    carrier_photo, _ = upload((shipment, sampler, device, carrier), kind="seal")
+    for url, actor, namespace in (
+        (portal, sampler, "client_commercial"),
+        (staff, lab["custodian"], "commercial"),
+    ):
+        client.force_login(actor)
+        with CaptureQueriesContext(connection) as queries:
+            page = client.get(url)
+        photo_queries = [q["sql"] for q in queries if '"commercial_dispatchphoto"' in q["sql"]]
+        assert len(photo_queries) == 1 and '"content"' not in photo_queries[0]
+        assert page.content.count(b"Handover photos (1)") == 2
+        panel = _history_panel(page)
+        direct_download = reverse(
+            f"{namespace}:dispatch-photo-download", args=[shipment.pk, sender.pk, direct_photo.pk]
+        )
+        carrier_download = reverse(
+            f"{namespace}:dispatch-photo-download", args=[shipment.pk, carrier.pk, carrier_photo.pk]
+        )
+        assert direct_download.encode() in panel and b"Download bottle label" in panel
+        assert b"Uploaded " in panel
+        assert carrier_download.encode() in page.content and carrier_download.encode() not in panel
+        assert (add_url.encode() in panel) == (actor == sampler)
+
+    older_version = client.get(staff, {"s": 1})
+    assert direct_download.encode() not in older_version.content
+    assert carrier_download.encode() not in older_version.content
+    client.force_login(make_user("colleague", client=shipment.client))
+    panel = _history_panel(client.get(portal))
+    assert b"Download bottle label" in panel and add_url.encode() not in panel
 
 
 @pytest.mark.parametrize("outcome", ["confirmed", "received", "cancelled"])

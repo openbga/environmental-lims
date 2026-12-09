@@ -50,6 +50,10 @@
         {% fact label="Bottle condition at handover" value=event.after.condition class="text-break" %}
         {% fact label="Observed seal numbers" value=event.after.seal_numbers empty="Not recorded" class="vr-preserve-space text-break" %}
         {% fact label="Bottles handed over" wide=True %}{% include "commercial/_dispatch_codes.html" with codes=event.after.bottle_codes only %}{% endfact %}
+        {% fact wide=True %}
+          {% fill label %}Handover photos ({{ event.handover_photos|length }}){% endfill %}
+          {% include "commercial/_dispatch_photo_links.html" with event=event submission_id=submission_id download_view=download_view client_sample_id=event.after.client_sample_id only %}
+        {% endfact %}
         {% if event.confirmation %}
           {% fact label="Confirmed by" value=event.confirmation.receiver_name class="text-break" %}
           {% fact label="Received at" %}<time datetime="{{ event.confirmation.received_at }}">{{ event.confirmation_received_at|date:"Y-m-d H:i:s T"|default:event.confirmation.received_at }}</time>{% endfact %}
@@ -64,6 +68,9 @@
           {% endfact %}
         {% endif %}
       </dl>
+      {% if dispatch_sampler_id and event.actor_id == dispatch_sampler_id %}
+        <div><a class="btn btn-sm btn-outline-secondary" href="{% url 'field:add-dispatch-photo' submission_id event.pk %}">Add handover photo<span class="visually-hidden"> for {{ event.after.client_sample_id }}</span></a></div>
+      {% endif %}
     {% endpanel_section %}
   {% empty %}
     {% panel_section rule=show_availability %}<p>No direct handovers recorded.</p>{% endpanel_section %}

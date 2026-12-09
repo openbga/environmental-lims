@@ -44,12 +44,17 @@ field sample whose clock check requires confirmation).
     {% if independently_received %}
       {% notice tone="warning" %}A sample with this client sample ID was already received directly on this order. Check that receipt before recording another. Direct handover confirmation is closed.{% endnotice %}
     {% endif %}
+    <p>These are the sampler’s observations and any photos from the handover. Record the condition and seals you observe on arrival.</p>
     <dl class="vr-facts">
       {% fact label="Handed over by" value=direct_handover.after.sampler_name %}
       {% fact label="Handed over" %}<time datetime="{{ direct_handover.occurred_at|date:'c' }}">{{ direct_handover.occurred_at|date:"Y-m-d H:i:s T" }}</time>{% endfact %}
       {% fact label="Bottles handed over" %}{% include "commercial/_dispatch_codes.html" with codes=direct_handover.after.bottle_codes only %}{% endfact %}
       {% fact label="Bottle condition at handover" value=direct_handover.after.condition %}
       {% fact label="Observed seal numbers" value=direct_handover.after.seal_numbers empty="Not recorded" class="vr-preserve-space" %}
+      {% fact wide=True %}
+        {% fill label %}Handover photos ({{ direct_handover.handover_photos|length }}){% endfill %}
+        {% include "commercial/_dispatch_photo_links.html" with event=direct_handover submission_id=submission.pk download_view="commercial:dispatch-photo-download" client_sample_id=direct_handover.after.client_sample_id only %}
+      {% endfact %}
     </dl>
   </section>
   {% endif %}

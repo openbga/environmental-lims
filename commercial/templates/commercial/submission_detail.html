@@ -46,7 +46,7 @@ Accepting opens an order in intake only. Physical receipt is recorded per sample
 {% endpanel %}
 {% if snap.outcome == "accepted" %}
   {% include "commercial/_carrier_dispatches.html" with events=dispatches submission_id=submission.pk download_view="commercial:dispatch-photo-download" only %}
-  {% include "commercial/_direct_handovers.html" with events=direct_handovers shipment_status=submission.status only %}
+  {% include "commercial/_direct_handovers.html" with events=direct_handovers shipment_status=submission.status submission_id=submission.pk download_view="commercial:dispatch-photo-download" only %}
 {% endif %}
 {% panel title="Declared samples" heading_id="samples-heading" count=data.samples|length table=True flush=True class="mb-3" %}
   {% include "commercial/_snapshot.html" %}

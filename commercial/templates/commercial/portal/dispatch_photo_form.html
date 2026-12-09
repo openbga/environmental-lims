@@ -7,12 +7,25 @@
 {% block page_meta %}{% page_meta %}
   <li>Shipment <span class="vr-id">{{ shipment.number }}</span></li>
   <li>Accepted version {{ dispatch.after.snapshot|unlocalize }}</li>
-  <li>{{ dispatch.after.carrier }} · {{ dispatch.after.tracking }}</li>
+  {% if dispatch.action == "submission.direct_handover" %}
+    <li>Client sample ID <span class="vr-id text-break">{{ dispatch.after.client_sample_id }}</span></li>
+  {% else %}
+    <li>{{ dispatch.after.carrier }} · {{ dispatch.after.tracking }}</li>
+  {% endif %}
   <li>Field device {{ device.name }}</li>
 {% endpage_meta %}{% endblock %}
 {% block content %}
 {% url 'client_commercial:submission-detail' shipment.pk as cancel_url %}
-<p>Attach a photo of the bottle label, custody seal or cooler at this handover. Use this registered field device while connected. The laboratory keeps the original file with the dispatch.</p>
+{% if dispatch.action == "submission.direct_handover" %}
+  <p>Use this registered field device while connected to attach an original photo of a bottle label, custody seal or cooler from this direct handover. The laboratory records the upload time separately.</p>
+  {% panel title="Handover details" class="mb-3" %}
+    <dl class="vr-facts">
+      {% fact label="Bottles handed over" wide=True %}{% include "commercial/_dispatch_codes.html" with codes=dispatch.after.bottle_codes only %}{% endfact %}
+    </dl>
+  {% endpanel %}
+{% else %}
+  <p>Attach a photo of the bottle label, custody seal or cooler at this handover. Use this registered field device while connected. The laboratory keeps the original file with the dispatch.</p>
+{% endif %}
 <p>{{ photo_count }} of {{ photo_limit }} handover photos confirmed.{% if photo_count >= photo_limit %} To confirm a previous upload, submit the same file with the same photo type.{% endif %}</p>
 {% form_page form=form id="dispatch-photo-form" cancel_url=cancel_url multipart=True no_submit=True %}
   <fieldset class="vr-form-section">
