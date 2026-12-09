@@ -410,6 +410,7 @@ PORTAL_NAV = (
             "field:review-shipment",
             "field:collect-sample",
             "field:carrier-dispatch",
+            "field:add-dispatch-photo",
         ),
     ),
     NavItem("portal-samples", "Samples", "portal:sample-list"),

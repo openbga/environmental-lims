@@ -783,6 +783,16 @@ A successful scan adds the bottle to the current selection or to the list of cod
 larger shipment. A repeated or unavailable code leaves the other entries in place. The
 sampler checks the printed revision and bottle details before recording or saving the handover.
 
+Once a carrier dispatch is recorded, the sampler who recorded it can attach a photo of a
+bottle label, custody seal or cooler while online on the original active field browser.
+The submitting client and intake staff can download the original files from that handover,
+including after physical receipt. The upload time is recorded separately from handover time.
+The browser computes SHA-256 over the selected file. The laboratory confirms an attachment
+only when the original bytes match that checksum. Resending the same file and photo type to
+the same handover confirms the existing attachment. Each dispatch accepts up to six still
+JPEG or PNG files of up to 10 MiB and 16 million pixels each. These are application storage
+limits. Saving photos for later upload from inside the offline field app remains planned.
+
 Delivery: an installable web app served by this application at its own path, sharing its
 accounts, roles, audit trail and deployment. It is the one place where the application works
 offline (see Architecture); the server stays the system of record. Not chosen: native iOS and
@@ -802,7 +812,8 @@ Browser capabilities reviewed 2026-12-01, with barcode lookup updated 2026-12-06
 | Web Locks can grant one tab at a time access to a shared resource | Field pages take turns sending queued samples from the same registration | [W3C Web Locks](https://www.w3.org/TR/web-locks/) and [WebKit’s Safari 15.4 release notes](https://webkit.org/blog/12445/new-webkit-features-in-safari-15-4/) |
 | Safari and iOS Safari do not support Background Sync | The app sends when it is open and connected and shows what is waiting; no record depends on background sending | [MDN browser compat data](https://raw.githubusercontent.com/mdn/browser-compat-data/main/api/ServiceWorkerRegistration.json) |
 | Supported barcode formats depend on the browser and platform | Planned bottle lookups prefer the native Code 128 reader and include a local decoder for browsers without it. Typed entry and keyboard scanners also work | [WICG Shape Detection, consulted 2026-12-06](https://wicg.github.io/shape-detection-api/#barcode-detection-api) |
-| Camera and geolocation need a secure context and the person's permission; position accuracy is reported in metres | Field pages that host a registered sampler’s collection form allow same-origin geolocation. Planned samples, shipment preparation and Field work offline also allow same-origin camera access for bottle lookup. The carrier dispatch form permits the camera when the accepted version has bottles available to hand over. Custody photos remain planned | [MDN getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia); [MDN accuracy](https://developer.mozilla.org/en-US/docs/Web/API/GeolocationCoordinates/accuracy) |
+| Camera and geolocation need a secure context and the person's permission; position accuracy is reported in metres | Field pages that host a registered sampler’s collection form allow same-origin geolocation. Planned samples, shipment preparation and Field work offline also allow same-origin camera access for bottle lookup. The carrier dispatch form permits the camera when the accepted version has bottles available to hand over. | [MDN getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia); [MDN accuracy](https://developer.mozilla.org/en-US/docs/Web/API/GeolocationCoordinates/accuracy) |
+| A secure page can compute SHA-256 with Web Crypto | The connected handover photo form hashes each selected file before sending it | [W3C Web Cryptography API, digest](https://www.w3.org/TR/webcrypto/#SubtleCrypto-method-digest) (checked 2026-12-08) |
 | `Clear-Site-Data` is supported on current Safari and Chrome for Android | Revoking a device clears its stored data at its next contact; a device that never reconnects keeps what it held | [MDN browser compat data](https://raw.githubusercontent.com/mdn/browser-compat-data/main/http/headers/Clear-Site-Data.json) |
 
 Rules:

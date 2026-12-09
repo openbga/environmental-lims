@@ -247,6 +247,10 @@
         {
           "label": "No carrier dispatch has been recorded for this version.",
           "description": "The laboratory has no electronic carrier handover for this version. Review the paper custody record for any handovers recorded there."
+        },
+        {
+          "label": "Handover photos / Download bottle label / Download custody seal / Download cooler",
+          "description": "The count includes files the laboratory has received and checked. Select a download beside its recorded time to get the original photo. No photos recorded means this dispatch has no confirmed attachment."
         }
       ]
     },
@@ -263,7 +267,8 @@
         "Field collection retry refused identifies a second delivery from a field browser that used the same identifier with different details. Compare Originally recorded with Refused retry for the client sample ID and each difference. The comparison shows collection instants in UTC and identifies changes to the coordinates, accuracy or position capture time. A change of named time zone can explain a refused retry even when the two entries describe the same instant. The original collection stays on record. If it belongs to another submission unavailable to intake staff, you see only the refused entry.",
         "When intake changes a declared collection detail, the receipt entry identifies the lab sample ID and accepted version. Each changed field shows its declared and received values. The reason, receiving staff member and time are recorded together. Earlier receipts have only the history recorded at the time.",
         "Collection time confirmed identifies a receipt where staff checked the collection time against the field record because the device clock was outside the laboratory’s limit. The receipt event identifies who confirmed it and when. The UTC check time and estimated difference come from the sample’s field check. The limit shown is the one used at receipt.",
-        "Under Planned bottle links, each code the receiver entered appears beside the laboratory container label assigned to that bottle. Only matched bottles appear. Receipts without recorded links have no list."
+        "Under Planned bottle links, each code the receiver entered appears beside the laboratory container label assigned to that bottle. Only matched bottles appear. Receipts without recorded links have no list.",
+        "Handover photo added identifies the sampler and when the laboratory received the photo. Download the original from Carrier dispatches on its accepted version."
       ]
     }
   ],
@@ -305,6 +310,8 @@
     "commercial/tests/test_receipt_bottle_code_views.py",
     "commercial/field_dispatch.py",
     "commercial/templates/commercial/_carrier_dispatches.html",
-    "commercial/tests/test_field_dispatch.py"
+    "commercial/tests/test_field_dispatch.py",
+    "commercial/dispatch_photo_views.py",
+    "commercial/dispatch_photos.py"
   ]
 }

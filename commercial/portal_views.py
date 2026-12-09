@@ -24,7 +24,7 @@ from .forms import (
 from .lists import grid_response
 from .models import Quote, Submission, SubmissionSnapshot
 from .permissions import client_required
-from .selectors import quotes_with_latest, submissions_with_counts
+from .selectors import load_dispatch_photo_metadata, quotes_with_latest, submissions_with_counts
 
 CLIENT_QUOTE_STATUSES = (
     Quote.Status.ISSUED,
@@ -288,6 +288,8 @@ def submission_detail(request, pk):
         and accepted is not None
         and next(field_dispatch.dispatch_choices(submission, accepted), None) is not None
     )
+    dispatches = list(field_dispatch.dispatch_events(submission)) if accepted else []
+    load_dispatch_photo_metadata(dispatches)
     return render(
         request,
         "commercial/portal/submission_detail.html",
@@ -303,7 +305,8 @@ def submission_detail(request, pk):
             "planned_label_limit": MAX_LABELS,
             "accepted": accepted,
             "can_dispatch": can_dispatch,
-            "dispatches": field_dispatch.dispatch_events(submission) if accepted else (),
+            "dispatches": dispatches,
+            "dispatch_sampler_id": request.user.pk,
             "declared_seal_numbers": declared_seal_numbers,
             "submit_form": SubmissionActionForm(initial={"expected_revision": submission.revision}),
         },

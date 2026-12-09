@@ -1,10 +1,22 @@
 """Annotated querysets shared by staff and portal lists."""
 
-from django.db.models import BooleanField, Case, Count, F, OuterRef, Q, Subquery, Value, When
+from django.db.models import (
+    BooleanField,
+    Case,
+    Count,
+    F,
+    OuterRef,
+    Prefetch,
+    Q,
+    Subquery,
+    Value,
+    When,
+    prefetch_related_objects,
+)
 from django.db.models.functions import Coalesce, NullIf
 from django.utils import timezone
 
-from .models import MISSING_TITLE, PriceList, Quote, QuoteVersion, Submission
+from .models import MISSING_TITLE, DispatchPhoto, PriceList, Quote, QuoteVersion, Submission
 
 
 def _frozen(versions, field, live, missing, issued_only):
@@ -60,3 +72,17 @@ def history(obj):
     return AuditEvent.objects.filter(
         object_type=obj._meta.label_lower, object_id=str(obj.pk)
     ).select_related("actor")
+
+
+def load_dispatch_photo_metadata(dispatches):
+    """Populate photo labels and timestamps for the dispatches already authorized by the caller."""
+    prefetch_related_objects(
+        dispatches,
+        Prefetch(
+            "photos",
+            queryset=DispatchPhoto.objects.only("dispatch_id", "kind", "uploaded_at").order_by(
+                "uploaded_at", "pk"
+            ),
+            to_attr="handover_photos",
+        ),
+    )

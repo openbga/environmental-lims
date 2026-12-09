@@ -40,6 +40,7 @@ from .models import PriceList, Quote, Submission, SubmissionSample, SubmissionSn
 from .permissions import INTAKE_ROLES, PRICING_ROLES, QUOTE_ROLES, staff_role_required
 from .selectors import (
     history,
+    load_dispatch_photo_metadata,
     price_lists_with_counts,
     quotes_with_latest,
     submissions_with_counts,
@@ -528,6 +529,15 @@ def submission_detail(request, pk):
                 event.after.get("collection_time_confirmation")
             )
             event.planned_bottle_links = event.after.get("planned_bottle_links")
+    dispatches = []
+    if snap.outcome == SubmissionSnapshot.Outcome.ACCEPTED:
+        dispatches = [
+            event
+            for event in reversed(events)
+            if event.action == field_dispatch.DISPATCH_ACTION
+            and event.after["snapshot"] == snap.number
+        ]
+        load_dispatch_photo_metadata(dispatches)
     return render(
         request,
         "commercial/submission_detail.html",
@@ -541,12 +551,7 @@ def submission_detail(request, pk):
             "awaiting": awaiting,
             "expected": expected,
             "camera_samples": camera_samples,
-            "dispatches": [
-                event
-                for event in reversed(events)
-                if event.action == field_dispatch.DISPATCH_ACTION
-                and event.after["snapshot"] == snap.number
-            ],
+            "dispatches": dispatches,
             "history": events,
             "reason_form": ReasonForm(initial={"expected_revision": submission.revision}),
             "none_received": not any(e.sample_id for e in expected),
