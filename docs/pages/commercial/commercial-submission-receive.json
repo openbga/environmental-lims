@@ -41,9 +41,12 @@
       ]
     },
     {
-      "title": "Receive more or fewer containers than declared",
+      "title": "Confirm a sampler’s direct delivery",
       "steps": [
-        "Use [[Add container]] or [[Remove this container]] so the rows match what physically arrived."
+        "Compare [[Handed over by]], the codes, condition and seals with the person and bottles in front of you. Check [[Relinquished by]].",
+        "Enter each signed bottle’s code and observed condition on its own container row. Use [[Add container]] or [[Remove this container]] to match what arrived.",
+        "If you took all the listed bottles directly from that sampler, select [[I received these bottles directly from the sampler]]. Then select [[Receive sample]].",
+        "If the person or bottles differ, leave the confirmation unchecked. Record what arrived and any discrepancy."
       ]
     }
   ],
@@ -128,6 +131,31 @@
       ]
     },
     {
+      "title": "Direct handover from the sampler",
+      "items": [
+        {
+          "label": "Handed over by / Handed over / Bottles handed over",
+          "description": "Check who signed the handover and when, and the planned codes for this accepted sample. The sampler’s recorded account name appears in Relinquished by when confirmation is available."
+        },
+        {
+          "label": "Bottle condition at handover / Observed seal numbers",
+          "description": "The sampler recorded these at delivery. Enter your own seal and container observations in the receipt fields."
+        },
+        {
+          "label": "Direct handover confirmation",
+          "description": "Select I received these bottles directly from the sampler only if you personally took all the listed bottles from them. Confirmation requires that sampler in Relinquished by, a code and condition for every signed bottle, and a receipt time in the handover minute or later."
+        },
+        {
+          "label": "Receipt without confirmation",
+          "description": "Leave the box unchecked if you cannot make that statement. Enter the actual delivering party, inspect the shipment and follow the usual discrepancy and disposition steps. The sampler’s handover stays on the submission."
+        },
+        {
+          "label": "Prior independent order receipt",
+          "description": "If a sample with a matching original or current client sample ID was already received directly on the order, check the existing receipt. Confirmation is closed."
+        }
+      ]
+    },
+    {
       "title": "Receipt inspection",
       "items": [
         {
@@ -144,7 +172,7 @@
         },
         {
           "label": "Relinquished by",
-          "description": "Required. Enter who handed the sample over, up to 160 characters. If the dispatches identify one carrier for every declared bottle, the form suggests that name. Check it against the paperwork and edit it if needed. With missing bottle codes, incomplete dispatches or different carriers, enter the party yourself. The custody event records your entry and your signed-in identity as receiver."
+          "description": "Required. Enter who handed the sample over, up to 160 characters. If the dispatches identify one carrier for every declared bottle, the form suggests that name. Check it against the paperwork and edit it if needed. With missing bottle codes, incomplete dispatches or different carriers, enter the party yourself. The custody event records your entry and your signed-in identity as receiver. For a direct handover it starts with the recorded sampler. Confirming requires that same identity. You can change it for an independent receipt."
         },
         {
           "label": "Cooler temperature",
@@ -336,6 +364,8 @@
     "static/js/bottle-camera.js",
     "static/js/receipt-bottle-camera.js",
     "templates/includes/bottle_camera.html",
-    "e2e/test_receipt_bottle_camera.py"
+    "e2e/test_receipt_bottle_camera.py",
+    "commercial/direct_handover.py",
+    "e2e/test_direct_intake_handover.py"
   ]
 }

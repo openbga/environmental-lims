@@ -31,12 +31,11 @@
       ]
     },
     {
-      "title": "Record a common-carrier handover",
+      "title": "Hand over collected bottles",
       "steps": [
-        "While connected, select [[Record carrier dispatch]] on the accepted shipment. To reopen the form later without signal, choose [[Prepare dispatch for offline use]].",
-        "Match each label to the accepted declaration. Scan or manually enter the bottles leaving together, then add the carrier, tracking number, condition and any observed seal numbers.",
-        "At handover, record the dispatch online or select [[Save handover on this device]]. Send a saved handover from Field device after reconnecting.",
-        "To attach a photo, open [[Add handover photo]] beside the recorded dispatch on the same field browser while connected."
+        "For a walk-in delivery, find the sample under [[Direct handovers]] and choose [[Hand over to laboratory]]. Match all the listed bottles before recording the handover.",
+        "For a carrier, open [[Record carrier dispatch]]. Select the bottles traveling together, enter the tracking and condition, and record the dispatch. You can prepare the form before leaving coverage.",
+        "Send a saved carrier handover from Field device after reconnecting. Select [[Add handover photo]] beside a recorded dispatch to attach an original image."
       ]
     },
     {
@@ -238,6 +237,43 @@
       ]
     },
     {
+      "title": "Direct handovers",
+      "items": [
+        {
+          "label": "Available for direct handover / Hand over to laboratory",
+          "description": "Open the form beside the sample you are delivering in person. The shipment must be accepted and the sample collected. Every declared bottle needs a planned code and all must be available. A previously dispatched bottle or receipt makes the whole sample ineligible."
+        },
+        {
+          "label": "Client sample ID / Bottles to hand over",
+          "description": "Use the sample ID and complete code list to identify the physical bottles. A direct handover covers one to twenty bottles for one sample on this version."
+        },
+        {
+          "label": "Relinquished by / Handed over / Field device",
+          "description": "The signed-in sampler, the time the laboratory recorded their handover, and the name of the registered browser they used."
+        },
+        {
+          "label": "Accepted version / Bottles handed over",
+          "description": "Check the client sample ID, accepted version and list of planned bottle codes. Each direct handover covers one whole sample."
+        },
+        {
+          "label": "Bottle condition at handover / Observed seal numbers",
+          "description": "Read the sampler’s description of the bottles and any seal identifiers they recorded when delivering the sample."
+        },
+        {
+          "label": "Status",
+          "description": "Pending laboratory confirmation means the sampler recorded delivery. Confirmed by laboratory means the receiving custodian explicitly confirmed the handover at physical receipt. Received without direct confirmation means the laboratory received the sample without a linked confirmation. Shipment cancelled before receipt means intake must reinstate the shipment before it can receive it."
+        },
+        {
+          "label": "Confirmed by / Received at / Confirmed at",
+          "description": "For a confirmed handover, see who received the bottles, the physical receipt time the custodian entered and when the laboratory recorded their confirmation."
+        },
+        {
+          "label": "Seal condition at receipt / Conditions at receipt",
+          "description": "For a confirmed handover, compare the custodian’s seal observation and the condition of each bottle on arrival with the sampler’s observations. Each planned code appears beside its assigned laboratory container label."
+        }
+      ]
+    },
+    {
       "title": "Actions",
       "paragraphs": [
         "A changed revision refuses submission or removal. Reload and review the current contents before trying again. Successful actions show a message. Retrying a completed submit does not create another snapshot."
@@ -314,6 +350,10 @@
     "commercial/tests/test_field_dispatch.py",
     "e2e/test_dispatch_photos.py",
     "commercial/dispatch_photo_views.py",
-    "commercial/dispatch_photos.py"
+    "commercial/dispatch_photos.py",
+    "commercial/direct_handover.py",
+    "commercial/templates/commercial/_direct_handovers.html",
+    "e2e/test_direct_intake_handover.py",
+    "commercial/direct_handover_views.py"
   ]
 }

@@ -374,6 +374,14 @@ def receive_sample(
     )
 
 
+def custody_name(actor):
+    """Use the account's full name when it fits the custody record."""
+    name = actor.get_full_name()
+    if name and len(name) <= CustodyEvent._meta.get_field("received_by").max_length:
+        return name
+    return actor.get_username()
+
+
 @transaction.atomic
 def receive_order_sample(
     *, actor, order_id, expected_revision, tests, containers, relinquished_by, **data
@@ -451,7 +459,7 @@ def receive_order_sample(
         kind="receipt",
         to_location=sample.current_location,
         relinquished_by=relinquished_by,
-        received_by=actor.get_full_name() or actor.username,
+        received_by=custody_name(actor),
         reason="Initial sample receipt",
     )
     record_event(

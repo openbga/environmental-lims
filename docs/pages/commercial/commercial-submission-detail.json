@@ -26,7 +26,7 @@
     {
       "title": "Receive a sample that arrived",
       "steps": [
-        "Check [[Carrier dispatches]] on the accepted version for the planned bottle codes, tracking number and observed seals that accompanied the handover.",
+        "Check [[Carrier dispatches]] for the tracking number, bottle codes and seals. For a walk-in delivery, check [[Direct handovers]] on the accepted version.",
         "Under Receive samples, select [[Receive]] on that sample and record the actual receipt.",
         "In History, check any collection time confirmation, changed values and the reason for each correction.",
         "To trace a labeled bottle after receipt, find the receipt entry in History and read the laboratory container label beside the planned bottle code."
@@ -255,6 +255,38 @@
       ]
     },
     {
+      "title": "Direct handovers",
+      "paragraphs": [
+        "Handovers from registered client samplers to laboratory intake appear on the accepted version you selected."
+      ],
+      "items": [
+        {
+          "label": "Relinquished by / Handed over / Field device",
+          "description": "The signed-in sampler, the time the laboratory recorded their handover, and the name of the registered browser they used."
+        },
+        {
+          "label": "Accepted version / Bottles handed over",
+          "description": "Check the client sample ID, accepted version and list of planned bottle codes. Each direct handover covers one whole sample."
+        },
+        {
+          "label": "Bottle condition at handover / Observed seal numbers",
+          "description": "Read the sampler’s description of the bottles and any seal identifiers they recorded when delivering the sample."
+        },
+        {
+          "label": "Status",
+          "description": "Pending laboratory confirmation means the sampler recorded delivery. Confirmed by laboratory means the receiving custodian explicitly confirmed the handover at physical receipt. Received without direct confirmation means the laboratory received the sample without a linked confirmation. Shipment cancelled before receipt means intake must reinstate the shipment before it can receive it."
+        },
+        {
+          "label": "Confirmed by / Received at / Confirmed at",
+          "description": "For a confirmed handover, see who received the bottles, the physical receipt time the custodian entered and when the laboratory recorded their confirmation."
+        },
+        {
+          "label": "Seal condition at receipt / Conditions at receipt",
+          "description": "For a confirmed handover, compare the custodian’s seal observation and the condition of each bottle on arrival with the sampler’s observations. Each planned code appears beside its assigned laboratory container label."
+        }
+      ]
+    },
+    {
       "title": "History",
       "paragraphs": [
         "Shows recorded events in oldest-first order. Each event identifies action, time, actor and any reason. Changes and their audit event save together. The timeline does not display every stored before-and-after value.",
@@ -314,6 +346,9 @@
     "commercial/tests/test_field_dispatch.py",
     "e2e/test_dispatch_photos.py",
     "commercial/dispatch_photo_views.py",
-    "commercial/dispatch_photos.py"
+    "commercial/dispatch_photos.py",
+    "commercial/direct_handover.py",
+    "commercial/templates/commercial/_direct_handovers.html",
+    "e2e/test_direct_intake_handover.py"
   ]
 }

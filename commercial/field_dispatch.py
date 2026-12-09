@@ -91,6 +91,8 @@ def _direct_receipt_identifiers(order_id, *, lock):
 
 def dispatch_groups(submission, snapshot, *, lock_receipts=False):
     """Offer frozen bottle codes for collected samples still awaiting laboratory receipt."""
+    from .direct_handover import DIRECT_HANDOVER_ACTION
+
     if (
         submission.status != Submission.Status.ACCEPTED
         or snapshot is None
@@ -105,9 +107,11 @@ def dispatch_groups(submission, snapshot, *, lock_receipts=False):
         submission.samples.filter(sample__isnull=True).values_list("pk", flat=True)
     )
     direct_receipts = _direct_receipt_identifiers(submission.order_id, lock=lock_receipts)
-    dispatched = {
+    handed_over = {
         code
-        for codes in dispatch_events(submission).values_list("after__bottle_codes", flat=True)
+        for codes in history(submission)
+        .filter(action__in=(DISPATCH_ACTION, DIRECT_HANDOVER_ACTION))
+        .values_list("after__bottle_codes", flat=True)
         for code in codes
     }
     for sample in snapshot.data.get("samples", []):
@@ -118,7 +122,7 @@ def dispatch_groups(submission, snapshot, *, lock_receipts=False):
         ):
             continue
         for container in sample.get("containers", []):
-            codes = [code for code in container.get("bottle_codes", []) if code not in dispatched]
+            codes = [code for code in container.get("bottle_codes", []) if code not in handed_over]
             if codes:
                 yield sample, container, codes
 

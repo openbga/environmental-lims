@@ -1,0 +1,210 @@
+import pytest
+from django.test import Client
+from django.urls import reverse
+
+from commercial import direct_handover, field_devices, field_dispatch, submissions
+from receipt.models import CustodyEvent, Sample
+
+from .test_field_device_views import _register_browser
+from .test_submissions import accepted, add_sample, draft, receipt_data, submit
+
+pytestmark = pytest.mark.django_db
+
+
+def _entry(shipment, snapshot_number, sample_id):
+    return reverse("field:direct-handover", args=[shipment.pk, snapshot_number, sample_id])
+
+
+def _history_panel(response):
+    _, panel = response.content.split(b'id="direct-handovers-heading"', 1)
+    return panel.split(b"</section>", 1)[0]
+
+
+def test_direct_handover_requires_owned_accepted_sample_and_active_registered_browser(client, lab):
+    shipment = draft(lab)
+    sample = add_sample(lab, shipment)
+    entry = _entry(shipment, 1, sample.pk)
+
+    assert client.get(entry).status_code == 302
+    client.force_login(lab["a"]["user"])
+    assert client.get(entry).status_code == 404
+    submit(lab, shipment)
+    submissions.accept_submission(
+        actor=lab["custodian"], submission_id=shipment.pk, snapshot_number=1
+    )
+
+    unregistered = client.get(entry)
+    assert unregistered.status_code == 200
+    assert b"Active field device required" in unregistered.content
+    assert b'id="id_condition"' not in unregistered.content
+    assert b"Active field device required" in client.post(entry, {"condition": "Dry"}).content
+    _register_browser(client, lab["b"]["user"])
+    assert client.get(entry).status_code == client.post(entry).status_code == 404
+    client.force_login(lab["custodian"])
+    assert client.get(entry).status_code == client.post(entry).status_code == 403
+
+    strict_client = Client(enforce_csrf_checks=True)
+    strict_client.force_login(lab["a"]["user"])
+    device_url = reverse("field:device")
+    strict_client.get(device_url)
+    token = strict_client.cookies["csrftoken"].value
+    assert (
+        strict_client.post(
+            device_url, {"name": "Field tablet", "csrfmiddlewaretoken": token}
+        ).status_code
+        == 302
+    )
+    assert strict_client.post(entry, {"condition": "Dry"}).status_code == 403
+    device = strict_client.get(device_url).context["device"]
+    assert strict_client.get(_entry(shipment, 2, sample.pk)).status_code == 404
+    assert strict_client.get(_entry(shipment, 1, sample.pk + 1)).status_code == 404
+    field_devices.revoke_device(actor=lab["admin"], pk=device.pk, reason="Test retirement")
+    revoked = strict_client.post(entry, {"condition": "Dry", "csrfmiddlewaretoken": token})
+    assert b"Active field device required" in revoked.content
+    assert not direct_handover.handover_history(shipment)
+
+
+def test_portal_launch_and_dialog_show_the_accepted_bottles_and_keep_validation_input(client, lab):
+    shipment = accepted(lab)
+    sample = shipment.samples.get()
+    snapshot = shipment.snapshots.get()
+    codes = snapshot.data["samples"][0]["containers"][0]["bottle_codes"]
+    entry = _entry(shipment, snapshot.number, sample.pk)
+    detail = reverse("client_commercial:submission-detail", args=[shipment.pk])
+    sampler = lab["a"]["user"]
+    sampler.first_name = "A" * 100
+    sampler.last_name = "B" * 100
+    sampler.save(update_fields=["first_name", "last_name"])
+    device = _register_browser(client, sampler)
+    header = {"X-VR-Form": "1"}
+
+    page = client.get(detail)
+    assert b"Available for direct handover" in page.content
+    assert entry.encode() in page.content
+    dialog = client.get(entry, headers=header)
+    assert dialog.status_code == 200 and "no-store" in dialog["Cache-Control"]
+    assert b"<!doctype html>" not in dialog.content and b"data-vr-form-page" in dialog.content
+    assert b"Accepted version 1" in dialog.content
+    assert dialog.context["sampler_name"] == sampler.get_username()
+    for label in [sample.client_sample_id, device.name, *codes]:
+        assert label.encode() in dialog.content
+    assert b"data-field-handover" not in dialog.content
+    assert b"data-field-offline" not in dialog.content
+    assert list(dialog.context["form"].fields) == ["condition", "seal_numbers"]
+
+    invalid = client.post(entry, {"condition": " ", "seal_numbers": "000-A"}, headers=header)
+    assert invalid.status_code == 200
+    assert "condition" in invalid.context["form"].errors
+    assert invalid.context["form"]["seal_numbers"].value() == "000-A"
+    assert not direct_handover.handover_history(shipment)
+
+    field_dispatch.record_dispatch(
+        actor=lab["a"]["user"],
+        browser_id=device.browser_id,
+        submission_id=shipment.pk,
+        snapshot_number=snapshot.number,
+        bottle_codes=codes[:1],
+        carrier="Test carrier",
+        tracking="T-01",
+        condition="Dry",
+    )
+    unavailable = client.get(detail)
+    assert entry.encode() not in unavailable.content
+    assert b"No samples are available for direct handover" in unavailable.content
+    stale = client.post(entry, {"condition": "Dry"})
+    assert b"This sample is unavailable for direct handover" in stale.content
+    assert not direct_handover.handover_history(shipment)
+
+
+@pytest.mark.parametrize("outcome", ["confirmed", "received", "cancelled"])
+def test_direct_handover_history_reflects_the_outcome_on_both_details(client, lab, outcome):
+    shipment = accepted(lab)
+    sample = shipment.samples.get()
+    snapshot = shipment.snapshots.get()
+    bottles = snapshot.data["samples"][0]["containers"][0]["bottle_codes"]
+    entry = _entry(shipment, snapshot.number, sample.pk)
+    detail = reverse("client_commercial:submission-detail", args=[shipment.pk])
+    staff_detail = reverse("commercial:submission-detail", args=[shipment.pk])
+    _register_browser(client, lab["a"]["user"])
+
+    recorded = client.post(
+        entry,
+        {"condition": "Secure caps", "seal_numbers": "001-A\n001-B", "bottle_codes": ["FAKE"]},
+        headers={"X-VR-Form": "1"},
+    )
+    assert recorded.status_code == 204 and recorded["HX-Redirect"] == detail
+    assert not Sample.objects.filter(order=shipment.order).exists()
+    assert not CustodyEvent.objects.exists()
+    handover = direct_handover.handover_history(shipment)[0]
+    assert handover.after["bottle_codes"] == bottles
+    pending = client.get(detail)
+    assert b"Handover recorded. Laboratory confirmation is pending." in pending.content
+    panel = _history_panel(pending)
+    assert b"Pending laboratory confirmation" in panel
+    assert b"Secure caps" in panel
+    assert b"001-A\n001-B" in panel
+    assert entry.encode() not in panel
+    assert b"This sample is unavailable" in client.post(entry, {"condition": "Retry"}).content
+    assert len(direct_handover.handover_history(shipment)) == 1
+
+    staff = Client()
+    staff.force_login(lab["custodian"])
+    staff_pending = staff.get(staff_detail)
+    assert b"Pending laboratory confirmation" in _history_panel(staff_pending)
+    assert b"Direct handover recorded" in staff_pending.content
+    assert client.get(staff_detail).status_code == 403
+    if outcome == "cancelled":
+        submissions.cancel_expected_submission(
+            actor=lab["custodian"],
+            submission_id=shipment.pk,
+            expected_revision=shipment.revision,
+            reason="Test cancellation",
+        )
+        for response in (client.get(detail), staff.get(staff_detail)):
+            panel = _history_panel(response)
+            assert b"Shipment cancelled before receipt" in panel
+            assert b"Pending laboratory confirmation" not in panel
+        return
+
+    expected_containers = [
+        {
+            "description": "250 mL HDPE",
+            "condition": "Dry at intake",
+            "preservation": "",
+            "planned_bottle_code": code,
+        }
+        for code in bottles
+    ]
+    received = submissions.receive_expected_sample(
+        actor=lab["custodian"],
+        submission_sample_id=sample.pk,
+        expected_revision=shipment.order.revision,
+        direct_handover_id=handover.pk if outcome == "confirmed" else None,
+        **receipt_data(
+            lab,
+            relinquished_by=handover.after["sampler_name"],
+            received_at=handover.occurred_at,
+            containers=expected_containers,
+        ),
+    )
+    for response in (client.get(detail), staff.get(staff_detail)):
+        panel = _history_panel(response)
+        assert b"Pending laboratory confirmation" not in panel
+        assert b"Secure caps" in panel
+        assert b"001-A\n001-B" in panel
+        assert handover.after["sampler_name"].encode() in panel
+        assert all(code.encode() in panel for code in bottles)
+        if outcome == "confirmed":
+            assert b"Confirmed by laboratory" in panel
+            assert b"Confirmed at" in panel
+            assert b"Received at" in panel
+            assert b"Dry at intake" in panel
+            assert b"Seal condition at receipt" in panel
+            assert lab["custodian"].get_username().encode() in panel
+            assert all(
+                label.encode() in panel
+                for label in received.containers.values_list("label", flat=True)
+            )
+        else:
+            assert b"Received without direct confirmation" in panel
+            assert b"Conditions at receipt" not in panel

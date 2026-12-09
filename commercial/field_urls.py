@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import dispatch_photo_views, field_device_views, field_offline_views
+from . import direct_handover_views, dispatch_photo_views, field_device_views, field_offline_views
 
 app_name = "field"
 urlpatterns = [
@@ -23,6 +23,11 @@ urlpatterns = [
         "shipments/<int:submission_id>/versions/<int:snapshot_number>/dispatch/",
         field_device_views.carrier_dispatch,
         name="carrier-dispatch",
+    ),
+    path(
+        "shipments/<int:submission_id>/versions/<int:snapshot_number>/samples/<int:sample_id>/handover/",
+        direct_handover_views.hand_over,
+        name="direct-handover",
     ),
     path(
         "shipments/<int:submission_id>/versions/<int:snapshot_number>/dispatch/deliver/",

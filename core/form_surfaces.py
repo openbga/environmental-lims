@@ -122,6 +122,7 @@ FORM_SURFACES = {
     "commercial:field-device-revoke": "lg",
     "field:collect-sample": "lg",
     "field:carrier-dispatch": "lg",
+    "field:direct-handover": "lg",
     "field:add-dispatch-photo": "lg",
     "client_commercial:submission-create": "lg",
     "client_commercial:submission-edit": "lg",

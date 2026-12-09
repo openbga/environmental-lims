@@ -410,6 +410,7 @@ PORTAL_NAV = (
             "field:review-shipment",
             "field:collect-sample",
             "field:carrier-dispatch",
+            "field:direct-handover",
             "field:add-dispatch-photo",
         ),
     ),

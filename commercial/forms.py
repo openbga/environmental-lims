@@ -575,6 +575,16 @@ class SubmissionSampleForm(StyledForm, forms.ModelForm):
 
 
 class ExpectedSampleReceiptForm(OrderSampleForm):
+    direct_handover_id = forms.MultipleChoiceField(
+        label="Direct handover confirmation",
+        required=False,
+        widget=forms.CheckboxSelectMultiple,
+        help_text=(
+            "Match every listed code to a bottle in hand and record its condition below. "
+            "Leave this unchecked if you cannot confirm the handover."
+        ),
+        error_messages={"invalid_choice": "Review the direct handover for this sample."},
+    )
     collection_time_confirmed = forms.BooleanField(
         label="I checked the collection time against the field record",
         error_messages={"required": "Confirm the collection time against the field record."},
@@ -594,13 +604,19 @@ class ExpectedSampleReceiptForm(OrderSampleForm):
     class Meta(OrderSampleForm.Meta):
         field_classes = {name: DeclaredCollectionTimeField for name in COLLECTION_TIME_FIELDS}
 
-    def __init__(self, *args, clock_confirmation_required=False, **kwargs):
+    def __init__(self, *args, clock_confirmation_required=False, direct_handover=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields[
             "relinquished_by"
         ].help_text = (
             "Enter the person or carrier who delivered this sample. Check the handover paperwork."
         )
+        if direct_handover is not None:
+            self.fields["direct_handover_id"].choices = [
+                (str(direct_handover.pk), "I received these bottles directly from the sampler")
+            ]
+        elif self.add_prefix("direct_handover_id") not in self.data:
+            del self.fields["direct_handover_id"]
         if not clock_confirmation_required:
             del self.fields["collection_time_confirmed"]
         elif self.is_bound:
@@ -614,6 +630,12 @@ class ExpectedSampleReceiptForm(OrderSampleForm):
                 del self.data[name]
         for name in COLLECTION_TIME_FIELDS:
             self.fields[name].show_saved_time(self.initial.get(name), "Declared")
+
+    def clean_direct_handover_id(self):
+        selected = self.cleaned_data["direct_handover_id"]
+        if len(selected) > 1:
+            raise forms.ValidationError("Choose one direct handover for this sample.")
+        return selected[0] if selected else None
 
 
 class ExpectedContainerForm(ContainerForm):
