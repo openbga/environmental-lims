@@ -13,26 +13,32 @@ from PIL import Image, ImageFile
 from PIL.PngImagePlugin import PngInfo
 
 from accounts.models import User
-from commercial import dispatch_photos, field_devices
+from commercial import direct_handover, dispatch_photos, field_devices, submissions
 from commercial.models import DispatchPhoto, Submission
 from core.models import AuditEvent
 from receipt.models import CustodyEvent
 
 from .conftest import make_user
 from .test_concurrency import race
+from .test_direct_handover import handover as direct
+from .test_direct_handover import receive as receive_direct
 from .test_field_dispatch import dispatch, receive
 from .test_field_shipment_submission import register
-from .test_submissions import accepted
+from .test_submissions import accepted, add_sample, draft, submit
 
 pytestmark = pytest.mark.django_db
+both_handover_types = pytest.mark.parametrize(
+    "handover", [dispatch, direct], ids=["carrier", "direct"], indirect=True
+)
 
 
 @pytest.fixture
-def handover(lab):
+def handover(lab, request):
     submission = accepted(lab)
     sampler = lab["a"]["user"]
     device = register(sampler)
-    return submission, sampler, device, dispatch(submission, sampler, device)
+    record = getattr(request, "param", dispatch)
+    return submission, sampler, device, record(submission, sampler, device)
 
 
 def picture(color="navy", *, format="PNG", mode="RGB", size=(8, 6), **options):
@@ -62,10 +68,14 @@ def photo_events():
     return AuditEvent.objects.filter(action=dispatch_photos.PHOTO_ADDED_ACTION)
 
 
+@both_handover_types
 def test_upload_keeps_original_bytes_and_attribution_after_receipt(lab, handover):
     submission, sampler, device, dispatch_event = handover
     snapshot = submission.snapshots.get()
-    received = receive(lab, submission, submission.samples.get().pk)
+    if dispatch_event.action == direct_handover.DIRECT_HANDOVER_ACTION:
+        received = receive_direct(lab, submission, dispatch_event)
+    else:
+        received = receive(lab, submission, submission.samples.get().pk)
     custody = CustodyEvent.objects.filter(sample=received).get()
 
     original = picture(format="JPEG", comment=b"Instrument label field image")
@@ -79,6 +89,7 @@ def test_upload_keeps_original_bytes_and_attribution_after_receipt(lab, handover
     assert stored.size == len(original)
     assert stored.sha256 == hashlib.sha256(original).hexdigest()
     assert stored.content_type == "image/jpeg"
+    assert stored.uploaded_at > dispatch_event.occurred_at
     assert stored.uploaded_at >= custody.occurred_at
     audit = photo_events().get()
     assert audit.actor == sampler
@@ -100,8 +111,12 @@ def test_upload_keeps_original_bytes_and_attribution_after_receipt(lab, handover
     assert submission.snapshots.get().data == snapshot.data
     assert AuditEvent.objects.get(pk=dispatch_event.pk).after == dispatch_event.after
     assert list(CustodyEvent.objects.filter(sample=received)) == [custody]
+    assert upload(handover, data=original, kind=DispatchPhoto.Kind.SEAL) == (photo, False)
+    assert DispatchPhoto.objects.get(pk=photo.pk).uploaded_at == stored.uploaded_at
+    assert photo_events().count() == 1
 
 
+@both_handover_types
 def test_requires_original_active_sampler_and_registration(lab, handover):
     submission, sampler, device, _ = handover
     other_sampler = make_user("other_photo_sampler", client=submission.client)
@@ -133,6 +148,7 @@ def test_requires_original_active_sampler_and_registration(lab, handover):
     assert DispatchPhoto.objects.count() == photo_events().count() == 1
 
 
+@both_handover_types
 def test_rejects_unrelated_event_or_version(lab, handover):
     submission, sampler, device, event = handover
     other_submission = accepted(lab)
@@ -152,6 +168,47 @@ def test_rejects_unrelated_event_or_version(lab, handover):
             upload(handover, dispatch_id=dispatch_id)
     assert not DispatchPhoto.objects.exists()
     assert not photo_events().exists()
+
+
+def test_direct_upload_requires_the_accepted_version_even_for_the_same_shipment(lab):
+    submission = draft(lab)
+    add_sample(lab, submission)
+    returned = submit(lab, submission).snapshots.get()
+    submissions.return_submission(
+        actor=lab["custodian"],
+        submission_id=submission.pk,
+        snapshot_number=returned.number,
+        reason="Check collection details",
+    )
+    submission = submit(lab, submission)
+    submission = submissions.accept_submission(
+        actor=lab["pm"],
+        submission_id=submission.pk,
+        snapshot_number=submission.snapshots.latest("number").number,
+    )
+    sampler = lab["a"]["user"]
+    device = register(sampler)
+    event = direct(submission, sampler, device)
+    wrong_number = AuditEvent.objects.create(
+        actor=sampler,
+        action=event.action,
+        object_type=event.object_type,
+        object_id=event.object_id,
+        after={**event.after, "snapshot": returned.number},
+    )
+    returned_version = AuditEvent.objects.create(
+        actor=sampler,
+        action=event.action,
+        object_type=event.object_type,
+        object_id=event.object_id,
+        after={**wrong_number.after, "snapshot_id": str(returned.pk)},
+    )
+
+    for invalid in (wrong_number, returned_version):
+        with pytest.raises(AuditEvent.DoesNotExist):
+            upload((submission, sampler, device, invalid))
+    assert upload((submission, sampler, device, event))[1]
+    assert DispatchPhoto.objects.count() == photo_events().count() == 1
 
 
 def test_rejects_invalid_kind_file_and_browser_checksum(handover):

@@ -289,7 +289,8 @@ def submission_detail(request, pk):
         and next(field_dispatch.dispatch_choices(submission, accepted), None) is not None
     )
     dispatches = list(field_dispatch.dispatch_events(submission)) if accepted else []
-    load_dispatch_photo_metadata(dispatches)
+    direct_handovers = direct_handover.handover_history(submission) if accepted else []
+    load_dispatch_photo_metadata([*dispatches, *direct_handovers])
     handover_open = accepted is not None and submission.status == Submission.Status.ACCEPTED
     handover_samples = (
         direct_handover.available_samples(submission, accepted) if handover_open else {}
@@ -313,7 +314,7 @@ def submission_detail(request, pk):
             "dispatch_sampler_id": request.user.pk,
             "handover_open": handover_open,
             "handover_samples": handover_samples,
-            "direct_handovers": direct_handover.handover_history(submission) if accepted else [],
+            "direct_handovers": direct_handovers,
             "declared_seal_numbers": declared_seal_numbers,
             "submit_form": SubmissionActionForm(initial={"expected_revision": submission.revision}),
         },

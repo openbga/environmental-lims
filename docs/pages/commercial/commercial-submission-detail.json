@@ -26,7 +26,7 @@
     {
       "title": "Receive a sample that arrived",
       "steps": [
-        "Check [[Carrier dispatches]] for the tracking number, bottle codes and seals. For a walk-in delivery, check [[Direct handovers]] on the accepted version.",
+        "Check [[Carrier dispatches]] for tracking or [[Direct handovers]] for a walk-in delivery. Compare any handover photos with the bottles and seals that arrived.",
         "Under Receive samples, select [[Receive]] on that sample and record the actual receipt.",
         "In History, check any collection time confirmation, changed values and the reason for each correction.",
         "To trace a labeled bottle after receipt, find the receipt entry in History and read the laboratory container label beside the planned bottle code."
@@ -273,6 +273,10 @@
           "description": "Read the sampler’s description of the bottles and any seal identifiers they recorded when delivering the sample."
         },
         {
+          "label": "Handover photos / Download bottle label / Download custody seal / Download cooler",
+          "description": "Download an original photo of the label, seal or cooler for this sample’s direct handover. The count and upload times show what the laboratory has received. The links stay available after physical receipt."
+        },
+        {
           "label": "Status",
           "description": "Pending laboratory confirmation means the sampler recorded delivery. Confirmed by laboratory means the receiving custodian explicitly confirmed the handover at physical receipt. Received without direct confirmation means the laboratory received the sample without a linked confirmation. Shipment cancelled before receipt means intake must reinstate the shipment before it can receive it."
         },
@@ -300,7 +304,7 @@
         "When intake changes a declared collection detail, the receipt entry identifies the lab sample ID and accepted version. Each changed field shows its declared and received values. The reason, receiving staff member and time are recorded together. Earlier receipts have only the history recorded at the time.",
         "Collection time confirmed identifies a receipt where staff checked the collection time against the field record because the device clock was outside the laboratory’s limit. The receipt event identifies who confirmed it and when. The UTC check time and estimated difference come from the sample’s field check. The limit shown is the one used at receipt.",
         "Under Planned bottle links, each code the receiver entered appears beside the laboratory container label assigned to that bottle. Only matched bottles appear. Receipts without recorded links have no list.",
-        "Handover photo added identifies the sampler and when the laboratory received the photo. Download the original from Carrier dispatches on its accepted version."
+        "Handover photo added identifies the sampler and when the laboratory received the file. Download the original from the corresponding entry in Carrier dispatches or Direct handovers on the accepted version."
       ]
     }
   ],

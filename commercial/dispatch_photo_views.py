@@ -1,4 +1,4 @@
-"""Online submission and authenticated downloads for carrier handover photos."""
+"""Online submission and authenticated downloads for custody handover photos."""
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -18,8 +18,7 @@ from .models import DispatchPhoto, Submission
 from .permissions import INTAKE_ROLES, client_required, staff_role_required
 
 _ORIGINAL_BROWSER = (
-    "Use the active field device registration that recorded this carrier dispatch "
-    "to add a handover photo."
+    "Use the active field device registration that recorded this handover to add a handover photo."
 )
 
 

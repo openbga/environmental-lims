@@ -80,6 +80,10 @@ The same list is shown in the application under What's new.
 
   When receiving an expected sample, intake staff can compare the bottles and seals in front of them with the condition, seal numbers and original photos recorded at carrier handover. Each dispatch lists the bottle codes that belong to the sample. Downloading a photo keeps the receipt form open with its entries intact.
 
+- **Added:** Keep original photos with a direct handover to laboratory intake (2026-12-09, Submissions)
+
+  After handing bottles to laboratory staff, the sampler can attach photos of a label, seal or cooler from the same registered browser. Intake staff can download the originals while inspecting the sample. Both the client and intake staff can find them under Direct handovers after receipt.
+
 - **Added:** Print a saved carrier handover (2026-12-09, Submissions)
 
   After saving a carrier handover, samplers can print a local copy from the dispatch form without signal or from Field device after reconnecting. The copy lists the bottles, device handover time, carrier, tracking number, condition and observed seals, and identifies laboratory delivery as unconfirmed.

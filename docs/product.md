@@ -822,13 +822,15 @@ A successful scan adds the bottle to the current selection or to the list of cod
 larger shipment. A repeated or unavailable code leaves the other entries in place. The
 sampler checks the printed revision and bottle details before recording or saving the handover.
 
-Once a carrier dispatch is recorded, the sampler who recorded it can attach a photo of a
-bottle label, custody seal or cooler while online on the original active field browser.
+The sampler who recorded a carrier dispatch or a direct handover to laboratory intake
+can attach a photo of a bottle label, custody seal or cooler from the original active field
+browser while connected. For a direct handover, the receipt form shows the photos for
+that sample and accepted version alongside the sampler’s observations.
 The submitting client and intake staff can download the original files from that handover,
 including after physical receipt. The upload time is recorded separately from handover time.
 The browser computes SHA-256 over the selected file. The laboratory confirms an attachment
 only when the original bytes match that checksum. Resending the same file and photo type to
-the same handover confirms the existing attachment. Each dispatch accepts up to six still
+the same handover confirms the existing attachment. Each handover accepts up to six still
 JPEG or PNG files of up to 10 MiB and 16 million pixels each. These are application storage
 limits. A sampler can also include one original photo when saving a carrier handover on the
 device. Its type, original bytes and checksum stay with the saved observations through tab
@@ -879,7 +881,7 @@ Rules:
   the same content returns the stored record; with different content it is refused and kept for
   staff. Nothing sent from the field overwrites a laboratory record. A submitted field record is
   frozen; a later change is a correction with a reason. A saved handover can carry one photo.
-  The sampler can attach additional photos to the recorded dispatch one at a time. Each counts
+  The sampler can attach photos to a recorded carrier dispatch or direct intake handover one at a time. Each counts
   when its stored bytes match the SHA-256 the device computed.
 - **Time.** From 2026-12-04, the first successful delivery of a field collection can record
   the browser's dispatch time and UTC offset alongside the server's receipt time. After the

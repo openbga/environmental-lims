@@ -1,16 +1,18 @@
-"""A sampler hands a whole sample directly to a different signed-in intake custodian."""
+"""Record a direct handover, attach evidence, and receive it as a different custodian."""
 
 import re
+from pathlib import Path
+from urllib.parse import urljoin
 
 import pytest
 from conftest import Lab
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
-from helpers import choose, field, sign_in
+from helpers import choose, field, pick, sign_in
 from playwright.sync_api import Page, expect
 from test_commercial_intake import inspect_shipment
-from test_documentation import open_help
+from test_dispatch_photos import photo_file
 from test_field_dispatch import _register_browser
 from test_field_dispatch import accepted_shipment as accepted_shipment
 
@@ -23,14 +25,32 @@ CONFIRM = "I received these bottles directly from the sampler"
 DEVICE = "Synthetic direct handover tablet"
 CONDITION = "Cooler closed with both caps intact."
 SEALS = "00148-A\n00149-B"
+ADD_PHOTO = "Add handover photo"
+DOWNLOAD_SEAL = re.compile(r"^Download custody seal\b")
 
 
-def show_help(page, toggle, content):
+def show_help(page, toggle, *contents):
     toggle.click()
     drawer = page.get_by_role("complementary", name="Page documentation")
-    expect(drawer).to_contain_text(content)
+    for content in contents:
+        expect(drawer).to_contain_text(content)
     drawer.get_by_role("button", name="Close documentation", exact=True).click()
     expect(drawer).to_be_hidden()
+
+
+def check_photo_download(panel, path, uploaded_at, original):
+    expect(panel.get_by_text("Handover photos (1)", exact=True)).to_be_visible()
+    link = panel.get_by_role("link", name=DOWNLOAD_SEAL)
+    expect(link).to_be_visible()
+    assert urljoin(panel.page.url, link.get_attribute("href")) == urljoin(panel.page.url, path)
+    entry = link.locator("..")
+    expect(entry).to_contain_text("Uploaded")
+    uploaded = entry.locator("time")
+    expect(uploaded).to_be_visible()
+    assert parse_datetime(uploaded.get_attribute("datetime")) == uploaded_at
+    with panel.page.expect_download() as download:
+        link.click()
+    assert Path(download.value.path()).read_bytes() == original
 
 
 def test_sampler_handover_and_intake_confirmation_record_independent_observations(
@@ -53,10 +73,7 @@ def test_sampler_handover_and_intake_confirmation_record_independent_observation
     _register_browser(page, demo.password, DEVICE)
     page.goto(client_path)
     direct = page.get_by_role("region", name="Direct handovers")
-    open_help(page)
-    drawer = page.get_by_role("complementary", name="Page documentation")
-    expect(drawer).to_contain_text(ACTION)
-    drawer.get_by_role("button", name="Close documentation", exact=True).click()
+    show_help(page, page.locator(".vr-topbar [data-vr-documentation-toggle]"), ACTION, ADD_PHOTO)
     trigger = (
         direct.get_by_role("row")
         .filter(has_text=sample_id)
@@ -65,7 +82,9 @@ def test_sampler_handover_and_intake_confirmation_record_independent_observation
     expect(trigger).to_have_attribute("href", handover_path)
     trigger.click()
     dialog = page.get_by_role("dialog", name=ACTION, exact=True)
-    show_help(page, dialog.get_by_role("button", name="Help", exact=True), "Record handover")
+    show_help(
+        page, dialog.get_by_role("button", name="Help", exact=True), "Record handover", ADD_PHOTO
+    )
     for value in (sample_id, *codes):
         expect(dialog).to_contain_text(value)
     expect(dialog).not_to_contain_text(other_code)
@@ -90,6 +109,30 @@ def test_sampler_handover_and_intake_confirmation_record_independent_observation
     receipts = events.filter(action="submission.sample_received")
     assert not receipts.exists()
 
+    add_photo = direct.get_by_role("link", name=ADD_PHOTO)
+    expect(add_photo).to_have_attribute(
+        "href", reverse("field:add-dispatch-photo", args=[shipment.pk, handover.pk])
+    )
+    add_photo.click()
+    upload = page.get_by_role("dialog", name=ADD_PHOTO, exact=True)
+    show_help(page, upload.get_by_role("button", name="Help", exact=True), "direct delivery")
+    for value in (sample_id, *codes, f"Accepted version {snapshot.number}", DEVICE):
+        expect(upload).to_contain_text(value)
+    expect(upload).not_to_contain_text(other_code)
+    image = photo_file("synthetic-direct-custody-seal.png", "PNG", "darkgreen")
+    pick(field(upload, "Photo type"), "seal")
+    field(upload, "Photo file").set_input_files(image)
+    upload.get_by_role("button", name=ADD_PHOTO, exact=True).click()
+    expect(upload).to_be_hidden()
+    expect(page.get_by_text("Handover photo recorded.", exact=True)).to_be_visible()
+    photo = handover.photos.get()
+    download_args = (shipment.pk, handover.pk, photo.pk)
+    client_download = reverse("client_commercial:dispatch-photo-download", args=download_args)
+    staff_download = reverse("commercial:dispatch-photo-download", args=download_args)
+    original = image["buffer"]
+    assert photo.uploaded_at >= handover.occurred_at
+    assert not shipment.order.samples.exists() and not receipts.exists()
+
     staff = new_context().new_page()
     staff_errors = []
     staff.on("pageerror", lambda error: staff_errors.append(str(error)))
@@ -98,12 +141,26 @@ def test_sampler_handover_and_intake_confirmation_record_independent_observation
     staff_direct = staff.get_by_role("region", name="Direct handovers")
     for value in (sample_id, *codes, CONDITION, SEALS, "Pending laboratory confirmation"):
         expect(staff_direct).to_contain_text(value)
-    show_help(staff, staff.locator(".vr-topbar [data-vr-documentation-toggle]"), "Direct handovers")
-    staff.get_by_role("link", name=f"Receive {sample_id}", exact=True).click()
+    show_help(
+        staff,
+        staff.locator(".vr-topbar [data-vr-documentation-toggle]"),
+        "Direct handovers",
+        "Handover photos",
+    )
+    staff.get_by_role("link", name=f"Receive {unrelated['client_sample_id']}", exact=True).click()
     receipt = staff.get_by_role("dialog", name="Receive sample", exact=True)
-    show_help(staff, receipt.get_by_role("button", name="Help", exact=True), CONFIRM)
+    expect(receipt).to_be_visible()
+    expect(receipt.get_by_role("link", name=DOWNLOAD_SEAL)).to_have_count(0)
+    receipt.get_by_role("button", name="Close form", exact=True).click()
+    expect(receipt).to_be_hidden()
+    staff.get_by_role("link", name=f"Receive {sample_id}", exact=True).click()
+    show_help(
+        staff, receipt.get_by_role("button", name="Help", exact=True), CONFIRM, "Handover photos"
+    )
     for value in (*codes, CONDITION, SEALS):
         expect(receipt).to_contain_text(value)
+    evidence = receipt.get_by_role("region", name="Direct handover from the sampler")
+    check_photo_download(evidence, staff_download, photo.uploaded_at, original)
 
     confirmation = receipt.get_by_role("checkbox", name=CONFIRM, exact=True)
     expect(confirmation).not_to_be_checked()
@@ -169,6 +226,7 @@ def test_sampler_handover_and_intake_confirmation_record_independent_observation
         assert parse_datetime(time.get_attribute("datetime")) == moment
     for bottle in bottles:
         expect(staff_direct).to_contain_text(bottle.label)
+    check_photo_download(staff_direct, staff_download, photo.uploaded_at, original)
     link.click()
     container_table = staff.get_by_role("region", name="Containers")
     for bottle in bottles:
@@ -180,4 +238,5 @@ def test_sampler_handover_and_intake_confirmation_record_independent_observation
     expect(direct).to_contain_text("Confirmed by laboratory")
     for bottle in bottles:
         expect(direct).to_contain_text(bottle.label)
+    check_photo_download(direct, client_download, photo.uploaded_at, original)
     assert not page.console_errors and not staff_errors

@@ -12,10 +12,12 @@ from commercial.models import DispatchPhoto
 from core.models import AuditEvent
 
 from .conftest import make_user
+from .test_direct_handover import accept, handover
+from .test_direct_handover import receive as receive_direct
 from .test_dispatch_photos import picture
 from .test_field_device_views import _register_browser
 from .test_field_dispatch import dispatch, receive
-from .test_submissions import accepted
+from .test_submissions import accepted, add_sample, draft
 
 pytestmark = pytest.mark.django_db
 
@@ -81,8 +83,12 @@ def test_form_validates_and_confirms_retries_even_after_receipt(client, lab, han
     assert DispatchPhoto.objects.filter(dispatch=event).count() == 1
 
 
-def test_upload_requires_the_original_account_and_browser(client, lab, handovers):
-    shipment, device, event, _ = handovers
+@pytest.mark.parametrize("record_handover", [dispatch, handover], ids=["carrier", "direct"])
+def test_upload_requires_the_original_account_and_browser(client, lab, record_handover):
+    shipment = accepted(lab)
+    sampler = lab["a"]["user"]
+    device = _register_browser(client, sampler)
+    event = record_handover(shipment, sampler, device)
     url = entry_url(shipment, event)
     detail = reverse("client_commercial:submission-detail", args=[shipment.pk])
     device_page = reverse("field:device")
@@ -129,7 +135,7 @@ def test_full_handover_form_shows_photo_count_and_confirms_previous_upload(clien
 
     fresh = client.post(url, photo_fields(picture("navy")))
     errors = fresh.context["form"].non_field_errors()
-    assert f"Attach at most {limit} photos per dispatch." in errors
+    assert f"Attach at most {limit} photos per handover." in errors
     retry = client.post(url, photo_fields(picture((0, 0, 0))), follow=True)
     assert b"This handover photo was already recorded." in retry.content
     assert DispatchPhoto.objects.filter(dispatch=event).count() == limit
@@ -178,3 +184,62 @@ def test_histories_use_one_metadata_only_query_and_downloads_recheck_scope(clien
     assert client.get(staff).status_code == 403
     client.logout()
     assert client.get(portal).status_code == client.get(staff).status_code == 302
+
+
+def test_direct_and_carrier_photos_keep_their_own_handover_and_download_scope(client, lab):
+    submission = draft(lab)
+    sample = add_sample(lab, submission)
+    carrier_sample = add_sample(lab, submission, client_sample_id="OF001-0002")
+    submission = accept(lab, submission)
+    sampler = lab["a"]["user"]
+    device = _register_browser(client, sampler)
+    sender = handover(submission, sampler, device, sample_id=sample.pk)
+    snapshot = submission.snapshots.get()
+    carrier_row = next(row for row in snapshot.data["samples"] if row["id"] == carrier_sample.pk)
+    carrier = dispatch(
+        submission, sampler, device, bottle_codes=carrier_row["containers"][0]["bottle_codes"]
+    )
+    other_submission = accepted(lab)
+    receive_direct(lab, submission, sender)
+
+    content = picture()
+    for event in (sender, carrier):
+        assert client.post(entry_url(submission, event), photo_fields(content)).status_code == 302
+    direct_photo = DispatchPhoto.objects.get(dispatch=sender)
+    carrier_photo = DispatchPhoto.objects.get(dispatch=carrier)
+    assert direct_photo.sha256 == carrier_photo.sha256
+    assert (
+        client.post(entry_url(other_submission, sender), photo_fields(content)).status_code == 404
+    )
+    field_devices.revoke_device(actor=lab["admin"], pk=device.pk, reason="Retired")
+
+    colleague = make_user("direct-photo-reader", client=submission.client)
+    for namespace, reader in (("client_commercial", colleague), ("commercial", lab["custodian"])):
+        client.force_login(reader)
+        url = download_url(namespace, submission, sender, direct_photo)
+        assert client.get(url).content == content
+        head = client.head(url)
+        assert head.status_code == 200 and head.content == b""
+        assert head["Content-Length"] == str(direct_photo.size)
+        assert (
+            client.get(download_url(namespace, submission, sender, carrier_photo)).status_code
+            == 404
+        )
+        assert (
+            client.get(download_url(namespace, submission, carrier, direct_photo)).status_code
+            == 404
+        )
+        assert (
+            client.get(download_url(namespace, other_submission, sender, direct_photo)).status_code
+            == 404
+        )
+
+    client.force_login(lab["b"]["user"])
+    assert (
+        client.get(download_url("client_commercial", submission, sender, direct_photo)).status_code
+        == 404
+    )
+    client.force_login(lab["analyst"])
+    assert (
+        client.get(download_url("commercial", submission, sender, direct_photo)).status_code == 403
+    )

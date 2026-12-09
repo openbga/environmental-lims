@@ -538,12 +538,12 @@ def submission_detail(request, pk):
             if event.action == field_dispatch.DISPATCH_ACTION
             and event.after["snapshot"] == snap.number
         ]
-        load_dispatch_photo_metadata(dispatches)
         direct_handovers = [
             event
             for event in direct_handover.handover_history(submission, events=events)
             if event.after["snapshot_id"] == str(snap.pk)
         ]
+        load_dispatch_photo_metadata([*dispatches, *direct_handovers])
     return render(
         request,
         "commercial/submission_detail.html",
@@ -692,6 +692,8 @@ def submission_receive(request, pk, sample_pk):
             else:
                 messages.success(request, f"Received {sample.lab_id}.")
                 return redirect("commercial:submission-detail", pk=pk)
+    if direct:
+        load_dispatch_photo_metadata([direct])
     response = render(
         request,
         "commercial/receive_sample.html",

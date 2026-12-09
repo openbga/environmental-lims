@@ -171,6 +171,9 @@ records; it does not certify compliance or accreditation.
   staff can confirm or edit that carrier in Relinquished by.
   For a walk-in delivery, a registered sampler can choose **Hand over to laboratory** on the
   accepted shipment and record the condition and seals of all the planned bottles for one sample.
+  On the same registered browser the sampler can then attach photos of a label, seal or cooler.
+  Intake staff can download the original photos while inspecting that sample, and both parties
+  can retrieve them from the submission after receipt.
   At receipt, the custodian can confirm the direct handover after matching each bottle to its
   laboratory container. The submission shows who handed over the bottles, who confirmed receipt
   and what each person observed. Staff can also record a discrepancy and receive the sample

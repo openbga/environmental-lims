@@ -81,7 +81,7 @@ class DispatchPhotoManager(models.Manager):
 
 
 class DispatchPhoto(models.Model):
-    """Original photographic evidence added to a sampler's recorded carrier dispatch."""
+    """Original photographic evidence added to a sampler's recorded custody handover."""
 
     class Kind(models.TextChoices):
         LABEL = "label", "Bottle label"

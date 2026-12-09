@@ -8,10 +8,10 @@ shell or secret manager, never in Git, tickets or logs.
 ## What is protected
 
 All state is in PostgreSQL: results and revisions, custody and audit events, issued report PDFs
-and snapshots, stored custody sheet PDFs, carrier handover photos, subcontract source PDFs, EDD exports and confirmed
+and snapshots, stored custody sheet PDFs, handover photos, subcontract source PDFs, EDD exports and confirmed
 result import uploads. Allow up to 1 MiB of source data per confirmed file import when sizing
 the database and its backups, including separate imports of worksheets from one file. Each
-carrier dispatch can also hold up to six original photos of up to 10 MiB each.
+carrier dispatch or direct handover to intake can hold up to six original photos of up to 10 MiB each.
 There is no file storage to back up separately. The container filesystem is disposable.
 
 Treat every dump as sensitive. It holds lab records and account data, including each user's
