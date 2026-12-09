@@ -82,7 +82,7 @@ def stored_handover(page, *, legacy=False):
     )
 
 
-def print_pdf(page, button, path, *, format):
+def print_pdf(page, button, path, *, format, photo_status="None saved"):
     sheet = page.locator("[data-field-print-sheet]")
     expect(sheet).to_be_hidden()
     page.evaluate("delete document.body.dataset.printInvoked")
@@ -91,6 +91,7 @@ def print_pdf(page, button, path, *, format):
     page.emulate_media(media="print")
     expect(sheet.get_by_role("heading", name=PAPER_TITLE, exact=True)).to_be_visible()
     expect(sheet.locator("img, canvas, input, textarea, [contenteditable]")).to_have_count(0)
+    expect(sheet.locator("[data-handover-photo]")).to_have_text(photo_status)
     assert (
         sheet.get_by_text(DETAILS["Observed seal numbers"], exact=True).inner_text()
         == (DETAILS["Observed seal numbers"])
@@ -102,7 +103,10 @@ def print_pdf(page, button, path, *, format):
     expect(sheet).to_be_hidden()
     expect(button).to_be_focused()
     assert pdf_pages(path) == 1
-    return pdf_text(path).replace("−", "-")
+    printed = pdf_text(path).replace("−", "-")
+    # Poppler can join adjacent words based on the installed font metrics.
+    assert "".join(photo_status.split()) in "".join(printed.split())
+    return printed
 
 
 def assert_paper(printed, shipment, snapshot, selected, remaining, captured_at):
@@ -173,11 +177,17 @@ def test_connected_capture_prints_saved_photo_description_and_survives_print_fai
     unsaved_tracking = "Synthetic tracking shown only in the open form"
     tracking.evaluate("(control, value) => control.value = value", unsaved_tracking)
     page.clock.set_fixed_time(captured_at + timedelta(hours=1))
-    printed = print_pdf(page, print_button, tmp_path / "capture.pdf", format="Letter")
+    printed = print_pdf(
+        page,
+        print_button,
+        tmp_path / "capture.pdf",
+        format="Letter",
+        photo_status="Custody seal · Saved on this device",
+    )
     assert_paper(printed, shipment, snapshot, selected, remaining, captured_at)
-    assert "Custody seal" in printed
-    assert DEVICE in re.sub(r"\s+", " ", printed)
-    assert unsaved_tracking not in re.sub(r"\s+", " ", printed)
+    compact = "".join(printed.split())
+    assert "".join(DEVICE.split()) in compact
+    assert "".join(unsaved_tracking.split()) not in compact
     assert photo["name"] not in printed
     expect(tracking).to_have_value(unsaved_tracking)
 
@@ -223,7 +233,6 @@ def test_reopened_offline_capture_and_legacy_recovery_print_before_delivery(
     original = stored_handover(launch)
     printed = print_pdf(launch, print_button, tmp_path / "offline.pdf", format="A4")
     assert_paper(printed, shipment, snapshot, [code], remaining, captured_at)
-    assert "Custody seal" not in printed
     assert stored_handover(launch) == original
     assert posts == []
 
@@ -235,8 +244,9 @@ def test_reopened_offline_capture_and_legacy_recovery_print_before_delivery(
     expect(recovery_print).to_be_enabled()
     printed = print_pdf(device, recovery_print, tmp_path / "recovered.pdf", format="Letter")
     assert_paper(printed, shipment, snapshot, [code], remaining, captured_at)
-    assert re.sub(r"\s+", " ", printed).count("Unavailable in this copy") == 2
-    assert DEVICE not in re.sub(r"\s+", " ", printed)
+    compact = "".join(printed.split())
+    assert compact.count("Unavailableinthiscopy") == 2
+    assert "".join(DEVICE.split()) not in compact
     assert stored_handover(device) == legacy
     assert posts == []
     assert not field_dispatch.dispatch_events(shipment).exists()
