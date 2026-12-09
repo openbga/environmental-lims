@@ -1,13 +1,12 @@
 """Print the original carrier handover while it is still saved on the browser."""
 
 import re
-from datetime import timedelta
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
 from conftest import Lab
 from django.urls import reverse
-from django.utils import timezone
 from helpers import field, pdf_pages, pdf_text, pick
 from playwright.sync_api import Page, expect
 from test_dispatch_photos import photo_file
@@ -109,25 +108,25 @@ def print_pdf(page, button, path, *, format, photo_status="None saved"):
     return printed
 
 
-def assert_paper(printed, shipment, snapshot, selected, remaining, captured_at):
+def assert_paper(printed, shipment, snapshot, selected, remaining, handed_over_at):
     compact = re.sub(r"\s+", "", printed)
-    local = captured_at.astimezone(ZoneInfo("America/New_York"))
-    offset = local.strftime("%z")
+    offset = (
+        datetime.fromisoformat(handed_over_at)
+        .astimezone(ZoneInfo("America/New_York"))
+        .strftime("%z")
+    )
     for value in (
         PAPER_TITLE,
         LOCAL_COPY,
         shipment.number,
         shipment.coc_reference,
         f"Accepted version {snapshot.number}",
+        handed_over_at,
         f"UTC{offset[:3]}:{offset[3:]}",
         *selected,
         *DETAILS.values(),
     ):
         assert re.sub(r"\s+", "", value) in compact
-    assert any(
-        stamp.strftime("%Y-%m-%d %H:%M:%S").replace(" ", "") in compact.replace("T", "")
-        for stamp in (captured_at, local)
-    )
     seal_lines = DETAILS["Observed seal numbers"].splitlines()
     assert "\n".join(seal_lines) in printed
     for value in (remaining, SAVE, PRINT, SEND, ACTION, "Discard saved handover", "Sign out"):
@@ -142,7 +141,6 @@ def test_connected_capture_prints_saved_photo_description_and_survives_print_fai
     first, second = snapshot.data["samples"][:2]
     selected = [sample["containers"][0]["bottle_codes"][0] for sample in (first, second)]
     remaining = first["containers"][1]["bottle_codes"][0]
-    captured_at = timezone.now().replace(microsecond=123000)
     photo = photo_file("synthetic-paper-seal.png", "PNG", "darkgreen")
     page.add_init_script(PRINT_HOOK)
     _register_browser(page, demo.password, DEVICE)
@@ -157,7 +155,6 @@ def test_connected_capture_prints_saved_photo_description_and_survives_print_fai
     fill_handover(dialog, selected)
     pick(field(dialog, "Photo type"), "seal")
     field(dialog, "Photo file").set_input_files(photo)
-    page.clock.set_fixed_time(captured_at)
     posts = []
 
     def observe_post(request):
@@ -176,7 +173,8 @@ def test_connected_capture_prints_saved_photo_description_and_survives_print_fai
     tracking = field(dialog, "Tracking number")
     unsaved_tracking = "Synthetic tracking shown only in the open form"
     tracking.evaluate("(control, value) => control.value = value", unsaved_tracking)
-    page.clock.set_fixed_time(captured_at + timedelta(hours=1))
+    handed_over_at = original["observations"]["handed_over_at"]
+    page.clock.set_fixed_time(datetime.fromisoformat(handed_over_at) + timedelta(hours=1))
     printed = print_pdf(
         page,
         print_button,
@@ -184,7 +182,7 @@ def test_connected_capture_prints_saved_photo_description_and_survives_print_fai
         format="Letter",
         photo_status="Custody seal · Saved on this device",
     )
-    assert_paper(printed, shipment, snapshot, selected, remaining, captured_at)
+    assert_paper(printed, shipment, snapshot, selected, remaining, handed_over_at)
     compact = "".join(printed.split())
     assert "".join(DEVICE.split()) in compact
     assert "".join(unsaved_tracking.split()) not in compact
@@ -219,8 +217,6 @@ def test_reopened_offline_capture_and_legacy_recovery_print_before_delivery(
     print_button = form.get_by_role("button", name=PRINT, exact=True)
     expect(print_button).to_be_hidden()
     fill_handover(form, [code])
-    captured_at = timezone.now().replace(microsecond=321000)
-    launch.clock.set_fixed_time(captured_at)
     posts = []
 
     def observe_post(request):
@@ -231,8 +227,9 @@ def test_reopened_offline_capture_and_legacy_recovery_print_before_delivery(
     form.get_by_role("button", name=SAVE, exact=True).click()
     expect(print_button).to_be_enabled()
     original = stored_handover(launch)
+    handed_over_at = original["observations"]["handed_over_at"]
     printed = print_pdf(launch, print_button, tmp_path / "offline.pdf", format="A4")
-    assert_paper(printed, shipment, snapshot, [code], remaining, captured_at)
+    assert_paper(printed, shipment, snapshot, [code], remaining, handed_over_at)
     assert stored_handover(launch) == original
     assert posts == []
 
@@ -243,7 +240,7 @@ def test_reopened_offline_capture_and_legacy_recovery_print_before_delivery(
     recovery_print = panel.get_by_role("button", name=PRINT, exact=True)
     expect(recovery_print).to_be_enabled()
     printed = print_pdf(device, recovery_print, tmp_path / "recovered.pdf", format="Letter")
-    assert_paper(printed, shipment, snapshot, [code], remaining, captured_at)
+    assert_paper(printed, shipment, snapshot, [code], remaining, handed_over_at)
     compact = "".join(printed.split())
     assert compact.count("Unavailableinthiscopy") == 2
     assert "".join(DEVICE.split()) not in compact
