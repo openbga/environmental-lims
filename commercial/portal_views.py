@@ -9,7 +9,7 @@ from django.views.decorators.http import require_POST
 
 from receipt.labels import MAX_LABELS
 
-from . import field_dispatch, quotes, submissions
+from . import direct_handover, field_dispatch, quotes, submissions
 from .forms import (
     AcceptForm,
     DeclineForm,
@@ -290,6 +290,10 @@ def submission_detail(request, pk):
     )
     dispatches = list(field_dispatch.dispatch_events(submission)) if accepted else []
     load_dispatch_photo_metadata(dispatches)
+    handover_open = accepted is not None and submission.status == Submission.Status.ACCEPTED
+    handover_samples = (
+        direct_handover.available_samples(submission, accepted) if handover_open else {}
+    )
     return render(
         request,
         "commercial/portal/submission_detail.html",
@@ -307,6 +311,9 @@ def submission_detail(request, pk):
             "can_dispatch": can_dispatch,
             "dispatches": dispatches,
             "dispatch_sampler_id": request.user.pk,
+            "handover_open": handover_open,
+            "handover_samples": handover_samples,
+            "direct_handovers": direct_handover.handover_history(submission) if accepted else [],
             "declared_seal_numbers": declared_seal_numbers,
             "submit_form": SubmissionActionForm(initial={"expected_revision": submission.revision}),
         },

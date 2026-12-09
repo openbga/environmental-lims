@@ -1,0 +1,29 @@
+{% extends "layouts/portal.html" %}
+{% load l10n ui %}
+{% block breadcrumbs %}{% url 'client_commercial:submission-list' as list_url %}{% url 'client_commercial:submission-detail' shipment.pk as record_url %}{% breadcrumbs section="Submissions" section_url=list_url record=shipment.number record_url=record_url current=page_title %}{% endblock %}
+{% block page_meta %}{% if sample %}{% page_meta %}
+  <li>Shipment <span class="vr-id">{{ shipment.number }}</span></li>
+  <li>COC <span class="vr-id">{{ snapshot.data.coc_reference }}</span></li>
+  <li>Accepted version {{ snapshot.number|unlocalize }}</li>
+  <li>Client sample ID <span class="vr-id text-break">{{ sample.client_sample_id }}</span></li>
+{% endpage_meta %}{% endif %}{% endblock %}
+{% block content %}
+  {% url 'client_commercial:submission-detail' shipment.pk as cancel_url %}
+  {% if registration_required %}
+    {% url 'field:device' as device_url %}
+    {% empty_state kind="error" title="Active field device required" body="Open Field device to check this browser’s registration, or return to the submission from an actively registered browser." action_url=device_url action_label="Field device" %}
+    <p><a href="{{ cancel_url }}">Back to submission</a></p>
+  {% elif form %}
+    <p>Match all bottle labels below. Select Record handover as you transfer these bottles to laboratory staff. Staff can confirm the handover when they record physical receipt.</p>
+    {% panel title="Handover details" class="mb-3" %}
+      <dl class="vr-facts">
+        {% fact label="Sampler" value=sampler_name %}
+        {% fact label="Field device" value=device.name %}
+        {% fact label="Bottles to hand over" wide=True %}{% include "commercial/_dispatch_codes.html" with codes=sample.bottle_codes only %}{% endfact %}
+      </dl>
+    {% endpanel %}
+    {% form_page form=form cancel_url=cancel_url submit_label="Record handover" %}{% endform_page %}
+  {% else %}
+    {% empty_state title="This sample is unavailable for direct handover" body="Return to the submission to check the current status and any recorded handover." action_url=cancel_url action_label="Back to submission" %}
+  {% endif %}
+{% endblock %}

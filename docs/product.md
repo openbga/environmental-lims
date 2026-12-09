@@ -777,8 +777,23 @@ account and registration. On first delivery the laboratory checks every bottle a
 was received or dispatched in the meantime, the sampler keeps the observations for
 reconciliation. Sending the same saved handover again after a lost reply confirms the
 original event and its timestamps. Client and intake staff can see when the sampler
-saved the handover and when the laboratory recorded it. Handovers signed by a receiving
-person remain planned.
+saved the handover and when the laboratory recorded it.
+
+As of 2026-12-09, a registered client sampler can record a direct handover to laboratory
+intake while connected. The action covers all planned bottles of one collected sample on
+the accepted shipment, within the existing limit of 20 physical containers per sample
+receipt. The sampler checks the codes and records their condition and any observed seals
+when the bottles change hands. The laboratory keeps the account, registration, accepted
+version and time with that observation. A sample already received, handed over directly
+or partly dispatched by carrier is ineligible.
+
+During physical receipt a different signed-in custodian can confirm that they received
+those bottles directly from the recorded sampler. They match each planned code to a
+physical container and enter its condition. The linked records show both people,
+their observations, the receipt time and assigned laboratory labels. If the bottles or
+delivering party differ, intake can record the actual receipt and discrepancy without
+confirming the direct handover. Offline person-to-person handovers and transfers between
+field samplers remain planned.
 
 As of 2026-12-09, the sampler can choose Prepare dispatch for offline use while
 connected. A ready dispatch can be reopened after tab closure from Field work on

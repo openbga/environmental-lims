@@ -58,6 +58,7 @@ Clients can edit draft and returned submissions.
 {% if accepted %}
   {% if can_dispatch %}{% url 'field:carrier-dispatch' submission.pk accepted.number as dispatch_url %}{% endif %}
   {% include "commercial/_carrier_dispatches.html" with events=dispatches dispatch_url=dispatch_url show_availability=submission.status submission_id=submission.pk dispatch_sampler_id=dispatch_sampler_id download_view="client_commercial:dispatch-photo-download" only %}
+  {% include "commercial/_direct_handovers.html" with events=direct_handovers shipment_status=submission.status handover_samples=handover_samples show_availability=handover_open submission_id=submission.pk snapshot_number=accepted.number only %}
 {% endif %}
 {% panel title="Samples" heading_id="samples-heading" count=samples|length table=True flush=True class="mb-3" %}
   {% fill actions %}

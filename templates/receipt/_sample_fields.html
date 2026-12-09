@@ -4,11 +4,11 @@ continuation form (order_sample_form.html). Each placed field is guarded, so eit
 it; any visible field not listed in `placed` renders at the end of "Receipt inspection", so a new
 form field is never silently dropped. Parameters: form, declared_seal_numbers (for an expected
 sample only, from the accepted submission version), receipt_handover (carrier dispatches for
-that sample's declared bottles) and collection_time_confirmation (for a
+that sample's declared bottles), direct_handover (sampler's transfer to intake) and collection_time_confirmation (for a
 field sample whose clock check requires confirmation).
 {% endcomment %}
 {% load ui %}
-{% with placed="|project|coc_reference|relinquished_by|client_sample_id|sample_type|matrix|source_type|collection_type|collection_started_at|collected_at|collection_location|collector_name|remarks|declaration_change_reason|collection_time_confirmed|received_at|cooler_temperature|temperature_instrument|coolant|seal_condition|preservation_check|container_description|container_condition|current_location|tests|discrepancy|disposition|disposition_note|" %}
+{% with placed="|project|coc_reference|relinquished_by|direct_handover_id|client_sample_id|sample_type|matrix|source_type|collection_type|collection_started_at|collected_at|collection_location|collector_name|remarks|declaration_change_reason|collection_time_confirmed|received_at|cooler_temperature|temperature_instrument|coolant|seal_condition|preservation_check|container_description|container_condition|current_location|tests|discrepancy|disposition|disposition_note|" %}
 <fieldset class="vr-form-section">
   <legend>Sample and collection</legend>
   {% if form.collection_time_confirmed %}
@@ -38,6 +38,22 @@ field sample whose clock check requires confirmation).
   {% if receipt_handover %}
     {% include "commercial/_receipt_handover.html" with handover=receipt_handover submission_id=submission.pk only %}
   {% endif %}
+  {% if direct_handover %}
+  <section aria-labelledby="receipt-direct-handover">
+    <h2 class="h5" id="receipt-direct-handover">Direct handover from the sampler</h2>
+    {% if independently_received %}
+      {% notice tone="warning" %}A sample with this client sample ID was already received directly on this order. Check that receipt before recording another. Direct handover confirmation is closed.{% endnotice %}
+    {% endif %}
+    <dl class="vr-facts">
+      {% fact label="Handed over by" value=direct_handover.after.sampler_name %}
+      {% fact label="Handed over" %}<time datetime="{{ direct_handover.occurred_at|date:'c' }}">{{ direct_handover.occurred_at|date:"Y-m-d H:i:s T" }}</time>{% endfact %}
+      {% fact label="Bottles handed over" %}{% include "commercial/_dispatch_codes.html" with codes=direct_handover.after.bottle_codes only %}{% endfact %}
+      {% fact label="Bottle condition at handover" value=direct_handover.after.condition %}
+      {% fact label="Observed seal numbers" value=direct_handover.after.seal_numbers empty="Not recorded" class="vr-preserve-space" %}
+    </dl>
+  </section>
+  {% endif %}
+  {% if form.direct_handover_id %}{{ form.direct_handover_id.as_field_group }}{% endif %}
   <div class="row g-3">
     {% if form.received_at %}<div class="col-md-6">{{ form.received_at.as_field_group }}</div>{% endif %}
     {% if form.relinquished_by %}<div class="col-md-6">{{ form.relinquished_by.as_field_group }}</div>{% endif %}

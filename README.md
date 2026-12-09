@@ -169,6 +169,12 @@ records; it does not certify compliance or accreditation.
   dispatch that included this sample. The form shows its matching bottle codes, carrier and
   tracking number. If one carrier handled every declared bottle,
   staff can confirm or edit that carrier in Relinquished by.
+  For a walk-in delivery, a registered sampler can choose **Hand over to laboratory** on the
+  accepted shipment and record the condition and seals of all the planned bottles for one sample.
+  At receipt, the custodian can confirm the direct handover after matching each bottle to its
+  laboratory container. The submission shows who handed over the bottles, who confirmed receipt
+  and what each person observed. Staff can also record a discrepancy and receive the sample
+  without confirming the handover.
   In the submission history, intake staff can compare the time a field browser sent a collection
   with the time the server received it. The comparison includes network transit. The declared
   collection time stays separate.

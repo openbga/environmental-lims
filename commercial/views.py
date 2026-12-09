@@ -15,7 +15,7 @@ from django.views.decorators.http import require_POST
 from accounts.roles import has_role
 from core.security_headers import BOTTLE_CAMERA_POLICY
 
-from . import field_collection_clock, field_dispatch, pricing, quotes, submissions
+from . import direct_handover, field_collection_clock, field_dispatch, pricing, quotes, submissions
 from .field_devices import COLLECTION_DELIVERY_CONFLICT
 from .forms import (
     ExpectedContainerFormSet,
@@ -530,6 +530,7 @@ def submission_detail(request, pk):
             )
             event.planned_bottle_links = event.after.get("planned_bottle_links")
     dispatches = []
+    direct_handovers = []
     if snap.outcome == SubmissionSnapshot.Outcome.ACCEPTED:
         dispatches = [
             event
@@ -538,6 +539,11 @@ def submission_detail(request, pk):
             and event.after["snapshot"] == snap.number
         ]
         load_dispatch_photo_metadata(dispatches)
+        direct_handovers = [
+            event
+            for event in direct_handover.handover_history(submission, events=events)
+            if event.after["snapshot_id"] == str(snap.pk)
+        ]
     return render(
         request,
         "commercial/submission_detail.html",
@@ -552,6 +558,7 @@ def submission_detail(request, pk):
             "expected": expected,
             "camera_samples": camera_samples,
             "dispatches": dispatches,
+            "direct_handovers": direct_handovers,
             "history": events,
             "reason_form": ReasonForm(initial={"expected_revision": submission.revision}),
             "none_received": not any(e.sample_id for e in expected),
@@ -645,7 +652,11 @@ def submission_receive(request, pk, sample_pk):
         actor=request.user, submission=submission, expected=expected
     )
     handover = field_dispatch.receipt_handover(submission, declaration)
-    if handover and handover["carrier"]:
+    direct = direct_handover.for_sample(submission, declaration["snapshot_id"], expected.pk)
+    independently_received = direct and direct_handover.has_independent_receipt(submission, direct)
+    if direct and not independently_received:
+        initial["relinquished_by"] = direct.after["sampler_name"]
+    elif handover and handover["carrier"]:
         initial["relinquished_by"] = handover["carrier"]
     confirmation = declaration["collection_time_confirmation"]
     post = request.POST if request.method == "POST" else None
@@ -653,6 +664,7 @@ def submission_receive(request, pk, sample_pk):
         post,
         initial={**initial, "expected_revision": order.revision},
         clock_confirmation_required=confirmation is not None,
+        direct_handover=None if independently_received else direct,
     )
     codes = declaration["planned_bottle_codes"]
     containers = ExpectedContainerFormSet(
@@ -691,6 +703,8 @@ def submission_receive(request, pk, sample_pk):
             "submission": submission,
             "expected": expected,
             "receipt_handover": handover,
+            "direct_handover": direct,
+            "independently_received": independently_received,
             "declared_seal_numbers": declaration["declared_seal_numbers"],
             "bottle_plan": declaration if codes else None,
             "collection_time_confirmation": _receipt_clock_confirmation(confirmation),

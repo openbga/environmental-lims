@@ -10,6 +10,10 @@ The same list is shown in the application under What's new.
 
 ### High impact
 
+- **Added:** Confirm a sampler’s direct handover at laboratory intake (2026-12-09, Client submissions)
+
+  A registered sampler delivering a sample in person can record its bottle codes, condition and seals on the accepted shipment. At receipt, the custodian can match those bottles to laboratory labels and confirm the handover under their own sign-in. The client and intake staff can see what each person observed.
+
 - **Added:** Attach photos to a recorded carrier handover (2026-12-08, Submissions)
 
   Samplers can attach photos of bottle labels, seals and coolers to a recorded dispatch while connected on the field browser that recorded it. Clients and intake staff can download each original photo from the shipment.

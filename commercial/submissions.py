@@ -831,10 +831,16 @@ def receive_expected_sample(
     containers,
     declaration_change_reason="",
     collection_time_confirmed=False,
+    direct_handover_id=None,
     **data,
 ):
     """Receive the custodian's entries and attribute changes to the accepted declaration."""
+    from . import direct_handover, field_devices
+
     require_role(actor, *INTAKE_ROLES)
+    if direct_handover_id is not None:
+        actor = field_devices._lock_actor(actor)
+        require_role(actor, *INTAKE_ROLES)
     submission = Submission.objects.select_for_update(of=("self",)).get(
         samples__pk=submission_sample_id
     )
@@ -863,6 +869,18 @@ def receive_expected_sample(
         validate_planned_bottle_code(row.get("planned_bottle_code"), allowed_codes, seen_codes)
         for row in containers
     ]
+    handover = None
+    if direct_handover_id is not None:
+        handover = direct_handover.validate_confirmation(
+            submission=submission,
+            snapshot=accepted,
+            sample_id=expected.pk,
+            handover_id=direct_handover_id,
+            actor=actor,
+            relinquished_by=data["relinquished_by"],
+            received_at=data["received_at"],
+            codes=seen_codes,
+        )
     sample = receipt.receive_order_sample(
         actor=actor,
         order_id=submission.order_id,
@@ -878,20 +896,30 @@ def receive_expected_sample(
         raise ValidationError(
             {"declaration_change_reason": f"Explain the changes to the declared fields ({fields})."}
         )
-    planned_bottle_links = []
+    containers_by_code = {}
     if seen_codes:
         # Receipt saves one Container per physical row in input order.
-        labels = sample.containers.order_by("pk").values_list("label", flat=True)
-        planned_bottle_links = [
-            {"planned_code": code, "lab_label": label}
-            for code, label in zip(codes, labels, strict=True)
+        containers_by_code = {
+            code: container
+            for code, container in zip(codes, sample.containers.order_by("pk"), strict=True)
             if code
-        ]
+        }
+    planned_bottle_links = [
+        {"planned_code": code, "lab_label": container.label}
+        for code, container in containers_by_code.items()
+    ]
     expected.sample = sample
     expected.save(update_fields=["sample"])
+    handover_confirmation = (
+        direct_handover.receipt_confirmation(
+            submission, handover, sample, actor, containers_by_code
+        )
+        if handover is not None
+        else None
+    )
     record_event(
         actor=actor,
-        action="submission.sample_received",
+        action=direct_handover.RECEIPT_ACTION,
         obj=submission,
         after={
             "submission_sample": expected.pk,
@@ -901,6 +929,7 @@ def receive_expected_sample(
             "declaration_changes": changes,
             "planned_bottle_links": planned_bottle_links,
             **({"collection_time_confirmation": confirmation} if confirmation is not None else {}),
+            **({"direct_handover": handover_confirmation} if handover_confirmation else {}),
         },
         reason=reason,
     )
