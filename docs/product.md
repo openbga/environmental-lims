@@ -789,6 +789,17 @@ can only keep the form in the open tab, it tells the sampler to keep that tab op
 Bottles can be received or dispatched elsewhere after preparation. The laboratory
 checks their eligibility when the sampler sends the saved handover.
 
+As of 2026-12-09, samplers can print a local copy of a carrier handover after saving
+it on the device. The open dispatch form can print without signal during its offline
+period. Back online, the sampler can print a saved entry from Field device using the
+same account and registration. The copy identifies the shipment and accepted version,
+the bottles handed over, device time and UTC offset, carrier, tracking, condition,
+observed seals and any saved photo type. New captures keep the sampler and registered
+device names for the local copy. Earlier saves mark missing names as unavailable.
+The sheet identifies delivery as unconfirmed. A connected print checks access to the
+shipment version and whether the laboratory already has that delivery identifier.
+Printing leaves the saved entry available for delivery or reconciliation.
+
 On Record carrier dispatch, a sampler can add bottles one at a time by scanning their
 planned labels with the device camera, including when the open form loses its connection.
 The form checks the code against the eligible bottles it loaded for the accepted version.

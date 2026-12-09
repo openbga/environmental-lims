@@ -76,6 +76,10 @@ The same list is shown in the application under What's new.
 
   When receiving an expected sample, intake staff can compare the bottles and seals in front of them with the condition, seal numbers and original photos recorded at carrier handover. Each dispatch lists the bottle codes that belong to the sample. Downloading a photo keeps the receipt form open with its entries intact.
 
+- **Added:** Print a saved carrier handover (2026-12-09, Submissions)
+
+  After saving a carrier handover, samplers can print a local copy from the dispatch form without signal or from Field device after reconnecting. The copy lists the bottles, device handover time, carrier, tracking number, condition and observed seals, and identifies laboratory delivery as unconfirmed.
+
 - **Added:** Reopen a prepared carrier dispatch without signal (2026-12-09, Submissions)
 
   On an accepted shipment, choose Prepare dispatch for offline use before leaving coverage. Once the dispatch is ready, you can close the tab and reopen the form from Field work on the same registered browser. Save the handover when the bottles change hands and send it from Field device after reconnecting.

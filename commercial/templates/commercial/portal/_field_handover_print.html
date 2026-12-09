@@ -1,0 +1,9 @@
+<template data-handover-print-template data-dispatch-url="{% url 'field:carrier-dispatch' 0 0 %}">
+  <article class="d-none d-print-block" data-field-print-sheet>
+    <h1 class="vr-page-title">Saved carrier handover</h1>
+    <p>Local copy. Delivery to the laboratory is unconfirmed.</p>
+    {% include "commercial/portal/_field_handover_facts.html" with print_copy=True only %}
+    <h2 class="h5">Bottles handed over</h2>
+    <p data-handover-bottles></p>
+  </article>
+</template>

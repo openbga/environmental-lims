@@ -134,6 +134,55 @@ def test_scoped_dispatch_preparation_requires_owned_version_and_active_registrat
     assert revoked.status_code == 403 and revoked[STATE_HEADER] == "registration-revoked"
 
 
+def test_saved_handover_print_check_tracks_only_the_original_delivery(client, lab, settings):
+    shipment = accepted(lab)
+    snapshot = shipment.snapshots.get()
+    device = _register_browser(client, lab["a"]["user"])
+    scope = {SCOPE_HEADER: collection_scope(device)}
+    code = snapshot.data["samples"][0]["containers"][0]["bottle_codes"][0]
+    handover = saved_handover([code])
+    path = reverse(
+        "field:carrier-dispatch",
+        args=[shipment.pk, snapshot.number],
+        query={"delivery_id": handover["delivery_id"]},
+    )
+
+    assert client.head(path, headers=scope)[STATE_HEADER] == "unconfirmed"
+    assert not field_dispatch.dispatch_events(shipment).exists()
+    assert post_delivery(client, shipment, device, handover).status_code == 200
+    # Keep the answer meaningful after receipt or expiration of the capture period.
+    receive(lab, shipment, shipment.samples.get().pk)
+    settings.FIELD_OFFLINE_CAPTURE_DAYS = 0
+    checked = client.head(path, headers=scope)
+    assert checked.status_code == 204 and checked[STATE_HEADER] == "recorded"
+    assert not checked.content and "no-store" in checked["Cache-Control"]
+    pending = reverse(
+        "field:carrier-dispatch",
+        args=[shipment.pk, snapshot.number],
+        query={"delivery_id": uuid4()},
+    )
+    assert client.head(pending, headers=scope)[STATE_HEADER] == "unconfirmed"
+    assert field_dispatch.dispatch_events(shipment).count() == 1
+    assert (
+        client.head(path.replace(handover["delivery_id"], "invalid"), headers=scope).status_code
+        == 400
+    )
+
+    other_browser = Client()
+    other_device = _register_browser(other_browser, lab["a"]["user"])
+    assert other_browser.head(path, headers=scope)[STATE_HEADER] == "scope-mismatch"
+    own_scope = {SCOPE_HEADER: collection_scope(other_device)}
+    assert other_browser.head(path, headers=own_scope)[STATE_HEADER] == "unconfirmed"
+    other_client = _register_browser(other_browser, lab["b"]["user"])
+    assert (
+        other_browser.head(path, headers={SCOPE_HEADER: collection_scope(other_client)}).status_code
+        == 404
+    )
+    assert Client().head(path, headers=scope).status_code == 401
+    field_devices.revoke_device(actor=lab["admin"], pk=device.pk, reason="Test retirement")
+    assert client.head(path, headers=scope)[STATE_HEADER] == "registration-revoked"
+
+
 def test_scoped_dispatch_recheck_retires_expired_or_unavailable_work(client, lab, settings):
     settings.FIELD_OFFLINE_CAPTURE_DAYS = 7
     shipment = accepted(lab)
