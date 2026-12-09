@@ -150,7 +150,9 @@ records; it does not certify compliance or accreditation.
   Once every sample has collection details, a registered sampler can reconnect, review the
   whole draft and submit it to the laboratory. The submitted version records who sent it
   and which field browser they used. Once intake accepts the shipment, a registered
-  sampler can open Record carrier dispatch before leaving coverage. At handover they
+  sampler can open Record carrier dispatch and choose **Prepare dispatch for offline use**.
+  Once it shows Dispatch ready offline, they can close the tab, reopen Field work without
+  signal and choose the shipment under **Prepared carrier dispatches**. At handover they
   can scan each planned bottle label with the device camera or enter the bottles manually.
   They add the carrier, tracking number, condition and any observed seals, then record
   the transfer online or save it on the device. A sampler can save one original photo

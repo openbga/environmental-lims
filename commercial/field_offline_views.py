@@ -32,6 +32,7 @@ _SCRIPTS = (
     "vendor/quagga2-1.14.1/quagga.min.js",
     "js/bottle-camera.js",
     "js/field-offline.js",
+    "js/field-carrier-handovers.js",
     "js/field-collections.js",
 )
 _THEME = "js/theme-init.js"

@@ -15,14 +15,22 @@
 {% endpage_meta %}{% endblock %}
 {% block content %}
 {% url 'client_commercial:submission-detail' shipment.pk as cancel_url %}
+{% url 'field:carrier-dispatch' shipment.pk snapshot.number as dispatch_url %}
 {% if form.has_choices or form.is_bound %}
   <p>Record the dispatch when you hand the bottles to the common carrier. The laboratory records your signed-in name as the person relinquishing them.</p>
   <div{% if field_scope and form.has_choices %}
        data-field-handover data-collection-check-url="{{ field_collection_check_url }}" data-delivery-max-bytes="{{ field_dispatch_max_bytes|unlocalize }}"
        data-scope="{{ field_scope }}" data-submission-id="{{ shipment.pk|unlocalize }}" data-snapshot-number="{{ snapshot.number|unlocalize }}"
+       data-dispatch-url="{{ dispatch_url }}" data-bound="{{ form.is_bound|yesno:"true,false" }}"
        data-shipment-number="{{ shipment.number }}" data-coc-reference="{{ snapshot.data.coc_reference|default_if_none:'' }}"
        data-server-now="{{ field_server_now|unlocalize }}" data-offline-until="{{ field_offline_until|unlocalize }}" data-verified-at="{{ field_verified_at|unlocalize }}"
   {% endif %}>
+    {% if field_scope and form.has_choices %}
+      <div class="vr-bulkbar" role="group" aria-label="Prepare dispatch for offline use" data-field-handover-preparation hidden>
+        <button type="button" class="btn btn-outline-secondary" aria-describedby="dispatch-prepare-status" data-field-handover-prepare disabled>Prepare dispatch for offline use</button>
+        <p class="vr-form-note mb-0" id="dispatch-prepare-status" data-field-handover-prepare-status role="status"></p>
+      </div>
+    {% endif %}
     <p>Match the printed label to the accepted declaration{% if snapshot.data.draft_revision %} from draft revision {{ snapshot.data.draft_revision|unlocalize }}{% endif %}. If the label shows an earlier revision, check the sample, container and preservation before proceeding.</p>
     {% if form.bottle_groups %}
       <details class="mb-3" data-field-handover-bottles>

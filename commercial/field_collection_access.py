@@ -15,6 +15,7 @@ from core.security_headers import DEFAULT_PERMISSIONS_POLICY
 _FIELD_POSITION_POLICY = DEFAULT_PERMISSIONS_POLICY.replace("geolocation=()", "geolocation=(self)")
 SCOPE_HEADER = "X-Field-Collection-Scope"
 STATE_HEADER = "X-Field-Collection-State"
+OFFLINE_WINDOW_EXPIRED = "offline-window-expired"
 RECORDED_HEADER = "X-Field-Collection-Recorded"
 LOGIN_COOKIE = "field_login_window"
 GRANT_COOKIE = "field_prepared_window"
@@ -155,6 +156,8 @@ class FieldWindowMiddleware:
                 response.delete_cookie(GRANT_COOKIE, path=field_path, samesite="Lax")
                 if device is not None:
                     response.delete_cookie(LOGIN_COOKIE, path="/", samesite="Lax")
+            elif response.headers.get(STATE_HEADER) == OFFLINE_WINDOW_EXPIRED:
+                response.delete_cookie(GRANT_COOKIE, path=field_path, samesite="Lax")
             elif 200 <= response.status_code < 300:
                 access = collection_access(request, device)
                 seconds = (access["offline_until"] - access["server_now"]) // 1000

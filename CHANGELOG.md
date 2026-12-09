@@ -72,6 +72,10 @@ The same list is shown in the application under What's new.
 
 ### Medium impact
 
+- **Added:** Reopen a prepared carrier dispatch without signal (2026-12-09, Submissions)
+
+  On an accepted shipment, choose Prepare dispatch for offline use before leaving coverage. Once the dispatch is ready, you can close the tab and reopen the form from Field work on the same registered browser. Save the handover when the bottles change hands and send it from Field device after reconnecting.
+
 - **Added:** Save a photo with a carrier handover offline (2026-12-09, Field device)
 
   Samplers can save one original photo of a bottle label, custody seal or cooler with a handover on their field device. After reconnection, Send handover records the transfer and photo together. If the reply is interrupted, sending the saved entry again confirms the same dispatch and photo.

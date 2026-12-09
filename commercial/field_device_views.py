@@ -35,6 +35,7 @@ from . import (
     submissions,
 )
 from .field_collection_access import (
+    OFFLINE_WINDOW_EXPIRED,
     RECORDED_HEADER,
     SCOPE_HEADER,
     STATE_HEADER,
@@ -334,31 +335,54 @@ def review_shipment(request, submission_id):
 
 
 @never_cache
-@client_required
 @require_http_methods(["GET", "HEAD", "POST"])
 def carrier_dispatch(request, submission_id, snapshot_number):
+    scope = request.headers.get(SCOPE_HEADER)
+    if not request.user.is_authenticated:
+        if scope is not None:
+            return HttpResponse(status=401, headers={STATE_HEADER: "sign-in-required"})
+        return redirect_to_login(request.get_full_path())
+    require_client_user(request.user)
+    device = _current_device(request)
+    if scope is not None and (error := scope_error(device, scope)):
+        return HttpResponseForbidden(headers={STATE_HEADER: error})
     shipment = get_object_or_404(
         Submission.objects.filter(client_id=request.user.client_id), pk=submission_id
     )
     snapshot = get_object_or_404(
         shipment.snapshots, number=snapshot_number, outcome=SubmissionSnapshot.Outcome.ACCEPTED
     )
-    device = _current_device(request)
     registration_message = (
         "An active browser registration is required to record carrier dispatch. "
         "Return to the accepted submission from a browser with an active registration."
     )
     if device is None or device.revoked_at is not None:
         return _registration_required(request, registration_message)
+    preparing = scope is not None and request.method != "POST"
     if shipment.status != Submission.Status.ACCEPTED:
+        if preparing:
+            return HttpResponse(status=409)
         messages.error(request, "This shipment is closed for dispatch. Check its current status.")
         return redirect("client_commercial:submission-detail", pk=shipment.pk)
+    access = collection_context(request, device)
+    if preparing:
+        if access["field_offline_until"] <= access["field_server_now"]:
+            return HttpResponse(status=409, headers={STATE_HEADER: OFFLINE_WINDOW_EXPIRED})
+        if shipment.snapshots.filter(
+            outcome=SubmissionSnapshot.Outcome.ACCEPTED, number__gt=snapshot_number
+        ).exists():
+            return HttpResponse(status=409)
+        if request.method == "HEAD":
+            available = next(field_dispatch.dispatch_groups(shipment, snapshot), None)
+            return HttpResponse(status=204 if available else 409)
     form = CarrierDispatchForm(
         request.POST if request.method == "POST" else None,
         request.FILES if request.method == "POST" else None,
         shipment=shipment,
         snapshot=snapshot,
     )
+    if preparing and not form.has_choices:
+        return HttpResponse(status=409)
     if form.is_valid():
         try:
             field_dispatch.record_dispatch(
@@ -387,7 +411,7 @@ def carrier_dispatch(request, submission_id, snapshot_number):
             "device": device,
             "form": form,
             "field_dispatch_max_bytes": _MAX_DISPATCH_BODY_BYTES,
-            **collection_context(request, device),
+            **access,
         },
     )
     if form.has_choices:
