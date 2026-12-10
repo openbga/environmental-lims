@@ -99,6 +99,7 @@ NON_PAGE_ROUTES = {
     "field:service-worker",
     "field:collection-status",
     "field:deliver-carrier-dispatch",
+    "field:deliver-direct-handover",
     "health",
     "lookup",
     "preference",

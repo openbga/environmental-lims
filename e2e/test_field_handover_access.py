@@ -39,9 +39,9 @@ def _details(tracking):
     }
 
 
-def _wait_for_handover_purge(page, scope):
-    read_scope = """scope => new Promise((resolve, reject) => {
-        const opening = indexedDB.open("vr-field-carrier-handovers");
+def _wait_for_handover_purge(page, scope, *, database="vr-field-carrier-handovers"):
+    read_scope = """({database, scope}) => new Promise((resolve, reject) => {
+        const opening = indexedDB.open(database);
         opening.onerror = () => reject(opening.error);
         opening.onsuccess = () => {
             const db = opening.result;
@@ -58,8 +58,9 @@ def _wait_for_handover_purge(page, scope):
             };
         };
     })"""
+    config = json.dumps({"database": database, "scope": scope})
     wait_for_browser_value(
-        page, f"() => ({read_scope})({json.dumps(scope)})", 1, "revoked handover scope purged"
+        page, f"() => ({read_scope})({config})", 1, "revoked handover scope purged"
     )
 
 

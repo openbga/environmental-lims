@@ -87,7 +87,7 @@ _DISPATCH_DELIVERY_FIELDS = {
     "condition",
     "seal_numbers",
 }
-_DISPATCH_REGISTRATION_ERRORS = {
+_HANDOVER_REGISTRATION_ERRORS = {
     "registration-required": "An active browser registration is required to send a handover.",
     "registration-revoked": "The laboratory revoked this browser registration.",
     "scope-mismatch": "Send this handover from its original browser registration.",
@@ -446,9 +446,9 @@ def _json_object(pairs):
     return values
 
 
-def _dispatch_registration_error(state):
+def _handover_registration_error(state):
     return JsonResponse(
-        {"error": _DISPATCH_REGISTRATION_ERRORS[state]},
+        {"error": _HANDOVER_REGISTRATION_ERRORS[state]},
         status=403,
         headers={STATE_HEADER: state},
     )
@@ -467,11 +467,11 @@ def deliver_carrier_dispatch(request, submission_id, snapshot_number):
     try:
         require_client_user(request.user)
     except PermissionDenied:
-        return _dispatch_registration_error("registration-required")
+        return _handover_registration_error("registration-required")
     scope = request.headers.get(SCOPE_HEADER, "")
     device = _current_device(request)
     if error := scope_error(device, scope):
-        return _dispatch_registration_error(error)
+        return _handover_registration_error(error)
 
     try:
         uploaded = None
@@ -512,7 +512,7 @@ def deliver_carrier_dispatch(request, submission_id, snapshot_number):
             **payload,
         )
     except PermissionDenied:
-        return _dispatch_registration_error(
+        return _handover_registration_error(
             scope_error(_current_device(request), scope) or "registration-required"
         )
     except Submission.DoesNotExist:

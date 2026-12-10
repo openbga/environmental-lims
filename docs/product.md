@@ -792,8 +792,18 @@ those bottles directly from the recorded sampler. They match each planned code t
 physical container and enter its condition. The linked records show both people,
 their observations, the receipt time and assigned laboratory labels. If the bottles or
 delivering party differ, intake can record the actual receipt and discrepancy without
-confirming the direct handover. Offline person-to-person handovers and transfers between
-field samplers remain planned.
+confirming the direct handover.
+
+A sampler can also open the sample’s handover form while connected and keep it open
+when signal drops. Saving at the time of transfer keeps the full bottle list, condition,
+observed seals, device time and UTC offset on the registered browser. After closing the
+tab, the sampler can reconnect with the same account and send the entry from Field device.
+The laboratory rechecks the accepted sample and its bottles. A conflicting dispatch or
+receipt leaves the observations on the device for reconciliation. Retrying an identical
+delivery confirms the original event. Both parties can see the device time and the time
+the laboratory recorded the handover. The custodian confirms physical receipt against
+the handover minute, even if the sampler sent the entry later. Transfers between field
+samplers remain planned.
 
 As of 2026-12-09, the sampler can choose Prepare dispatch for offline use while
 connected. A ready dispatch can be reopened after tab closure from Field work on
@@ -880,7 +890,7 @@ Rules:
   record whole or not at all, in one transaction with its audit events. The same identifier with
   the same content returns the stored record; with different content it is refused and kept for
   staff. Nothing sent from the field overwrites a laboratory record. A submitted field record is
-  frozen; a later change is a correction with a reason. A saved handover can carry one photo.
+  frozen; a later change is a correction with a reason. A saved carrier handover can carry one photo.
   The sampler can attach photos to a recorded carrier dispatch or direct intake handover one at a time. Each counts
   when its stored bytes match the SHA-256 the device computed.
 - **Time.** From 2026-12-04, the first successful delivery of a field collection can record

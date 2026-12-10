@@ -69,6 +69,7 @@ NON_PAGE_ROUTES = {
     "field:service-worker": "JavaScript for opening Field work without a connection",
     "field:collection-status": "JSON delivery and plan status for browser-saved field collections",
     "field:deliver-carrier-dispatch": "Saved handover delivery from the Field device page",
+    "field:deliver-direct-handover": "Saved direct handover delivery from the Field device page",
     "analytical:prep-close": "POST action on preparation detail",
     "analytical:batch-remove-test": "POST action on batch detail",
     "analytical:batch-close": "POST action on batch detail",

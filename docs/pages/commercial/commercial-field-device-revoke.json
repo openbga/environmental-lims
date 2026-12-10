@@ -14,13 +14,13 @@
     ]}
   ],
   "good_to_know": [
-    "When the browser learns of the revocation, it deletes this registration’s saved collections and carrier handovers. An entry the sampler never sent cannot be recovered from the laboratory.",
+    "Once this browser learns of revocation, it deletes locally saved collections and handovers for this registration. The laboratory can recover only the entries it has received.",
     "Revocation applies to the selected registration. Other browsers or people using the same tablet can have their own registrations.",
     "If two people submit a revocation, the first recorded decision supplies the actor, time and reason. Check the record for the outcome."
   ],
   "sections": [
     {"title": "Confirm the decision", "items": [
-      {"label": "Permanent revocation", "description": "Identifies the registration by device name, username and client. Check all three before proceeding. Revocation immediately blocks delivery. When the browser checks its registration again, it clears the collections and carrier handovers saved under that registration. Custodians, project managers and laboratory administrators can revoke active registrations. Opening the form for a registration already revoked returns you to the record."},
+      {"label": "Permanent revocation", "description": "Identifies the registration by device name, username and client. Check all three before proceeding. Revocation immediately blocks delivery. When the browser checks its registration again, it clears the collections, carrier handovers and direct handovers saved under that registration. Custodians, project managers and laboratory administrators can revoke active registrations. Opening the form for a registration already revoked returns you to the record."},
       {"label": "Reason", "description": "Required text. Describe why this registration should end, for example because the sampler reported a lost tablet. A blank reason shows a field error."},
       {"label": "Revoke device", "description": "Saves the first revocation time, staff account, reason and audit event together. The registration stays available for staff to inspect. In that browser the sampler sees Revoked on the field page and loses access to planned samples and field collection, including a collection form they already opened."},
       {"label": "Cancel / Close form", "description": "Leave the form without submitting. On the full page, the device name leads back to the registration and Field devices leads to the register."}

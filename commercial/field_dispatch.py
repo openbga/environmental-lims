@@ -155,7 +155,7 @@ def _observation(field, label, value, *, max_length, required=True):
 
 def _selected_codes(bottle_codes):
     if not isinstance(bottle_codes, (list, tuple)) or not bottle_codes:
-        raise ValidationError({"bottle_codes": "Select at least one bottle to dispatch."})
+        raise ValidationError({"bottle_codes": "Select at least one bottle."})
     if not all(isinstance(code, str) for code in bottle_codes):
         raise ValidationError({"bottle_codes": "Choose codes from the accepted declaration."})
     selected = set(bottle_codes)
@@ -166,16 +166,16 @@ def _selected_codes(bottle_codes):
 
 def _handover_observations(delivery_id, handed_over_at, offset_minutes):
     if not isinstance(delivery_id, str):
-        raise ValidationError("A valid dispatch delivery identifier is required.")
+        raise ValidationError("A valid handover delivery identifier is required.")
     try:
         delivery_id = str(UUID(delivery_id))
     except ValueError as exc:
-        raise ValidationError("A valid dispatch delivery identifier is required.") from exc
+        raise ValidationError("A valid handover delivery identifier is required.") from exc
     try:
-        field_collection_clock.parse_browser_time(handed_over_at, offset_minutes)
+        instant = field_collection_clock.parse_browser_time(handed_over_at, offset_minutes)
     except ValueError as exc:
         raise ValidationError(str(exc)) from exc
-    return {
+    return instant, {
         "delivery_id": delivery_id,
         "handed_over_at": handed_over_at,
         "offset_minutes": offset_minutes,
@@ -186,7 +186,7 @@ def deliver_dispatch(
     *, scope, delivery_id, handed_over_at, offset_minutes, photo=None, uploaded=None, **dispatch
 ):
     """Record a saved handover or confirm an equivalent delivery from this registration."""
-    delivery = _handover_observations(delivery_id, handed_over_at, offset_minutes)
+    _, delivery = _handover_observations(delivery_id, handed_over_at, offset_minutes)
     if photo is not None or uploaded is not None:
         if not isinstance(photo, dict) or photo.keys() != {"kind", "sha256"}:
             raise ValidationError("Send the handover photo kind and checksum.")

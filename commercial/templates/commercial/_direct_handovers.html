@@ -4,7 +4,7 @@
     {% panel_section %}
       {% if handover_samples %}
         <h3 class="h5">Available for direct handover</h3>
-        <p>Record the handover online when you give all listed bottles for one sample to laboratory staff.</p>
+        <p>Open the sample while connected. When you give all its bottles to laboratory staff, record the handover or save it on this device to send later.</p>
       {% else %}
         <button type="button" class="btn btn-outline-secondary btn-sm" disabled aria-describedby="direct-handover-unavailable">Hand over to laboratory</button>
         <p id="direct-handover-unavailable" class="vr-muted">No samples are available for direct handover. The sample must be collected, have 1–20 bottles with a planned code on each, and still be awaiting handover and receipt.</p>
@@ -44,7 +44,7 @@
           {% endif %}
         {% endfact %}
         {% fact label="Accepted version" value=event.after.snapshot|unlocalize %}
-        {% fact label="Handed over" %}<time datetime="{{ event.occurred_at|date:'c' }}">{{ event.occurred_at|date:"Y-m-d H:i:s T" }}</time>{% endfact %}
+        {% include "commercial/_handover_times.html" with event=event only %}
         {% fact label="Relinquished by" value=event.after.sampler_name class="text-break" %}
         {% fact label="Field device" value=event.after.field_device_name class="text-break" %}
         {% fact label="Bottle condition at handover" value=event.after.condition class="text-break" %}

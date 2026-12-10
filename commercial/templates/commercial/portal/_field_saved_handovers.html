@@ -1,7 +1,8 @@
 {% load l10n ui %}
-{% url 'field:deliver-carrier-dispatch' 0 0 as handover_delivery_url %}
-<div data-field-handover-recovery data-scope="{{ field_scope }}" data-collection-check-url="{{ field_collection_check_url }}" data-delivery-url="{{ handover_delivery_url }}" data-photo-max-bytes="{{ handover_photo_max_bytes|unlocalize }}" hidden>
-  {% panel title="Saved carrier handovers" %}
+{% if direct %}{% url 'field:deliver-direct-handover' 0 0 0 as handover_delivery_url %}
+{% else %}{% url 'field:deliver-carrier-dispatch' 0 0 as handover_delivery_url %}{% endif %}
+<div data-field-handover-recovery data-scope="{{ field_scope }}" data-collection-check-url="{{ field_collection_check_url }}" data-delivery-url="{{ handover_delivery_url }}"{% if direct %} data-direct-handover-recovery{% else %} data-photo-max-bytes="{{ handover_photo_max_bytes|unlocalize }}"{% endif %} hidden>
+  {% panel title=panel_title %}
     {% csrf_token %}
     <p data-field-handover-recovery-status role="status" tabindex="-1"></p>
     <ul data-field-handover-list class="list-unstyled mb-0" hidden></ul>
@@ -9,13 +10,13 @@
   {% for kind, label in handover_photo_kinds %}
     <template data-handover-photo-kind="{{ kind }}">{{ label }}</template>
   {% endfor %}
-  {% include "commercial/portal/_field_handover_print.html" only %}
+  {% if not direct %}{% include "commercial/portal/_field_handover_print.html" only %}{% endif %}
   <template data-field-handover-entry>
     <li class="d-flex flex-column align-items-start gap-2 mb-3">
       <p class="mb-0"><strong data-handover-shipment></strong></p>
       <details class="w-100">
         <summary>View saved handover</summary>
-        {% include "commercial/portal/_field_handover_facts.html" only %}
+        {% include "commercial/portal/_field_handover_facts.html" with direct=direct only %}
       </details>
       <p data-handover-delivery-status class="vr-form-note mb-0" tabindex="-1" hidden></p>
     </li>

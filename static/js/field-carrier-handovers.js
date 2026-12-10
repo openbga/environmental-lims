@@ -84,11 +84,11 @@ window.vrCarrierHandovers = function (field) {
     return {};
   }
 
-  function notify(scope) {
+  function notify(scope, changeKey = CHANGE_KEY) {
     try {
       // Signal the scope only. IndexedDB owns the observations.
-      localStorage.setItem(CHANGE_KEY, scope);
-      localStorage.removeItem(CHANGE_KEY);
+      localStorage.setItem(changeKey, scope);
+      localStorage.removeItem(changeKey);
     } catch {
       // Browser privacy settings may block cross-tab notifications.
     }
@@ -113,7 +113,7 @@ window.vrCarrierHandovers = function (field) {
     });
   }
 
-  function changeEntry(entry, active, operation) {
+  function changeEntry(entry, active, operation, direct) {
     return field.accessHandovers(entry.scope, "readwrite", (handovers, done) => {
       const request = handovers.get(key(entry));
       request.onsuccess = () => {
@@ -122,7 +122,7 @@ window.vrCarrierHandovers = function (field) {
           done(request.result);
         }
       };
-    });
+    }, direct);
   }
 
   function bottleLines(value) {
@@ -663,7 +663,18 @@ window.vrCarrierHandovers = function (field) {
     return url;
   }
 
-  function showObservations(item, entry, photoStatus) {
+  function directDeliveryUrl(template, entry) {
+    const ids = [entry.submission_id, entry.snapshot_number, entry.sample_id];
+    if (!ids.every((id) => /^[1-9][0-9]*$/.test(id))) return;
+    const [shipment, version, sample] = ids;
+    const url = new URL(template, location.href);
+    const pattern = /\/shipments\/0\/versions\/0\/samples\/0\/handover\/deliver\/$/;
+    if (url.origin !== location.origin || url.search || url.hash || !pattern.test(url.pathname)) return;
+    url.pathname = url.pathname.replace(pattern, `/shipments/${shipment}/versions/${version}/samples/${sample}/handover/deliver/`);
+    return url;
+  }
+
+  function showObservations(item, entry, photoStatus, direct = false) {
     const observations = entry.observations;
     const offset = observations.offset_minutes;
     const absoluteOffset = Math.abs(offset);
@@ -674,9 +685,16 @@ window.vrCarrierHandovers = function (field) {
       "device-name": entry.deviceName || "Unavailable in this copy",
       "shipment-number": entry.shipmentNumber, coc: entry.cocReference || "—", version: entry.snapshot_number,
       time: observations.handed_over_at, offset: offsetLabel,
-      carrier: observations.carrier, tracking: observations.tracking, condition: observations.condition,
+      condition: observations.condition,
       seals: observations.seal_numbers || "None recorded",
     };
+    if (direct) {
+      facts["client-sample"] = entry.clientSampleId;
+      facts.time = observations.handed_over_at.replace("T", " ").replace(/Z$/, "");
+    } else {
+      facts.carrier = observations.carrier;
+      facts.tracking = observations.tracking;
+    }
     for (const [name, value] of Object.entries(facts)) {
       item.querySelector(`[data-handover-${name}]`).textContent = value;
     }
@@ -813,6 +831,12 @@ window.vrCarrierHandovers = function (field) {
 
   function recovery(root) {
     const { scope } = root.dataset;
+    const direct = root.hasAttribute("data-direct-handover-recovery");
+    const kind = direct ? "direct" : "carrier";
+    const changeKey = direct ? field.directChangeKey : CHANGE_KEY;
+    const empty = direct ? "No direct handovers are saved on this device." : EMPTY;
+    const reconnect = direct ? "Reconnect to check saved direct handovers." : RECONNECT;
+    const checking = `Checking saved ${kind} handovers…`;
     const csrf = root.querySelector("[name=csrfmiddlewaretoken]").value;
     const status = root.querySelector("[data-field-handover-recovery-status]");
     const list = root.querySelector("[data-field-handover-list]");
@@ -861,7 +885,7 @@ window.vrCarrierHandovers = function (field) {
       const result = await field.accessHandovers(scope, "readonly", (handovers, done) => {
         const request = query(handovers.index("scope"));
         request.onsuccess = () => done(request.result);
-      }).catch(() => null);
+      }, direct).catch(() => null);
       if (result === field.REVOKED) {
         deny(field.REVOKED);
         return;
@@ -894,10 +918,11 @@ window.vrCarrierHandovers = function (field) {
         item.dataset.fieldHandoverDelivery = entry.delivery_id;
         details.open = expanded.has(entry.delivery_id);
         summary.dataset.handoverAction = "details";
-        const photo = storedPhoto(entry, photoKinds, photoMaxBytes);
+        const photo = direct ? null : storedPhoto(entry, photoKinds, photoMaxBytes);
         item.querySelector("[data-handover-shipment]").textContent =
-          `Shipment ${entry.shipmentNumber} · Accepted version ${entry.snapshot_number}`;
-        showObservations(item, entry, photoDescription(photo, photoKinds));
+          `Shipment ${entry.shipmentNumber} · Accepted version ${entry.snapshot_number}` +
+          (direct ? ` · ${entry.clientSampleId}` : "");
+        showObservations(item, entry, photoDescription(photo, photoKinds), direct);
         if (photo === false || entry.deliveryStatus) {
           notice.textContent = photo === false ? PHOTO_UNAVAILABLE : entry.deliveryStatus;
           notice.hidden = false;
@@ -931,7 +956,7 @@ window.vrCarrierHandovers = function (field) {
       }
       list.hidden = !entries.length;
       status.textContent = outcome || (entries.length ?
-        "Saved on this device until the laboratory confirms delivery." : EMPTY);
+        "Saved on this device until the laboratory confirms delivery." : empty);
       if (deliveryNotice) deliveryNotice.focus({ preventScroll: true });
       else if (nextFocus) nextFocus.focus({ preventScroll: true });
       else if (focused || focusDelivery) focusStatus();
@@ -956,7 +981,7 @@ window.vrCarrierHandovers = function (field) {
         return;
       }
       if (!navigator.onLine) {
-        hide(RECONNECT);
+        hide(reconnect);
         return;
       }
       const check = request = new AbortController();
@@ -972,7 +997,7 @@ window.vrCarrierHandovers = function (field) {
           const focused = document.activeElement;
           const movedToBody = hadListFocus && focused === document.body;
           const restoreFocus = list.contains(focused) || movedToBody;
-          hide(outcome || EMPTY);
+          hide(outcome || empty);
           if (restoreFocus) focusStatus();
           return;
         }
@@ -982,7 +1007,7 @@ window.vrCarrierHandovers = function (field) {
         connected = true;
         await load();
       } catch {
-        if (active()) hide("Could not check saved carrier handovers. Check your connection and reload this page.");
+        if (active()) hide(`Could not check saved ${kind} handovers. Check your connection and reload this page.`);
       } finally {
         clearTimeout(timeout);
         setBusy(false);
@@ -991,10 +1016,12 @@ window.vrCarrierHandovers = function (field) {
     }
 
     async function send(entry, photo, signal) {
-      const url = shipmentUrl(root.dataset.deliveryUrl, entry);
-      if (!url) return "Could not open the dispatch delivery address. The saved handover is still on this device.";
+      const url = direct ? directDeliveryUrl(root.dataset.deliveryUrl, entry) :
+        shipmentUrl(root.dataset.deliveryUrl, entry);
+      if (!url) return "Could not open the handover delivery address. The saved handover is still on this device.";
       try {
         const headers = { "X-CSRFToken": csrf, [field.SCOPE_HEADER]: scope };
+        if (direct) headers["X-Field-Direct-Handover-Window"] = entry.captureWindow;
         let body = deliveryBody(entry);
         if (photo) {
           const parts = new FormData();
@@ -1048,7 +1075,7 @@ window.vrCarrierHandovers = function (field) {
           } else {
             store.delete(key(row));
           }
-        });
+        }, direct);
         if (current === field.REVOKED) {
           deny(field.REVOKED);
           return;
@@ -1056,9 +1083,9 @@ window.vrCarrierHandovers = function (field) {
         if (current && operationActive()) {
           if (!sending) {
             outcome = "Saved handover discarded from this device.";
-            notify(scope);
+            notify(scope, changeKey);
           } else {
-            const photo = storedPhoto(current, photoKinds, photoMaxBytes);
+            const photo = direct ? null : storedPhoto(current, photoKinds, photoMaxBytes);
             clearTimeout(timeout);
             timeout = setTimeout(() => action.abort(), photo ? PHOTO_DELIVERY_TIMEOUT : field.CONNECTION_TIMEOUT);
             const result = photo === false ? PHOTO_UNAVAILABLE : await send(current, photo, action.signal);
@@ -1071,14 +1098,15 @@ window.vrCarrierHandovers = function (field) {
                   delete row.sendStartedAt;
                   store.put({ ...row, deliveryStatus: result });
                 }
-              });
+              }, direct);
               if (changed === field.REVOKED) {
                 deny(field.REVOKED);
                 return;
               }
               if (changed) {
-                if (result === true) outcome = photo ? "Carrier dispatch and photo recorded." : "Carrier dispatch recorded.";
-                notify(scope);
+                if (result === true) outcome = direct ? "Direct handover recorded." :
+                  photo ? "Carrier dispatch and photo recorded." : "Carrier dispatch recorded.";
+                notify(scope, changeKey);
               }
             }
           }
@@ -1104,16 +1132,16 @@ window.vrCarrierHandovers = function (field) {
     window.addEventListener("online", refresh);
     window.addEventListener("focus", refresh);
     window.addEventListener("storage", (event) => {
-      if (event.key === CHANGE_KEY && event.newValue === scope) refresh();
+      if (event.key === changeKey && event.newValue === scope) refresh();
     });
     window.addEventListener("offline", () => {
       request?.abort();
-      if (!denied) hide(RECONNECT);
+      if (!denied) hide(reconnect);
     });
     window.addEventListener("pagehide", () => {
       leaving = true;
       request?.abort();
-      if (!denied) hide("Checking saved carrier handovers…");
+      if (!denied) hide(checking);
     });
     window.addEventListener("pageshow", (event) => {
       if (event.persisted) {
@@ -1125,7 +1153,7 @@ window.vrCarrierHandovers = function (field) {
       if (!document.hidden) refresh();
     });
     root.hidden = false;
-    status.textContent = "Checking saved carrier handovers…";
+    status.textContent = checking;
     refresh();
   }
 

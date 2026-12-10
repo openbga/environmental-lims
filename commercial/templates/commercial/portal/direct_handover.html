@@ -1,5 +1,6 @@
 {% extends "layouts/portal.html" %}
 {% load l10n ui %}
+{% block extra_js %}{% if not form_dialog %}{{ block.super }}{% endif %}{% endblock %}
 {% block breadcrumbs %}{% url 'client_commercial:submission-list' as list_url %}{% url 'client_commercial:submission-detail' shipment.pk as record_url %}{% breadcrumbs section="Submissions" section_url=list_url record=shipment.number record_url=record_url current=page_title %}{% endblock %}
 {% block page_meta %}{% if sample %}{% page_meta %}
   <li>Shipment <span class="vr-id">{{ shipment.number }}</span></li>
@@ -12,17 +13,40 @@
   {% if registration_required %}
     {% url 'field:device' as device_url %}
     {% empty_state kind="error" title="Active field device required" body="Open Field device to check this browser’s registration, or return to the submission from an actively registered browser." action_url=device_url action_label="Field device" %}
+    {% if device.revoked_at %}<div data-field-revoked data-scope="{{ field_scope }}" hidden></div>{% endif %}
     <p><a href="{{ cancel_url }}">Back to submission</a></p>
   {% elif form %}
-    <p>Match all bottle labels below. Select Record handover as you transfer these bottles to laboratory staff. Staff can confirm the handover when they record physical receipt.</p>
-    {% panel title="Handover details" class="mb-3" %}
-      <dl class="vr-facts">
-        {% fact label="Sampler" value=sampler_name %}
-        {% fact label="Field device" value=device.name %}
-        {% fact label="Bottles to hand over" wide=True %}{% include "commercial/_dispatch_codes.html" with codes=sample.bottle_codes only %}{% endfact %}
-      </dl>
-    {% endpanel %}
-    {% form_page form=form cancel_url=cancel_url submit_label="Record handover" %}{% endform_page %}
+    {% url 'field:direct-handover' shipment.pk snapshot.number sample_id as handover_url %}
+    <div{% if field_direct_handover_login %}
+         data-field-direct-handover data-scope="{{ field_scope }}" data-handover-url="{{ handover_url }}"
+         data-submission-id="{{ shipment.pk|unlocalize }}" data-snapshot-number="{{ snapshot.number|unlocalize }}"
+         data-sample-id="{{ sample_id|unlocalize }}" data-client-sample-id="{{ sample.client_sample_id }}"
+         data-shipment-number="{{ shipment.number }}" data-coc-reference="{{ snapshot.data.coc_reference|default_if_none:'' }}"
+         data-sampler-name="{{ sampler_name }}" data-device-name="{{ device.name }}"
+         data-server-now="{{ field_server_now|unlocalize }}" data-verified-at="{{ field_verified_at|unlocalize }}"
+         data-offline-until="{{ field_offline_until|unlocalize }}"
+         data-sign-in="{{ field_direct_handover_login }}" data-capture-window="{{ field_direct_handover_window }}"
+    {% endif %}>
+      <p>Match all bottle labels below. Record the handover as you transfer these bottles to laboratory staff. Staff can confirm it when they record physical receipt.</p>
+      {% panel title="Handover details" class="mb-3" %}
+        <dl class="vr-facts">
+          {% fact label="Sampler" value=sampler_name %}
+          {% fact label="Field device" value=device.name %}
+          {% fact label="Bottles to hand over" wide=True %}<span data-direct-handover-bottles>{% include "commercial/_dispatch_codes.html" with codes=sample.bottle_codes only %}</span>{% endfact %}
+        </dl>
+      {% endpanel %}
+      {% if field_direct_handover_login %}
+        <p class="vr-form-note" id="direct-handover-save-status" data-direct-handover-status role="status" hidden></p>
+        <p data-direct-handover-device hidden><a href="{% url 'field:device' %}">Field device</a></p>
+      {% endif %}
+      {% form_page form=form cancel_url=cancel_url submit_label="Record handover" %}
+        {% fill actions %}
+          {% if field_direct_handover_login %}
+            <button type="button" class="btn btn-outline-secondary" aria-describedby="direct-handover-save-status" data-direct-handover-save hidden disabled>Save handover on this device</button>
+          {% endif %}
+        {% endfill %}
+      {% endform_page %}
+    </div>
   {% else %}
     {% empty_state title="This sample is unavailable for direct handover" body="Return to the submission to check the current status and any recorded handover." action_url=cancel_url action_label="Back to submission" %}
   {% endif %}
