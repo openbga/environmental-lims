@@ -8,7 +8,7 @@ import pytest
 from conftest import Lab
 from django.urls import reverse
 from django.utils import timezone
-from helpers import field, make_user, sign_in, sign_out
+from helpers import HANDOVER_PRINT, HANDOVER_PRINT_HOOK, field, make_user, sign_in, sign_out
 from playwright.sync_api import Page, Route, expect
 from test_commercial_intake import inspect_shipment
 from test_direct_intake_handover import ACTION, CONDITION, CONFIRM, DEVICE, SEALS
@@ -18,7 +18,7 @@ from test_field_handover_access import _wait_for_handover_purge
 
 from accounts.models import User
 from commercial import field_devices
-from commercial.field_collection_access import collection_scope
+from commercial.field_collection_access import STATE_HEADER, collection_scope
 from commercial.models import FieldDevice
 from core.models import AuditEvent
 
@@ -60,6 +60,7 @@ def test_saved_direct_handover_recovers_after_sign_in_and_a_lost_reply_then_inta
     handovers = events.filter(action="submission.direct_handover")
     receipts = events.filter(action="submission.sample_received")
     context = page.context
+    context.add_init_script(HANDOVER_PRINT_HOOK)
 
     _register_browser(page, demo.password, DEVICE)
     original = FieldDevice.objects.get(owner=shipment.created_by)
@@ -121,6 +122,7 @@ def test_saved_direct_handover_recovers_after_sign_in_and_a_lost_reply_then_inta
         saved.get_by_text("No direct handovers are saved on this device.", exact=True)
     ).to_be_visible()
     expect(send).to_have_count(0)
+    expect(saved.get_by_role("button", name=HANDOVER_PRINT, exact=True)).to_have_count(0)
     expect(saved).not_to_contain_text(sample_id)
 
     # An old capture can be recovered by its owner even when offline capture is
@@ -156,6 +158,19 @@ def test_saved_direct_handover_recovers_after_sign_in_and_a_lost_reply_then_inta
     recorded = handover.occurred_at
     assert captured < recorded
     assert not receipts.exists() and not shipment.order.samples.exists()
+
+    print_url = f"{handover_path}?delivery_id={confirmation['delivery_id']}"
+    with reopened.expect_response(
+        lambda response: response.request.method == "HEAD" and response.url.endswith(print_url)
+    ) as check:
+        saved.get_by_role("button", name=HANDOVER_PRINT, exact=True).press("Enter")
+    assert check.value.status == 204
+    assert check.value.headers[STATE_HEADER.lower()] == "recorded"
+    expect(saved).to_contain_text("The laboratory already recorded this delivery identifier.")
+    expect(reopened.locator("body")).not_to_have_attribute("data-print-invoked", "yes")
+    expect(reopened.locator("[data-field-print-sheet]")).to_have_count(0)
+    expect(send).to_be_enabled()
+    assert handovers.get() == handover
 
     reopened.reload()
     expect(send).to_be_enabled()

@@ -43,6 +43,7 @@
         </dl>
       {% endpanel %}
       {% if field_direct_handover_login %}
+        {% include "commercial/portal/_field_handover_print.html" with direct=True only %}
         <p class="vr-form-note" id="direct-handover-save-status" data-direct-handover-status role="status" hidden></p>
         <p data-direct-handover-device hidden><a href="{% url 'field:device' %}">Field device</a></p>
       {% endif %}

@@ -156,6 +156,16 @@
     });
   }
 
+  function notifyHandovers(scope, changeKey) {
+    try {
+      // Signal the scope only. IndexedDB owns the observations.
+      localStorage.setItem(changeKey, scope);
+      localStorage.removeItem(changeKey);
+    } catch {
+      // Browser privacy settings may block cross-tab notifications.
+    }
+  }
+
   async function accessHandovers(scope, mode, operation, direct = false) {
     const name = direct ? DIRECT_HANDOVER_DATABASE : HANDOVER_DATABASE;
     const revokedEarlier = await transaction("readonly", (_drafts, revoked, done) => {
@@ -3386,13 +3396,15 @@
   }
 
   const handoverField = {
-    accessHandovers, preparedWork, elapsedTimer, readRegistration, denyAccess, confirmDiscard, localSaveError,
+    accessHandovers, notifyHandovers, preparedWork, elapsedTimer, readRegistration, denyAccess, confirmDiscard, localSaveError,
     printFocus, printSheet,
     REVOKED, UNVERIFIED, STORAGE_UNAVAILABLE, SCOPE_HEADER, STATE_HEADER, CONNECTION_TIMEOUT,
+    PHOTO_DELIVERY_TIMEOUT: 180_000,
     directChangeKey: "vr-field-direct-handover-changed",
   };
-  const initHandovers = window.vrCarrierHandovers?.(handoverField);
-  const initDirectHandovers = window.vrDirectHandovers?.(handoverField);
+  const handoverPrint = window.vrHandoverPrint?.(handoverField);
+  const initHandovers = window.vrCarrierHandovers?.(handoverField, handoverPrint);
+  const initDirectHandovers = window.vrDirectHandovers?.(handoverField, handoverPrint);
 
   function init() {
     initHandovers?.();

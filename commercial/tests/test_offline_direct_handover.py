@@ -15,6 +15,7 @@ from commercial.field_collection_access import (
     collection_scope,
 )
 from commercial.models import FieldDevice
+from core.models import AuditEvent
 from receipt import services as receipt_services
 from receipt.models import CustodyEvent, Sample
 
@@ -22,7 +23,8 @@ from .conftest import PASSWORD, make_user
 from .test_concurrency import race
 from .test_direct_handover import accept, handover, receive
 from .test_field_device_views import _register_browser
-from .test_field_dispatch import dispatch, receive_direct
+from .test_field_dispatch import deliver as deliver_dispatch
+from .test_field_dispatch import receive_direct
 from .test_submissions import accepted, add_sample, draft, receipt_data
 
 pytestmark = pytest.mark.django_db
@@ -84,6 +86,12 @@ def send(client, delivery, payload, headers):
     return client.post(delivery, payload, content_type="application/json", headers=headers)
 
 
+def check_saved_print(client, entry, delivery_id, headers):
+    return client.head(
+        entry, {"delivery_id": delivery_id}, headers={SCOPE_HEADER: headers[SCOPE_HEADER]}
+    )
+
+
 def test_delayed_delivery_retains_device_observation_and_confirms_retry_after_receipt(
     client, lab, clock
 ):
@@ -112,8 +120,15 @@ def test_delayed_delivery_retains_device_observation_and_confirms_retry_after_re
     payload = saved_handover(shipment, sample)
     assert client.head(entry, headers=headers).status_code == 204
 
+    scope_only = {SCOPE_HEADER: headers[SCOPE_HEADER]}
+    audit_count = AuditEvent.objects.count()
     recorded_at = clock(days=2)
     assert client.head(entry, headers=headers)[STATE_HEADER] == "offline-window-expired"
+    pending = check_saved_print(client, entry, payload["delivery_id"], scope_only)
+    assert pending.status_code == 204 and pending[STATE_HEADER] == "unconfirmed"
+    assert not pending.content and "no-store" in pending["Cache-Control"]
+    assert check_saved_print(client, entry, "invalid", scope_only).status_code == 400
+    assert AuditEvent.objects.count() == audit_count
     expired = client.get(entry)
     assert expired.context["field_direct_handover_login"] == old_login
     assert "field_direct_handover_window" not in expired.context
@@ -156,7 +171,10 @@ def test_delayed_delivery_retains_device_observation_and_confirms_retry_after_re
     )
     assert client.head(entry, headers=headers).status_code == 409
 
-    scope_only = {SCOPE_HEADER: headers[SCOPE_HEADER]}
+    audit_count = AuditEvent.objects.count()
+    checked = check_saved_print(client, entry, payload["delivery_id"], scope_only)
+    assert checked.status_code == 204 and checked[STATE_HEADER] == "recorded"
+    assert AuditEvent.objects.count() == audit_count
     assert send(client, delivery, payload, scope_only).json() == {
         "delivery_id": payload["delivery_id"]
     }
@@ -181,10 +199,18 @@ def test_capture_and_delivery_require_client_ownership_current_registration_and_
     assert client.get(delivery).status_code == 405
     assert send(client, delivery, payload, {})[STATE_HEADER] == "sign-in-required"
     assert client.head(entry, headers={SCOPE_HEADER: "old"}).status_code == 401
+    print_headers = {SCOPE_HEADER: "old"}
+    denied = check_saved_print(client, entry, payload["delivery_id"], print_headers)
+    assert denied.status_code == 401 and denied[STATE_HEADER] == "sign-in-required"
     client.force_login(lab["custodian"])
     assert send(client, delivery, payload, {}).status_code == 403
+    assert (
+        check_saved_print(client, entry, payload["delivery_id"], print_headers).status_code == 403
+    )
     client.force_login(lab["a"]["user"])
     assert send(client, delivery, payload, {})[STATE_HEADER] == "registration-required"
+    denied = check_saved_print(client, entry, payload["delivery_id"], print_headers)
+    assert denied.status_code == 403 and denied[STATE_HEADER] == "registration-required"
 
     device = _register_browser(client, lab["a"]["user"])
     payload = saved_handover(shipment, sample)
@@ -200,10 +226,15 @@ def test_capture_and_delivery_require_client_ownership_current_registration_and_
     other_headers = {**headers, SCOPE_HEADER: collection_scope(other)}
     assert send(client, delivery, payload, other_headers).status_code == 404
     assert client.head(entry, headers=other_headers).status_code == 404
+    assert (
+        check_saved_print(client, entry, payload["delivery_id"], other_headers).status_code == 404
+    )
     client.force_login(lab["a"]["user"])
     field_devices.revoke_device(actor=lab["admin"], pk=device.pk, reason="Test retirement")
     assert send(client, delivery, payload, headers)[STATE_HEADER] == "registration-revoked"
     assert client.head(entry, headers=headers)[STATE_HEADER] == "registration-revoked"
+    denied = check_saved_print(client, entry, payload["delivery_id"], headers)
+    assert denied.status_code == 403 and denied[STATE_HEADER] == "registration-revoked"
     assert len(direct_handover.handover_history(shipment)) == 1
 
 
@@ -228,19 +259,40 @@ def test_capture_window_and_retry_bind_to_exact_sample_version_actor_and_device(
     invalid = {**headers, direct_handover.CAPTURE_WINDOW_HEADER: f"{token}changed"}
     assert send(client, delivery, payload, invalid).status_code == 409
 
+    other_registrations = []
     for actor in (lab["a"]["user"], make_user("second_direct_sampler", client=lab["a"]["client"])):
         another = Client()
         another_device = _register_browser(another, actor)
         copied = {**headers, SCOPE_HEADER: collection_scope(another_device)}
         assert send(another, delivery, payload, copied).status_code == 409
+        other_registrations.append((another, copied))
 
     assert send(client, delivery, payload, headers).status_code == 200
+    for another, copied in other_registrations:
+        denied = check_saved_print(another, entry, payload["delivery_id"], headers)
+        assert denied.status_code == 403 and denied[STATE_HEADER] == "scope-mismatch"
+        checked = check_saved_print(another, entry, payload["delivery_id"], copied)
+        assert checked.status_code == 204 and checked[STATE_HEADER] == "unconfirmed"
+
     sibling_headers = capture_headers(client, sibling_entry, device)
     assert send(client, sibling_delivery, sibling_payload, sibling_headers).status_code == 409
-    _, wrong_version = urls(shipment, sample, version=2)
-    assert send(client, wrong_version, payload, headers).status_code == 409
+    checked = check_saved_print(client, sibling_entry, payload["delivery_id"], headers)
+    assert checked.status_code == 204 and checked[STATE_HEADER] == "unconfirmed"
+    wrong_version, wrong_version_delivery = urls(shipment, sample, version=2)
+    assert (
+        check_saved_print(client, wrong_version, payload["delivery_id"], headers).status_code == 404
+    )
+    assert send(client, wrong_version_delivery, payload, headers).status_code == 409
     other_shipment = accepted(lab)
-    _, other_shipment_delivery = urls(other_shipment, other_shipment.samples.get())
+    other_sample = other_shipment.samples.get()
+    other_entry, other_shipment_delivery = urls(other_shipment, other_sample)
+    checked = check_saved_print(client, other_entry, payload["delivery_id"], headers)
+    assert checked.status_code == 204 and checked[STATE_HEADER] == "unconfirmed"
+    foreign_sample, _ = urls(shipment, other_sample)
+    assert (
+        check_saved_print(client, foreign_sample, payload["delivery_id"], headers).status_code
+        == 404
+    )
     assert send(client, other_shipment_delivery, payload, headers).status_code == 409
     assert len(direct_handover.handover_history(shipment)) == 1
 
@@ -283,7 +335,14 @@ def test_first_delivery_rechecks_eligibility_under_shipment_and_order_locks(
     headers = capture_headers(client, entry, device)
     payload = saved_handover(shipment, sample)
     if change == "carrier":
-        dispatch(shipment, sampler, device, bottle_codes=payload["bottle_codes"][:1])
+        # Identical identifiers on different types of handover are independent.
+        deliver_dispatch(
+            shipment,
+            sampler,
+            device,
+            payload["delivery_id"],
+            bottle_codes=payload["bottle_codes"][:1],
+        )
     elif change == "direct":
         handover(shipment, sampler, device)
     elif change == "receipt":
@@ -304,6 +363,10 @@ def test_first_delivery_rechecks_eligibility_under_shipment_and_order_locks(
             via_submission=True,
         )
     assert client.head(entry, headers=headers).status_code == 409
+    audit_count = AuditEvent.objects.count()
+    checked = check_saved_print(client, entry, payload["delivery_id"], headers)
+    assert checked.status_code == 204 and checked[STATE_HEADER] == "unconfirmed"
+    assert AuditEvent.objects.count() == audit_count
     assert send(client, delivery, payload, headers).status_code == 409
     assert len(direct_handover.handover_history(shipment)) == int(change == "direct")
 

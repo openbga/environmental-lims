@@ -1,12 +1,13 @@
 """Attribute a sampler's handover directly to the laboratory."""
 
 import json
+from uuid import UUID
 
 from django import forms
 from django.contrib import messages
 from django.contrib.auth.views import redirect_to_login
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.http import Http404, HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
@@ -67,6 +68,24 @@ def hand_over(request, submission_id, snapshot_number, sample_id):
     )
     if not any(row.get("id") == sample_id for row in snapshot.data.get("samples", ())):
         raise Http404
+
+    if scope is not None and request.method == "HEAD" and "delivery_id" in request.GET:
+        # A saved observation may still need reconciliation after the sample becomes unavailable.
+        try:
+            delivery_id = UUID(request.GET["delivery_id"])
+        except ValueError:
+            return HttpResponseBadRequest()
+        recorded = direct_handover.delivery_recorded(
+            actor=request.user,
+            device=device,
+            shipment=shipment,
+            snapshot=snapshot,
+            sample_id=sample_id,
+            delivery_id=delivery_id,
+        )
+        return HttpResponse(
+            status=204, headers={STATE_HEADER: "recorded" if recorded else "unconfirmed"}
+        )
 
     access = collection_context(request, device)
     checking = scope is not None and request.method != "POST"

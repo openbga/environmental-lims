@@ -16,6 +16,13 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Page, expect
 
 LAB_TZ = ZoneInfo("America/New_York")
+HANDOVER_PRINT = "Print saved handover"
+
+# Use the real print sheet and replace only the native print dialog.
+HANDOVER_PRINT_HOOK = """window.print = () => {
+    document.body.dataset.printInvoked = 'yes';
+    if (window.failHandoverPrint) throw new Error('Synthetic print failure');
+}"""
 
 
 def local_input(delta: timedelta) -> str:
@@ -479,6 +486,28 @@ def pdf_pages(path) -> int:
         [_poppler("pdfinfo"), str(path)], capture_output=True, text=True, timeout=60, check=True
     )
     return int(re.search(r"^Pages:\s+(\d+)", done.stdout, re.M).group(1))
+
+
+def print_handover_pdf(page, button, path, *, title, paper_size, check_sheet):
+    sheet = page.locator("[data-field-print-sheet]")
+    expect(sheet).to_be_hidden()
+    page.evaluate("delete document.body.dataset.printInvoked")
+    button.press("Enter")
+    expect(page.locator("body")).to_have_attribute("data-print-invoked", "yes")
+    page.emulate_media(media="print")
+    expect(sheet.get_by_role("heading", name=title, exact=True)).to_be_visible()
+    expect(
+        sheet.locator("img, canvas, a, button, input, textarea, select, [contenteditable]")
+    ).to_have_count(0)
+    check_sheet(sheet)
+    # Let Chromium switch from screen to print itself so afterprint can restore focus.
+    page.emulate_media(media="null")
+    page.pdf(path=path, format=paper_size)
+    page.evaluate("window.dispatchEvent(new Event('afterprint'))")
+    expect(sheet).to_be_hidden()
+    expect(button).to_be_focused()
+    assert pdf_pages(path) == 1
+    return pdf_text(path).replace("−", "-")
 
 
 def grid_search(page: Page, label: str):

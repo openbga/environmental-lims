@@ -174,8 +174,10 @@ records; it does not certify compliance or accreditation.
   Before leaving coverage, choose **Prepare handover for offline use** for each sample.
   Once it is ready, the sampler can close the tab, reopen **Field work** without signal and
   choose the sample under **Prepared direct handovers**. At the counter, match the bottle
-  codes, enter the observations and save the handover on the device. Send it from
-  **Field device** after reconnecting. Intake sees both the device time at handover
+  codes, enter the observations and save the handover on the device. Choose **Print saved handover**
+  for a local copy with the sample ID, bottle codes, device time, condition and seals. The copy marks
+  delivery as unconfirmed. After reconnecting, the sampler can also print or send the entry from
+  **Saved direct handovers** on **Field device**. Intake sees both the device time at handover
   and the time the laboratory received the record. Once it is recorded, the sampler can attach
   photos of a label, seal or cooler from the same browser.
   Intake staff can download the original photos while inspecting that sample, and both parties
