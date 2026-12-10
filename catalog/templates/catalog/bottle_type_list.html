@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% load ui catalog_extras %}
+{% block page_heading %}Catalog{% endblock %}
+{% block page_intro %}<p class="vr-page-intro">Bottle types the laboratory supplies to clients.</p>{% endblock %}
+{% block page_actions %}{% if can_edit %}<a class="btn btn-primary" href="{% url 'catalog:bottle-type-create' %}">{% icon name="plus-lg" %}New bottle type</a>{% endif %}{% endblock %}
+{% block content %}
+{% include "catalog/_tabs.html" %}
+{% if can_edit %}{% url 'catalog:bottle-type-create' as create_url %}{% endif %}
+{% panel title="Bottle types" heading_id="bottle-types-heading" table=True hidden_title=True %}
+  {% grid_toolbar label="Filter bottle types" q=filter_form.q.value placeholder=filter_form.q.field.widget.attrs.placeholder inline=inline more=more more_open=more_open grid=grid_key %}
+  {% list_results items=page_obj noun="bottle types" filtered=filtered invalid=filter_form.errors clear_url=request.path empty_title="No bottle types defined yet" empty_body="An administrator can add the first bottle type." action_url=create_url action_label="New bottle type" %}
+  <div class="vr-table-wrap">
+    <table class="table table-hover vr-table" data-vr-grid="catalog.bottle_types" data-vr-grid-version="2" aria-labelledby="bottle-types-heading">
+      <thead><tr>
+        {% sort_header label="Code" asc="code" desc="-code" col="code" locked=True %}
+        {% sort_header label="Name" asc="name" desc="-name" col="name" %}
+        {% sort_header label="Container type" asc="container_type" desc="-container_type" col="container_type" %}
+        {% sort_header label="Preservative" asc="preservative" desc="-preservative" col="preservative" %}
+        {% sort_header label="Nominal volume" asc="nominal_volume" desc="-nominal_volume" col="nominal_volume" class="text-end" %}
+        {% sort_header label="Tests served" asc="tests" desc="-tests" col="tests" class="text-end" %}
+        {% sort_header label="Status" asc="status" desc="-status" col="status" %}
+        <th scope="col" data-vr-col="notes" data-vr-col-label="Notes" data-vr-col-hidden>Notes</th>
+      </tr></thead>
+      <tbody>
+        {% for bottle in page_obj %}
+        <tr>
+          <th scope="row">{% if can_edit %}<a class="vr-row-link" href="{% url 'catalog:bottle-type-edit' bottle.pk %}">{{ bottle.code }}</a>{% else %}{{ bottle.code }}{% endif %}</th>
+          <td>{{ bottle.name }}</td>
+          <td>{{ bottle.container_type }}</td>
+          <td>{{ bottle.preservative }}</td>
+          <td class="text-end vr-nowrap">{{ bottle.nominal_volume|plain_decimal }} {{ bottle.volume_unit }}</td>
+          <td class="text-end">{{ bottle.test_total }}</td>
+          <td>{% if bottle.is_active %}{% status label="Active" tone="success" plain=True %}{% else %}{% status label="Retired" tone="neutral" plain=True %}{% endif %}</td>
+          <td>{{ bottle.notes|default:"—"|linebreaksbr }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endlist_results %}
+{% endpanel %}
+{% endblock %}

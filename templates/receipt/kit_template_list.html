@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% load ui navigation %}
+{% comment %}
+Kit templates. Context (receipt.lists.list_response): page_obj (KitTemplate, annotated bottle_count and
+kit_count), filter_form (KitTemplateFilter), q, sort, per_page, active_filters and the toolbar context;
+can_define. Section tabs: Bottle kits.
+{% endcomment %}
+{% block page_actions %}{% if can_define %}<a class="btn btn-primary" href="{% url 'receipt:kit-template-create' %}">{% icon name="plus-lg" %}New kit template</a>{% endif %}{% endblock %}
+{% block content %}
+{% section_tabs "kits" %}
+{% if can_define %}{% url 'receipt:kit-template-create' as create_url %}{% endif %}
+{% panel title="Kit templates" heading_id="kit-templates-heading" table=True hidden_title=True %}
+  {% grid_toolbar label="Filter kit templates" grid="receipt.kit_templates" invalid=filter_form.errors chips=active_filters sort=sort %}
+  {% list_results items=page_obj noun="kit templates" filtered=active_filters|default:q invalid=filter_form.errors clear_url=request.path error_body="Correct the highlighted filter above. No templates are hidden by an invalid filter." no_results_title="No kit templates match these filters" no_results_body="Check the name, or clear the filters." empty_title="No kit templates yet" empty_body="A kit template says which bottles, and for which tests, a kit for one project contains." action_url=create_url action_label="New kit template" %}
+  <div class="vr-table-wrap">
+    <table class="table table-hover vr-table" data-vr-grid="receipt.kit_templates" data-vr-grid-version="1" aria-labelledby="kit-templates-heading">
+      <thead>
+        <tr>
+          {% sort_header label="Template" asc="name" desc="-name" col="name" locked=True %}
+          {% sort_header label="Client" asc="client" desc="-client" col="client" %}
+          {% sort_header label="Project" asc="project" desc="-project" col="project" %}
+          {% sort_header label="Bottle types" asc="bottles" desc="-bottles" first="desc" col="bottles" class="text-end" %}
+          {% sort_header label="Kits packed" asc="kits" desc="-kits" first="desc" col="kits" class="text-end" %}
+          {% sort_header label="Status" asc="is_active" desc="-is_active" col="is_active" %}
+          {% sort_header label="Created" asc="created_at" desc="-created_at" first="desc" col="created_at" hidden=True %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for template in page_obj %}
+        <tr>
+          <th scope="row"><a class="vr-row-link" href="{% url 'receipt:kit-template-detail' template.pk %}">{{ template.name }}</a></th>
+          <td>{{ template.project.client }}</td>
+          <td>{{ template.project.name }}</td>
+          <td class="text-end">{{ template.bottle_count }}</td>
+          <td class="text-end">{{ template.kit_count }}</td>
+          <td>{% if template.is_active %}{% status label="Active" tone="success" plain=True %}{% else %}{% status label="Retired" tone="neutral" plain=True title="No new kits; packed kits stay readable" %}{% endif %}</td>
+          <td class="vr-nowrap"><time datetime="{{ template.created_at|date:'c' }}">{{ template.created_at|date:"Y-m-d" }}</time></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endlist_results %}
+{% endpanel %}
+{% endblock %}

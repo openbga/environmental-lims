@@ -39,6 +39,7 @@ NON_PAGE_ROUTES = {
     "lab-logo-image": "Logo image previewed on the laboratory profile",
     "lab-certificate-remove": "POST action on the laboratory profile",
     "receipt:subcontract-source-download": "Private PDF on subcontract detail",
+    "receipt:kit-labels": "PDF planned bottle labels from packed kit detail",
     "receipt:order-labels": "PDF labels from order detail",
     "receipt:sample-labels": "PDF labels from sample detail",
     "receipt:order-cancel": "POST action on order detail",

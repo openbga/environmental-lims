@@ -1,0 +1,146 @@
+{
+  "id": "receipt-kit-template-list",
+  "routes": [
+    "receipt:kit-template-list"
+  ],
+  "title": "Bottle kits: kit templates",
+  "purpose": "Find the kit templates that say what a kit for each client project contains.",
+  "summary": "A kit template lists the bottle types, quantities and tests of the kit sent for one project. Open one to see its bottles, edit it or pack a kit from it.",
+  "tasks": [
+    {
+      "title": "Find a template",
+      "steps": [
+        "Type the template, project or client name in [[Search]].",
+        "Select [[Apply]]."
+      ]
+    },
+    {
+      "title": "See which templates are in use",
+      "steps": [
+        "Choose [[Active]] under [[Status]] and select [[Apply]].",
+        "Sort by [[Kits packed]] to see the busiest first."
+      ]
+    },
+    {
+      "title": "Define the kit for a project",
+      "steps": [
+        "Select [[New kit template]].",
+        "Choose the project, name the template and add the bottles with their tests.",
+        "Select [[Create kit template]]."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "A project can have several templates, for example one per sampling round. Names are unique within a project.",
+    "Retired templates stay listed, keep their history and cannot be used to pack new kits.",
+    "Only project managers (and admin) define templates. Everyone on staff can read them."
+  ],
+  "sections": [
+    {
+      "title": "Access and navigation",
+      "paragraphs": [
+        "Active staff with a laboratory role can read this page. Client portal accounts cannot open it. Project managers and admin create and edit templates."
+      ],
+      "items": [
+        {
+          "label": "Packed kits",
+          "description": "Kits already packed from templates."
+        },
+        {
+          "label": "Kit templates",
+          "description": "This list."
+        },
+        {
+          "label": "New kit template",
+          "description": "Shown to project managers and admin, in the header and when no template exists yet."
+        }
+      ]
+    },
+    {
+      "title": "Search and filters",
+      "items": [
+        {
+          "label": "Search",
+          "description": "Matches part of the template name or notes, the project name or number, or the client name, ignoring case."
+        },
+        {
+          "label": "Client",
+          "description": "Show templates for projects of one client."
+        },
+        {
+          "label": "Status",
+          "description": "Show all templates, only active ones or only retired ones."
+        },
+        {
+          "label": "Project",
+          "description": "Under More filters. Show templates of one project. It must belong to the selected client."
+        },
+        {
+          "label": "Apply and Clear all",
+          "description": "Apply combines the criteria and starts at the first page. Remove one filter using its chip, or clear them all. An invalid filter shows no templates until it is corrected."
+        }
+      ]
+    },
+    {
+      "title": "Columns",
+      "items": [
+        {
+          "label": "Template",
+          "description": "The template's name. Select it to open the template."
+        },
+        {
+          "label": "Client",
+          "description": "The client the project belongs to."
+        },
+        {
+          "label": "Project",
+          "description": "The project the template is for. It cannot be changed."
+        },
+        {
+          "label": "Bottle types",
+          "description": "How many different bottle types the template lists."
+        },
+        {
+          "label": "Kits packed",
+          "description": "How many kits have been packed from the template."
+        },
+        {
+          "label": "Status",
+          "description": "Active templates can be used to pack kits. Retired ones cannot."
+        },
+        {
+          "label": "Created",
+          "description": "The date the template was created. Use Columns to show it."
+        }
+      ]
+    },
+    {
+      "title": "Using the table",
+      "items": [
+        {
+          "label": "Column headings",
+          "description": "Select a linked heading to sort all matching records, then again to reverse the order."
+        },
+        {
+          "label": "Columns",
+          "description": "Show, hide or move optional columns. The first column stays visible. Reset columns restores the default layout."
+        },
+        {
+          "label": "Rows per page and pagination",
+          "description": "Choose 25, 50 or 100 rows. First, Previous, Next and Last keep the current filters and sort. Your layout, sort and page size are saved for your account."
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "receipt/urls.py",
+    "receipt/kit_views.py",
+    "receipt/kit_forms.py",
+    "receipt/kit_models.py",
+    "receipt/kits.py",
+    "receipt/tests/test_kits.py",
+    "templates/receipt/kit_template_list.html",
+    "core/templatetags/navigation.py",
+    "core/grids.py"
+  ]
+}

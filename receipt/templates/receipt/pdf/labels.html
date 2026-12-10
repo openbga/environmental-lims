@@ -22,8 +22,9 @@
 {% for row in rows %}
 <section class="label">
   <div class="heading">{{ row.label.heading }}</div>
-  <div class="sample">Client sample: {{ row.label.sample_id }}</div>
-  <div class="detail">{{ row.label.detail }} · Collected {{ row.label.collected }}</div>
+  {% if row.label.sample_id %}<div class="sample">Client sample: {{ row.label.sample_id }}</div>{% endif %}
+  <div class="detail">{{ row.label.detail }}{% if row.label.collected %} · Collected {{ row.label.collected }}{% endif %}</div>
+  {% if row.label.extra %}<div class="detail">{{ row.label.extra }}</div>{% endif %}
   <div class="barcode">{{ row.barcode }}</div>
   {% if row.label.draft_revision is not None %}
   <div class="code code-with-revision">

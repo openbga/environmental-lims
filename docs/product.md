@@ -94,7 +94,7 @@ Rules that follow:
 
 - The analytical matrix stays water, wastewater or soil because tests, limits and holding rules are defined per matrix. The sample source is a descriptor inside it and must belong to it.
 - Field QC designation describes what the client sent. Laboratory QC samples stay in analytical batches.
-- Pick-lists for observations and containers are starter vocabularies with an "Other" entry, stored as text. They are not method requirements, and values recorded before a list existed stay valid. A lab-managed bottle catalog is not built; it is the first step of bottle kits and pickups under Next below.
+- Pick-lists for observations and containers are starter vocabularies with an "Other" entry, stored as text. They are not method requirements, and values recorded before a list existed stay valid. Receipt records the container and preservative observed for the sample independently of the lab’s bottle supply catalog.
 - Informational fields (payment terms, PO required, report instructions, delivery method) trigger no automatic invoicing, emailing or blocking.
 - New reports print the client mailing address and, when recorded, the sample source, field designation and coolant. Issued reports never change. New reports also print the laboratory's address, contact details, logo and marked certificates from the laboratory profile (see Laboratory identity on reports above).
 - Not recorded as structured data yet: field measurements, soil depth, field-filtered flag, QC deliverable level, quote link on the chain of custody.
@@ -1027,6 +1027,43 @@ Rules:
   notifications work.
 
 ### Bottle kits and pickups with OpenBGA Lab Ops
+
+Built (usable without Lab Ops):
+
+- **Bottle types** (Catalog → Bottle types). Each has a unique code, name, container type,
+  preservative, exact nominal volume and unit, optional notes, and the tests from the laboratory's
+  own tests catalog it serves. Administrators maintain them and can retire or reactivate a type with
+  a reason. Retired types keep their codes and history. Container and preservative suggestions come
+  from receipt’s starter vocabularies and accept the laboratory’s own descriptions.
+- **Kit templates** (Bottle kits → Kit templates). A template belongs to one project and lists
+  bottle types, a quantity of each (1 to 50, a kit at most 200 bottles, the most labels one print
+  job takes) and the tests each line is for. A bottle type appears once per template, a line needs
+  at least one test, and a line can only use tests the bottle type serves. A project can have several
+  templates with different names. Every change needs a reason and records the whole template before
+  and after; the template keeps a revision number and a stale edit is refused.
+- **Packed kits** (Bottle kits → Packed kits). Packing copies a template into a kit with its own
+  number (`KIT-000012`), a snapshot of each line (bottle code, name, container, preservative,
+  exact volume and unit, quantity, tests) and one planned bottle code per bottle
+  (`KIT-000012-001`, unique, uppercase ASCII, at most 40 characters). The kit, its lines, its codes
+  and its audit event are written in one transaction and never change or delete afterwards
+  (PostgreSQL refuses it). Later changes to the template or the catalog do not touch a packed kit.
+  Packing is refused, naming what is wrong, for an inactive template, project or client, a
+  retired bottle type or an inactive test; the rows are locked and rechecked. The optional order
+  number is typed text of up to 120 characters: it is not looked up and no setting configures a
+  connection. Labels (4 × 2 in, Code 128) say PLANNED and "not a lab ID" and claim nothing about
+  receipt, collection or preservation.
+- **Who may act** (assumption, from the existing roles): staff read. Project managers (and admin,
+  who holds the operational roles) define templates, because they prepare client work and manage
+  projects. Custodians and project managers (and admin) pack kits, as they receive client
+  samples. Bottle types stay with admin like the rest of the catalog. Client portal accounts have no
+  access.
+- **Kit codes and receipt.** Planned codes have the same shape as the planned labels of a client
+  submission (`PLN-…`: printable ASCII, at most 40 characters, matched case-insensitively), so the
+  next increment can let the field app start a custody record from a kit without changing how
+  planned codes are read. That link is not built.
+
+Not built: starting a custody record from a kit, portal or field pages for kits, stock levels,
+shipping, editing an order number after packing, and the Lab Ops connection.
 
 Lab Ops (checked 2026-12-01 at its default branch) records supply orders and one-time pickups as
 ticket forms. A supply order lists catalog items by code, name, unit and quantity, with needed-by,
