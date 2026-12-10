@@ -45,6 +45,7 @@ def test_inventory_matches_and_includes_auto_created_through_table(reference):
         ("receipt_kitbottle", "kit_bottle_insert_immutable"),
         ("receipt_kitline", "kit_line_immutable"),
         ("receipt_kitline", "kit_line_insert_immutable"),
+        ("receipt_kit", "kit_sealed_immutable"),
         ("reporting_reportversion_result_revisions", "issued_record_immutable"),
     ):
         row = triggers[(table, name)]

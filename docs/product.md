@@ -1046,7 +1046,8 @@ Built (usable without Lab Ops):
   exact volume and unit, quantity, tests) and one planned bottle code per bottle
   (`KIT-000012-001`, unique, uppercase ASCII, at most 40 characters). The kit, its lines, its codes
   and its audit event are written in one transaction and never change or delete afterwards
-  (PostgreSQL refuses it). Later changes to the template or the catalog do not touch a packed kit.
+  (PostgreSQL refuses it; a kit is sealed in the packing transaction, and a sealed kit takes no new
+  lines or codes). Later changes to the template or the catalog do not touch a packed kit.
   Packing is refused, naming what is wrong, for an inactive template, project or client, a
   retired bottle type or an inactive test; the rows are locked and rechecked. The optional order
   number is typed text of up to 120 characters: it is not looked up and no setting configures a

@@ -16,7 +16,7 @@ The same list is shown in the application under What's new.
 
   Technical notes:
 
-  > Receipt migration 0015 adds kit templates, packed kits and their planned bottle codes. Packed kits, their lines and their codes are protected from changes and deletion in PostgreSQL, and a packed kit refuses new lines or codes. Reversing the migration works on an empty database and refuses once a template or kit exists, before anything is dropped. No setting is added and nothing calls another system.
+  > Receipt migration 0015 adds kit templates, packed kits and their planned bottle codes. Packed kits, their lines and their codes are protected from changes and deletion in PostgreSQL, and a kit is sealed in the transaction that packs it: PostgreSQL refuses new lines or codes for a kit that is not open in the current transaction, refuses to commit a kit that was left unsealed, and allows no update to a kit except sealing it. Reversing the migration works on an empty database and refuses once a template or kit exists, before anything is dropped. No setting is added and nothing calls another system.
 
   > `verify_backup_records` now also records packed kits, kit lines and kit bottles. A summary saved by an earlier version still compares: the groups it lacks are reported as not recorded, not as a difference. The history trigger inventory now lists the packed kit protections and the bottle catalog delete guard (`bottle_type_delete_immutable`).
 

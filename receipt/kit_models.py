@@ -83,6 +83,10 @@ class Kit(models.Model):
     order_reference = models.CharField(max_length=120, blank=True, db_default="")
     packed_at = models.DateTimeField(auto_now_add=True)
     packed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    # Open while pack_kit writes the lines and codes, sealed in the same transaction before the
+    # audit event. PostgreSQL refuses new lines and codes for a sealed kit, refuses to commit an
+    # unsealed one, and allows no update to a kit except sealed false -> true.
+    sealed = models.BooleanField(default=False, db_default=False)
 
     class Meta:
         ordering = ["-pk"]

@@ -31,39 +31,44 @@ def refuse_reversal_with_kits(apps, schema_editor):
             )
 
 
-# A line or bottle may be inserted only by the transaction that inserted its kit. The guard reads
-# the kit row: not visible (another transaction's kit still in flight, or none) is refused; visible
-# and its inserting transaction no longer in progress means the kit is committed and sealed, so
-# refused; visible and still in progress can only be this transaction's own row, so allowed. The
-# inserter's id is the row's xmin widened to 64 bits with this transaction's epoch; a frozen or
-# unreadable id, and any error, count as sealed. Savepoints are fine: a subtransaction's row is
-# still "in progress" until the top-level transaction ends.
+# A kit is open from the INSERT that creates it until pack_kit sets `sealed`, in the same
+# transaction. Lines and bottles may be inserted only into a visible, unsealed kit: a kit another
+# transaction has not committed is not visible to this one, and a sealed kit takes nothing more.
+# The deferred constraint trigger refuses to commit a kit that was left unsealed. The only update a
+# kit accepts is `sealed` from false to true. None of this reads transaction ids.
 SEAL_SQL = """
+CREATE FUNCTION protect_kit() RETURNS trigger AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND OLD.sealed = false AND NEW.sealed = true
+     AND (to_jsonb(NEW) - 'sealed') = (to_jsonb(OLD) - 'sealed') THEN
+    RETURN NEW;
+  END IF;
+  RAISE EXCEPTION 'Historical records cannot be updated or deleted';
+END;
+$$ LANGUAGE plpgsql;
+CREATE TRIGGER kit_immutable BEFORE UPDATE OR DELETE ON receipt_kit
+FOR EACH ROW EXECUTE FUNCTION protect_kit();
+CREATE FUNCTION require_sealed_kit() RETURNS trigger AS $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM receipt_kit WHERE id = NEW.id AND sealed) THEN
+    RAISE EXCEPTION 'A kit must be sealed before its transaction commits'
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NULL;
+END;
+$$ LANGUAGE plpgsql;
+CREATE CONSTRAINT TRIGGER kit_sealed_immutable AFTER INSERT ON receipt_kit
+DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION require_sealed_kit();
 CREATE FUNCTION protect_sealed_kit() RETURNS trigger AS $$
 DECLARE
-  kit_xmin bigint;
-  current_id bigint;
-  inserter bigint;
+  kit_sealed boolean;
 BEGIN
-  BEGIN
-    SELECT xmin::text::bigint INTO kit_xmin FROM receipt_kit WHERE id = NEW.kit_id;
-    IF NOT FOUND OR kit_xmin <= 2 THEN
-      RAISE EXCEPTION 'sealed';
-    END IF;
-    current_id := pg_current_xact_id()::text::bigint;
-    inserter := (current_id / 4294967296) * 4294967296 + kit_xmin;
-    IF inserter > current_id + 2147483648 THEN
-      inserter := inserter - 4294967296;
-    ELSIF inserter < current_id - 2147483648 THEN
-      inserter := inserter + 4294967296;
-    END IF;
-    IF pg_xact_status(inserter::text::xid8) IS DISTINCT FROM 'in progress' THEN
-      RAISE EXCEPTION 'sealed';
-    END IF;
-  EXCEPTION WHEN OTHERS THEN
-    RAISE EXCEPTION 'A kit takes lines and bottles only in the transaction that packs it'
+  SELECT sealed INTO kit_sealed FROM receipt_kit WHERE id = NEW.kit_id;
+  IF NOT FOUND OR kit_sealed THEN
+    RAISE EXCEPTION 'A kit takes lines and bottles only in the transaction that packs it, before it is sealed'
       USING ERRCODE = 'check_violation';
-  END;
+  END IF;
   IF TG_TABLE_NAME = 'receipt_kitbottle' THEN
     IF NOT EXISTS (
       SELECT 1 FROM receipt_kitline WHERE id = NEW.line_id AND kit_id = NEW.kit_id
@@ -84,6 +89,10 @@ SEAL_REVERSE = """
 DROP TRIGGER kit_bottle_insert_immutable ON receipt_kitbottle;
 DROP TRIGGER kit_line_insert_immutable ON receipt_kitline;
 DROP FUNCTION protect_sealed_kit();
+DROP TRIGGER kit_sealed_immutable ON receipt_kit;
+DROP FUNCTION require_sealed_kit();
+DROP TRIGGER kit_immutable ON receipt_kit;
+DROP FUNCTION protect_kit();
 """
 
 
@@ -109,6 +118,7 @@ class Migration(migrations.Migration):
                 ("template_revision", models.PositiveIntegerField()),
                 ("order_reference", models.CharField(blank=True, db_default="", max_length=120)),
                 ("packed_at", models.DateTimeField(auto_now_add=True)),
+                ("sealed", models.BooleanField(db_default=False, default=False)),
                 (
                     "packed_by",
                     models.ForeignKey(
@@ -321,7 +331,8 @@ class Migration(migrations.Migration):
                 name="kit_template_line_quantity",
             ),
         ),
-        # A packed kit, its lines and its planned bottle codes are never changed or deleted.
+        # A packed kit, its lines and its planned bottle codes are never changed or deleted, and a
+        # kit takes lines and bottles only until it is sealed (SEAL_SQL).
         *[
             migrations.RunSQL(
                 f"CREATE TRIGGER {name}_immutable BEFORE UPDATE OR DELETE ON {table} "
@@ -329,12 +340,10 @@ class Migration(migrations.Migration):
                 f"DROP TRIGGER {name}_immutable ON {table}",
             )
             for name, table in (
-                ("kit", "receipt_kit"),
                 ("kit_line", "receipt_kitline"),
                 ("kit_bottle", "receipt_kitbottle"),
             )
-        ],  # A kit is sealed by its packing audit event, written after its lines and codes in the
-        # same transaction: from then on PostgreSQL refuses new lines and codes for it.
+        ],
         migrations.RunSQL(SEAL_SQL, SEAL_REVERSE),
         # Reversed first: stop before any protection or table is dropped.
         migrations.RunPython(migrations.RunPython.noop, refuse_reversal_with_kits),

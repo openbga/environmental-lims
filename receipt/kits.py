@@ -384,6 +384,9 @@ def pack_kit(*, actor, template, order_reference="", expected_revision=None):
                 KitBottle(kit=kit, line=packed, sequence=sequence, code=bottle_code(kit, sequence))
             )
     KitBottle.objects.bulk_create(bottles)
+    # Seal in the same transaction, after the lines and codes and before the audit event.
+    Kit.objects.filter(pk=kit.pk, sealed=False).update(sealed=True)
+    kit.sealed = True
     record_event(actor=actor, action="receipt.kit.packed", obj=kit, after=kit_state(kit))
     return kit
 

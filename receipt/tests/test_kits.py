@@ -824,21 +824,98 @@ def test_packing_works_in_the_testcase_wrapper(world, template):
     assert pack_kit(actor=world["pm"], template=template).bottles.count() == 3
 
 
-def test_a_kit_bottle_must_belong_to_a_line_of_its_own_kit(world, template):
-    other = pack_kit(actor=world["pm"], template=template)
-    # A kit that is not packed yet (no audit event) takes lines, but a bottle needs its own line.
-    unpacked = Kit.objects.create(
+def _open_kit(world, template, **extra):
+    return Kit.objects.create(
         project=world["project"],
         template=template,
         template_name="x",
         template_revision=1,
         packed_by=world["pm"],
+        **extra,
     )
-    with pytest.raises(DatabaseError, match="same kit"):
+
+
+def _open_line(kit, bottle_type):
+    return KitLine.objects.create(
+        kit=kit,
+        position=1,
+        bottle_type=bottle_type,
+        bottle_code="X",
+        bottle_name="x",
+        container_type="c",
+        preservative="None",
+        nominal_volume=Decimal("1"),
+        volume_unit="L",
+        quantity=1,
+        tests=[],
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_kit_bottle_must_belong_to_a_line_of_its_own_kit(world, template):
+    """K2(d): while a kit is open it takes lines and bottles, but a bottle only on its own line."""
+    with transaction.atomic():
+        first, second = _open_kit(world, template), _open_kit(world, template)
+        first_line = _open_line(first, world["metals"])
+        _open_line(second, world["metals"])
+        with pytest.raises(DatabaseError, match="same kit"):
+            with transaction.atomic():
+                KitBottle.objects.create(kit=second, line=first_line, sequence=1, code="KIT-X-1")
+        KitBottle.objects.create(kit=first, line=first_line, sequence=1, code="KIT-OWN-1")
+        Kit.objects.filter(pk__in=[first.pk, second.pk]).update(sealed=True)
+
+
+def test_the_same_transaction_cannot_add_children_after_sealing(world, template):
+    kit = pack_kit(actor=world["pm"], template=template)
+    assert kit.sealed and Kit.objects.get(pk=kit.pk).sealed
+    line_id, bottle_id = kit.lines.values_list("pk", "bottle_type_id").first()
+    for kind in ("bottle", "line"):
+        error = _insert_child(kind, kit.pk, line_id, bottle_id)
+        assert error and "before it is sealed" in error
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_kit_committed_without_sealing_is_refused_at_commit(world, template):
+    with pytest.raises(DatabaseError, match="must be sealed"):
+        _open_kit(world, template)  # autocommit: the deferred check fires as it commits
+    with pytest.raises(DatabaseError, match="must be sealed"):
         with transaction.atomic():
-            KitBottle.objects.create(
-                kit=unpacked, line=other.lines.first(), sequence=1, code="KIT-TEST-001"
-            )
+            _open_kit(world, template)
+            _open_kit(world, template)
+    assert not Kit.objects.exists()
+    # Sealing inside the same transaction is what lets it commit.
+    with transaction.atomic():
+        kit = _open_kit(world, template)
+        Kit.objects.filter(pk=kit.pk).update(sealed=True)
+    assert Kit.objects.get().sealed
+
+
+@pytest.mark.django_db(transaction=True)
+def test_the_only_update_a_kit_accepts_is_sealing_it(world, template):
+    def update(**values):
+        try:
+            with transaction.atomic():
+                Kit.objects.filter(pk=kit.pk).update(**values)
+        except DatabaseError as exc:
+            return str(exc)
+        return None
+
+    with transaction.atomic():
+        kit = _open_kit(world, template)
+        # Open kit: no other column changes, with or without sealing.
+        assert "cannot be updated" in update(order_reference="changed")
+        assert "cannot be updated" in update(sealed=True, order_reference="changed")
+        assert "cannot be updated" in update(sealed=True, template_name="renamed")
+        assert update(sealed=True) is None  # the permitted update
+        # Sealed kit: it cannot be unsealed, re-sealed, changed or deleted.
+        assert "cannot be updated" in update(sealed=False)
+        assert "cannot be updated" in update(sealed=True)
+        assert "cannot be updated" in update(order_reference="changed")
+        with pytest.raises(DatabaseError, match="cannot be updated or deleted"):
+            with transaction.atomic():
+                Kit.objects.filter(pk=kit.pk).delete()
+    row = Kit.objects.get(pk=kit.pk)
+    assert row.sealed and row.order_reference == "" and row.template_name == "x"
 
 
 def test_packing_refuses_a_bottle_whose_test_mapping_was_removed(world, template):
