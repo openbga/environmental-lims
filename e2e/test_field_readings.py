@@ -18,6 +18,7 @@ from test_field_collection import (
 from analytical.models import Result
 from commercial import field_readings
 from commercial.models import FieldCollectionDelivery, Submission, SubmissionSample
+from commercial.tests.reading_value_cases import READING_VALUE_CASES
 from core.models import AuditEvent
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -156,9 +157,11 @@ def test_offline_readings_warn_print_and_reach_the_laboratory_after_reconnecting
 
 
 BAD_READINGS = [
-    ("conductivity", "-1e-400", "µS/cm", "decimal places"),
+    ("conductivity", "-1e-400", "µS/cm", "digits 0-9 only"),
     ("ph", "7.12345678901", "pH units", "decimal places"),
-    ("ph", "1e9999999999999999999999999999999999999", "pH units", "too large"),
+    ("ph", "1e9999999999999999999999999999999999999", "pH units", "digits 0-9 only"),
+    ("ph", "0e-999999999999999999999999999999999999", "pH units", "digits 0-9 only"),
+    ("ph", "٧.٢٥", "pH units", "digits 0-9 only"),
     ("conductivity", "-1", "µS/cm", "cannot be negative"),
 ]
 
@@ -282,3 +285,23 @@ def test_recovery_splits_large_saved_batches_below_the_request_limit(
         assert response.status == 200
         seen |= {item["delivery_id"] for item in json.loads(body)["entries"]}
     assert {row["delivery_id"] for row in rows} <= seen
+
+
+def test_the_offline_script_reads_reading_values_like_the_server(
+    page: Page, demo: Lab, planned_sample: SubmissionSample
+):
+    """The table in commercial/tests/reading_value_cases.py is also run by the server tests."""
+    open_planned_samples(page, demo)
+    page.goto(reverse("field:device"))
+    cases = [[text, key] for text, key, _ in READING_VALUE_CASES]
+    kinds = page.evaluate(
+        "(cases) => cases.map(([text, key]) => window.vrFieldReadings.valueProblem(text, key))",
+        cases,
+    )
+    assert [[text, key, kind] for (text, key), kind in zip(cases, kinds, strict=True)] == [
+        [text, key, kind] for text, key, kind in READING_VALUE_CASES
+    ]
+    # The server gives the same kind for every row.
+    for text, key, kind in READING_VALUE_CASES:
+        problem = field_readings.value_problem(text, key)
+        assert (problem[0] if problem else "") == kind

@@ -13,6 +13,7 @@ minutes of collection. Conductivity (specific conductance) has no 15-minute step
 later is reported as a warning, never refused. docs/product.md records what was verified.
 """
 
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -104,17 +105,61 @@ def _text(field, value, max_length, label):
     return value
 
 
+# One strict grammar for a reading value, the same as the offline form's script: an optional sign,
+# ASCII digits 0-9 and an optional fraction with digits. No exponent and no bare point. Surrounding
+# ASCII blanks are trimmed and the text is otherwise kept exactly as typed.
+_VALUE = re.compile(r"([+-]?)([0-9]+)(?:\.([0-9]+))?")
+_VALUE_BLANKS = " \t\r\n"
+DECIMAL_PLACES = 10
+INTEGER_DIGITS = 14
+FORMAT_MESSAGE = (
+    "Enter a number with digits 0-9 only: an optional sign, the digits and an optional "
+    "decimal part. No exponent, units or symbols."
+)
+
+
+def value_problem(text, key=None):
+    """Return (kind, message) when a reading value is refused, or None when it is accepted.
+
+    Kinds: length, format, too_large, decimal_places, negative. `key` names the parameter,
+    for the rule that some readings cannot be negative.
+    """
+    if len(text) > MAX_VALUE_LENGTH:
+        return "length", f"Value must be at most {MAX_VALUE_LENGTH} characters."
+    match = _VALUE.fullmatch(text)
+    if match is None:
+        return "format", FORMAT_MESSAGE
+    sign, whole, fraction = match.group(1), match.group(2), match.group(3) or ""
+    significant = whole.lstrip("0")
+    if len(significant) > INTEGER_DIGITS:
+        return "too_large", "Value is too large to store."
+    if len(fraction.rstrip("0")) > DECIMAL_PLACES:
+        return "decimal_places", (
+            f"Value has more than {DECIMAL_PLACES} decimal places and would be rounded. "
+            "Enter a value that can be stored exactly."
+        )
+    parameter = BY_KEY.get(key)
+    if (
+        sign == "-"
+        and parameter
+        and parameter.non_negative
+        and (significant or fraction.strip("0"))
+    ):
+        return "negative", f"{parameter.label} cannot be negative."
+    return None
+
+
 def _value_text(parameter, text):
     field = reading_field(parameter.key, "value")
-    text = _text(field, text, MAX_VALUE_LENGTH, "Value")
+    text = text.strip(_VALUE_BLANKS) if isinstance(text, str) else ""
     try:
-        number = parse_decimal(text, "Value")
+        _NO_NULL(text)
     except ValidationError as exc:
-        raise _error(field, exc.messages[0]) from exc
-    except ArithmeticError as exc:  # An exponent beyond what decimal arithmetic can represent.
-        raise _error(field, f"Value '{text}' is too large or too small to store.") from exc
-    if parameter.non_negative and number < 0:
-        raise _error(field, f"{parameter.label} cannot be negative.")
+        raise _error(field, exc) from exc
+    if problem := value_problem(text, parameter.key):
+        raise _error(field, problem[1])
+    # The grammar admits only what the exact decimal parser stores; this confirms it does.
+    parse_decimal(text, "Value")
     return text
 
 

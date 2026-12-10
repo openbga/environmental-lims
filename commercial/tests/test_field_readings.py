@@ -17,6 +17,7 @@ from core.models import AuditEvent
 from receipt.models import Sample
 
 from .conftest import make_user
+from .reading_value_cases import READING_VALUE_CASES
 from .test_field_device_views import (
     _check_saved,
     _collection_form_path,
@@ -71,7 +72,7 @@ def test_value_text_is_kept_exactly_as_typed_with_its_unit():
             "readings": [
                 reading("ph", " 7.2500 "),
                 reading("temperature", "-0.0", "°F"),
-                reading("conductivity", "1.0E3", "mS/cm"),
+                reading("conductivity", "1000.0", "mS/cm"),
             ]
         }
     )
@@ -79,7 +80,7 @@ def test_value_text_is_kept_exactly_as_typed_with_its_unit():
     assert values == {
         "ph": ("7.2500", "pH units"),
         "temperature": ("-0.0", "°F"),
-        "conductivity": ("1.0E3", "mS/cm"),
+        "conductivity": ("1000.0", "mS/cm"),
     }
     assert Decimal(values["ph"][0]) == Decimal("7.25")
     assert Decimal(values["conductivity"][0]) == Decimal(1000)
@@ -833,30 +834,46 @@ def test_a_subset_of_a_refused_payload_is_a_distinct_refusal_kept_once(planned):
     assert AuditEvent.objects.filter(action=field_devices.COLLECTION_DELIVERY_CONFLICT).count() == 3
 
 
-@pytest.mark.parametrize(
-    "text", ["1e9999999999999999999999999999999999999", "-1e9999999999999999999999999999999999999"]
-)
-def test_an_exponent_beyond_decimal_range_is_an_inline_error_not_a_crash(text):
-    with pytest.raises(ValidationError) as caught:
-        field_readings.canonical({"readings": [reading("ph", text)]})
-    assert caught.value.message_dict["reading_ph_value"] == [
-        f"Value '{text}' is too large or too small to store."
-    ]
+@pytest.mark.parametrize(("text", "key", "kind"), READING_VALUE_CASES)
+def test_reading_value_grammar_table(text, key, kind):
+    """The same table is run against the offline script in the readings browser journey."""
+    problem = field_readings.value_problem(text, key)
+    assert (problem[0] if problem else "") == kind
+    unit = field_readings.BY_KEY[key].units[0]
+    row = {**reading(key, text, unit)}
+    if kind:
+        with pytest.raises(ValidationError) as caught:
+            field_readings.canonical({"readings": [row]})
+        assert caught.value.message_dict[f"reading_{key}_value"] == [problem[1]]
+    else:
+        stored = field_readings.canonical({"readings": [row]})["readings"][0]
+        assert stored["value"] == text  # kept exactly as typed
+        assert Decimal(text) is not None
 
 
-def test_the_form_reports_an_out_of_range_exponent_beside_the_reading(client, lab):
+def test_a_value_is_trimmed_of_ascii_blanks_only():
+    assert (
+        field_readings.canonical({"readings": [reading("ph", " \t7.25\n")]})["readings"][0]["value"]
+        == "7.25"
+    )
+    with pytest.raises(ValidationError):
+        field_readings.canonical({"readings": [reading("ph", "\u00a07.25")]})
+
+
+@pytest.mark.parametrize("typed", ["0e-999999999999999999999999999999999999", "٧.٢٥٠٠", "1e3"])
+def test_the_form_reports_an_exponent_or_non_ascii_digit_beside_the_reading(client, lab, typed):
     submission = _submission(lab["a"], "SUB-001", "COC-001")
     sample = _sample(submission, "Pending grab")
     sample.tests.add(lab["tests"]["lead"])
     _register_browser(client, lab["a"]["user"])
     path = _collection_form_path(sample)
     scope = client.get(path).context["field_scope"]
-    huge = "1e9999999999999999999999999999999999999"
-    _, fields = _posted(sample, **{**READING_FIELDS, "reading_ph_value": huge})
+    _, fields = _posted(sample, **{**READING_FIELDS, "reading_ph_value": typed})
     response = client.post(path, fields, headers={SCOPE_HEADER: scope, "X-VR-Form": "1"})
     assert response.status_code == 200
     assert "reading_ph_value" in response.context["form"].errors
-    assert response.context["form"]["reading_ph_value"].value() == huge
+    assert response.context["form"]["reading_ph_value"].value() == typed
+    assert response.context["form"].errors["reading_ph_value"] == [field_readings.FORMAT_MESSAGE]
 
 
 def test_only_the_basis_table_ii_supports_is_asserted_and_stays_conditional():

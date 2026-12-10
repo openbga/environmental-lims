@@ -950,8 +950,10 @@ Rules:
   field readings and field preservation steps to a sample on its collection form, including a
   prepared form used offline. Each reading is one of pH (pH units), temperature (°C or °F),
   residual chlorine (mg/L), dissolved oxygen by probe (mg/L or % saturation) or conductivity
-  (µS/cm or mS/cm). It keeps the value exactly as typed (checked as an exact decimal; more than
-  ten decimal places is refused rather than rounded), the unit, the time measured (in the
+  (µS/cm or mS/cm). It keeps the value exactly as typed (one strict grammar, checked the same way offline
+  and on the server: an optional sign, ASCII digits 0-9 and an optional fraction with digits, no
+  exponent, at most 40 characters, 14 integer digits and 10 decimal places, trailing zeros
+  allowed; anything else is an inline error rather than being rounded or reinterpreted), the unit, the time measured (in the
   collection's site time zone, with the same repeated-time choice as the collection time) and the
   instrument as free text, because equipment records are staff-only. A sample has at most one
   reading of each parameter. The sampler can also record the time of field filtration, and the

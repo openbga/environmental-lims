@@ -243,6 +243,7 @@ def _field_data_fields():
         fields[name(parameter.key, "value")] = forms.CharField(
             required=False,
             label="Value",
+            strip=False,  # The service trims ASCII blanks only, so both sides read the same text.
             max_length=field_readings.MAX_VALUE_LENGTH,
             widget=forms.TextInput(
                 attrs={"inputmode": "decimal", "autocomplete": "off", "spellcheck": "false"}
@@ -624,7 +625,7 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm, FieldDataField
                 part: raw[field_readings.reading_field(parameter.key, part)]
                 for part in ("value", "unit", "measured_at", "instrument")
             }
-            if row["value"] or row["measured_at"] or row["instrument"]:
+            if (row["value"] or "").strip(" \t\r\n") or row["measured_at"] or row["instrument"]:
                 readings.append({"parameter": parameter.key, **row})
         steps = {
             "filtered_at": raw["preservation_filtered_at"],

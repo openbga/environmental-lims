@@ -1661,36 +1661,50 @@
     };
   }
 
-  // The server stores a reading as an exact decimal: at most 10 decimal places and a magnitude below
-  // 10^14. These checks read the typed text digit by digit, never as a binary number.
-  const READING_NUMBER = /^([+-]?)(?:(\d+)(?:\.(\d*))?|\.(\d+))(?:[eE]([+-]?\d+))?$/;
-  const READING_DECIMAL_PLACES = 10n;
-  const READING_INTEGER_DIGITS = 14n;
+  // One strict grammar for a reading value, the same on the server (commercial/field_readings.py):
+  // an optional sign, ASCII digits 0-9, and an optional fraction with digits. No exponent, no
+  // trailing or leading point. At most 40 characters, 10 decimal places (trailing zeros do not
+  // count) and 14 integer digits (leading zeros do not count). Read as text, never as a number.
+  const READING_VALUE = /^([+-]?)([0-9]+)(?:\.([0-9]+))?$/;
+  const READING_VALUE_LENGTH = 40;
+  const READING_DECIMAL_PLACES = 10;
+  const READING_INTEGER_DIGITS = 14;
+  const NON_NEGATIVE_READINGS = ["residual_chlorine", "dissolved_oxygen", "conductivity"];
 
-  function readingValueProblem(text, nonNegative, label) {
-    const match = READING_NUMBER.exec(text);
+  // Returns {kind, message} for a refused text, or null. The text is trimmed of ASCII blanks only.
+  function readingValueProblem(text, key) {
+    const label = FIELD_DATA_PARAMETERS.find((parameter) => parameter.key === key)?.label ?? "Value";
+    if (Array.from(text).length > READING_VALUE_LENGTH) {
+      return { kind: "length", message: `Value must be at most ${READING_VALUE_LENGTH} characters.` };
+    }
+    const match = READING_VALUE.exec(text);
     if (!match) {
-      return "Enter a plain number, with no units or symbols.";
+      return {
+        kind: "format",
+        message: "Enter a number with digits 0-9 only: an optional sign, the digits and an optional " +
+          "decimal part. No exponent, units or symbols.",
+      };
     }
-    const fraction = match[3] ?? match[4] ?? "";
-    const digits = (match[2] ?? "") + fraction;
-    const shift = BigInt(match[5] ?? "0") - BigInt(fraction.length);
-    const significant = digits.replace(/^0+/, "");
-    if (!significant) {
-      return shift >= READING_INTEGER_DIGITS ? `${label} is too large to store.` : "";
+    const [, sign, whole, fraction = ""] = match;
+    const significant = whole.replace(/^0+/, "");
+    if (significant.length > READING_INTEGER_DIGITS) {
+      return { kind: "too_large", message: "Value is too large to store." };
     }
-    if (BigInt(significant.length - 1) + shift >= READING_INTEGER_DIGITS) {
-      return `${label} is too large to store.`;
+    if (fraction.replace(/0+$/, "").length > READING_DECIMAL_PLACES) {
+      return {
+        kind: "decimal_places",
+        message: `Value has more than ${READING_DECIMAL_PLACES} decimal places and would be rounded. ` +
+          "Enter a value that can be stored exactly.",
+      };
     }
-    const trailing = BigInt(significant.length - significant.replace(/0+$/, "").length);
-    if (-(shift + trailing) > READING_DECIMAL_PLACES) {
-      return `${label} has more than ${READING_DECIMAL_PLACES} decimal places and would be rounded. ` +
-        "Enter a value that can be stored exactly.";
+    if (sign === "-" && NON_NEGATIVE_READINGS.includes(key) && (significant || /[1-9]/.test(fraction))) {
+      return { kind: "negative", message: `${label} cannot be negative.` };
     }
-    return match[1] === "-" && nonNegative ? `${label} cannot be negative.` : "";
+    return null;
   }
 
-  const NON_NEGATIVE_READINGS = ["residual_chlorine", "dissolved_oxygen", "conductivity"];
+  // The same check for the parity test: window.vrFieldReadings.valueProblem(text, parameterKey).
+  window.vrFieldReadings = { valueProblem: (text, key) => readingValueProblem(text, key)?.kind ?? "" };
 
   function requiredFieldDataTime(name, fields) {
     const parameter = FIELD_DATA_PARAMETERS.find(({ key }) => name === `reading_${key}_measured_at`);
@@ -1726,13 +1740,14 @@
           setters.get(target)(message);
           first ||= target;
         };
-        for (const { key, label } of FIELD_DATA_PARAMETERS) {
+        for (const { key } of FIELD_DATA_PARAMETERS) {
           const text = (part) => (fields[`reading_${key}_${part}`] || "").trim();
-          const value = text("value");
+          // The server keeps the value as typed and trims only ASCII blanks, as here.
+          const value = (fields[`reading_${key}_value`] || "").replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, "");
           if (!value && !text("measured_at") && !text("instrument")) {
             continue;
           }
-          const problem = value ? readingValueProblem(value, NON_NEGATIVE_READINGS.includes(key), label) : "";
+          const problem = value ? readingValueProblem(value, key)?.message : "";
           if (problem) {
             flag(`reading_${key}_value`, problem);
           } else if (complete && !value) {
