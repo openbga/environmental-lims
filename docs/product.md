@@ -1299,6 +1299,124 @@ laboratory reviews; the definitions above and the choice of figures are the proj
 no figure states that the laboratory meets a requirement. Proficiency-testing figures wait for
 proficiency-testing records (Later, quality system records).
 
+## Next: AI assistant access (MCP)
+
+Added 2026-12-09 at the owner's request, promoted from Exploring: a Model Context Protocol server
+through which a person connects an AI assistant that acts as that person, with that person's
+permissions, read only. The [roadmap](../website/about/roadmap/index.html#assistant-access) lists
+the three increments (connections, look-ups for staff, look-ups for client users) and places them
+after equipment checks and before the first stable release, which then includes it, switched off
+(decision 12). This section holds the rules every increment keeps.
+
+The product holds no patient information: its records concern environmental samples from
+commercial water, wastewater and soil work, and the personal data in them are those of client
+contacts, samplers and staff. Nothing about it changes through an assistant: entering, reviewing,
+approving, releasing, receiving, disposing, accounts, roles and settings all stay in the
+application, with its audit trail.
+
+### What exists today
+
+- Roles are the groups `admin`, `custodian`, `project_manager`, `analyst`, `reviewer` and
+  `approver` (`accounts.roles.ROLES`); `admin` implies the operational roles but not release.
+  Release needs the permission `accounts.authorize_release`. Client users have a `client` and no
+  role, and the portal scopes them to their whole client organization (`client_id`); another
+  client's record answers 404.
+- Settings a laboratory changes live in the Laboratory profile: `admin` only, a stale-edit token
+  and an audit event in the same transaction (`core/lab_profile.py`). Re-entering the password
+  exists for account settings only (allauth reauthentication).
+- The audit trail (`core.AuditEvent`) records changes only: no reads, no request identifier. The
+  request identifier is in the `X-Request-ID` response header and the logs. History is read one
+  record at a time; audit trail search is in Later.
+- No sign-out timer is set, so sessions last Django's default two weeks. Two-factor sign-in is
+  optional and not enforced. Sign-in limits are counted in each worker's memory
+  (`docs/operations.md`).
+- There is no record API, no token authentication and no OAuth provider.
+
+### Rules for every increment
+
+- **Off until switched on.** One setting on an Assistant access page (`admin`). While off, the
+  endpoint and its discovery documents answer 404; switching it off ends every connection.
+- **Settings.** Staff roles that may connect (none at first); client users may connect (no);
+  allowed assistants as client metadata hosts and as clients registered by hand with exact
+  redirect addresses (none); a second factor is required to connect (yes); longest connection
+  life 1 to 90 days (30); idle end 1 to 30 days (7); calls per connection per minute (60);
+  look-up groups and field classes as below. Each change needs `admin`, the password again,
+  a reason and the stale-edit check, and writes an audit event in the same transaction.
+  The deployment names any assistant allowed on the public demonstration in a deployment
+  setting; without it, none.
+- **Connections.** Authorization code with PKCE S256 only; exact redirect matching; `iss` in the
+  authorization response; tokens bound to this deployment's resource address, opaque, stored as
+  digests; access tokens at most 15 minutes; refresh tokens rotated, and reuse of a replaced one
+  ends the connection. Metadata documents are fetched over HTTPS from public addresses only, no
+  redirects, with size and time limits. The consent page names the assistant, its redirect host
+  (with a warning for a loopback address) and what it can read. People end their own
+  connections; administrators end any with a reason.
+- **Each call is the person now.** Active account, a role still allowed (or a client user while
+  client users are allowed), the second factor where required, and the same server-side checks
+  the matching page makes. Session cookies are never accepted at the endpoint. A scope on a token
+  only narrows.
+- **Protocol.** Revision 2026-07-28 over HTTPS, one JSON answer per request, no session, no stream;
+  headers checked against the body and `Origin` against the deployment's hosts; clients of the
+  earlier revisions that open with `initialize` are answered without a session. Tools only.
+- **Records.** Each approval, refusal, renewal, ended connection and call is an append-only record:
+  account, connection, assistant, tool name, record opened or row count, classes included,
+  outcome, request identifier and time; never arguments or answers. A call limit is counted in
+  PostgreSQL or a shared cache, so it holds across worker processes. Administrators read the
+  records on a page filtered by person, assistant, connection, outcome and date, with a CSV export.
+- **Look-ups.** Fixed tool names, descriptions and server instructions in code, never record text;
+  validated inputs; structured answers with an output schema; pages of at most 50 rows in a stated
+  order; each record with the address of its page. The tool list is the person's at that moment,
+  in a fixed order. A record the person may not open answers as not found. Look-ups return records,
+  not counts: a figure belongs to the page that defines it.
+- **Fields.** Every field a look-up returns is declared in one class. A field with no class is
+  never returned, and a test fails the build when a look-up would return one. The settings page
+  lists every look-up with the fields it returns under the current settings, from the same
+  declarations.
+
+### Classes of fields
+
+| Class | Fields | At the start |
+|---|---|---|
+| Record facts | Numbers and identifiers, statuses, matrices, methods and versions, analytes, tests, dates and times, holding-time state, organizations by name and code | On when the group is on |
+| Results | Values, units, qualifiers, reporting limits and QC outcomes | On with its group |
+| Contact details | Client and billing contacts, site and project addresses, permit or program identifiers | Off |
+| People in the field | Collector and custody party names, device positions | Off |
+| Prices and invoice amounts | Price list and quote prices, invoice lines, tax and totals | Off |
+| Text people wrote | Remarks, field notes, special instructions, reasons, nonconformance text | Off |
+
+`Client.notes` and `Client.account_hold_note` are never returned to a client user, whatever the
+settings, as the portal never shows them.
+
+### Groups of look-ups for staff
+
+Each group finds records by number, status, client, project and dates, and opens one record, with
+the checks of the page that shows it.
+
+| Group | Records | Who, as the pages check today | At the start |
+|---|---|---|---|
+| Orders, samples and custody | Order, Sample, Container, CustodyEvent, sample storage | Any staff role | On |
+| Batches and QC | Batch, QC samples and measurements, corrective actions | Any staff role | On |
+| Results and review | Result revisions with their review state | Any staff role | On |
+| Reports and their versions | Report, ReportVersion status and release time; no files | Any staff role | On |
+| Clients and projects | Client, Project | Any staff role | On |
+| Methods, analytes and tests | Method versions, Analyte, TestDefinition | Any staff role | On |
+| Equipment, materials and training due | Equipment due state, material lots and expiry, training records | Any staff role; another person's training only for `LEAD_ROLES` | On |
+| Quotes and invoices | Quotes and versions, invoice drafts and issued invoices | `PRICING_ROLES` (`admin`, `project_manager`) | Off |
+
+### Look-ups for client users
+
+Off unless client users may connect. Only the client user's own organization: orders and samples
+as the portal lists them, and issued report versions with the results as issued in that version.
+No result before the version that carries it is issued, no draft report, batch, QC record or
+review state, no quotes or submissions. The classes apply as for staff.
+
+### Done means
+
+With the switch off the addresses answer 404. An account connects only when its role and the
+assistant are allowed. A call made as one role returns only what that role's pages show. Each
+class switched off removes its fields from every answer. Another client's record answers as not
+found. Every call appears in the list of records without its content.
+
 ## Quality bar for implementers
 
 The project wants clean, reusable code, standard libraries and components, a professional interface, and no overengineering. For this domain that means:
@@ -1331,6 +1449,7 @@ The project wants clean, reusable code, standard libraries and components, a pro
 | 9 | Lab Ops link: clients matched by account code; client samplers may match a pickup from the field app; Environmental LIMS only reads Lab Ops tickets and writes links; Lab Ops address and token are deployment settings | Working default; the API is Lab Ops' to define | Opening pickups from the field app would need Lab Ops to accept new pickups through its API |
 | 10 | Equipment checks: port the QM LIMS design into the existing tables rather than share a package or read over an API; earlier calibrations count as accepted; use checks off until turned on; a calibration without a due date passes the use check | Working default; shared package stays open | A shared package later would relabel apps and add migrations in both products |
 | 11 | Role dashboards: one page per role; the last page chosen opens next, otherwise the first held in the order Bench, Receipt, Review, Release, Clients and projects, Laboratory, with Laboratory first for `admin`; project managers start on their own projects; Laboratory performance for `admin` only, by calendar month in calendar time; certificates flagged 60 days ahead; no stored figures | Working default, owner to confirm | Whether a reviewer or another role also reads Laboratory performance is laboratory policy; a working calendar changes turnaround (Later, management view) |
+| 12 | AI assistant access (MCP): decided 2026-12-09 that an assistant may connect, off until the laboratory switches it on; read only, an assistant changes nothing; fifth in Next, after equipment checks and before the first stable release, which then includes it switched off; no role, no assistant and no client users allowed at first; a second factor required to connect; connections 30 days, 7 days idle, 60 calls a minute; record facts and results on, every other class off; quotes and invoices off | Decided 2026-12-09 that it may connect; the rest working defaults the maintainers can change, including its place in the order | Sets what leaves the laboratory to an assistant and who decides it |
 
 ## Evidence and limits
 
@@ -1372,4 +1491,5 @@ BOD arithmetic and seed-correction meaning were researched on 2026-11-15 from Wa
 | Role dashboard indicators: management review inputs, monitoring the validity of results, sample acceptance (read 2026-12-09; clause numbers and topics only, standard text not read) | TNI 2016 EL-V1M2 4.15.1, 5.8.6 and 5.9.1 via the [NY ELAP quality systems checklist, 2023-11-22](https://www.wadsworth.org/sites/default/files/WebDoc/NYSELAP_QSChecklist_Final_11222023.pdf), [ISO/IEC 17025:2017](https://www.iso.org/standard/66912.html) 7.7.1 and 8.9.2 |
 | App store licence terms | [FSF, More about the App Store GPL enforcement, 2010](https://www.fsf.org/blogs/licensing/more-about-the-app-store-gpl-enforcement) |
 | Laboratory identity and certificate numbers on reports | [NY ELAP quality systems checklist, 2023-11-22](https://www.wadsworth.org/sites/default/files/WebDoc/NYSELAP_QSChecklist_Final_11222023.pdf), [NY ELAP Certification Manual Item 132, 2024-02-12](https://www.wadsworth.org/sites/default/files/2024-02/Item_132-07.pdf), [TCEQ laboratory accreditation, modified 2026-09-18](https://www.tceq.texas.gov/agency/qa/env_lab_accreditation.html), [25 Pa. Code 252.705](https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/025/chapter252/s252.705.html) |
+| AI assistant access (read 2026-12-09; a specification that changes, read the current revision again before building) | [Model Context Protocol specification, revision 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28): [transport](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http), [authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization), [tools](https://modelcontextprotocol.io/specification/2026-07-28/server/tools); [RFC 9728](https://www.rfc-editor.org/rfc/rfc9728.html), [RFC 8414](https://www.rfc-editor.org/rfc/rfc8414.html), [RFC 8707](https://www.rfc-editor.org/rfc/rfc8707.html), [RFC 9207](https://www.rfc-editor.org/rfc/rfc9207.html) and the Internet-Draft [OAuth Client ID Metadata Documents](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/), as the specification cites them |
 | EDD formats | [EarthSoft EQuIS lab guide, Oct 2024](https://earthsoft.com/wp-content/uploads/2024/10/EQuIS-EDD-Quick-Reference-Guide-for-Laboratories-2024.pdf), [NYSDEC EDD v5, May 2024](https://dec.ny.gov/sites/default/files/2024-05/eddmanualnewv2024.pdf), [EPA SEDD](https://www.epa.gov/clp/staged-electronic-data-deliverable-sedd), [CA GeoTracker EDF 1.2i](https://geotracker.waterboards.ca.gov/regulators/library/5878544449/LAB_EDF_FormatSpecs_rev11_2023-08-11.pdf), [EPA WQX](https://www.epa.gov/waterdata/water-quality-data-upload-wqx) |
