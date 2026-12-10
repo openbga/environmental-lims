@@ -17,7 +17,7 @@ from django.utils import timezone
 from core.audit import record_event
 from core.models import AuditEvent
 
-from . import field_position, submissions
+from . import field_position, field_readings, submissions
 from .models import FieldCollectionDelivery, FieldDevice, Submission, SubmissionSample
 from .permissions import INTAKE_ROLES, require_client_user, require_role
 
@@ -288,6 +288,7 @@ def _retry_details(
     collection_location,
     time_zone,
     device_position=None,
+    field_data=None,
     sample=None,
 ):
     # A retry describes the original submission revision. The sample may have been edited,
@@ -313,6 +314,12 @@ def _retry_details(
         attempt["device_position"] = device_position
     if "device_position" in event.after:
         original["device_position"] = event.after["device_position"]
+    # Warnings are derived from the times, so a retry compares only the observations.
+    field_data = field_readings.canonical(field_data)
+    if field_data is not None:
+        attempt["field_data"] = field_data
+    if "field_data" in event.after:
+        original["field_data"] = field_readings.comparable(event.after["field_data"])
     original_zone = event.after.get("time_zone")
     original_zone_key = historical_zone_key(original_zone) or original_zone
     original.update(
@@ -359,7 +366,10 @@ def _retry_collection(*, delivery, actor, submission, sample, **collection):
         "original_event_id": str(event.pk),
     }
     after = {**attempt, **reference}
-    matching_conflict = Q(after__contains=after)
+    # JSON containment treats a smaller array as contained in a larger one, so compare the
+    # canonical field data for equality and contain only the remaining facts.
+    contained = {key: value for key, value in after.items() if key != "field_data"}
+    matching_conflict = Q(after__contains=contained)
     same_target = all(attempt[key] == original[key] for key in ("submission_id", "sample_id"))
     time_zone = collection["time_zone"]
     if time_zone is None or (same_target and time_zone == original_zone_key):
@@ -367,10 +377,14 @@ def _retry_collection(*, delivery, actor, submission, sample, **collection):
         # the original sample in its original zone.
         matching_conflict |= Q(
             after__time_zone__isnull=True,
-            after__contains={key: value for key, value in after.items() if key != "time_zone"},
+            after__contains={key: value for key, value in contained.items() if key != "time_zone"},
         )
     if "device_position" not in after:
         matching_conflict &= Q(after__device_position__isnull=True)
+    if "field_data" in after:
+        matching_conflict &= Q(after__field_data=after["field_data"])
+    else:
+        matching_conflict &= Q(after__field_data__isnull=True)
     # The device lock serializes the existence check and append across repeated conflicts.
     if not AuditEvent.objects.filter(
         matching_conflict,
@@ -423,6 +437,7 @@ def record_collection(
     delivery_clock=None,
     collection_clock_check=None,
     device_position=None,
+    field_data=None,
 ):
     """Record actual collection details, with a delivery outcome when a key is supplied."""
     actor = _lock_client_actor(actor)
@@ -466,6 +481,7 @@ def record_collection(
         device_position = field_position.validate_device_position(device_position)
     except ValidationError as exc:
         raise ValidationError({field_position.FIELD_NAME: exc}) from exc
+    field_data = field_readings.canonical(field_data)
     if delivery is not None:
         return _retry_collection(
             delivery=delivery,
@@ -479,6 +495,7 @@ def record_collection(
             collection_location=collection_location,
             time_zone=time_zone,
             device_position=device_position,
+            field_data=field_data,
         )
 
     sample.submission = submission
@@ -499,6 +516,8 @@ def record_collection(
         collection_started_at=collection_started_at,
         collected_at=collected_at,
     )
+    if errors := field_readings.future_errors(field_data, timezone.now()):
+        raise ValidationError(errors)
     before = _collection_state(sample, device, submission.revision)
     sample.collector_name = _collection_text("collector_name", collector_name, sample)
     sample.collection_location = _collection_text(
@@ -522,10 +541,14 @@ def record_collection(
     after["time_zone"] = time_zone or timezone.get_default_timezone().key
     if delivery_clock is not None:
         after["delivery_clock"] = delivery_clock
-    if device_position is not None or delivery_id is not None:
+    if device_position is not None or delivery_id is not None or field_data is not None:
         after["collection_type"] = sample.collection_type
     if device_position is not None:
         after["device_position"] = device_position
+    if field_data is not None:
+        after["field_data"] = field_readings.with_warnings(
+            field_data, collection_type=sample.collection_type, collected_at=collected_at
+        )
     if delivery_id is not None:
         if collection_clock_check is not None:
             after["collection_clock_check"] = collection_clock_check

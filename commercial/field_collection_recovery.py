@@ -8,7 +8,7 @@ from django.db.models import Exists, OuterRef
 from django.urls import reverse
 
 from . import field_devices
-from .field_device_forms import FieldSampleCollectionForm
+from .field_device_forms import FIELD_DATA_NAMES, FieldSampleCollectionForm
 from .models import FieldCollectionDelivery, Submission, SubmissionSample
 
 _COLLECTION_FIELDS = {
@@ -22,6 +22,8 @@ _COLLECTION_FIELDS = {
     "device_position",
     "delivery_id",
     "expected_revision",
+    *FIELD_DATA_NAMES,
+    *(f"{name}_occurrence" for name in FIELD_DATA_NAMES),
 }
 _MAX_ENTRIES = 50
 _MAX_BODY_BYTES = 128 * 1024

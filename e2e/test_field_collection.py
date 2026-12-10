@@ -26,6 +26,7 @@ from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 
 from accounts.models import User
 from commercial import field_devices, submissions
+from commercial.field_readings import TIME_FIELDS
 from commercial.models import FieldCollectionDelivery, FieldDevice, Submission
 from core.models import AuditEvent
 
@@ -199,7 +200,10 @@ def test_record_collection_on_the_existing_portal_draft(page: Page, demo: Lab, t
     location = "Synthetic Test Creek outfall 002"
     page.clock.set_fixed_time(datetime(2025, 1, 15, 7, 10, tzinfo=UTC))
     pick(field(dialog, "Collection time zone"), collection_zone)
-    expect(dialog.get_by_text("Collection site time, currently PST", exact=False)).to_have_count(2)
+    # The two collection times and every optional reading and preservation time.
+    expect(dialog.get_by_text("Collection site time, currently PST", exact=False)).to_have_count(
+        2 + len(TIME_FIELDS)
+    )
     collected_field = field(dialog, "Collected at")
     collected_field.press("Alt+ArrowDown")
     calendar = dialog.get_by_role("dialog", name="Choose a date and time")

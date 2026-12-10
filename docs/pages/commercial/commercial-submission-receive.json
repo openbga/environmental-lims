@@ -70,7 +70,8 @@
         "Requires an Accepted submission with a linked intake order. An already received sample redirects to its actual sample page. The header identifies the chain of custody, client/project, a Rush marker when the order is Rush, and count already received. Any project standing instructions and the order’s special instructions (carried over from the submission’s instructions when it was accepted) are shown above the form.",
         "Client sample ID, sample type, matrix, sample source, collection type/times, collector, location, Sample remarks (from the client’s field notes), active matching intended tests and container type/preservative are prefilled from the current declaration. Quantities expand into individual container rows, up to 20. Retired or mismatched tests are omitted from prefill. Check every value against labels and paperwork. The field notes are also shown in the note above the form.",
         "Actual collection time is required even when the client left it blank while planning bottles. Receipt time, cooler temperature, seals, condition, preservation check and custody must be recorded from the actual shipment. Receipt uses the laboratory time zone. If the custody sheet shows a different site zone, compare the date, time and offset together. The form shows the same declared instant in laboratory time. Keeping the displayed time preserves its original precision. No receipt observations are supplied from client claims.",
-        "The submission link above the form opens the accepted declaration in a new tab so you can check the original values while entering receipt."
+        "The submission link above the form opens the accepted declaration in a new tab so you can check the original values while entering receipt.",
+        "When the sampler recorded field readings or preservation steps, Sampler’s field data lists them above the form with their units, times and instrument, and any step recorded more than 15 minutes after collection, worded as a conditional note. If the collection time was corrected after they were recorded, the panel says so and gives the original collection time the note was evaluated against. They are declared, not verified, and are not copied into results or the form."
       ]
     },
     {
@@ -330,6 +331,9 @@
     }
   ],
   "sources": [
+    "commercial/field_readings.py",
+    "commercial/templates/commercial/_field_data_facts.html",
+    "commercial/templates/commercial/receive_sample.html",
     "commercial/urls.py",
     "commercial/views.py",
     "commercial/models.py",

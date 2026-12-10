@@ -24,7 +24,8 @@ the laboratory receives the samples.
             {% if s.planned_collection_on %}<div class="vr-muted small">Planned {{ s.planned_collection_on }}</div>{% endif %}
           {% endif %}
         </td>
-        <td>{{ s.collection_location }}<div class="vr-muted small">{{ s.collector_name }}</div>{% if s.field_notes %}<div class="small">{{ s.field_notes }}</div>{% endif %}</td>
+        <td>{{ s.collection_location }}<div class="vr-muted small">{{ s.collector_name }}</div>{% if s.field_notes %}<div class="small">{{ s.field_notes }}</div>{% endif %}
+          {% if s.field_data %}<details class="small"><summary>Sampler’s field data{% if s.field_data.warnings %} ({{ s.field_data.warnings|length }} late){% endif %}</summary><dl class="vr-facts">{% include "commercial/_field_data_facts.html" with field_data=s.field_data only %}</dl></details>{% endif %}</td>
         <td><ul class="list-unstyled mb-0 small">{% for t in s.tests %}<li>{{ t.label }}</li>{% endfor %}</ul></td>
         <td><ul class="list-unstyled mb-0 small">{% for c in s.containers %}<li>{{ c.quantity }} × {{ c.description }}{% if c.preservation %} ({{ c.preservation }}){% endif %}</li>{% endfor %}</ul></td>
       </tr>

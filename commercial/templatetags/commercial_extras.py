@@ -44,3 +44,21 @@ TONES = {
 @register.filter
 def tone(value):
     return TONES.get(value, "neutral")
+
+
+@register.simple_tag
+def field_data_steps():
+    """The field steps Table II sets at 15 minutes, with the sentence that explains each."""
+    from commercial import field_readings
+
+    return [
+        {
+            "name": name,
+            "label": field_readings.STEP_LABELS[step],
+            "rule": field_readings.rule_text(step),
+            "rule_composite": field_readings.rule_text(step, "composite"),
+            "grab_only": step == field_readings.PRESERVATION,
+        }
+        for name, step in field_readings.TIME_STEPS.items()
+        if field_readings.watched(step, "grab")
+    ]

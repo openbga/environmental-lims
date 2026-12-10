@@ -946,12 +946,57 @@ Rules:
   Chapter Nine 9.2.2.7 (reconcile labels and seals against the custody record) and EPA
   815-R-05-004 Chapter IV 6.2 and 6.4 (record arrival temperature; verify paperwork,
   preservatives, containers and holding times or reject).
-- **Field readings and preservation.** pH, temperature, residual chlorine, dissolved oxygen and
-  conductivity are readings with unit, time and instrument, kept exactly as entered. Field
-  filtration and preservative addition keep their times; Table II footnotes 2, 7 and 24 put those
-  steps within 15 minutes of collection, and pH, temperature, residual chlorine and dissolved oxygen
-  by probe are to be analyzed within 15 minutes. The app warns; it does not refuse a late entry. Readings print as the
-  sampler's field data, not as laboratory results, and are not reviewed as results.
+- **Field readings and preservation.** Implemented 2026-12-10. A registered client sampler can add
+  field readings and field preservation steps to a sample on its collection form, including a
+  prepared form used offline. Each reading is one of pH (pH units), temperature (°C or °F),
+  residual chlorine (mg/L), dissolved oxygen by probe (mg/L or % saturation) or conductivity
+  (µS/cm or mS/cm). It keeps the value exactly as typed (checked as an exact decimal; more than
+  ten decimal places is refused rather than rounded), the unit, the time measured (in the
+  collection's site time zone, with the same repeated-time choice as the collection time) and the
+  instrument as free text, because equipment records are staff-only. A sample has at most one
+  reading of each parameter. The sampler can also record the time of field filtration, and the
+  time a preservative was added with what was added. The data is stored in the collection's
+  audit event, delivered and retried exactly like the collection (stored once; a different record
+  under a used identifier is refused and kept for staff, each distinct refused payload once) and
+  frozen when the submission is sent. If the client corrects the collection time after delivery and
+  before sending, the observations still go into the version, labelled with the collection time they
+  were recorded against and stating that any 15-minute note was evaluated against that original
+  time; the original collection event is not changed. Once sent, PostgreSQL refuses any change to a
+  submitted version's payload or identity and any deletion (only the laboratory's review decision
+  is written afterwards), so what intake reads at receipt and on the custody sheet is what was
+  sent. Intake staff see it in the shipment history, the
+  declared samples, the paper custody sheet and at receipt; the sampler sees it in Review shipment.
+  It is labelled as the sampler's field data. It is never copied into results, result revisions
+  or reports and creates no test result, and it does not change holding-time calculation.
+  The 15-minute warning, read from the eCFR text of 40 CFR 136.3 Table II on 2026-12-10 (current
+  to the 2026-12-08 issue): the Table II rows for Hydrogen ion (pH), Temperature, Chlorine, total
+  residual and Oxygen, Dissolved by probe say "Analyze within 15 minutes"; footnote 2 says to
+  preserve each grab sample within 15 minutes of collection, except where Table II or the method
+  says otherwise; footnote 7 says to filter grab samples for dissolved metals within 15 minutes of
+  collection and before adding preservatives, and an automatically collected composite within 15
+  minutes after completion of collection; footnote 24 and the Orthophosphate row say to filter
+  within 15 minutes of collection. The Specific conductance row has no 15-minute step. The app
+  therefore warns, and never refuses, when a pH, temperature, residual chlorine or probe dissolved
+  oxygen reading, a field filtration, or a preservative added to a grab sample is recorded more
+  than 15 minutes after collection, or after the end of a composite. Exactly 15 minutes does not
+  warn. The elapsed time is the real time between two instants, so a clock change counts correctly.
+  Not extended beyond the text: conductivity is not watched; preservation of a composite is not
+  watched (footnote 2 sets no composite limit after collection); the order "filter before
+  preservative" is not checked; and the residual chlorine warning is for total residual chlorine,
+  the Table II parameter. The app knows neither the analysis nor the method, so every warning
+  states its basis conditionally and stays advice. A pH, temperature, residual chlorine or probe
+  dissolved oxygen note says Table II lists that parameter as analyze within 15 minutes for an
+  analysis under 40 CFR 136.3. A grab filtration note says that if the filtration was for
+  dissolved metals or orthophosphate, footnotes 7 and 24 set 15 minutes of collection. A composite
+  filtration note says only that, for dissolved metals in a composite collected with an automated
+  sampler, footnote 7 sets 15 minutes after the end of collection, and says nothing about
+  orthophosphate. A grab preservation note says that if this was preservation of a grab sample,
+  footnote 2 sets 15 minutes of collection, except where Table II or the method for the parameter
+  says otherwise. Each note ends by saying to disregard it for any other analysis. The sampler sees the
+  warning beside the time while typing, also offline. The warning as the server worked it out is
+  saved with the record and shown to intake staff as advice to weigh at receipt. Source:
+  [40 CFR 136.3](https://www.ecfr.gov/current/title-40/part-136/section-136.3), Table II and
+  footnotes 2, 7 and 24.
 - **Signatures.** A hand-over is the signed-in person's attributed action stating who relinquished
   or received which containers, when and in what condition. The planned option for a person
   without an account is a drawn signature kept as an image with their typed name.

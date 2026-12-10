@@ -10,6 +10,10 @@ The same list is shown in the application under What's new.
 
 ### High impact
 
+- **Added:** Record field readings and field preservation with a collection (2026-12-10, Field device)
+
+  Samplers can add pH, temperature, residual chlorine, dissolved oxygen and conductivity readings, with unit, time measured and instrument, and the time of field filtration and preservative addition, under Field readings and preservation on Record collection. This works on a prepared form without signal, and the saved copy, its printout and the delivery after reconnecting include them. The form warns, without stopping the record, when a step that 40 CFR 136.3 Table II sets at 15 minutes is entered later. Intake staff and the client see the sampler's field data, with any warning, in the shipment history, on the paper custody sheet and at receipt. It is never reported as a laboratory result.
+
 - **Added:** Confirm a sampler’s direct handover at laboratory intake (2026-12-09, Client submissions)
 
   A registered sampler delivering a sample in person can record its bottle codes, condition and seals on the accepted shipment. At receipt, the custodian can match those bottles to laboratory labels and confirm the handover under their own sign-in. The client and intake staff can see what each person observed.
@@ -91,6 +95,14 @@ The same list is shown in the application under What's new.
 - **Added:** Save a photo with an offline handover to laboratory intake (2026-12-10, Field device)
 
   Samplers can save one original photo of a bottle label, seal or cooler when they hand a sample directly to laboratory intake without signal. After reconnection, Send handover delivers the photo and observations together. Intake staff can download the original while checking the bottles.
+
+- **Security:** Submitted versions of a custody record can no longer be changed in the database (2026-12-10, Client submissions)
+
+  Once a client sends a chain of custody, the laboratory database refuses any change to what was submitted or to who submitted it, and refuses to delete a submitted version. Intake, the paper custody sheet and receipt therefore always read what the client actually sent. Accepting or returning a version works as before.
+
+  Technical notes:
+
+  > Migration `commercial` 0017 adds a PostgreSQL trigger `submission_snapshot_immutable` on the submitted versions table. It allows only the review decision columns (outcome, decided at, decided by, decision note) to change and refuses every other update and any delete. It reads any populated database as it is and rewrites no row. Reversing the migration drops only the trigger and its function, so reversal stays allowed. The history-trigger inventory discovers the new trigger by its name (it ends in `_immutable`). Comparing an inventory saved before this release reports the trigger as Added, as for any release that adds one, so take a new inventory after upgrading.
 
 - **Changed:** Compare field handover evidence at sample receipt (2026-12-09, Submissions)
 

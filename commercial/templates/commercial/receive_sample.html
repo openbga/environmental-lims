@@ -3,7 +3,8 @@
 {% comment %}
 Receipt form for one expected sample. The accepted version's seal numbers appear beside the
 separate physical seal inspection control. Context adds: submission, expected, declared_seal_numbers,
-and bottle_plan (accepted draft revision and container groups when codes are available).
+bottle_plan (accepted draft revision and container groups when codes are available) and field_data
+(the sampler's readings and preservation steps from the accepted version, when recorded).
 {% endcomment %}
 {% block breadcrumbs %}{% url 'commercial:submission-list' as list_url %}{% url 'commercial:submission-detail' submission.pk as record_url %}{% breadcrumbs section="Client submissions" section_url=list_url record=submission.number record_url=record_url current=page_title %}{% endblock %}
 {% block content %}
@@ -13,6 +14,12 @@ and bottle_plan (accepted draft revision and container groups when codes are ava
     {% if not expected.collected_at %}<br><strong>The client declared no collection time.</strong> Enter the actual collection time from the chain of custody paperwork; receipt cannot be recorded without it.{% endif %}
     {% if expected.field_notes %}<br>Field notes: {{ expected.field_notes }}{% endif %}
 {% endnotice %}
+{% if field_data %}
+{% panel title="Sampler’s field data" heading_id="sampler-field-data-heading" class="mb-3" %}
+  <dl class="vr-facts">{% include "commercial/_field_data_facts.html" with field_data=field_data only %}</dl>
+  <p class="vr-muted mb-0">Declared by the sampler in the submitted version, not verified. These are field data and are not copied into results.</p>
+{% endpanel %}
+{% endif %}
 {{ block.super }}
 {% endblock %}
 {% block container_reference %}
