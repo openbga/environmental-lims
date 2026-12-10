@@ -4,8 +4,8 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
   "use strict";
 
   const { handoverUrl, showObservations, printButton } = handoverPrint;
+  const photos = window.vrHandoverPhoto;
   const SAVED = "Handover saved on this device. Open Field device while connected to send it.";
-  const PHOTO_SAVED = "Handover and photo saved on this device. Open Field device while connected to send them.";
   const UNCONFIRMED = "Delivery is unconfirmed. The saved handover is still on this device. Select Send handover to retry.";
   const SIGN_IN = "Sign in again on this registered browser to use saved handovers.";
   const REVOKED = "This browser registration was revoked. Contact the laboratory.";
@@ -18,7 +18,6 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
   const DISCARD_PROMPT = "Discard this handover from this browser? A handover already sent to the laboratory may still be recorded.";
   const PHOTO_DISCARD_PROMPT = "Discard the handover and its photo from this browser? If they were already sent to the laboratory, its copies may still be recorded.";
   const PHOTO_UNAVAILABLE = "The saved photo could not be read. The handover is still on this device.";
-  const PHOTO_DIRECT = "Use Save handover on this device to keep the photo with this handover, or clear the photo to record directly.";
   const PREPARED = "Dispatch ready offline. Reopen it from Field work on this browser.";
   const PREPARE_HINT = "Prepare this dispatch to reopen it from Field work after closing this tab.";
   const PREPARE_RECONNECT = "Reconnect to prepare this dispatch. You can save a handover while this tab stays open.";
@@ -32,52 +31,6 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
 
   function deliveryBody(entry) {
     return JSON.stringify({ delivery_id: entry.delivery_id, ...entry.observations });
-  }
-
-  // Read dimensions before saving. The lab verifies and decodes the original image.
-  function pngPixels(data) {
-    if (data.byteLength < 33 || data.getUint32(8) !== 13 || data.getUint32(12) !== 0x49484452) return;
-    // The animation control chunk, when present, precedes the first image data chunk.
-    let offset = 33;
-    while (offset + 12 <= data.byteLength) {
-      const length = data.getUint32(offset);
-      const next = offset + 12 + length;
-      if (next > data.byteLength) return;
-      const chunk = data.getUint32(offset + 4);
-      if (chunk === 0x6163544c && (length !== 8 || data.getUint32(offset + 8) !== 1)) return; // acTL
-      if (chunk === 0x49444154) return data.getUint32(16) * data.getUint32(20); // IDAT
-      offset = next;
-    }
-  }
-
-  function jpegPixels(data) {
-    let offset = 2;
-    while (offset + 4 <= data.byteLength && data.getUint8(offset++) === 0xff) {
-      const marker = data.getUint8(offset);
-      if (marker === 0xff) continue; // Padding before the marker.
-      if (marker === 0x00 || marker === 0xd9 || marker === 0xda) return;
-      offset++;
-      if (marker === 0x01) continue; // TEM has no length.
-      const length = data.getUint16(offset);
-      if (length < 2 || offset + length > data.byteLength) return;
-      // Start-of-frame markers specify height and width before the compressed scan.
-      if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
-        if (length >= 8) return data.getUint16(offset + 3) * data.getUint16(offset + 5);
-        return;
-      }
-      offset += length;
-    }
-  }
-
-  function imageDetails(bytes) {
-    const data = new DataView(bytes);
-    if (data.byteLength >= 8 && data.getUint32(0) === 0x89504e47 && data.getUint32(4) === 0x0d0a1a0a) {
-      return { type: "image/png", pixels: pngPixels(data) };
-    }
-    if (data.byteLength >= 2 && data.getUint16(0) === 0xffd8) {
-      return { type: "image/jpeg", pixels: jpegPixels(data) };
-    }
-    return {};
   }
 
   function saveEntry(entry, blocked) {
@@ -184,19 +137,6 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
       (code) => code.textContent)) : new Set(Array.from(bottles.options, (option) => option.value));
     const camera = bottleCamera(form, bottles, available, Boolean(codesFrom));
     const controls = OBSERVATIONS.map((name) => form.elements.namedItem(name));
-    const photoFields = form.querySelector("[data-field-handover-photo]");
-    const photoKind = form.elements.namedItem("photo_kind");
-    const photoFile = form.elements.namedItem("photo_file");
-    const clearPhoto = form.querySelector("[data-field-handover-clear-photo]");
-    const photoMaxBytes = Number(photoFile?.dataset.photoMaxBytes);
-    const photoMaxPixels = Number(photoFile?.dataset.photoMaxPixels);
-    const photoSupported = typeof window.crypto?.subtle?.digest === "function" &&
-      typeof window.Blob?.prototype.arrayBuffer === "function" &&
-      photoMaxBytes > 0 && photoMaxPixels > 0;
-    const errors = new Map(
-      [bottles, ...controls, photoKind, photoFile].filter(Boolean)
-        .map((control) => [control, field.localSaveError(control)]),
-    );
     const elapsed = field.elapsedTimer();
     const signIn = window.vrFieldIdentity.signIn();
     const preparedKey = [scope, submissionId, "dispatch"];
@@ -207,6 +147,8 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
     const ends = Number(offlineUntil);
     const lifetime = new AbortController();
     const options = { signal: lifetime.signal };
+    const photoControls = photos.capture(form, field, update, options);
+    const errors = new Map([bottles, ...controls].map((control) => [control, field.localSaveError(control)]));
     const removal = new MutationObserver(() => {
       if (!root.isConnected || !root.contains(form)) dispose();
     });
@@ -227,7 +169,6 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
     let preparedAt = localOnly ? preparedBinding.loadedAt : Number(serverNow);
 
     const active = () => !leaving && root.isConnected && root.contains(form) && !form.closest("[inert]");
-    const selectedPhoto = () => ({ kind: photoKind?.value, file: photoFile?.files[0] });
     const focusControl = (control) => (control.tomselect?.focus_node || control).focus();
 
     function dispose() {
@@ -261,14 +202,10 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
       clearTimeout(expiryTimer);
       if (!active()) return;
       const reason = blocked();
-      const { kind, file } = selectedPhoto();
       save.disabled = busy || saved || Boolean(reason);
-      if (photoFields) {
-        photoFields.hidden = !photoSupported || Boolean(reason && !kind && !file && !savedPhoto);
-        clearPhoto.hidden = saved || (!kind && !file);
-      }
+      photoControls.render(busy || saved, saved, reason && !savedPhoto);
       if (print) print.disabled = Boolean(reason || printRefused);
-      status.textContent = saved ? (reason || printMessage || (savedPhoto ? PHOTO_SAVED : SAVED)) : reason || message ||
+      status.textContent = saved ? (reason || printMessage || (savedPhoto ? photos.SAVED : SAVED)) : reason || message ||
         (localOnly ? "Save the handover here before leaving this form." :
           "Save the handover here if you need to send it from Field device later.");
       updatePreparation(reason);
@@ -402,23 +339,6 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
       }
     }, options);
 
-    function photoErrors({ kind, file }, invalid) {
-      if (!kind && !file) return;
-      if (!kind || !Array.from(photoKind.options).some((option) => option.value === kind)) {
-        invalid.set(photoKind, "Choose a photo type.");
-      }
-      if (!file) {
-        invalid.set(photoFile, "Choose a photo file.");
-      } else if (!file.size || file.size > photoMaxBytes) {
-        invalid.set(photoFile, "Choose a photo file that is greater than zero bytes and at most 10 MiB.");
-      }
-    }
-
-    function showErrors(invalid) {
-      for (const [control, error] of errors) error(invalid.get(control));
-      if (invalid.size) focusControl(invalid.keys().next().value);
-    }
-
     function readObservations(photo) {
       const codes = codesFrom ? bottleLines(bottles.value) :
         Array.from(bottles.selectedOptions, (option) => option.value);
@@ -440,43 +360,24 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
           invalid.set(control, `Enter at most ${control.maxLength} characters.`);
         }
       }
-      photoErrors(photo, invalid);
-      showErrors(invalid);
+      photoControls.validate(photo, invalid);
+      for (const [control, error] of [...errors, ...photoControls.errors]) error(invalid.get(control));
+      if (invalid.size) focusControl(invalid.keys().next().value);
       if (!invalid.size) return observations;
     }
 
     function captureRefusal(photo) {
       if (!active()) return SIGN_IN;
-      return blocked() || (photo.kind !== photoKind?.value || photo.file !== photoFile?.files[0] ?
+      return blocked() || (photoControls.changed(photo) ?
         "The photo selection changed. Review it and save again." : "");
     }
 
     function lockForm(locked) {
       if (submit) submit.disabled = locked;
       fields.forEach((section) => { section.disabled = locked; });
-      // The widget's drop handler checks the input's own disabled state.
-      if (photoFile) photoFile.disabled = locked;
-      [bottles, photoKind].forEach((control) => {
-        if (locked) control?.tomselect?.disable();
-        else control?.tomselect?.enable();
-      });
+      if (locked) bottles.tomselect?.disable();
+      else bottles.tomselect?.enable();
     }
-
-    function clearSelectedPhoto() {
-      if (photoKind.tomselect) photoKind.tomselect.clear();
-      else photoKind.value = "";
-      photoFile.value = "";
-      photoFile.dispatchEvent(new Event("change", { bubbles: true }));
-      errors.get(photoKind)();
-      errors.get(photoFile)();
-    }
-
-    clearPhoto?.addEventListener("click", () => {
-      clearSelectedPhoto();
-      update();
-      if (photoFields.hidden) (submit || save).focus();
-      else focusControl(photoKind);
-    }, options);
 
     save.addEventListener("click", async () => {
       camera?.stop();
@@ -485,7 +386,7 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
         return;
       }
       const capturedAt = new Date();
-      const photo = selectedPhoto();
+      const photo = photoControls.selected();
       const observations = readObservations(photo);
       if (!observations) {
         update("Review the highlighted fields before saving the handover.");
@@ -505,27 +406,11 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
       let invalidControl;
       try {
         if (photo.file) {
-          try {
-            const bytes = await photo.file.arrayBuffer();
-            message = captureRefusal(photo);
-            if (message) return;
-            const { type, pixels } = imageDetails(bytes);
-            if (!pixels || pixels > photoMaxPixels) {
-              errors.get(photoFile)(pixels ? "Use a photo with at most 16 million pixels." :
-                "Choose a readable, still JPEG or PNG photo.");
-              invalidControl = photoFile;
-              message = "Review the highlighted photo field.";
-              return;
-            }
-            const digest = await crypto.subtle.digest("SHA-256", bytes);
-            const sha256 = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-            // Keep the bytes that were hashed even if a camera's temporary file goes away.
-            entry.photoBlob = new Blob([bytes], { type });
-            observations.photo = { kind: photo.kind, sha256 };
-          } catch {
-            errors.get(photoFile)("The photo file could not be read. Reselect it and try again.");
-            invalidControl = photoFile;
-            message = "The photo could not be prepared.";
+          const error = await photoControls.prepare(entry, photo);
+          if (error) {
+            photoControls.errors.get(photoControls.file)(error);
+            invalidControl = photoControls.file;
+            message = "Review the highlighted photo field.";
             return;
           }
         }
@@ -552,14 +437,13 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
         } else {
           saved = true;
           savedPhoto = Boolean(photo.file);
-          if (savedPhoto) clearSelectedPhoto();
+          if (savedPhoto) photoControls.clear();
           const template = root.querySelector("[data-handover-print-template]") ||
             root.closest("[data-field-offline]")?.querySelector("[data-handover-print-template][data-dispatch-url]");
           if (template) {
-            const kinds = new Map(Array.from(photoKind?.options || [], (option) => [option.value, option.text]));
             print = printButton(template, entry, {
               allowed: () => active() && !blocked() && !printRefused,
-              describePhoto: (row) => photoDescription(storedPhoto(row, kinds, photoMaxBytes), kinds),
+              describePhoto: photoControls.describe,
               report(message, refused = false) {
                 printMessage = message;
                 printRefused = refused;
@@ -595,23 +479,15 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
         event.stopImmediatePropagation();
         return;
       }
-      const photo = selectedPhoto();
-      if (busy || saved || photo.kind || photo.file) {
+      const hint = !busy && !saved && photoControls.recordingHint();
+      if (busy || saved || hint) {
         event.preventDefault();
         event.stopImmediatePropagation();
-        if (!busy && !saved) {
-          const invalid = new Map();
-          photoErrors(photo, invalid);
-          showErrors(invalid);
-          update(invalid.size ? "Review the highlighted photo fields." : PHOTO_DIRECT);
-        }
+        if (hint) update(hint);
       }
     }, { ...options, capture: true });
     for (const name of ["input", "change"]) {
-      form.addEventListener(name, (event) => {
-        errors.get(event.target)?.();
-        if (!busy && (event.target === photoKind || event.target === photoFile)) update();
-      }, options);
+      form.addEventListener(name, (event) => errors.get(event.target)?.(), options);
     }
     document.addEventListener("vr:field-access-denied", (event) => {
       if (event.detail.scope === scope) deny(event.detail.state);
@@ -638,21 +514,6 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
     if (localOnly) verify();
   }
 
-  function storedPhoto(entry, photoKinds, photoMaxBytes) {
-    const { photo } = entry.observations;
-    const { photoBlob } = entry;
-    if (!Object.hasOwn(entry.observations, "photo") && !Object.hasOwn(entry, "photoBlob")) return null;
-    if (photo && photoKinds.has(photo.kind) && typeof photo.sha256 === "string" &&
-        /^[0-9a-f]{64}$/.test(photo.sha256) && photoBlob instanceof Blob &&
-        photoBlob.size > 0 && photoBlob.size <= photoMaxBytes) return photo;
-    return false;
-  }
-
-  function photoDescription(photo, kinds) {
-    if (photo === false) return "Could not read saved photo";
-    return photo ? `${kinds.get(photo.kind)} · Saved on this device` : "None saved";
-  }
-
   function recovery(root) {
     const { scope } = root.dataset;
     const direct = root.hasAttribute("data-direct-handover-recovery");
@@ -666,8 +527,7 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
     const list = root.querySelector("[data-field-handover-list]");
     const template = root.querySelector("[data-field-handover-entry]");
     const printTemplate = root.querySelector("[data-handover-print-template]");
-    const photoKinds = new Map(Array.from(root.querySelectorAll("[data-handover-photo-kind]"),
-      (choice) => [choice.dataset.handoverPhotoKind, choice.content.textContent]));
+    const photoKinds = photos.kindsFromTemplates(root);
     const photoMaxBytes = Number(root.dataset.photoMaxBytes);
     const identity = window.vrFieldIdentity;
     const signIn = identity.signIn();
@@ -742,11 +602,11 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
         item.dataset.fieldHandoverDelivery = entry.delivery_id;
         details.open = expanded.has(entry.delivery_id);
         summary.dataset.handoverAction = "details";
-        const photo = direct ? null : storedPhoto(entry, photoKinds, photoMaxBytes);
+        const photo = photos.storedPhoto(entry, photoKinds, photoMaxBytes);
         item.querySelector("[data-handover-shipment]").textContent =
           `Shipment ${entry.shipmentNumber} · Accepted version ${entry.snapshot_number}` +
           (direct ? ` · ${entry.clientSampleId}` : "");
-        showObservations(item, entry, photoDescription(photo, photoKinds), direct);
+        showObservations(item, entry, photos.photoDescription(photo, photoKinds), direct);
         const recorded = direct && handoverPrint.savedPrintRefusal(entry, true);
         if (photo === false || recorded || entry.deliveryStatus) {
           notice.textContent = recorded || (photo === false ? PHOTO_UNAVAILABLE : entry.deliveryStatus);
@@ -763,7 +623,7 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
           const print = printButton(printTemplate, entry, {
             small: true,
             allowed: () => connected && active() && !request,
-            describePhoto: (row) => photoDescription(storedPhoto(row, photoKinds, photoMaxBytes), photoKinds),
+            describePhoto: (row) => photos.photoDescription(photos.storedPhoto(row, photoKinds, photoMaxBytes), photoKinds),
             report(message, refused) {
               if (direct && refused) {
                 notice.textContent = message;
@@ -917,7 +777,7 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
             outcome = "Saved handover discarded from this device.";
             field.notifyHandovers(scope, changeKey);
           } else {
-            const photo = direct ? null : storedPhoto(current, photoKinds, photoMaxBytes);
+            const photo = photos.storedPhoto(current, photoKinds, photoMaxBytes);
             clearTimeout(timeout);
             timeout = setTimeout(() => action.abort(), photo ? field.PHOTO_DELIVERY_TIMEOUT : field.CONNECTION_TIMEOUT);
             const result = photo === false ? PHOTO_UNAVAILABLE : await send(current, photo, action.signal);
@@ -941,8 +801,10 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
                 return;
               }
               if (changed) {
-                if (result === true) outcome = direct ? "Direct handover recorded." :
-                  photo ? "Carrier dispatch and photo recorded." : "Carrier dispatch recorded.";
+                if (result === true) {
+                  const name = direct ? "Direct handover" : "Carrier dispatch";
+                  outcome = photo ? `${name} and photo recorded.` : `${name} recorded.`;
+                }
                 field.notifyHandovers(scope, changeKey);
               }
             }

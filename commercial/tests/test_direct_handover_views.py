@@ -1,4 +1,7 @@
+from urllib.parse import urlencode
+
 import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import connection
 from django.test import Client
 from django.test.utils import CaptureQueriesContext
@@ -11,7 +14,7 @@ from receipt.models import CustodyEvent, Sample
 
 from .conftest import make_user
 from .test_direct_handover import handover
-from .test_dispatch_photos import upload
+from .test_dispatch_photos import picture, upload
 from .test_field_device_views import _register_browser
 from .test_field_dispatch import dispatch
 from .test_receipt_clock_confirmation import accept
@@ -119,13 +122,18 @@ def test_portal_launch_and_dialog_show_the_accepted_bottles_and_keep_validation_
     assert dialog.context["sampler_name"] == sampler.get_username()
     for label in [sample.client_sample_id, device.name, *codes]:
         assert label.encode() in dialog.content
-    assert b"data-field-handover" not in dialog.content
+    assert b"data-field-handover " not in dialog.content
     assert b"data-field-offline" not in dialog.content
     assert b"Prepare handover for offline use" in dialog.content
     assert b'data-bound="false"' in dialog.content
     assert dialog.context["field_direct_handover_window"]
     assert client.head(entry, headers=scoped).status_code == 204
-    assert list(dialog.context["form"].fields) == ["condition", "seal_numbers"]
+    assert list(dialog.context["form"].fields) == [
+        "condition",
+        "seal_numbers",
+        "photo_kind",
+        "photo_file",
+    ]
 
     invalid = client.post(entry, {"condition": " ", "seal_numbers": "000-A"}, headers=header)
     assert invalid.status_code == 200
@@ -133,6 +141,20 @@ def test_portal_launch_and_dialog_show_the_accepted_bottles_and_keep_validation_
     assert "condition" in invalid.context["form"].errors
     assert invalid.context["form"]["seal_numbers"].value() == "000-A"
     assert not direct_handover.handover_history(shipment)
+
+    # A normal POST must never silently drop a selected photo or record just the handover.
+    for request in (
+        {"data": {"condition": "Dry", "photo_kind": "seal"}},
+        {"data": {"condition": "Dry", "photo_file": SimpleUploadedFile("seal.png", picture())}},
+        {
+            "data": urlencode({"condition": "Dry", "photo_file": "seal.png"}),
+            "content_type": "application/x-www-form-urlencoded",
+        },
+    ):
+        blocked = client.post(entry, headers=header, **request)
+        assert blocked.status_code == 200
+        assert "Save the handover on this device" in str(blocked.context["form"].non_field_errors())
+        assert not direct_handover.handover_history(shipment)
 
     field_dispatch.record_dispatch(
         actor=lab["a"]["user"],
@@ -240,7 +262,15 @@ def test_direct_handover_history_reflects_the_outcome_on_both_details(client, la
 
     recorded = client.post(
         entry,
-        {"condition": "Secure caps", "seal_numbers": "001-A\n001-B", "bottle_codes": ["FAKE"]},
+        urlencode(
+            {
+                "condition": "Secure caps",
+                "seal_numbers": "001-A\n001-B",
+                "bottle_codes": "FAKE",
+                "photo_file": "",
+            }
+        ),
+        content_type="application/x-www-form-urlencoded",
         headers={"X-VR-Form": "1"},
     )
     assert recorded.status_code == 204 and recorded["HX-Redirect"] == detail

@@ -48,6 +48,14 @@
         <p data-direct-handover-device hidden><a href="{% url 'field:device' %}">Field device</a></p>
       {% endif %}
       {% form_page form=form cancel_url=cancel_url submit_label="Record handover" %}
+        <fieldset class="vr-form-section">
+          {{ form.condition.as_field_group }}
+          {{ form.seal_numbers.as_field_group }}
+          {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+        </fieldset>
+        {% if field_direct_handover_login %}
+          {% include "commercial/portal/_field_handover_photo.html" with form=form only %}
+        {% endif %}
         {% fill actions %}
           {% if field_direct_handover_login %}
             <button type="button" class="btn btn-outline-secondary" aria-describedby="direct-handover-save-status" data-direct-handover-save hidden disabled>Save handover on this device</button>

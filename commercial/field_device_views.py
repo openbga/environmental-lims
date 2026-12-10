@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.views import redirect_to_login
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import PermissionDenied, RequestDataTooBig, ValidationError
 from django.db import transaction
 from django.db.models import BigIntegerField, Exists, OuterRef, Q, Sum
 from django.http import (
@@ -446,6 +446,39 @@ def _json_object(pairs):
     return values
 
 
+def _handover_payload(request, fields, max_bytes):
+    """Read the handover observations and, if present, the single original photo."""
+    uploaded = None
+    if request.content_type == "application/json":
+        body = request.read(max_bytes + 1)
+    elif request.content_type == "multipart/form-data":
+        if (
+            request.POST.keys() != {"handover"}
+            or request.FILES.keys() != {"uploaded"}
+            or len(request.POST.getlist("handover")) != 1
+            or len(request.FILES.getlist("uploaded")) != 1
+        ):
+            raise ValueError
+        body = request.POST["handover"].encode("utf-8")
+        uploaded = request.FILES["uploaded"]
+        fields = fields | {"photo"}
+    else:
+        raise ValueError
+    if len(body) > max_bytes:
+        raise RequestDataTooBig
+    payload = json.loads(body.decode(), object_pairs_hook=_json_object)
+    if not isinstance(payload, dict) or payload.keys() != fields:
+        raise ValueError
+    return payload, uploaded
+
+
+def _handover_confirmation(event):
+    confirmation = {"delivery_id": event.after["delivery_id"]}
+    if "photo" in event.after:
+        confirmation["photo"] = event.after["photo"]
+    return JsonResponse(confirmation)
+
+
 def _handover_registration_error(state):
     return JsonResponse(
         {"error": _HANDOVER_REGISTRATION_ERRORS[state]},
@@ -474,30 +507,13 @@ def deliver_carrier_dispatch(request, submission_id, snapshot_number):
         return _handover_registration_error(error)
 
     try:
-        uploaded = None
-        fields = _DISPATCH_DELIVERY_FIELDS
-        if request.content_type == "application/json":
-            body = request.read(_MAX_DISPATCH_BODY_BYTES + 1)
-        elif request.content_type == "multipart/form-data":
-            if (
-                request.POST.keys() != {"handover"}
-                or request.FILES.keys() != {"uploaded"}
-                or len(request.POST.getlist("handover")) != 1
-                or len(request.FILES.getlist("uploaded")) != 1
-            ):
-                raise ValueError
-            body = request.POST["handover"].encode("utf-8")
-            uploaded = request.FILES["uploaded"]
-            fields = fields | {"photo"}
-        else:
-            raise ValueError
-        if len(body) > _MAX_DISPATCH_BODY_BYTES:
-            return JsonResponse(
-                {"error": "This handover is too large. Send fewer bottles at a time."}, status=400
-            )
-        payload = json.loads(body.decode(), object_pairs_hook=_json_object)
-        if not isinstance(payload, dict) or payload.keys() != fields:
-            raise ValueError
+        payload, uploaded = _handover_payload(
+            request, _DISPATCH_DELIVERY_FIELDS, _MAX_DISPATCH_BODY_BYTES
+        )
+    except RequestDataTooBig:
+        return JsonResponse(
+            {"error": "This handover is too large. Send fewer bottles at a time."}, status=400
+        )
     except ValueError, OSError, RecursionError:
         return JsonResponse({"error": "Send valid carrier handover details."}, status=400)
 
@@ -520,10 +536,7 @@ def deliver_carrier_dispatch(request, submission_id, snapshot_number):
     except ValidationError as exc:
         status = 409 if isinstance(exc, field_dispatch.DispatchConflict) else 400
         return JsonResponse({"error": " ".join(exc.messages)}, status=status)
-    confirmation = {"delivery_id": event.after["delivery_id"]}
-    if "photo" in event.after:
-        confirmation["photo"] = event.after["photo"]
-    return JsonResponse(confirmation)
+    return _handover_confirmation(event)
 
 
 @never_cache

@@ -88,6 +88,10 @@ The same list is shown in the application under What's new.
 
   Before leaving coverage, open Hand over to laboratory for each sample and choose Prepare handover for offline use. At intake, reopen Field work on the same registered browser, select the sample under Prepared direct handovers and save its bottle condition and observed seals. Reconnect to send the handover to the laboratory.
 
+- **Added:** Save a photo with an offline handover to laboratory intake (2026-12-10, Field device)
+
+  Samplers can save one original photo of a bottle label, seal or cooler when they hand a sample directly to laboratory intake without signal. After reconnection, Send handover delivers the photo and observations together. Intake staff can download the original while checking the bottles.
+
 - **Changed:** Compare field handover evidence at sample receipt (2026-12-09, Submissions)
 
   When receiving an expected sample, intake staff can compare the bottles and seals in front of them with the condition, seal numbers and original photos recorded at carrier handover. Each dispatch lists the bottle codes that belong to the sample. Downloading a photo keeps the receipt form open with its entries intact.

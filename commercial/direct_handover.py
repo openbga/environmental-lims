@@ -124,7 +124,16 @@ def delivery_recorded(*, actor, device, shipment, snapshot, sample_id, delivery_
 
 
 def deliver_handover(
-    *, scope, capture_window, delivery_id, handed_over_at, offset_minutes, bottle_codes, **handover
+    *,
+    scope,
+    capture_window,
+    delivery_id,
+    handed_over_at,
+    offset_minutes,
+    bottle_codes,
+    photo=None,
+    uploaded=None,
+    **handover,
 ):
     """Record a saved handover or confirm its previous delivery from this registration."""
     instant, delivery = field_dispatch._handover_observations(
@@ -137,6 +146,8 @@ def deliver_handover(
         _delivery=delivery,
         _observed_at=instant,
         _bottle_codes=field_dispatch._selected_codes(bottle_codes),
+        _photo=photo,
+        _uploaded=uploaded,
     )
 
 
@@ -155,8 +166,12 @@ def record_handover(
     _delivery=None,
     _observed_at=None,
     _bottle_codes=None,
+    _photo=None,
+    _uploaded=None,
 ):
     """Record the sampler's observation without creating a laboratory receipt."""
+    from . import dispatch_photos
+
     actor = field_devices._lock_client_actor(actor)
     device = field_devices._lock_active_device(actor, browser_id)
     if _delivery is not None and scope_error(device, _delivery_scope):
@@ -174,28 +189,71 @@ def record_handover(
             "seal_numbers", "observed seal numbers", seal_numbers, max_length=500, required=False
         ),
     }
+    event = None
     if _delivery is not None:
         observations.update(_delivery)
+        if _photo is not None or _uploaded is not None:
+            observations["photo"], content = dispatch_photos.read_delivery_photo(_photo, _uploaded)
         # The registration lock serializes retries even when a delivery ID is reused on a sibling.
         event = _registered_delivery(actor, device, _delivery["delivery_id"]).first()
-        if event is not None:
-            if (
-                snapshot is None
-                or event.object_id != str(submission.pk)
-                or event.after["snapshot_id"] != str(snapshot.pk)
-                or event.after["submission_sample"] != sample_id
-                or set(event.after["bottle_codes"]) != _bottle_codes
-                or any(event.after[key] != value for key, value in observations.items())
-            ):
-                raise DeliveryConflict(
-                    "This delivery identifier was already used for a different direct handover."
-                )
-            return event
+        if event is not None and (
+            snapshot is None
+            or event.object_id != str(submission.pk)
+            or event.after["snapshot_id"] != str(snapshot.pk)
+            or event.after["submission_sample"] != sample_id
+            or set(event.after["bottle_codes"]) != _bottle_codes
+            or ("photo" in event.after) != ("photo" in observations)
+            or any(event.after[key] != value for key, value in observations.items())
+        ):
+            raise DeliveryConflict(
+                "This delivery identifier was already used for a different direct handover."
+            )
+    if event is None:
+        event = _record_new_handover(
+            actor,
+            device,
+            submission,
+            snapshot,
+            sample_id,
+            observations,
+            scope=_delivery_scope,
+            capture_window=_capture_window,
+            observed_at=_observed_at,
+            bottle_codes=_bottle_codes,
+        )
+    if "photo" in observations:
+        dispatch_photos.store_locked_photo(
+            actor=actor,
+            device=device,
+            submission=submission,
+            dispatch=event,
+            kind=observations["photo"]["kind"],
+            content=content,
+            checksum=observations["photo"]["sha256"],
+        )
+    return event
+
+
+def _record_new_handover(
+    actor,
+    device,
+    submission,
+    snapshot,
+    sample_id,
+    observations,
+    *,
+    scope,
+    capture_window,
+    observed_at,
+    bottle_codes,
+):
     if (
         submission.status != Submission.Status.ACCEPTED
         or snapshot is None
         or not submission.order_id
-        or accepted.filter(number__gt=snapshot_number).exists()
+        or submission.snapshots.filter(
+            outcome=SubmissionSnapshot.Outcome.ACCEPTED, number__gt=snapshot.number
+        ).exists()
     ):
         raise DeliveryConflict(
             "Reload the shipment and check the accepted version before handover."
@@ -207,11 +265,11 @@ def record_handover(
     if sample is None:
         raise DeliveryConflict({"sample_id": "This sample is unavailable for direct handover."})
     sampler_name, device_name = custody_name(actor), device.name
-    if _delivery is not None:
-        if set(sample["bottle_codes"]) != _bottle_codes:
+    if bottle_codes is not None:
+        if set(sample["bottle_codes"]) != bottle_codes:
             raise DeliveryConflict("The saved handover must match every planned bottle code.")
         sampler_name, device_name = _check_capture_window(
-            _capture_window, _delivery_scope, snapshot, sample_id, _observed_at
+            capture_window, scope, snapshot, sample_id, observed_at
         )
     return record_event(
         actor=actor,

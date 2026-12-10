@@ -69,6 +69,14 @@ def read_photo(*, kind, uploaded, sha256):
     return content, checksum
 
 
+def read_delivery_photo(photo, uploaded):
+    """Bind the saved observations to the checksum of the original bytes."""
+    if not isinstance(photo, dict) or photo.keys() != {"kind", "sha256"}:
+        raise ValidationError("Send the handover photo kind and checksum.")
+    content, checksum = read_photo(uploaded=uploaded, **photo)
+    return {"kind": photo["kind"], "sha256": checksum}, content
+
+
 def _photo_content_type(content):
     invalid = ValidationError({"uploaded": "Upload a readable, still JPEG or PNG photo."})
     too_many_pixels = ValidationError({"uploaded": "Use a photo with at most 16 million pixels."})

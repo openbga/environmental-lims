@@ -187,12 +187,8 @@ def deliver_dispatch(
 ):
     """Record a saved handover or confirm an equivalent delivery from this registration."""
     _, delivery = _handover_observations(delivery_id, handed_over_at, offset_minutes)
-    if photo is not None or uploaded is not None:
-        if not isinstance(photo, dict) or photo.keys() != {"kind", "sha256"}:
-            raise ValidationError("Send the handover photo kind and checksum.")
-        delivery["photo"] = photo
     return record_dispatch(
-        **dispatch, _delivery_scope=scope, _delivery=delivery, _uploaded=uploaded
+        **dispatch, _delivery_scope=scope, _delivery=delivery, _photo=photo, _uploaded=uploaded
     )
 
 
@@ -210,6 +206,7 @@ def record_dispatch(
     seal_numbers="",
     _delivery_scope="",
     _delivery=None,
+    _photo=None,
     _uploaded=None,
 ):
     """Record one dispatch against its accepted declaration and registration."""
@@ -236,11 +233,8 @@ def record_dispatch(
     event = None
     if _delivery is not None:
         observations.update(_delivery)
-        if "photo" in observations:
-            content, checksum = dispatch_photos.read_photo(
-                uploaded=_uploaded, **observations["photo"]
-            )
-            observations["photo"] = {"kind": observations["photo"]["kind"], "sha256": checksum}
+        if _photo is not None or _uploaded is not None:
+            observations["photo"], content = dispatch_photos.read_delivery_photo(_photo, _uploaded)
         # The locked registration serializes delivery IDs even across different shipments.
         event = AuditEvent.objects.filter(
             object_type=Submission._meta.label_lower,
@@ -272,7 +266,7 @@ def record_dispatch(
             dispatch=event,
             kind=observations["photo"]["kind"],
             content=content,
-            checksum=checksum,
+            checksum=observations["photo"]["sha256"],
         )
     return event
 

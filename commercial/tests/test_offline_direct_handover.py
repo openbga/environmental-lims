@@ -1,20 +1,23 @@
+import hashlib
+import json
 from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
 from django.core.exceptions import ValidationError
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.urls import reverse
 from django.utils import timezone
 
-from commercial import direct_handover, field_devices, submissions
+from commercial import direct_handover, dispatch_photos, field_devices, submissions
 from commercial.field_collection_access import (
     LOGIN_COOKIE,
     SCOPE_HEADER,
     STATE_HEADER,
     collection_scope,
 )
-from commercial.models import FieldDevice
+from commercial.models import DispatchPhoto, FieldDevice
 from core.models import AuditEvent
 from receipt import services as receipt_services
 from receipt.models import CustodyEvent, Sample
@@ -22,9 +25,11 @@ from receipt.models import CustodyEvent, Sample
 from .conftest import PASSWORD, make_user
 from .test_concurrency import race
 from .test_direct_handover import accept, handover, receive
+from .test_dispatch_photos import photo_events, picture, upload
 from .test_field_device_views import _register_browser
 from .test_field_dispatch import deliver as deliver_dispatch
 from .test_field_dispatch import receive_direct
+from .test_receipt_bottle_code_views import _receive_url
 from .test_submissions import accepted, add_sample, draft, receipt_data
 
 pytestmark = pytest.mark.django_db
@@ -89,6 +94,18 @@ def send(client, delivery, payload, headers):
 def check_saved_print(client, entry, delivery_id, headers):
     return client.head(
         entry, {"delivery_id": delivery_id}, headers={SCOPE_HEADER: headers[SCOPE_HEADER]}
+    )
+
+
+def send_with_photo(client, delivery, payload, headers, content, *, kind="seal", sha256=None):
+    photo = {"kind": kind, "sha256": sha256 or hashlib.sha256(content).hexdigest()}
+    return client.post(
+        delivery,
+        {
+            "handover": json.dumps({**payload, "photo": photo}),
+            "uploaded": SimpleUploadedFile("evidence.png", content),
+        },
+        headers=headers,
     )
 
 
@@ -397,8 +414,111 @@ def test_delivery_refuses_invalid_fields_incomplete_codes_and_ambiguous_json(cli
     assert not direct_handover.handover_history(shipment)
 
 
+def test_photo_delivery_keeps_the_original_with_the_pending_handover_and_reconciles_after_receipt(
+    client, lab, clock
+):
+    shipment = accepted(lab)
+    sample = shipment.samples.get()
+    entry, delivery = urls(shipment, sample)
+    device = _register_browser(client, lab["a"]["user"])
+    headers = capture_headers(client, entry, device)
+    payload = saved_handover(shipment, sample)
+    content = picture(size=(100, 100), compress_level=0)  # Larger than the 16 KiB text limit.
+    checksum = hashlib.sha256(content).hexdigest()
+    photo = {"kind": "seal", "sha256": checksum}
+    confirmation = {"delivery_id": payload["delivery_id"], "photo": photo}
+
+    clock(hours=1)
+    result = send_with_photo(client, delivery, payload, headers, content, sha256=checksum.upper())
+    assert result.status_code == 200 and result.json() == confirmation
+    (sender,) = direct_handover.handover_history(shipment)
+    assert sender.after["photo"] == photo and sender.after["submission_sample"] == sample.pk
+    assert sender.after["handed_over_at"] == payload["handed_over_at"]
+    assert sender.confirmation is None
+    assert not Sample.objects.exists() and not CustodyEvent.objects.exists()
+    original = DispatchPhoto.objects.with_content().get(dispatch=sender, device=device)
+    assert bytes(original.content) == content and original.content_type == "image/png"
+    audit = photo_events().get()
+    assert audit.actor_id == sender.actor_id and audit.after["photo_id"] == str(original.pk)
+
+    intake = Client()
+    intake.force_login(lab["custodian"])
+    detail = intake.get(_receive_url(shipment, sample))
+    download = reverse(
+        "commercial:dispatch-photo-download", args=[shipment.pk, sender.pk, original.pk]
+    )
+    assert download.encode() in detail.content
+    assert not detail.context["form"]["direct_handover_id"].value()
+    assert intake.get(download).content == content
+
+    receive(lab, shipment, sender, collected_at=sample.collected_at)
+    retry_headers = {SCOPE_HEADER: headers[SCOPE_HEADER]}
+    assert send_with_photo(client, delivery, payload, retry_headers, content).json() == confirmation
+    assert send(client, delivery, payload, headers).status_code == 409
+    assert (
+        send_with_photo(client, delivery, payload, headers, content, kind="label").status_code
+        == 409
+    )
+    assert send_with_photo(client, delivery, payload, headers, picture("red")).status_code == 409
+    assert (
+        send_with_photo(
+            client, delivery, payload, headers, picture("red"), sha256=checksum
+        ).status_code
+        == 400
+    )
+
+    field_devices.revoke_device(actor=lab["admin"], pk=device.pk, reason="Retired")
+    denied = send_with_photo(client, delivery, payload, headers, content)
+    assert denied.status_code == 403 and denied[STATE_HEADER] == "registration-revoked"
+    assert direct_handover.handover_history(shipment) == [sender]
+    assert list(DispatchPhoto.objects.all()) == [original] and list(photo_events()) == [audit]
+    assert CustodyEvent.objects.count() == 1
+
+
+def test_invalid_photo_or_failed_photo_audit_rolls_back_and_a_later_attachment_stays_separate(
+    client, lab, monkeypatch
+):
+    shipment = accepted(lab)
+    sample = shipment.samples.get()
+    entry, delivery = urls(shipment, sample)
+    sampler = lab["a"]["user"]
+    device = _register_browser(client, sampler)
+    headers = capture_headers(client, entry, device)
+    payload = saved_handover(shipment, sample)
+    content = picture()
+
+    for supplied, metadata, error in (
+        (b"Unreadable", {}, "still JPEG or PNG"),
+        (content, {"sha256": "0" * 64}, "does not match"),
+        (content, {"kind": "sample"}, "photo kind"),
+    ):
+        denied = send_with_photo(client, delivery, payload, headers, supplied, **metadata)
+        assert denied.status_code == 400 and error in denied.json()["error"]
+        assert not direct_handover.handover_history(shipment)
+        assert not DispatchPhoto.objects.exists() and not photo_events().exists()
+
+    def failed_audit(**event):
+        raise RuntimeError("Photo audit unavailable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(dispatch_photos, "record_event", failed_audit)
+        with pytest.raises(RuntimeError, match="Photo audit unavailable"):
+            send_with_photo(client, delivery, payload, headers, content)
+    assert not direct_handover.handover_history(shipment)
+    assert not DispatchPhoto.objects.exists() and not photo_events().exists()
+
+    original_ack = {"delivery_id": payload["delivery_id"]}
+    assert send(client, delivery, payload, headers).json() == original_ack
+    (sender,) = direct_handover.handover_history(shipment)
+    photo, _ = upload((shipment, sampler, device, sender), content, kind="seal")
+    assert send_with_photo(client, delivery, payload, headers, content).status_code == 409
+    assert send(client, delivery, payload, headers).json() == original_ack
+    assert list(DispatchPhoto.objects.all()) == [photo] and photo_events().count() == 1
+
+
 @pytest.mark.django_db(transaction=True)
-def test_concurrent_delivery_retries_create_one_observation(client, lab, clock):
+@pytest.mark.parametrize("include_photo", [False, True])
+def test_concurrent_delivery_retries_create_one_observation(client, lab, clock, include_photo):
     shipment = accepted(lab)
     sample = shipment.samples.get()
     sampler = lab["a"]["user"]
@@ -406,6 +526,10 @@ def test_concurrent_delivery_retries_create_one_observation(client, lab, clock):
     entry, _ = urls(shipment, sample)
     headers = capture_headers(client, entry, device)
     payload = saved_handover(shipment, sample)
+
+    content = picture()
+    if include_photo:
+        payload["photo"] = {"kind": "seal", "sha256": hashlib.sha256(content).hexdigest()}
 
     def deliver():
         return direct_handover.deliver_handover(
@@ -416,9 +540,11 @@ def test_concurrent_delivery_retries_create_one_observation(client, lab, clock):
             submission_id=shipment.pk,
             snapshot_number=1,
             sample_id=sample.pk,
+            uploaded=SimpleUploadedFile("seal.png", content) if include_photo else None,
             **payload,
         )
 
     first, retry = race(deliver, deliver)
     assert first == retry
     assert direct_handover.handover_history(shipment) == [first]
+    assert DispatchPhoto.objects.count() == photo_events().count() == int(include_photo)

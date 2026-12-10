@@ -13,8 +13,10 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
+from .dispatch_photos import MAX_PHOTO_BYTES
 from .field_collection_access import allow_field_capture
 from .field_device_forms import FieldPreparedBottleLookupForm
+from .models import DispatchPhoto
 
 _STYLES = (
     "vendor/bootstrap-5.3.8/css/bootstrap.min.css",
@@ -32,6 +34,7 @@ _SCRIPTS = (
     "vendor/quagga2-1.14.1/quagga.min.js",
     "js/bottle-camera.js",
     "js/field-offline.js",
+    "js/field-handover-photo.js",
     "js/field-handover-print.js",
     "js/field-carrier-handovers.js",
     "js/field-direct-handovers.js",
@@ -54,6 +57,8 @@ def _shell():
         "commercial/portal/field_offline.html",
         {
             "bottle_lookup_form": FieldPreparedBottleLookupForm(),
+            "handover_photo_kinds": DispatchPhoto.Kind.choices,
+            "handover_photo_max_bytes": MAX_PHOTO_BYTES,
             "launch_url": reverse("field:device"),
             "status_url": reverse("field:collection-status"),
             "csrf_cookie_name": settings.CSRF_COOKIE_NAME,

@@ -266,7 +266,7 @@
         },
         {
           "label": "Handover photos / Download bottle label / Download custody seal / Download cooler",
-          "description": "Download an original photo of the label, seal or cooler for this sample’s direct handover. The count and upload times show what the laboratory has received. The links stay available after physical receipt."
+          "description": "Download an original photo of the label, seal or cooler for this sample’s direct handover. The count includes any photo sent with the saved observations and any later attachments. Each time shows when the laboratory received the file. The links stay available after physical receipt."
         },
         {
           "label": "Add handover photo",
