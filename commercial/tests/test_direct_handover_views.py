@@ -6,7 +6,7 @@ from django.urls import reverse
 
 from accounts.models import User
 from commercial import direct_handover, field_devices, field_dispatch, submissions
-from commercial.field_collection_access import collection_scope
+from commercial.field_collection_access import SCOPE_HEADER, STATE_HEADER, collection_scope
 from receipt.models import CustodyEvent, Sample
 
 from .conftest import make_user
@@ -83,8 +83,12 @@ def test_direct_handover_requires_owned_accepted_sample_and_active_registered_br
     denied = strict_client.post(entry, {"condition": "Dry", "csrfmiddlewaretoken": token})
     if concurrent_change == "revocation":
         assert b"Active field device required" in denied.content
-        marker = f'data-field-revoked data-scope="{collection_scope(device)}"'.encode()
+        scope = collection_scope(device)
+        marker = f'data-field-revoked data-scope="{scope}"'.encode()
         assert marker in denied.content and marker in strict_client.get(entry).content
+        for read in (strict_client.get, strict_client.head):
+            revoked = read(entry, headers={SCOPE_HEADER: scope, "X-VR-Form": "1"})
+            assert revoked.status_code == 403 and revoked[STATE_HEADER] == "registration-revoked"
     else:
         assert denied.status_code == 403 and b"data-field-revoked" not in denied.content
     assert not direct_handover.handover_history(shipment)
@@ -107,7 +111,8 @@ def test_portal_launch_and_dialog_show_the_accepted_bottles_and_keep_validation_
     page = client.get(detail)
     assert b"Available for direct handover" in page.content
     assert entry.encode() in page.content
-    dialog = client.get(entry, headers=header)
+    scoped = {**header, SCOPE_HEADER: collection_scope(device)}
+    dialog = client.get(entry, headers=scoped)
     assert dialog.status_code == 200 and "no-store" in dialog["Cache-Control"]
     assert b"<!doctype html>" not in dialog.content and b"data-vr-form-page" in dialog.content
     assert b"Accepted version 1" in dialog.content
@@ -116,10 +121,15 @@ def test_portal_launch_and_dialog_show_the_accepted_bottles_and_keep_validation_
         assert label.encode() in dialog.content
     assert b"data-field-handover" not in dialog.content
     assert b"data-field-offline" not in dialog.content
+    assert b"Prepare handover for offline use" in dialog.content
+    assert b'data-bound="false"' in dialog.content
+    assert dialog.context["field_direct_handover_window"]
+    assert client.head(entry, headers=scoped).status_code == 204
     assert list(dialog.context["form"].fields) == ["condition", "seal_numbers"]
 
     invalid = client.post(entry, {"condition": " ", "seal_numbers": "000-A"}, headers=header)
     assert invalid.status_code == 200
+    assert b'data-bound="true"' in invalid.content
     assert "condition" in invalid.context["form"].errors
     assert invalid.context["form"]["seal_numbers"].value() == "000-A"
     assert not direct_handover.handover_history(shipment)
@@ -137,6 +147,8 @@ def test_portal_launch_and_dialog_show_the_accepted_bottles_and_keep_validation_
     unavailable = client.get(detail)
     assert entry.encode() not in unavailable.content
     assert b"No samples are available for direct handover" in unavailable.content
+    assert client.get(entry, headers=scoped).status_code == 409
+    assert client.head(entry, headers=scoped).status_code == 409
     stale = client.post(entry, {"condition": "Dry"})
     assert b"This sample is unavailable for direct handover" in stale.content
     assert not direct_handover.handover_history(shipment)
@@ -238,6 +250,11 @@ def test_direct_handover_history_reflects_the_outcome_on_both_details(client, la
     assert handover.after["bottle_codes"] == bottles
     pending = client.get(detail)
     assert b"Handover recorded. Laboratory confirmation is pending." in pending.content
+    assert not pending.context["handover_samples"]
+    assert b"data-field-direct-handover-retirements" in pending.content
+    assert f'data-sample-id="{sample.pk}" data-snapshot-number="{snapshot.number}"'.encode() in (
+        pending.content
+    )
     panel = _history_panel(pending)
     assert b"Pending laboratory confirmation" in panel
     assert b"Secure caps" in panel

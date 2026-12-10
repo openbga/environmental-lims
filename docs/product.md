@@ -794,8 +794,11 @@ their observations, the receipt time and assigned laboratory labels. If the bott
 delivering party differ, intake can record the actual receipt and discrepancy without
 confirming the direct handover.
 
-A sampler can also open the sample’s handover form while connected and keep it open
-when signal drops. Saving at the time of transfer keeps the full bottle list, condition,
+As of 2026-12-10, a sampler can prepare a blank direct handover form for each eligible
+sample before leaving coverage. After closing the tab, the sampler can reopen Field work
+offline on the same registered browser during the same sign-in and choose the client
+sample ID, shipment and accepted version. Preparation records no transfer. The form shows
+which bottles were available when it was prepared. Saving at the time of transfer keeps the full bottle list, condition,
 observed seals, device time and UTC offset on the registered browser. After closing the
 tab, the sampler can reconnect with the same account and send the entry from Field device.
 The laboratory rechecks the accepted sample and its bottles. A conflicting dispatch or
@@ -863,7 +866,7 @@ Browser capabilities reviewed 2026-12-01, with barcode lookup updated 2026-12-06
 | Fact | Consequence | Source |
 |---|---|---|
 | Safari deletes script-writable storage of a site not used for 7 days of browser use. Home-screen web apps keep their own count and are not meant to lose first-party data | Samplers install the app to the home screen; the app asks for persistent storage and sends records at the first chance | [WebKit, 2020](https://webkit.org/blog/10218/full-third-party-cookie-blocking-and-more/); [WebKit storage policy, Safari 17](https://webkit.org/blog/14403/updates-to-storage-policy/) |
-| A service worker can handle navigation and serve previously cached resources after a tab has closed | Field work first requests its launch page from the laboratory. On connection failure, it can open a public offline page and read eligible prepared samples, shipment declarations and carrier dispatch forms from this browser | [W3C Service Workers draft, 2026-11-23](https://www.w3.org/TR/2026/CRD-service-workers-20261123/) |
+| A service worker can handle navigation and serve previously cached resources after a tab has closed | Field work first requests its launch page from the laboratory. On connection failure, it can open a public offline page and read prepared samples, shipment declarations, carrier dispatches and direct handover forms for the current registration and sign-in | [W3C Service Workers draft, 2026-11-23](https://www.w3.org/TR/2026/CRD-service-workers-20261123/) |
 | The browser can signal a connection even when the laboratory is unreachable | Opening or returning to a visible field page lets the browser check with the laboratory. A queued sample stays on the device until the laboratory confirms its delivery | [WHATWG HTML, browser state](https://html.spec.whatwg.org/multipage/system-state.html#browser-state) and [page visibility](https://html.spec.whatwg.org/multipage/interaction.html#page-visibility) |
 | Web Locks can grant one tab at a time access to a shared resource | Field pages take turns sending queued samples from the same registration | [W3C Web Locks](https://www.w3.org/TR/web-locks/) and [WebKit’s Safari 15.4 release notes](https://webkit.org/blog/12445/new-webkit-features-in-safari-15-4/) |
 | Safari and iOS Safari do not support Background Sync | The app sends when it is open and connected and shows what is waiting; no record depends on background sending | [MDN browser compat data](https://raw.githubusercontent.com/mdn/browser-compat-data/main/api/ServiceWorkerRegistration.json) |

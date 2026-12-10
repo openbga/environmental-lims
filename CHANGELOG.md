@@ -6,7 +6,7 @@ What was added or changed in OpenBGA Environmental LIMS, newest first. Changes a
 grouped by the calendar month they were merged in and ranked from high to low impact.
 The same list is shown in the application under What's new.
 
-## December 2026 (2026-12-01 to 2026-12-09)
+## December 2026 (2026-12-01 to 2026-12-10)
 
 ### High impact
 
@@ -79,6 +79,10 @@ The same list is shown in the application under What's new.
   > The PDF renders on request. Each sheet supports up to 1 MiB of frozen declaration data and 3,000 test and container entries combined. Shipment instructions and field notes share a limit of 64 KiB and 2,000 line breaks. A download that exceeds these limits or the 10 MiB PDF limit returns a message to arrange a paper copy with the laboratory.
 
 ### Medium impact
+
+- **Added:** Reopen a sample’s direct handover form at intake without signal (2026-12-10, Submissions)
+
+  Before leaving coverage, open Hand over to laboratory for each sample and choose Prepare handover for offline use. At intake, reopen Field work on the same registered browser, select the sample under Prepared direct handovers and save its bottle condition and observed seals. Reconnect to send the handover to the laboratory.
 
 - **Changed:** Compare field handover evidence at sample receipt (2026-12-09, Submissions)
 

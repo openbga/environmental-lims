@@ -30,6 +30,7 @@ def test_offline_resources_are_public_even_when_requested_by_a_signed_in_sampler
         assert "no-store" in signed_in["Cache-Control"]
 
     assert b"data-field-offline" in anonymous_shell.content
+    assert b"Prepared direct handovers" in anonymous_shell.content
     assert b"form-action 'none'" in anonymous_shell.content
     assert "geolocation=(self)" in anonymous_shell["Permissions-Policy"]
     assert "camera=(self)" in anonymous_shell["Permissions-Policy"]
@@ -39,6 +40,8 @@ def test_offline_resources_are_public_even_when_requested_by_a_signed_in_sampler
     assert b"csrfmiddlewaretoken" not in anonymous_shell.content
     assert b"data-vr-user" not in anonymous_shell.content
     assert b"data-scope" not in anonymous_shell.content
+    assert b"data-capture-window" not in anonymous_shell.content
+    assert b"data-sign-in" not in anonymous_shell.content
 
 
 def test_worker_cache_resources_are_bound_to_the_public_shell_and_static_assets(client):
@@ -63,6 +66,7 @@ def test_worker_cache_resources_are_bound_to_the_public_shell_and_static_assets(
     assert "/static/vendor/quagga2-1.14.1/quagga.min.js" in config["assets"]
     assert "/static/js/field-offline.js" in config["assets"]
     assert "/static/js/field-carrier-handovers.js" in config["assets"]
+    assert "/static/js/field-direct-handovers.js" in config["assets"]
     assert "/static/js/field-collections.js" in config["assets"]
 
 

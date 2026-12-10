@@ -3404,6 +3404,8 @@
         window.vrControls?.init(root);
         if (root.hasAttribute("data-field-handover")) {
           initHandovers();
+        } else if (root.hasAttribute("data-field-direct-handover")) {
+          initDirectHandovers();
         } else {
           root.dataset.fieldReady = "";
           collection(root, offlineForm);
@@ -3526,6 +3528,9 @@
   document.addEventListener("DOMContentLoaded", () => {
     preparedWork?.prune().catch(() => {});
     init();
+  });
+  document.addEventListener("vr:field-identity-changed", () => {
+    preparedWork?.prune().catch(() => {});
   });
   document.addEventListener("hidden.bs.modal", (event) => {
     if (event.target.id === "vr-form-dialog") {

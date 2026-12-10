@@ -649,8 +649,8 @@ need exact limits.
 
 Registered field browsers allow local saves of sample collections, carrier dispatches and direct
 handovers to intake for `FIELD_OFFLINE_CAPTURE_DAYS` days after sign-in (default 7).
-This period also limits reopening a prepared carrier
-dispatch after the tab closes. Set it to 0 to disable new local saves. An existing
+This period also limits reopening prepared carrier dispatch and direct handover forms
+after the tab closes. Set it to 0 to disable new local saves. An existing
 session from before the upgrade needs a fresh sign-in for this feature. Expiry preserves
 saved entries. A revoked registration clears its saved entries when the browser learns
 of the revocation. Protect field devices with disk encryption and a screen lock. Database

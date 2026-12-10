@@ -1,4 +1,4 @@
-// Capture the entire sample from the eligible form that was opened online.
+// Capture the entire accepted sample from an online or prepared form.
 window.vrDirectHandovers = function (field) {
   "use strict";
 
@@ -11,31 +11,48 @@ window.vrDirectHandovers = function (field) {
   const EXPIRED = "The offline capture period has expired. Sign in again before saving a new handover.";
   const UNAVAILABLE = "This sample is unavailable for direct handover. Return to the submission to check its current status.";
   const CHECKING = "Checking handover eligibility…";
-  const SAVE_HINT = "Keep this form open if you lose connection. At handover, record the bottle condition and save it on this device.";
+  const SAVE_HINT = "At handover, enter the bottle condition and any observed seals, then record or save the handover.";
+  const SAVE_OFFLINE = "Connection lost. Save the handover on this device before closing the form.";
+  const SAVE_PREPARED = "Save the handover on this device when you transfer the bottles.";
+  const PREPARE_HINT = "Prepare this sample to reopen its handover from Field work after closing this form.";
+  const PREPARE_RECONNECT = "Reconnect to prepare this handover. You can save a handover while this form stays open.";
+  const PREPARE_TAB_ONLY = "Keep this form open to save offline. This browser could not prepare it for reopening from Field work.";
+  const PREPARED = "Handover ready to reopen from Field work on this device.";
+  const PREPARED_STALE = "This prepared handover changed. Return to prepared work or reconnect to prepare it again.";
 
   function capture(root) {
     const {
-      scope, signIn, captureWindow, submissionId, snapshotNumber, sampleId, clientSampleId,
+      scope, captureWindow, submissionId, snapshotNumber, sampleId, clientSampleId,
       shipmentNumber, cocReference, samplerName, deviceName, serverNow, verifiedAt, offlineUntil, handoverUrl,
     } = root.dataset;
+    const localOnly = root.hasAttribute("data-field-local-only");
+    const signIn = localOnly ? window.vrFieldIdentity.signIn() : root.dataset.signIn;
+    const preparedId = `direct:${sampleId}`;
+    const preparedKey = [scope, submissionId, preparedId];
+    const preparedBinding = {
+      scope, verifiedAt, revision: snapshotNumber, loadedAt: Number(root.dataset.loadedAt),
+      preparationId: root.dataset.preparationId, windowKey: root.dataset.windowKey, loginMarker: signIn,
+    };
     const form = root.querySelector("form");
     const save = form.querySelector("[data-direct-handover-save]");
     const submit = form.querySelector("button[type=submit]");
     const fields = form.querySelector(".vr-form-section");
     const status = root.querySelector("[data-direct-handover-status]");
     const device = root.querySelector("[data-direct-handover-device]");
-    const deviceLink = device.querySelector("a");
+    const deviceLink = device?.querySelector("a");
+    const preparation = root.querySelector("[data-direct-handover-preparation]");
+    const prepare = preparation?.querySelector("[data-direct-handover-prepare]");
+    const prepareStatus = preparation?.querySelector("[data-direct-handover-prepare-status]");
     const observations = ["condition", "seal_numbers"].map((name) => form.elements.namedItem(name));
     const errors = observations.map((control) => field.localSaveError(control));
     const bottles = Array.from(root.querySelectorAll("[data-direct-handover-bottles] .vr-id"),
       (bottle) => bottle.textContent);
     const elapsed = field.elapsedTimer();
-    const url = new URL(handoverUrl, location.href);
     const storageSupported = typeof window.indexedDB !== "undefined";
     const lifetime = new AbortController();
     const options = { signal: lifetime.signal };
     const removal = new MutationObserver(() => {
-      if (!root.isConnected) dispose();
+      if (!root.isConnected || !root.contains(form)) dispose();
     });
     removal.observe(root.closest("#vr-form-content") || root.parentElement, { childList: true, subtree: true });
 
@@ -43,15 +60,19 @@ window.vrDirectHandovers = function (field) {
     let checkingStorage = true;
     let checkingAccess = false;
     let saving = false;
+    let preparing = false;
     let submitting = false;
+    let resumeSubmit = false;
     let saved;
     let custodyUnavailable = false;
     let windowExpired = false;
     let denied = false;
     let storageProblem = "";
+    let preparationResult = "";
+    let preparedUnavailable = false;
     let timer;
 
-    const active = () => !denied && !leaving && root.isConnected && !form.closest("[inert]");
+    const active = () => !denied && !leaving && root.isConnected && root.contains(form) && !form.closest("[inert]");
     const sameSignIn = () => window.vrFieldIdentity.sameSignIn(signIn);
 
     function dispose() {
@@ -84,10 +105,27 @@ window.vrDirectHandovers = function (field) {
       if (custodyUnavailable) return UNAVAILABLE;
       if (offlineUntil === verifiedAt) return CAPTURE_DISABLED;
       if (windowExpired || !(expiryRemaining() > 0)) return EXPIRED;
+      if (localOnly) {
+        const binding = window.vrFieldIdentity.current();
+        if (binding?.scope !== scope || binding.verifiedAt !== verifiedAt || binding.offlineUntil < Number(offlineUntil)) {
+          return SIGN_IN;
+        }
+        if (preparedUnavailable) return PREPARED_STALE;
+      }
       if (!captureWindow || typeof crypto?.randomUUID !== "function") return CAPTURE_DISABLED;
       if (!storageSupported || storageProblem) return storageProblem || field.STORAGE_UNAVAILABLE;
       if (checkingAccess && navigator.onLine) return CHECKING;
       return "";
+    }
+
+    function updatePreparation(reason) {
+      if (!prepare) return;
+      prepare.disabled = preparing || saving || submitting || checkingStorage || Boolean(saved) ||
+        Boolean(reason) || !navigator.onLine;
+      const message = reason || (preparing ? "Preparing handover…" :
+        preparationResult === PREPARED ? PREPARED :
+          !navigator.onLine ? PREPARE_RECONNECT : preparationResult || PREPARE_HINT);
+      if (prepareStatus.textContent !== message) prepareStatus.textContent = message;
     }
 
     function update(message = "") {
@@ -98,15 +136,22 @@ window.vrDirectHandovers = function (field) {
         return;
       }
       const reason = refusal();
-      const locked = saving || Boolean(saved) || custodyUnavailable;
+      const locked = saving || Boolean(saved) || custodyUnavailable || preparedUnavailable;
       fields.disabled = locked;
-      submit.disabled = locked || checkingStorage || !navigator.onLine;
-      save.disabled = locked || checkingStorage || submitting || Boolean(reason);
-      device.hidden = !saved || saved.message === REMOVED;
+      if (submit) submit.disabled = locked || checkingStorage || preparing || !navigator.onLine;
+      save.disabled = locked || checkingStorage || submitting || preparing || Boolean(reason);
+      if (device) device.hidden = !saved || saved.message === REMOVED;
       const note = saved?.message || reason || message ||
-        (navigator.onLine ? SAVE_HINT : "Connection lost. Save the handover on this device before closing the form.");
+        (localOnly ? SAVE_PREPARED :
+          navigator.onLine ? SAVE_HINT : preparationResult === PREPARED ? SAVE_PREPARED : SAVE_OFFLINE);
       if (status.textContent !== note) status.textContent = note;
+      updatePreparation(reason);
       if (!reason && !saved) timer = setTimeout(update, Math.min(expiryRemaining(), 2147483647));
+    }
+
+    function focusStatus() {
+      status.tabIndex = -1;
+      status.focus();
     }
 
     function accessSample(mode, operation) {
@@ -134,13 +179,10 @@ window.vrDirectHandovers = function (field) {
         if (saved !== previous) return;
         if (!saved && stored) {
           saved = { deliveryId: stored.delivery_id, message: ALREADY_SAVED };
-          if (form.contains(document.activeElement)) focusTarget = deviceLink;
+          if (form.contains(document.activeElement)) focusTarget = deviceLink || status;
         } else if (saved && saved.message !== REMOVED && stored?.delivery_id !== saved.deliveryId) {
           saved = { ...saved, message: REMOVED };
-          if (device.contains(document.activeElement)) {
-            status.tabIndex = -1;
-            focusTarget = status;
-          }
+          if (device?.contains(document.activeElement)) focusTarget = status;
         }
       } catch {
         storageProblem = field.STORAGE_UNAVAILABLE;
@@ -149,28 +191,53 @@ window.vrDirectHandovers = function (field) {
         // Another tab's save can arrive while this dialog is submitting. The server
         // still checks that this exact sample has no earlier handover before recording.
         update();
-        if (active()) focusTarget?.focus();
+        if (active() && focusTarget === status) focusStatus();
+        else if (active()) focusTarget?.focus();
       }
     }
 
+    async function readHandover(method) {
+      const url = new URL(handoverUrl, location.href);
+      const pathEnd = `/shipments/${submissionId}/versions/${snapshotNumber}/samples/${sampleId}/handover/`;
+      if (url.origin !== location.origin || url.search || url.hash || !url.pathname.endsWith(pathEnd)) {
+        return { problem: PREPARE_TAB_ONLY };
+      }
+      const work = field.preparedWork;
+      const plan = await work?.checkDirect(preparedKey, snapshotNumber, verifiedAt).catch(() => null);
+      if (!sameSignIn()) return { problem: SIGN_IN };
+      const response = await fetch(url, {
+        method, credentials: "same-origin", redirect: "manual", cache: "no-store",
+        headers: { "X-VR-Form": "1", [field.SCOPE_HEADER]: scope },
+        signal: window.AbortSignal?.timeout?.(field.CONNECTION_TIMEOUT),
+      });
+      const state = response.headers.get(field.STATE_HEADER);
+      // A scoped revocation also clears the login cookie on this response.
+      if (state === field.REVOKED) {
+        await field.denyAccess(scope, state);
+        return { problem: SIGN_IN };
+      }
+      if (!sameSignIn()) return { problem: SIGN_IN };
+      if (response.type === "opaqueredirect" || [401, 403].includes(response.status)) {
+        await field.denyAccess(scope, state);
+        return { problem: SIGN_IN };
+      }
+      if ([404, 409].includes(response.status)) {
+        windowExpired = state === "offline-window-expired";
+        custodyUnavailable = !windowExpired;
+        // An older check must leave a newer preparation for the same sample alone.
+        await work?.forgetDirect(preparedKey, snapshotNumber, verifiedAt,
+          response.status === 409 && !windowExpired, plan).catch(() => {});
+        return { problem: windowExpired ? EXPIRED : UNAVAILABLE };
+      }
+      return response.ok ? { response, url } : { problem: PREPARE_TAB_ONLY };
+    }
+
     async function verify() {
-      if (!active() || checkingAccess || !navigator.onLine || !sameSignIn()) return;
+      if (!active() || checkingAccess || preparing || submitting || !navigator.onLine || !sameSignIn()) return;
       checkingAccess = true;
       update();
       try {
-        const response = await fetch(url, {
-          method: "HEAD", credentials: "same-origin", redirect: "manual", cache: "no-store",
-          headers: { [field.SCOPE_HEADER]: scope },
-          signal: window.AbortSignal?.timeout?.(field.CONNECTION_TIMEOUT),
-        });
-        const state = response.headers.get(field.STATE_HEADER);
-        if (response.type === "opaqueredirect" || [401, 403].includes(response.status)) {
-          await field.denyAccess(scope, state);
-        } else if (state === "offline-window-expired") {
-          windowExpired = true;
-        } else if ([404, 409].includes(response.status)) {
-          custodyUnavailable = true;
-        }
+        await readHandover("HEAD");
       } catch {
         // A service or connection failure leaves the original time-limited grant in force.
       } finally {
@@ -178,6 +245,79 @@ window.vrDirectHandovers = function (field) {
         update();
       }
     }
+
+    async function prepareHandover() {
+      const work = field.preparedWork;
+      if (!work || !await window.vrFieldLaunchReady) return PREPARE_TAB_ONLY;
+      if (!active() || !navigator.onLine || refusal()) return PREPARE_RECONNECT;
+      const fromDialog = Boolean(root.closest("#vr-form-content"));
+      const target = {
+        scope, verifiedAt, submission_id: submissionId, sample_id: preparedId, revision: snapshotNumber,
+      };
+      const currentTime = () => Number(serverNow) + elapsed();
+      const until = Number(offlineUntil);
+      const reservation = await work.reserveDirect(target, currentTime(), until, signIn, { fromDialog });
+      if (!reservation) return PREPARE_TAB_ONLY;
+      let stored = false;
+      try {
+        if (!active() || !navigator.onLine || refusal()) return PREPARE_RECONNECT;
+        const requestTime = field.elapsedTimer();
+        const { response, url, problem } = await readHandover("GET");
+        if (problem) return problem;
+
+        // Use a fresh form before enhancements or observations have been added.
+        const documentCopy = new DOMParser().parseFromString(await response.text(), "text/html");
+        if (!active() || !navigator.onLine || refusal()) return PREPARE_RECONNECT;
+        const page = documentCopy.querySelector("[data-vr-form-page]");
+        const fresh = page?.querySelector("[data-field-direct-handover]");
+        const blank = fresh?.querySelector("form");
+        if (!blank || fresh.dataset.bound !== "false" || fresh.dataset.handoverUrl !== url.pathname ||
+            page.dataset.vrFormUrl !== url.pathname || fresh.dataset.submissionId !== submissionId ||
+            fresh.dataset.snapshotNumber !== snapshotNumber || fresh.dataset.sampleId !== sampleId ||
+            !fresh.dataset.captureWindow || observations.some(({ name }) => blank.elements.namedItem(name)?.value !== "")) {
+          return PREPARE_TAB_ONLY;
+        }
+        if (fresh.dataset.scope !== scope || fresh.dataset.signIn !== signIn || fresh.dataset.verifiedAt !== verifiedAt ||
+            fresh.dataset.offlineUntil !== offlineUntil) return SIGN_IN;
+        const loadedAt = Number(fresh.dataset.serverNow);
+        if (!Number.isSafeInteger(loadedAt) || loadedAt < Number(verifiedAt)) return PREPARE_TAB_ONLY;
+
+        // Keep only this sample and a save-only form. The launch shell supplies the live clock.
+        for (const name of ["signIn", "bound", "serverNow", "verifiedAt", "offlineUntil"]) {
+          delete fresh.dataset[name];
+        }
+        fresh.dataset.fieldLocalOnly = "";
+        fresh.querySelector("[data-direct-handover-preparation]").remove();
+        fresh.querySelector("[data-direct-handover-device]").remove();
+        blank.querySelectorAll("input[type=hidden], button[type=submit], .vr-form-actions a").forEach((node) => node.remove());
+        blank.setAttribute("method", "dialog");
+        blank.removeAttribute("action");
+        blank.querySelector("[data-direct-handover-save]").classList.replace("btn-outline-secondary", "btn-primary");
+
+        stored = await work.remember({
+          ...target, sample: fresh.dataset.clientSampleId, shipment: fresh.dataset.shipmentNumber, delivery_id: "",
+          loadedAt, url: url.pathname, html: fresh.outerHTML,
+        }, Math.max(currentTime(), loadedAt + requestTime()), until, signIn, { fromDialog, reservation });
+        if (!stored) return PREPARE_TAB_ONLY;
+        return PREPARED;
+      } finally {
+        if (!stored) await work.cancelDirect(preparedKey, snapshotNumber, reservation).catch(() => {});
+      }
+    }
+
+    prepare?.addEventListener("click", async () => {
+      if (prepare.disabled || !active() || refusal()) return;
+      preparing = true;
+      update();
+      try {
+        preparationResult = await prepareHandover();
+      } catch {
+        preparationResult = PREPARE_TAB_ONLY;
+      } finally {
+        preparing = false;
+        update();
+      }
+    }, options);
 
     save.addEventListener("click", async () => {
       if (!active() || save.disabled || refusal()) return;
@@ -208,6 +348,10 @@ window.vrDirectHandovers = function (field) {
       update("Saving handover…");
       let message = "";
       try {
+        if (localOnly && !await field.preparedWork?.canUse(preparedBinding, preparedKey)) {
+          preparedUnavailable = true;
+          return;
+        }
         const result = await accessSample("readwrite", (store, stored, done) => {
           const problem = refusal();
           if (!active() || problem) done(problem || SIGN_IN);
@@ -237,20 +381,48 @@ window.vrDirectHandovers = function (field) {
       } finally {
         saving = false;
         update(message);
-        if (active() && saved && saved.message !== REMOVED) deviceLink.focus();
+        if (active() && saved && saved.message !== REMOVED) {
+          if (deviceLink) deviceLink.focus();
+          else focusStatus();
+        }
       }
     }, options);
 
-    form.addEventListener("submit", (event) => {
-      if (denied || saving || saved || custodyUnavailable || checkingStorage || submitting ||
+    form.addEventListener("submit", async (event) => {
+      if (resumeSubmit) {
+        resumeSubmit = false;
+        return;
+      }
+      if (localOnly || !active() || saving || saved || custodyUnavailable || checkingStorage || submitting || preparing ||
           !navigator.onLine || !sameSignIn()) {
         event.preventDefault();
         event.stopImmediatePropagation();
         update();
-      } else {
-        submitting = true;
-        update();
+        return;
       }
+      submitting = true;
+      update();
+      const work = field.preparedWork;
+      if (!work || typeof form.requestSubmit !== "function") return;
+
+      // Finish retiring the blank copy before either transport can leave this page.
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      try {
+        await work.retireDirect(scope, submissionId, sampleId, snapshotNumber);
+        preparationResult = "";
+      } catch {
+        // Site storage can be blocked. Online recording still uses server validation.
+      }
+      if (active() && sameSignIn() && navigator.onLine && !saved && !custodyUnavailable) {
+        resumeSubmit = true;
+        const submitter = event.submitter?.form === form ? event.submitter : undefined;
+        form.requestSubmit(submitter);
+        if (!resumeSubmit) return;
+        resumeSubmit = false;
+      }
+      submitting = false;
+      update();
     }, { ...options, capture: true });
     form.addEventListener("htmx:afterRequest", () => {
       submitting = false;
@@ -262,6 +434,16 @@ window.vrDirectHandovers = function (field) {
       if (event.detail.scope === scope) deny(event.detail.state);
     }, options);
     document.addEventListener("vr:field-identity-changed", () => update(), options);
+    if (localOnly) {
+      document.addEventListener("vr:field-plans-changed", (event) => {
+        const change = event.detail;
+        if (change?.scope !== scope || change.verifiedAt !== verifiedAt ||
+            change.submissionId !== submissionId || change.sampleId !== preparedId ||
+            change.revision !== snapshotNumber || typeof change.owned !== "boolean") return;
+        preparedUnavailable = true;
+        update();
+      }, options);
+    }
     window.addEventListener("storage", (event) => {
       if (event.key === field.directChangeKey && event.newValue === scope) checkSaved();
     }, options);
@@ -286,11 +468,21 @@ window.vrDirectHandovers = function (field) {
     }, options);
     save.hidden = false;
     status.hidden = false;
+    if (preparation) preparation.hidden = false;
     update();
     checkSaved();
+    if (localOnly) verify();
   }
 
   return () => {
+    const retirements = document.querySelector("[data-field-direct-handover-retirements]:not([data-field-ready])");
+    if (retirements && field.preparedWork) {
+      retirements.dataset.fieldReady = "";
+      const records = Array.from(retirements.children, ({ dataset: { sampleId, snapshotNumber } }) =>
+        ({ sampleId, snapshotNumber }));
+      field.preparedWork.retireRecordedDirect(retirements.dataset.submissionId, records, window.vrFieldIdentity.signIn())
+        .catch(() => {});
+    }
     document.querySelectorAll("[data-field-direct-handover]:not([data-field-ready])").forEach((root) => {
       if (root.closest("[inert]")) return;
       root.dataset.fieldReady = "";

@@ -33,6 +33,7 @@ _SCRIPTS = (
     "js/bottle-camera.js",
     "js/field-offline.js",
     "js/field-carrier-handovers.js",
+    "js/field-direct-handovers.js",
     "js/field-collections.js",
 )
 _THEME = "js/theme-init.js"
