@@ -80,6 +80,10 @@ The same list is shown in the application under What's new.
 
 ### Medium impact
 
+- **Added:** Print a saved direct handover to laboratory intake (2026-12-10, Submissions)
+
+  Samplers can print a saved direct handover from the open form without signal or from Field device after reconnecting. The local copy identifies the sample and bottles, preserves the observed time, condition and seals, and marks delivery as unconfirmed.
+
 - **Added:** Reopen a sample’s direct handover form at intake without signal (2026-12-10, Submissions)
 
   Before leaving coverage, open Hand over to laboratory for each sample and choose Prepare handover for offline use. At intake, reopen Field work on the same registered browser, select the sample under Prepared direct handovers and save its bottle condition and observed seals. Reconnect to send the handover to the laboratory.

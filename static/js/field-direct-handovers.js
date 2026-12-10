@@ -1,5 +1,5 @@
 // Capture the entire accepted sample from an online or prepared form.
-window.vrDirectHandovers = function (field) {
+window.vrDirectHandovers = function (field, handoverPrint) {
   "use strict";
 
   const SAVED = "Handover saved on this device. Open Field device while connected to send it.";
@@ -40,6 +40,11 @@ window.vrDirectHandovers = function (field) {
     const status = root.querySelector("[data-direct-handover-status]");
     const device = root.querySelector("[data-direct-handover-device]");
     const deviceLink = device?.querySelector("a");
+    const printTemplate = (localOnly ? root.closest("[data-field-offline]") : root)
+      ?.querySelector("[data-handover-print-template][data-direct-url]");
+    const saveNote = document.createElement("span");
+    const printNote = document.createElement("span");
+    status.append(saveNote, printNote);
     const preparation = root.querySelector("[data-direct-handover-preparation]");
     const prepare = preparation?.querySelector("[data-direct-handover-prepare]");
     const prepareStatus = preparation?.querySelector("[data-direct-handover-prepare-status]");
@@ -64,7 +69,11 @@ window.vrDirectHandovers = function (field) {
     let submitting = false;
     let resumeSubmit = false;
     let saved;
+    let print;
+    let printMessage = "";
+    let printRefused = false;
     let custodyUnavailable = false;
+    let targetUnavailable = false;
     let windowExpired = false;
     let denied = false;
     let storageProblem = "";
@@ -100,13 +109,22 @@ window.vrDirectHandovers = function (field) {
       return Number(offlineUntil) - Number(serverNow) - elapsed();
     }
 
-    function refusal() {
+    function refusal(printing = false) {
       if (!sameSignIn()) return SIGN_IN;
-      if (custodyUnavailable) return UNAVAILABLE;
+      // A custody conflict can still need reconciliation. A withdrawn version or
+      // inaccessible sample cannot be printed offline after a connected refusal.
+      if ((targetUnavailable || saved?.printAccessUnavailable) && !navigator.onLine ||
+          custodyUnavailable && !printing) return UNAVAILABLE;
+      if (printing) {
+        const known = handoverPrint.savedPrintRefusal(saved, navigator.onLine);
+        if (known) return known;
+      }
       if (offlineUntil === verifiedAt) return CAPTURE_DISABLED;
       if (windowExpired || !(expiryRemaining() > 0)) return EXPIRED;
-      if (localOnly) {
-        const binding = window.vrFieldIdentity.current();
+      // A submission dialog is outside the field cookie path. Its scoped capture grant
+      // is bound to the sign-in marker on the form. Reopened work also requires the cookie.
+      const binding = window.vrFieldIdentity.current();
+      if (localOnly || printing && (binding || !root.closest("#vr-form-content"))) {
         if (binding?.scope !== scope || binding.verifiedAt !== verifiedAt || binding.offlineUntil < Number(offlineUntil)) {
           return SIGN_IN;
         }
@@ -114,7 +132,7 @@ window.vrDirectHandovers = function (field) {
       }
       if (!captureWindow || typeof crypto?.randomUUID !== "function") return CAPTURE_DISABLED;
       if (!storageSupported || storageProblem) return storageProblem || field.STORAGE_UNAVAILABLE;
-      if (checkingAccess && navigator.onLine) return CHECKING;
+      if (checkingAccess && navigator.onLine && !printing) return CHECKING;
       return "";
     }
 
@@ -126,6 +144,37 @@ window.vrDirectHandovers = function (field) {
         preparationResult === PREPARED ? PREPARED :
           !navigator.onLine ? PREPARE_RECONNECT : preparationResult || PREPARE_HINT);
       if (prepareStatus.textContent !== message) prepareStatus.textContent = message;
+    }
+
+    function savedKey() {
+      return {
+        scope, submission_id: submissionId, snapshot_number: snapshotNumber, sample_id: sampleId,
+        delivery_id: saved.deliveryId,
+      };
+    }
+
+    function addPrint() {
+      print = handoverPrint.printButton(printTemplate, savedKey(), {
+        allowed: () => active() && !refusal(true) && !printRefused && saved.message !== REMOVED,
+        checkPreparation: localOnly ? async () => {
+          if (await field.preparedWork?.canUse(preparedBinding, preparedKey)) return true;
+          preparedUnavailable = true;
+          update();
+          return false;
+        } : undefined,
+        report(message, refused = false) {
+          const printHadFocus = document.activeElement === print;
+          printMessage = message;
+          printRefused = refused;
+          if (message === handoverPrint.PRINT_DENIED) targetUnavailable = true;
+          if (!message && navigator.onLine) targetUnavailable = false;
+          update();
+          checkSaved();
+          if (refused && printHadFocus) focusStatus();
+        },
+      });
+      print.setAttribute("aria-describedby", status.id);
+      (device || status).after(print);
     }
 
     function update(message = "") {
@@ -144,9 +193,25 @@ window.vrDirectHandovers = function (field) {
       const note = saved?.message || reason || message ||
         (localOnly ? SAVE_PREPARED :
           navigator.onLine ? SAVE_HINT : preparationResult === PREPARED ? SAVE_PREPARED : SAVE_OFFLINE);
-      if (status.textContent !== note) status.textContent = note;
+      if (saveNote.textContent !== note) saveNote.textContent = note;
+      if (saved && saved.message !== REMOVED && printTemplate && !print) addPrint();
+      let printReason = "";
+      if (print) {
+        if (saved.message === REMOVED) {
+          print.remove();
+          print = null;
+        } else {
+          printReason = refusal(true);
+          print.disabled = Boolean(printReason || printRefused);
+        }
+      }
+      const feedback = print && (printReason || printMessage);
+      const printText = feedback ? " " + feedback : "";
+      if (printNote.textContent !== printText) printNote.textContent = printText;
       updatePreparation(reason);
-      if (!reason && !saved) timer = setTimeout(update, Math.min(expiryRemaining(), 2147483647));
+      if (!saved && !reason || print && !printReason && !printRefused) {
+        timer = setTimeout(update, Math.max(1, Math.min(expiryRemaining(), 2147483647)));
+      }
     }
 
     function focusStatus() {
@@ -182,7 +247,15 @@ window.vrDirectHandovers = function (field) {
           if (form.contains(document.activeElement)) focusTarget = deviceLink || status;
         } else if (saved && saved.message !== REMOVED && stored?.delivery_id !== saved.deliveryId) {
           saved = { ...saved, message: REMOVED };
-          if (device?.contains(document.activeElement)) focusTarget = status;
+          if (device?.contains(document.activeElement) || document.activeElement === print) focusTarget = status;
+        }
+        if (saved && stored?.delivery_id === saved.deliveryId) {
+          // The durable denial follows this row into other tabs. Once observed, it
+          // replaces the form-only latch and can be cleared by a later authorized check.
+          if (stored.printAccessUnavailable) targetUnavailable = false;
+          saved.deliveryRecorded = stored.deliveryRecorded;
+          saved.printAccessUnavailable = stored.printAccessUnavailable;
+          if (saved.deliveryRecorded && document.activeElement === print) focusTarget = status;
         }
       } catch {
         storageProblem = field.STORAGE_UNAVAILABLE;
@@ -222,6 +295,15 @@ window.vrDirectHandovers = function (field) {
         return { problem: SIGN_IN };
       }
       if ([404, 409].includes(response.status)) {
+        if (response.status === 404) {
+          targetUnavailable = true;
+          if (saved?.message && saved.message !== REMOVED) {
+            if (await handoverPrint.rememberPrintState(savedKey(), "unavailable").catch(() => false)) {
+              targetUnavailable = false;
+              await checkSaved();
+            }
+          }
+        }
         windowExpired = state === "offline-window-expired";
         custodyUnavailable = !windowExpired;
         // An older check must leave a newer preparation for the same sample alone.
@@ -289,6 +371,8 @@ window.vrDirectHandovers = function (field) {
         fresh.dataset.fieldLocalOnly = "";
         fresh.querySelector("[data-direct-handover-preparation]").remove();
         fresh.querySelector("[data-direct-handover-device]").remove();
+        // The current offline shell supplies the sheet for every prepared form.
+        fresh.querySelector("[data-handover-print-template]")?.remove();
         blank.querySelectorAll("input[type=hidden], button[type=submit], .vr-form-actions a").forEach((node) => node.remove());
         blank.setAttribute("method", "dialog");
         blank.removeAttribute("action");
@@ -368,12 +452,7 @@ window.vrDirectHandovers = function (field) {
         if (result?.deliveryId) saved = result;
         else message = result;
         if (result?.message === SAVED) {
-          try {
-            localStorage.setItem(field.directChangeKey, scope);
-            localStorage.removeItem(field.directChangeKey);
-          } catch {
-            // The committed handover is still available in IndexedDB.
-          }
+          field.notifyHandovers(scope, field.directChangeKey);
           form.dispatchEvent(new CustomEvent("vr:form-saved", { bubbles: true }));
         }
       } catch {
@@ -452,7 +531,7 @@ window.vrDirectHandovers = function (field) {
       verify();
     }
     window.addEventListener("online", recheck, options);
-    window.addEventListener("offline", () => update(), options);
+    window.addEventListener("offline", checkSaved, options);
     window.addEventListener("focus", recheck, options);
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) recheck();

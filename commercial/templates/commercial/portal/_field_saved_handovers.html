@@ -10,7 +10,7 @@
   {% for kind, label in handover_photo_kinds %}
     <template data-handover-photo-kind="{{ kind }}">{{ label }}</template>
   {% endfor %}
-  {% if not direct %}{% include "commercial/portal/_field_handover_print.html" only %}{% endif %}
+  {% include "commercial/portal/_field_handover_print.html" with direct=direct only %}
   <template data-field-handover-entry>
     <li class="d-flex flex-column align-items-start gap-2 mb-3">
       <p class="mb-0"><strong data-handover-shipment></strong></p>

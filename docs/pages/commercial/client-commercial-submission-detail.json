@@ -242,7 +242,7 @@
       "items": [
         {
           "label": "Available for direct handover / Hand over to laboratory",
-          "description": "Open this form while connected. To close the tab and reopen a blank form offline, select Prepare handover for offline use for this sample. Wait until the form is ready before closing it. The shipment must be accepted and the sample collected. Every declared bottle needs a planned code and all must be available. A previously dispatched bottle or receipt makes the whole sample ineligible."
+          "description": "Open this form while connected. To close the tab and reopen a blank form offline, select Prepare handover for offline use for this sample. Wait until the form is ready before closing it. After saving the handover, you can print a local copy from the form or from Field device when connected. The shipment must be accepted and the sample collected. Every declared bottle needs a planned code and all must be available. A previously dispatched bottle or receipt makes the whole sample ineligible."
         },
         {
           "label": "Client sample ID / Bottles to hand over",
@@ -328,6 +328,7 @@
     }
   ],
   "sources": [
+    "e2e/test_print_direct_handover.py",
     "commercial/portal_urls.py",
     "commercial/portal_views.py",
     "commercial/field_device_views.py",

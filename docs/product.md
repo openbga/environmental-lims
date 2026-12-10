@@ -808,6 +808,15 @@ the laboratory recorded the handover. The custodian confirms physical receipt ag
 the handover minute, even if the sampler sent the entry later. Transfers between field
 samplers remain planned.
 
+A sampler can print their saved direct handover from the open form, including offline
+within the sign-in period. The local copy identifies the shipment, accepted version,
+COC, sample, sampler and registered device. It preserves the bottle codes, device time
+and UTC offset, condition and observed seals. It marks delivery as unconfirmed. The
+receiving custodian confirms physical receipt separately. After reconnecting, the sampler
+can print from Saved direct handovers while the accepted sample is accessible to their
+account and the laboratory has no matching delivery from that browser. This also lets
+intake and the sampler compare an unsent entry with a conflicting receipt.
+
 As of 2026-12-09, the sampler can choose Prepare dispatch for offline use while
 connected. A ready dispatch can be reopened after tab closure from Field work on
 the same registered browser during the same sign-in and offline period. It shows

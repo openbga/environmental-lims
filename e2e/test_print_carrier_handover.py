@@ -7,7 +7,9 @@ from zoneinfo import ZoneInfo
 import pytest
 from conftest import Lab
 from django.urls import reverse
-from helpers import field, pdf_pages, pdf_text, pick
+from helpers import HANDOVER_PRINT as PRINT
+from helpers import HANDOVER_PRINT_HOOK as PRINT_HOOK
+from helpers import field, pick, print_handover_pdf
 from playwright.sync_api import Page, expect
 from test_dispatch_photos import photo_file
 from test_field_dispatch import _register_browser
@@ -31,15 +33,8 @@ from receipt.models import CustodyEvent
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.only_browser("chromium")]
 
-PRINT = "Print saved handover"
 PAPER_TITLE = "Saved carrier handover"
 LOCAL_COPY = "Local copy. Delivery to the laboratory is unconfirmed."
-
-# Enter the production print path while replacing only the native print dialog.
-PRINT_HOOK = """window.print = () => {
-    document.body.dataset.printInvoked = 'yes';
-    if (window.failHandoverPrint) throw new Error('Synthetic print failure');
-}"""
 
 
 def stored_handover(page, *, legacy=False):
@@ -82,27 +77,16 @@ def stored_handover(page, *, legacy=False):
 
 
 def print_pdf(page, button, path, *, format, photo_status="None saved"):
-    sheet = page.locator("[data-field-print-sheet]")
-    expect(sheet).to_be_hidden()
-    page.evaluate("delete document.body.dataset.printInvoked")
-    button.press("Enter")
-    expect(page.locator("body")).to_have_attribute("data-print-invoked", "yes")
-    page.emulate_media(media="print")
-    expect(sheet.get_by_role("heading", name=PAPER_TITLE, exact=True)).to_be_visible()
-    expect(sheet.locator("img, canvas, input, textarea, [contenteditable]")).to_have_count(0)
-    expect(sheet.locator("[data-handover-photo]")).to_have_text(photo_status)
-    assert (
-        sheet.get_by_text(DETAILS["Observed seal numbers"], exact=True).inner_text()
-        == (DETAILS["Observed seal numbers"])
+    def check_sheet(sheet):
+        expect(sheet.locator("[data-handover-photo]")).to_have_text(photo_status)
+        assert (
+            sheet.get_by_text(DETAILS["Observed seal numbers"], exact=True).inner_text()
+            == DETAILS["Observed seal numbers"]
+        )
+
+    printed = print_handover_pdf(
+        page, button, path, title=PAPER_TITLE, paper_size=format, check_sheet=check_sheet
     )
-    # Let Chromium switch from screen to print itself so afterprint can restore focus.
-    page.emulate_media(media="null")
-    page.pdf(path=path, format=format)
-    page.evaluate("window.dispatchEvent(new Event('afterprint'))")
-    expect(sheet).to_be_hidden()
-    expect(button).to_be_focused()
-    assert pdf_pages(path) == 1
-    printed = pdf_text(path).replace("−", "-")
     # Poppler can join adjacent words based on the installed font metrics.
     assert "".join(photo_status.split()) in "".join(printed.split())
     return printed

@@ -65,6 +65,7 @@ def test_worker_cache_resources_are_bound_to_the_public_shell_and_static_assets(
     assert "/static/js/bottle-camera.js" in config["assets"]
     assert "/static/vendor/quagga2-1.14.1/quagga.min.js" in config["assets"]
     assert "/static/js/field-offline.js" in config["assets"]
+    assert "/static/js/field-handover-print.js" in config["assets"]
     assert "/static/js/field-carrier-handovers.js" in config["assets"]
     assert "/static/js/field-direct-handovers.js" in config["assets"]
     assert "/static/js/field-collections.js" in config["assets"]

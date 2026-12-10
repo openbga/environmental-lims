@@ -50,6 +50,9 @@ core/templatetags/navigation.py (PORTAL_NAV); Home is current on the landing pag
   {% endif %}
   {% if field_scope or handover_samples or direct_handovers %}
     <script src="{% static 'js/field-offline.js' %}" defer></script>
+    {% if request.resolver_match.url_name == "device" or request.resolver_match.url_name == "carrier-dispatch" or request.resolver_match.url_name == "direct-handover" or handover_samples or direct_handovers %}
+      <script src="{% static 'js/field-handover-print.js' %}" defer></script>
+    {% endif %}
     {% if request.resolver_match.url_name == "device" or request.resolver_match.url_name == "carrier-dispatch" %}
       <script src="{% static 'js/field-carrier-handovers.js' %}" defer></script>
     {% endif %}

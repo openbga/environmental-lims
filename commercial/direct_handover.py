@@ -110,6 +110,19 @@ def _registered_delivery(actor, device, delivery_id):
     )
 
 
+def delivery_recorded(*, actor, device, shipment, snapshot, sample_id, delivery_id):
+    """Check for this registration's saved handover of the authorized sample version."""
+    return (
+        _registered_delivery(actor, device, str(delivery_id))
+        .filter(
+            object_id=str(shipment.pk),
+            after__snapshot_id=str(snapshot.pk),
+            after__submission_sample=sample_id,
+        )
+        .exists()
+    )
+
+
 def deliver_handover(
     *, scope, capture_window, delivery_id, handed_over_at, offset_minutes, bottle_codes, **handover
 ):
