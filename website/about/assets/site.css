@@ -271,8 +271,8 @@ tbody td { color: var(--muted); border-radius: 0 var(--radius-sm) var(--radius-s
 .node:focus-visible { outline: none; }
 .node:focus-visible .node-icon { outline: 2px solid var(--action); outline-offset: 3px; }
 @media (min-width: 1101px) {
-  .route #n-field-custody, .route #n-equipment-checks, .route #n-instrument-data, .route #n-client-delivery { flex-direction: row-reverse; width: auto; transform: translate(calc(-100% + 1.375rem), -50%); text-align: right; }
-  .route #n-kits-pickups, .route #n-stable-release, .route #n-invoicing, .route #n-deliverables, .route #n-microbiology { flex-direction: row; width: auto; transform: translate(-1.375rem, -50%); text-align: left; }
+  .route #n-field-custody, .route #n-kits-pickups, .route #n-stable-release, .route #n-invoicing, .route #n-deliverables { flex-direction: row-reverse; width: auto; transform: translate(calc(-100% + 1.375rem), -50%); text-align: right; }
+  .route #n-role-dashboards, .route #n-equipment-checks, .route #n-instrument-data, .route #n-client-delivery, .route #n-microbiology { flex-direction: row; width: auto; transform: translate(-1.375rem, -50%); text-align: left; }
 }
 .route .node-label { white-space: nowrap; }
 
@@ -291,26 +291,27 @@ tbody td { color: var(--muted); border-radius: 0 var(--radius-sm) var(--radius-s
 .route-tip[data-side="top"] .route-tip-arrow { bottom: -.3125rem; }
 .route-tip[data-side="bottom"] .route-tip-arrow { top: -.3125rem; }
 
-.route { aspect-ratio: 1200 / 790; --vw: 1200; --vh: 790; }
-.route #n-built-custody { --x: 170.0; --y: 590; }
-.route #n-built-methods { --x: 277.5; --y: 684; }
-.route #n-built-bench { --x: 385.0; --y: 590; }
-.route #n-built-qc { --x: 492.5; --y: 684; }
-.route #n-built-reports { --x: 600.0; --y: 590; }
-.route #n-built-portal { --x: 707.5; --y: 684; }
-.route #n-built-sales { --x: 815.0; --y: 590; }
-.route #n-built-records { --x: 922.5; --y: 684; }
-.route #n-built-platform { --x: 1030.0; --y: 590; }
-.route #z-built { --x: 40; --y: 520; }
-.route #n-field-custody { --x: 470; --y: 445; }
-.route #n-kits-pickups { --x: 730; --y: 445; }
-.route #n-equipment-checks { --x: 470; --y: 393; }
-.route #n-stable-release { --x: 730; --y: 393; }
-.route #n-instrument-data { --x: 470; --y: 341; }
-.route #n-invoicing { --x: 730; --y: 341; }
-.route #n-client-delivery { --x: 470; --y: 289; }
-.route #n-deliverables { --x: 730; --y: 289; }
-.route #z-next { --x: 40; --y: 370; }
+.route { aspect-ratio: 1200 / 842; --vw: 1200; --vh: 842; }
+.route #n-built-custody { --x: 170.0; --y: 642; }
+.route #n-built-methods { --x: 277.5; --y: 736; }
+.route #n-built-bench { --x: 385.0; --y: 642; }
+.route #n-built-qc { --x: 492.5; --y: 736; }
+.route #n-built-reports { --x: 600.0; --y: 642; }
+.route #n-built-portal { --x: 707.5; --y: 736; }
+.route #n-built-sales { --x: 815.0; --y: 642; }
+.route #n-built-records { --x: 922.5; --y: 736; }
+.route #n-built-platform { --x: 1030.0; --y: 642; }
+.route #z-built { --x: 40; --y: 572; }
+.route #n-field-custody { --x: 470; --y: 497; }
+.route #n-role-dashboards { --x: 730; --y: 497; }
+.route #n-kits-pickups { --x: 470; --y: 445; }
+.route #n-equipment-checks { --x: 730; --y: 445; }
+.route #n-stable-release { --x: 470; --y: 393; }
+.route #n-instrument-data { --x: 730; --y: 393; }
+.route #n-invoicing { --x: 470; --y: 341; }
+.route #n-client-delivery { --x: 730; --y: 341; }
+.route #n-deliverables { --x: 470; --y: 289; }
+.route #z-next { --x: 40; --y: 396; }
 .route #n-quality-system { --x: 170; --y: 240; }
 .route #n-management-view { --x: 305; --y: 185; }
 .route #n-drinking-water { --x: 445; --y: 150; }
