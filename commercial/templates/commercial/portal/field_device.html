@@ -35,7 +35,7 @@
     {% if not device.revoked_at %}
       {% include "commercial/portal/_field_saved_collections.html" with field_scope=field_scope field_collection_check_url=field_collection_check_url csrf_token=csrf_token only %}
       {% include "commercial/portal/_field_saved_handovers.html" with panel_title="Saved carrier handovers" field_scope=field_scope field_collection_check_url=field_collection_check_url handover_photo_kinds=handover_photo_kinds handover_photo_max_bytes=handover_photo_max_bytes csrf_token=csrf_token only %}
-      {% include "commercial/portal/_field_saved_handovers.html" with panel_title="Saved direct handovers" direct=True field_scope=field_scope field_collection_check_url=field_collection_check_url csrf_token=csrf_token only %}
+      {% include "commercial/portal/_field_saved_handovers.html" with panel_title="Saved direct handovers" direct=True field_scope=field_scope field_collection_check_url=field_collection_check_url handover_photo_kinds=handover_photo_kinds handover_photo_max_bytes=handover_photo_max_bytes csrf_token=csrf_token only %}
       <div data-field-clock data-scope="{{ field_scope }}" data-collection-check-url="{{ field_collection_check_url }}" hidden>
         {% panel title="Device clock" %}
           {% csrf_token %}
@@ -46,7 +46,7 @@
       <div data-field-storage hidden>
         {% panel title="Browser storage" %}
           <p role="status" tabindex="-1">Checking browser storage…</p>
-          <p class="vr-muted">Persistent storage helps this browser keep unsent collections, handovers and saved carrier photos when space runs low. Clearing site data still erases local copies.</p>
+          <p class="vr-muted">Persistent storage helps this browser keep unsent collections, handovers and their photos when space runs low. Clearing site data still erases local copies.</p>
           <button type="button" class="btn btn-outline-secondary" hidden>Request persistent storage</button>
         {% endpanel %}
       </div>

@@ -147,7 +147,7 @@
         },
         {
           "label": "Handover photos / Download bottle label / Download custody seal / Download cooler",
-          "description": "Open an original photo the sampler attached to this sample’s direct handover. Each link shows when the laboratory received the file. If no photos are recorded, continue with your inspection. You record your own seal and bottle observations."
+          "description": "Open an original photo the sampler sent with this sample’s direct handover or attached afterwards. Each link shows when the laboratory received the file. If no photos are recorded, continue with your inspection. You record your own seal and bottle observations."
         },
         {
           "label": "Direct handover confirmation",

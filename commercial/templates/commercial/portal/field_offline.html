@@ -1,4 +1,4 @@
-{% load static ui %}<!doctype html>
+{% load static ui l10n %}<!doctype html>
 <html lang="en" data-bs-theme="light">
 <head>
   <meta charset="utf-8">
@@ -15,7 +15,7 @@
   <header class="vr-topbar vr-topbar-portal">{% brand %}</header>
   <div class="vr-shell">
     <main class="vr-main" id="main" tabindex="-1" data-field-offline data-field-launch-url="{{ launch_url }}"
-          data-collection-check-url="{{ status_url }}" data-csrf-cookie-name="{{ csrf_cookie_name }}">
+          data-photo-max-bytes="{{ handover_photo_max_bytes|unlocalize }}" data-collection-check-url="{{ status_url }}" data-csrf-cookie-name="{{ csrf_cookie_name }}">
       <div class="vr-page-header">
         <div class="vr-page-header-row">
           <h1 class="vr-page-title">Field work offline</h1>
@@ -56,6 +56,9 @@
       {% endpanel %}
       {% include "commercial/portal/_field_handover_print.html" only %}
       {% include "commercial/portal/_field_handover_print.html" with direct=True only %}
+      {% for kind, label in handover_photo_kinds %}
+        <template data-handover-photo-kind="{{ kind }}">{{ label }}</template>
+      {% endfor %}
       <div data-field-offline-form></div>
     </main>
   </div>

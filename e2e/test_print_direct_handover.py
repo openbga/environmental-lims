@@ -1,15 +1,17 @@
 """Print a saved direct transfer from its original registered browser."""
 
 from datetime import timedelta
+from hashlib import sha256
 
 import pytest
 from conftest import Lab
 from django.urls import reverse
 from django.utils import timezone
 from helpers import HANDOVER_PRINT as PRINT
-from helpers import HANDOVER_PRINT_HOOK, LAB_TZ, field, print_handover_pdf
+from helpers import HANDOVER_PRINT_HOOK, LAB_TZ, field, pick, print_handover_pdf
 from playwright.sync_api import Page, expect
 from test_direct_intake_handover import ACTION, CONDITION, DEVICE, SEALS
+from test_dispatch_photos import photo_file
 from test_field_collection import wait_for_browser_value
 from test_field_dispatch import _register_browser
 from test_field_dispatch import accepted_shipment as accepted_shipment
@@ -44,10 +46,18 @@ READ_SAVED_HANDOVER = """() => new Promise((resolve, reject) => {
         const tx = db.transaction('handovers');
         const rows = tx.objectStore('handovers').getAll();
         tx.onabort = () => { db.close(); reject(tx.error); };
-        tx.oncomplete = () => {
+        tx.oncomplete = async () => {
             db.close();
-            if (rows.result.length === 1) resolve(rows.result[0]);
-            else reject(new Error('Expected exactly one saved direct handover'));
+            if (rows.result.length !== 1) {
+                reject(new Error('Expected exactly one saved direct handover'));
+                return;
+            }
+            const [entry] = rows.result;
+            if (entry.photoBlob) {
+                const bytes = await entry.photoBlob.arrayBuffer();
+                entry.photoBlob = Array.from(new Uint8Array(bytes));
+            }
+            resolve(entry);
         };
     };
 })"""
@@ -96,6 +106,12 @@ def test_saved_direct_handover_prints_from_capture_and_connected_recovery(
     expect(print_button).to_be_hidden()
     field(form, "Bottle condition").fill(CONDITION)
     field(form, "Observed seal numbers").fill(SEALS)
+    image = photo_file("synthetic-direct-seal.png", "PNG", "darkgreen")
+    photo_status = "None saved"
+    if offline:
+        pick(field(form, "Photo type"), "seal")
+        field(form, "Photo file").set_input_files(image)
+        photo_status = "Custody seal · Saved on this device"
     # The prepared form rejects a clock moving behind its last checkpoint.
     captured = (timezone.now() + timedelta(seconds=2)).replace(microsecond=123000)
     page.clock.set_fixed_time(captured)
@@ -105,13 +121,20 @@ def test_saved_direct_handover_prints_from_capture_and_connected_recovery(
     saved_time = captured.isoformat(timespec="milliseconds").replace("+00:00", "Z")
     local_time = captured.astimezone(LAB_TZ)
     offset = local_time.strftime("%z")
-    assert original["observations"] == {
+    expected_observations = {
         "condition": CONDITION,
         "seal_numbers": SEALS,
         "bottle_codes": codes,
         "handed_over_at": saved_time,
         "offset_minutes": local_time.utcoffset() // timedelta(minutes=1),
     }
+    if offline:
+        expected_observations["photo"] = {
+            "kind": "seal",
+            "sha256": sha256(image["buffer"]).hexdigest(),
+        }
+        assert original["photoBlob"] == list(image["buffer"])
+    assert original["observations"] == expected_observations
     assert original["clientSampleId"] == sample["client_sample_id"]
     target = f"{handover_path}?delivery_id={original['delivery_id']}"
 
@@ -126,6 +149,7 @@ def test_saved_direct_handover_prints_from_capture_and_connected_recovery(
     def print_copy(page, button, filename, paper_size):
         def check_sheet(sheet):
             expect(sheet.locator("time")).to_have_attribute("datetime", saved_time)
+            expect(sheet.locator("[data-handover-photo]")).to_have_text(photo_status)
             assert sheet.get_by_text(SEALS, exact=True).inner_text() == SEALS
 
         printed = print_handover_pdf(
@@ -152,6 +176,8 @@ def test_saved_direct_handover_prints_from_capture_and_connected_recovery(
             f"UTC{offset[:3]}:{offset[3:]}",
             *codes,
             CONDITION,
+            "Handover photo",
+            photo_status,
         ):
             assert "".join(value.split()) in compact
         assert SEALS in printed
@@ -161,7 +187,7 @@ def test_saved_direct_handover_prints_from_capture_and_connected_recovery(
             UNSAVED_CONDITION,
             "Carrier",
             "Tracking number",
-            "Handover photo",
+            image["name"],
             "Sign out",
             ACTION,
             SAVE,

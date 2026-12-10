@@ -87,17 +87,7 @@ class DispatchPhotoForm(StyledForm, forms.Form):
     )
 
 
-class CarrierDispatchForm(StyledForm, forms.Form):
-    bottle_codes = forms.MultipleChoiceField(
-        label="Bottles handed over",
-        help_text=(
-            "Choose each bottle you are handing to the carrier. "
-            "Match its label to the sample and container."
-        ),
-        error_messages={"invalid_choice": "Bottle %(value)s is unavailable for this dispatch."},
-    )
-    carrier = forms.CharField(max_length=160)
-    tracking = forms.CharField(label="Tracking number", max_length=160)
+class HandoverForm(StyledForm, forms.Form):
     condition = forms.CharField(label="Bottle condition", max_length=160)
     seal_numbers = forms.CharField(
         label="Observed seal numbers",
@@ -115,6 +105,33 @@ class CarrierDispatchForm(StyledForm, forms.Form):
         ),
         help_text=PHOTO_FILE_HELP,
     )
+
+    def clean(self):
+        data = super().clean()
+        photo_kind = data.pop("photo_kind", "")
+        photo_file = data.pop("photo_file", None)
+        # An ordinary URL-encoded form can submit a selected filename without its bytes.
+        if photo_kind or photo_file or self.data.get(self.add_prefix("photo_file")):
+            raise forms.ValidationError(
+                "Save the handover on this device to keep its photo, "
+                "or clear the photo before recording."
+            )
+        return data
+
+
+class CarrierDispatchForm(HandoverForm):
+    field_order = ("bottle_codes", "carrier", "tracking")
+
+    bottle_codes = forms.MultipleChoiceField(
+        label="Bottles handed over",
+        help_text=(
+            "Choose each bottle you are handing to the carrier. "
+            "Match its label to the sample and container."
+        ),
+        error_messages={"invalid_choice": "Bottle %(value)s is unavailable for this dispatch."},
+    )
+    carrier = forms.CharField(max_length=160)
+    tracking = forms.CharField(label="Tracking number", max_length=160)
 
     def __init__(self, *args, shipment, snapshot, **kwargs):
         super().__init__(*args, **kwargs)
@@ -145,17 +162,6 @@ class CarrierDispatchForm(StyledForm, forms.Form):
             choices = list(field_dispatch.dispatch_choices(shipment, snapshot))
             self.fields["bottle_codes"].choices = choices
             self.has_choices = bool(choices)
-
-    def clean(self):
-        data = super().clean()
-        photo_kind = data.pop("photo_kind", "")
-        photo_file = data.pop("photo_file", None)
-        if photo_kind or photo_file:
-            raise forms.ValidationError(
-                "Save the handover on this device to keep its photo, "
-                "or clear the photo before recording."
-            )
-        return data
 
     def clean_bottle_codes(self):
         value = self.cleaned_data["bottle_codes"]

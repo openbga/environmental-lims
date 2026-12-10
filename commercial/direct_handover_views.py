@@ -1,19 +1,16 @@
 """Attribute a sampler's handover directly to the laboratory."""
 
-import json
 from uuid import UUID
 
-from django import forms
 from django.contrib import messages
 from django.contrib.auth.views import redirect_to_login
-from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.exceptions import PermissionDenied, RequestDataTooBig, ValidationError
 from django.http import Http404, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
 from receipt import services as receipt_services
-from receipt.forms import StyledForm
 
 from . import direct_handover
 from .field_collection_access import (
@@ -24,7 +21,13 @@ from .field_collection_access import (
     collection_login_marker,
     scope_error,
 )
-from .field_device_views import _current_device, _handover_registration_error, _json_object
+from .field_device_forms import HandoverForm
+from .field_device_views import (
+    _current_device,
+    _handover_confirmation,
+    _handover_payload,
+    _handover_registration_error,
+)
 from .forms import apply_errors
 from .models import Submission, SubmissionSnapshot
 from .permissions import require_client_user
@@ -38,16 +41,6 @@ _DELIVERY_FIELDS = {
     "condition",
     "seal_numbers",
 }
-
-
-class DirectHandoverForm(StyledForm, forms.Form):
-    condition = forms.CharField(label="Bottle condition", max_length=160)
-    seal_numbers = forms.CharField(
-        label="Observed seal numbers",
-        max_length=500,
-        required=False,
-        widget=forms.Textarea(attrs={"rows": 2}),
-    )
 
 
 @never_cache
@@ -119,7 +112,8 @@ def hand_over(request, submission_id, snapshot_number, sample_id):
                     sampler_name=sampler_name,
                     device_name=device.name,
                 )
-            form = DirectHandoverForm(request.POST if request.method == "POST" else None)
+            bound = request.method == "POST"
+            form = HandoverForm(request.POST if bound else None, request.FILES if bound else None)
             if form.is_valid():
                 try:
                     direct_handover.record_handover(
@@ -190,14 +184,9 @@ def deliver(request, submission_id, snapshot_number, sample_id):
         return _handover_registration_error(error)
 
     try:
-        if request.content_type != "application/json":
-            raise ValueError
-        body = request.read(_MAX_DELIVERY_BYTES + 1)
-        if len(body) > _MAX_DELIVERY_BYTES:
-            return JsonResponse({"error": "This direct handover is too large."}, status=400)
-        payload = json.loads(body.decode(), object_pairs_hook=_json_object)
-        if not isinstance(payload, dict) or payload.keys() != _DELIVERY_FIELDS:
-            raise ValueError
+        payload, uploaded = _handover_payload(request, _DELIVERY_FIELDS, _MAX_DELIVERY_BYTES)
+    except RequestDataTooBig:
+        return JsonResponse({"error": "This direct handover is too large."}, status=400)
     except ValueError, OSError, RecursionError:
         return JsonResponse({"error": "Send valid direct handover details."}, status=400)
 
@@ -210,6 +199,7 @@ def deliver(request, submission_id, snapshot_number, sample_id):
             submission_id=submission_id,
             snapshot_number=snapshot_number,
             sample_id=sample_id,
+            uploaded=uploaded,
             **payload,
         )
     except PermissionDenied:
@@ -221,4 +211,4 @@ def deliver(request, submission_id, snapshot_number, sample_id):
     except ValidationError as exc:
         status = 409 if isinstance(exc, direct_handover.DeliveryConflict) else 400
         return JsonResponse({"error": " ".join(exc.messages)}, status=status)
-    return JsonResponse({"delivery_id": event.after["delivery_id"]})
+    return _handover_confirmation(event)

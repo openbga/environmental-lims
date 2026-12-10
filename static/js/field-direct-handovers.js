@@ -2,6 +2,7 @@
 window.vrDirectHandovers = function (field, handoverPrint) {
   "use strict";
 
+  const photos = window.vrHandoverPhoto;
   const SAVED = "Handover saved on this device. Open Field device while connected to send it.";
   const ALREADY_SAVED = "This sample has a handover saved on this device. Check Saved direct handovers on Field device.";
   const REMOVED = "This handover is no longer saved on this device. Reopen the submission and review its current status before recording another handover.";
@@ -36,7 +37,7 @@ window.vrDirectHandovers = function (field, handoverPrint) {
     const form = root.querySelector("form");
     const save = form.querySelector("[data-direct-handover-save]");
     const submit = form.querySelector("button[type=submit]");
-    const fields = form.querySelector(".vr-form-section");
+    const sections = form.querySelectorAll(".vr-form-section");
     const status = root.querySelector("[data-direct-handover-status]");
     const device = root.querySelector("[data-direct-handover-device]");
     const deviceLink = device?.querySelector("a");
@@ -49,13 +50,14 @@ window.vrDirectHandovers = function (field, handoverPrint) {
     const prepare = preparation?.querySelector("[data-direct-handover-prepare]");
     const prepareStatus = preparation?.querySelector("[data-direct-handover-prepare-status]");
     const observations = ["condition", "seal_numbers"].map((name) => form.elements.namedItem(name));
-    const errors = observations.map((control) => field.localSaveError(control));
+    const errors = new Map(observations.map((control) => [control, field.localSaveError(control)]));
     const bottles = Array.from(root.querySelectorAll("[data-direct-handover-bottles] .vr-id"),
       (bottle) => bottle.textContent);
     const elapsed = field.elapsedTimer();
     const storageSupported = typeof window.indexedDB !== "undefined";
     const lifetime = new AbortController();
     const options = { signal: lifetime.signal };
+    const photoControls = photos.capture(form, field, update, options);
     const removal = new MutationObserver(() => {
       if (!root.isConnected || !root.contains(form)) dispose();
     });
@@ -156,6 +158,7 @@ window.vrDirectHandovers = function (field, handoverPrint) {
     function addPrint() {
       print = handoverPrint.printButton(printTemplate, savedKey(), {
         allowed: () => active() && !refusal(true) && !printRefused && saved.message !== REMOVED,
+        describePhoto: photoControls.describe,
         checkPreparation: localOnly ? async () => {
           if (await field.preparedWork?.canUse(preparedBinding, preparedKey)) return true;
           preparedUnavailable = true;
@@ -186,7 +189,8 @@ window.vrDirectHandovers = function (field, handoverPrint) {
       }
       const reason = refusal();
       const locked = saving || Boolean(saved) || custodyUnavailable || preparedUnavailable;
-      fields.disabled = locked;
+      sections.forEach((section) => { section.disabled = locked; });
+      photoControls.render(locked || submitting, Boolean(saved), reason || saved);
       if (submit) submit.disabled = locked || checkingStorage || preparing || !navigator.onLine;
       save.disabled = locked || checkingStorage || submitting || preparing || Boolean(reason);
       if (device) device.hidden = !saved || saved.message === REMOVED;
@@ -243,8 +247,10 @@ window.vrDirectHandovers = function (field, handoverPrint) {
         // A read started before our own save must not overwrite the newly committed state.
         if (saved !== previous) return;
         if (!saved && stored) {
-          saved = { deliveryId: stored.delivery_id, message: ALREADY_SAVED };
           if (form.contains(document.activeElement)) focusTarget = deviceLink || status;
+          saved = { deliveryId: stored.delivery_id, message: ALREADY_SAVED };
+          // The other tab saved its own selection for this sample.
+          photoControls.clear();
         } else if (saved && saved.message !== REMOVED && stored?.delivery_id !== saved.deliveryId) {
           saved = { ...saved, message: REMOVED };
           if (device?.contains(document.activeElement) || document.activeElement === print) focusTarget = status;
@@ -406,18 +412,21 @@ window.vrDirectHandovers = function (field, handoverPrint) {
     save.addEventListener("click", async () => {
       if (!active() || save.disabled || refusal()) return;
       const capturedAt = new Date();
-      let invalid;
-      const values = Object.fromEntries(observations.map((control, index) => {
+      const photo = photoControls.selected();
+      const invalid = new Map();
+      const values = Object.fromEntries(observations.map((control) => {
         const value = control.value.trim();
         const error = control.required && !value ? "Enter a value." :
           Array.from(value).length > control.maxLength ? `Enter at most ${control.maxLength} characters.` : "";
-        errors[index](error);
-        if (error) invalid ||= control;
+        if (error) invalid.set(control, error);
         return [control.name, value];
       }));
-      if (invalid) {
+      photoControls.validate(photo, invalid);
+      for (const [control, error] of [...errors, ...photoControls.errors]) error(invalid.get(control));
+      if (invalid.size) {
         update("Review the highlighted fields before saving the handover.");
-        invalid.focus();
+        const first = invalid.keys().next().value;
+        (first.tomselect?.focus_node || first).focus();
         return;
       }
       const entry = {
@@ -429,9 +438,21 @@ window.vrDirectHandovers = function (field, handoverPrint) {
         },
       };
       saving = true;
-      update("Saving handover…");
+      update(photo.file ? "Preparing the photo…" : "Saving handover…");
       let message = "";
+      let invalidPhoto = false;
       try {
+        if (photo.file) {
+          const error = await photoControls.prepare(entry, photo);
+          if (!active() || !sameSignIn()) return;
+          if (error) {
+            photoControls.errors.get(photoControls.file)(error);
+            invalidPhoto = true;
+            message = "Review the highlighted photo field.";
+            return;
+          }
+          update("Saving handover…");
+        }
         if (localOnly && !await field.preparedWork?.canUse(preparedBinding, preparedKey)) {
           preparedUnavailable = true;
           return;
@@ -439,19 +460,24 @@ window.vrDirectHandovers = function (field, handoverPrint) {
         const result = await accessSample("readwrite", (store, stored, done) => {
           const problem = refusal();
           if (!active() || problem) done(problem || SIGN_IN);
+          else if (photoControls.changed(photo)) done("The photo selection changed. Review it and save again.");
           else if (stored) done({ deliveryId: stored.delivery_id, message: ALREADY_SAVED });
           else {
             store.add(entry);
-            done({ deliveryId: entry.delivery_id, message: SAVED });
+            done({ deliveryId: entry.delivery_id, message: photo.file ? photos.SAVED : SAVED });
           }
         });
         if (result === field.REVOKED) {
           deny(field.REVOKED);
           return;
         }
-        if (result?.deliveryId) saved = result;
-        else message = result;
-        if (result?.message === SAVED) {
+        if (result?.deliveryId) {
+          saved = result;
+          photoControls.clear();
+        } else {
+          message = result;
+        }
+        if (result?.deliveryId === entry.delivery_id) {
           field.notifyHandovers(scope, field.directChangeKey);
           form.dispatchEvent(new CustomEvent("vr:form-saved", { bubbles: true }));
         }
@@ -463,6 +489,8 @@ window.vrDirectHandovers = function (field, handoverPrint) {
         if (active() && saved && saved.message !== REMOVED) {
           if (deviceLink) deviceLink.focus();
           else focusStatus();
+        } else if (active() && invalidPhoto) {
+          photoControls.file.focus();
         }
       }
     }, options);
@@ -477,6 +505,13 @@ window.vrDirectHandovers = function (field, handoverPrint) {
         event.preventDefault();
         event.stopImmediatePropagation();
         update();
+        return;
+      }
+      const photoHint = photoControls.recordingHint();
+      if (photoHint) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        update(photoHint);
         return;
       }
       submitting = true;
@@ -508,7 +543,7 @@ window.vrDirectHandovers = function (field, handoverPrint) {
       // The dialog restores its temporarily disabled controls on the same event.
       queueMicrotask(() => update());
     }, options);
-    observations.forEach((control, index) => control.addEventListener("input", () => errors[index](), options));
+    for (const [control, error] of errors) control.addEventListener("input", () => error(), options);
     document.addEventListener("vr:field-access-denied", (event) => {
       if (event.detail.scope === scope) deny(event.detail.state);
     }, options);

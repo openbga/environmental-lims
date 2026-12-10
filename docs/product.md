@@ -811,8 +811,8 @@ samplers remain planned.
 A sampler can print their saved direct handover from the open form, including offline
 within the sign-in period. The local copy identifies the shipment, accepted version,
 COC, sample, sampler and registered device. It preserves the bottle codes, device time
-and UTC offset, condition and observed seals. It marks delivery as unconfirmed. The
-receiving custodian confirms physical receipt separately. After reconnecting, the sampler
+and UTC offset, condition and observed seals. If a photo was saved, the sheet names its
+subject. It marks delivery as unconfirmed. The receiving custodian confirms physical receipt separately. After reconnecting, the sampler
 can print from Saved direct handovers while the accepted sample is accessible to their
 account and the laboratory has no matching delivery from that browser. This also lets
 intake and the sampler compare an unsent entry with a conflicting receipt.
@@ -854,12 +854,13 @@ The browser computes SHA-256 over the selected file. The laboratory confirms an 
 only when the original bytes match that checksum. Resending the same file and photo type to
 the same handover confirms the existing attachment. Each handover accepts up to six still
 JPEG or PNG files of up to 10 MiB and 16 million pixels each. These are application storage
-limits. A sampler can also include one original photo when saving a carrier handover on the
-device. Its type, original bytes and checksum stay with the saved observations through tab
-closure. After reconnecting, the sampler sends the entry from Field device. The laboratory
-checks the bottles and the photo and records them together. If confirmation is interrupted,
-sending the same entry again confirms the original dispatch and attachment. A refusal leaves
-the entry on the device for follow-up. The photo counts toward the six for that dispatch.
+limits. A sampler can also save one original photo on the device with a carrier handover
+or, as of 2026-12-10, a direct handover to laboratory intake. Its type, original bytes and
+checksum stay with the saved observations through tab closure. After reconnecting, the
+sampler sends the entry from Field device. The laboratory checks the bottles and the photo
+and records them together. If confirmation is interrupted,
+sending the same entry again confirms the original handover and attachment. A refusal leaves
+the entry on the device for follow-up. The photo counts toward the six for that handover.
 
 Delivery: an installable web app served by this application at its own path, sharing its
 accounts, roles, audit trail and deployment. It is the one place where the application works
@@ -902,9 +903,10 @@ Rules:
   record whole or not at all, in one transaction with its audit events. The same identifier with
   the same content returns the stored record; with different content it is refused and kept for
   staff. Nothing sent from the field overwrites a laboratory record. A submitted field record is
-  frozen; a later change is a correction with a reason. A saved carrier handover can carry one photo.
-  The sampler can attach photos to a recorded carrier dispatch or direct intake handover one at a time. Each counts
-  when its stored bytes match the SHA-256 the device computed.
+  frozen; a later change is a correction with a reason. A handover saved for a carrier or direct
+  delivery to intake can carry one photo. The sampler can attach more photos to either
+  recorded handover one at a time. Each counts when its stored bytes match the SHA-256
+  the device computed.
 - **Time.** From 2026-12-04, the first successful delivery of a field collection can record
   the browser's dispatch time and UTC offset alongside the server's receipt time. After the
   shipment is submitted, intake staff can compare those timestamps to the millisecond. For a

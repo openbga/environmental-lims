@@ -64,13 +64,7 @@
         {% for field in form.hidden_fields %}{{ field }}{% endfor %}
       </fieldset>
       {% if field_scope and form.has_choices %}
-        <fieldset class="vr-form-section" data-field-handover-photo hidden>
-          <legend>Handover photo (optional)</legend>
-          <p class="vr-form-note">Add one original photo when you save the handover on this device.</p>
-          {{ form.photo_kind.as_field_group }}
-          {{ form.photo_file.as_field_group }}
-          <button type="button" class="btn btn-outline-secondary" data-field-handover-clear-photo hidden>Clear photo</button>
-        </fieldset>
+        {% include "commercial/portal/_field_handover_photo.html" with form=form only %}
       {% endif %}
       {% fill actions %}
         {% if field_scope and form.has_choices %}
