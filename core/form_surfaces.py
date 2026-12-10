@@ -99,6 +99,7 @@ FORM_SURFACES = {
     "laboratory:equipment-create": "lg",
     "laboratory:equipment-edit": "lg",
     "laboratory:equipment-status": "lg",
+    "laboratory:equipment-use-checks": "lg",
     "laboratory:event-create": "lg",
     "laboratory:event-correct": "lg",
     "laboratory:training-create": "lg",

@@ -25,6 +25,7 @@ from .permissions import (
     INVENTORY_MANAGER_ROLES,
     INVENTORY_ROLES,
     LEAD_ROLES,
+    SETTING_ROLES,
     STAFF_ROLES,
     TRAINING_ROLES,
     can_view_training,
@@ -50,6 +51,7 @@ def role_flags(user):
         "can_manage_stock": has_role(user, *INVENTORY_MANAGER_ROLES),
         "can_record_equipment": has_role(user, *EQUIPMENT_ROLES),
         "can_manage_equipment": has_role(user, *EQUIPMENT_MANAGER_ROLES),
+        "can_set_use_checks": has_role(user, *SETTING_ROLES),
         "can_record_training": has_role(user, *TRAINING_ROLES),
         "is_lead": has_role(user, *LEAD_ROLES),
     }

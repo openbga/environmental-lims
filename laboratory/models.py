@@ -10,7 +10,7 @@ default interval.
 """
 
 from django.conf import settings
-from django.db import models
+from django.db import connection, models
 from django.db.models import F, Q
 from django.db.models.functions import Lower
 
@@ -311,6 +311,55 @@ class EquipmentEvent(EvidenceMixin):
                 name="lab_equipment_correction_reason",
             ),
         ]
+
+
+class EquipmentSetting(models.Model):
+    """The laboratory's one equipment setting: whether choosing equipment for a batch is checked.
+
+    Off until an admin turns it on. A missing row means off. `revision` rises with each change
+    and is kept in the use-check evidence, so the evidence says which state of the setting it
+    was made under.
+    """
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    use_checks = models.BooleanField(
+        "Check equipment when it is chosen for a batch",
+        default=False,
+        help_text="Refuse equipment that is out of service, retired, without a calibration, "
+        "whose latest calibration failed or whose calibration is past due.",
+    )
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=Q(id=1), name="lab_equipment_setting_one")]
+
+    @classmethod
+    def current(cls):
+        """The stored setting, or the unsaved default (off) when none was ever saved."""
+        return cls.objects.filter(pk=1).first() or cls()
+
+    @classmethod
+    def ensure(cls):
+        """Make sure the row exists, in the current transaction. It is the lock anchor of every
+        use check and every change of the setting, so it must exist even after a demonstration
+        reset or any other emptying of the table. Concurrent callers wait for an uncommitted
+        insert of the other and then find the row."""
+        cls.objects.bulk_create([cls(pk=1)], ignore_conflicts=True)
+
+    @classmethod
+    def current_locked(cls):
+        """The setting, read under a shared row lock held to the end of the transaction.
+
+        A change of the setting takes `FOR UPDATE` on the same row, so it waits for choices
+        that read the old state and a choice that starts after it reads the new one. The row
+        is created first when it is missing: a lock on an absent row locks nothing."""
+        cls.ensure()
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"SELECT use_checks, revision FROM {cls._meta.db_table} WHERE id = 1 FOR SHARE"
+            )
+            use_checks, revision = cursor.fetchone()
+        return cls(use_checks=use_checks, revision=revision)
 
 
 # ------------------------------------------------------------------ training

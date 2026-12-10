@@ -22,7 +22,10 @@ GROUPS = (
     "report_versions",
     "report_files",
     "issued_invoices",
+    "equipment_events",
+    "batch_equipment_checks",
 )
+ORIGINAL_GROUPS = GROUPS[:6]
 
 
 def _capture(*args):
@@ -40,7 +43,7 @@ def test_empty_summary_matches_saved_copy(db, tmp_path):
     assert json.loads(captured) == _empty_summary()
     reference = tmp_path / "summary.json"
     reference.write_text(captured, encoding="utf-8")
-    assert "All six recovery record groups match" in _capture("--compare", str(reference))
+    assert "All 8 recovery record groups match" in _capture("--compare", str(reference))
 
 
 def test_records_match_the_six_recovery_tables(staff, receipt_data, django_assert_num_queries):
@@ -96,8 +99,26 @@ def test_records_match_the_six_recovery_tables(staff, receipt_data, django_asser
         sha256="c" * 64,
     )
 
+    from laboratory import equipment as equipment_service
+
+    asset = equipment_service.save_equipment(
+        actor=staff("backup-equipment-admin", "admin"),
+        asset_id="SYN-BAK-1",
+        name="Synthetic balance",
+        location="Synthetic bench",
+    )
+    event = equipment_service.record_equipment_event(
+        actor=analyst,
+        equipment_id=asset.pk,
+        kind="calibration",
+        performed_on=timezone.localdate(),
+        performed_by=analyst,
+        outcome="acceptable",
+    )
     with django_assert_num_queries(1):
         summary = json.loads(_capture())
+    assert summary["records"]["equipment_events"] == {"count": 1, "max_id": str(event.pk)}
+    assert summary["records"]["batch_equipment_checks"] == {"count": 0, "max_id": None}
     for key, model in [("audit", AuditEvent), ("custody", CustodyEvent)]:
         ids = [str(pk) for pk in model.objects.values_list("pk", flat=True)]
         assert summary["records"][key] == {"count": len(ids), "max_id": max(ids)}
@@ -105,6 +126,25 @@ def test_records_match_the_six_recovery_tables(staff, receipt_data, django_asser
     assert summary["records"]["report_versions"] == {"count": 2, "max_id": "10"}
     assert summary["records"]["report_files"] == {"count": 1, "max_id": None}
     assert summary["records"]["issued_invoices"] == {"count": 1, "max_id": str(invoice.pk)}
+
+
+def test_a_summary_saved_before_the_equipment_groups_reads_as_not_recorded(db, tmp_path):
+    saved = json.loads(_capture())
+    saved["records"] = {key: saved["records"][key] for key in ORIGINAL_GROUPS}
+    target = tmp_path / "older-source-records.json"
+    target.write_text(json.dumps(saved), encoding="utf-8")
+    output = _capture("--compare", str(target))
+    assert "All 6 recorded recovery record groups match" in output
+    assert "Not recorded in the saved summary: equipment_events, batch_equipment_checks." in output
+
+
+def test_the_equipment_groups_are_compared_when_the_saved_summary_has_them(staff, tmp_path):
+    saved = json.loads(_capture())
+    saved["records"]["batch_equipment_checks"] = {"count": 3, "max_id": "7"}
+    target = tmp_path / "source-records.json"
+    target.write_text(json.dumps(saved), encoding="utf-8")
+    with pytest.raises(CommandError, match="differs for batch_equipment_checks"):
+        _capture("--compare", str(target))
 
 
 def test_compare_reports_count_and_same_count_id_differences(staff, tmp_path):
@@ -140,6 +180,8 @@ def test_compare_reports_count_and_same_count_id_differences(staff, tmp_path):
         ("issued_invoices", {"count": -1, "max_id": "1"}),
         ("issued_invoices", {"count": 1, "max_id": "9223372036854775808"}),
         ("issued_invoices", {"count": 1, "max_id": "1", "extra": None}),
+        ("equipment_events", {"count": 1, "max_id": "11111111-1111-4111-8111-111111111111"}),
+        ("batch_equipment_checks", {"count": 1, "max_id": None}),
     ],
 )
 def test_invalid_saved_fields_fail_before_querying(group, fields, tmp_path):

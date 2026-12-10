@@ -210,11 +210,11 @@
         },
         {
           "label": "Instrument or equipment",
-          "description": "Choose a nonretired asset, keep the existing linked asset even if now retired, or choose Not recorded to clear it."
+          "description": "Choose a nonretired asset, keep the existing linked asset even if now retired, or choose Not recorded to clear it. When the laboratory has turned on use checks, a new choice must also pass them."
         },
         {
           "label": "Save equipment",
-          "description": "Analysts update the informational primary asset and audit the change. Equipment does not control approval or release."
+          "description": "Analysts update the primary asset and audit the change. Equipment does not control approval or release. With use checks on, an asset that is out of service or retired, has no calibration, failed its latest calibration or is past its calibration due date is refused with the reason, and nothing is saved; a passing choice keeps its evidence in Equipment use checks."
         }
       ]
     },
@@ -410,6 +410,42 @@
       ]
     },
     {
+      "title": "Equipment use checks",
+      "paragraphs": [
+        "Shown to every staff role. Lists the evidence kept each time equipment passed the laboratory's use check when it was chosen for this batch, newest first, up to 50 rows with the total in the heading. With use checks off the panel says no evidence is kept and shows any recorded earlier. The evidence cannot be changed or deleted."
+      ],
+      "items": [
+        {
+          "label": "Checked",
+          "description": "When the check passed, in laboratory local time."
+        },
+        {
+          "label": "Equipment",
+          "description": "Asset ID and name as they were then; the asset ID opens the equipment record."
+        },
+        {
+          "label": "Status",
+          "description": "The asset's status when checked."
+        },
+        {
+          "label": "Calibration relied on",
+          "description": "Date performed of the calibration event the check used."
+        },
+        {
+          "label": "Result",
+          "description": "That calibration's outcome."
+        },
+        {
+          "label": "Due",
+          "description": "The next due date on that calibration, or No due date recorded when the laboratory recorded none."
+        },
+        {
+          "label": "Checked by",
+          "description": "The analyst who chose the equipment."
+        }
+      ]
+    },
+    {
       "title": "Laboratory records",
       "paragraphs": [
         "This section shows today’s records for information. It does not establish conditions when work occurred or grant/block entry, approval or release. Empty stock-use, nonconformance or capability lists say no matching record is shown, not that a staff member is unqualified."
@@ -548,6 +584,8 @@
     "analytical/import_views.py",
     "analytical/importing.py",
     "analytical/tests/test_batch_source_download.py",
-    "e2e/test_workbook_import.py"
+    "e2e/test_workbook_import.py",
+    "analytical/templates/analytical/_equipment_checks.html",
+    "analytical/tests/test_batch_equipment_checks.py"
   ]
 }

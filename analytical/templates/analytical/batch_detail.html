@@ -75,10 +75,11 @@
     {% form_page form=equipment_form action=equipment_action local=True title="Record batch equipment" submit_label="Save equipment" secondary=True no_required_note=True %}
       {% for field in equipment_form.visible_fields %}{{ field.as_field_group }}{% endfor %}
       {% for field in equipment_form.hidden_fields %}{{ field }}{% endfor %}
-      <p class="vr-form-note">Recorded for information beside the results. It is not an approval or release condition, and each change is kept in the audit history.</p>
+      <p class="vr-form-note">Recorded for information beside the results. It is not an approval or release condition, and each change is kept in the audit history.{% if use_checks_on %} The laboratory checks equipment when it is chosen: equipment that is out of service or retired, has no calibration, failed its latest calibration or is past its calibration due date is refused.{% endif %}</p>
     {% endform_page %}
 {% endpanel %}
 {% endif %}
+{% include "analytical/_equipment_checks.html" %}
 
 {% panel title="Import source files" heading_id="import-sources-heading" count=source_page.paginator.count table=True class="mb-3" %}
   {% list_results items=source_page noun="imports" page_parameter="source_page" empty_title="No result files imported" empty_body="Confirmed batch result imports appear here." %}

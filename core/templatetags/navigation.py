@@ -291,6 +291,7 @@ STAFF_NAV = (
             "laboratory:equipment-detail",
             "laboratory:equipment-edit",
             "laboratory:equipment-status",
+            "laboratory:equipment-use-checks",
             "laboratory:event-create",
             "laboratory:event-correct",
         ),

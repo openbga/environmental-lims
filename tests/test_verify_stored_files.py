@@ -695,7 +695,8 @@ def test_equipment_evidence_requires_intact_file_and_original_values(
     else:
         fields = {"evidence_name": "Synthetic private replacement filename.pdf"}
         problem = _equipment_history_problem(record)
-    EquipmentEvent.objects.filter(pk=record.pk).update(**fields)
+    with _restore_with_history_defect(EquipmentEvent, "equipment_event_immutable"):
+        EquipmentEvent.objects.filter(pk=record.pk).update(**fields)
 
     _assert_equipment_verification_failed(problem)
 
@@ -846,16 +847,18 @@ def test_equipment_event_exposes_lost_evidence_once(equipment_event_factory, los
         after={"event": record.pk},
     )
     if loss == "cleared":
-        EquipmentEvent.objects.filter(pk=record.pk).update(
-            evidence_data=None,
-            evidence_name="",
-            evidence_content_type="",
-            evidence_size=None,
-            evidence_sha256="",
-        )
+        with _restore_with_history_defect(EquipmentEvent, "equipment_event_immutable"):
+            EquipmentEvent.objects.filter(pk=record.pk).update(
+                evidence_data=None,
+                evidence_name="",
+                evidence_content_type="",
+                evidence_size=None,
+                evidence_sha256="",
+            )
         problem = f"laboratory.EquipmentEvent pk={record.pk}: missing recorded equipment evidence"
     else:
-        record.delete()
+        with _restore_with_history_defect(EquipmentEvent, "equipment_event_immutable"):
+            record.delete()
         event_pk = min(event.pk, duplicate.pk)
         problem = f"core.AuditEvent pk={event_pk}: missing or invalid EquipmentEvent target"
 
@@ -2644,7 +2647,8 @@ def test_manifest_hashes_stable_pk_ordered_equipment_evidence(equipment_event_fa
         object_id=audit.object_id,
         after=audit.after | {"event": optional.pk},
     )
-    optional.delete()
+    with _restore_with_history_defect(EquipmentEvent, "equipment_event_immutable"):
+        optional.delete()
 
     expected_rows = "".join(
         f'["laboratory.EquipmentEvent","{event.pk}",{event.evidence_size},"{event.evidence_sha256}"]\n'
@@ -2694,13 +2698,15 @@ def test_manifest_detects_changes_with_the_same_file_count(
         if change == "content":
             different_pdf = PDF[:-1] + b"x"
             digest = sha256(different_pdf).hexdigest()
-            EquipmentEvent.objects.filter(pk=original.pk).update(
-                evidence_data=different_pdf, evidence_sha256=digest
-            )
+            with _restore_with_history_defect(EquipmentEvent, "equipment_event_immutable"):
+                EquipmentEvent.objects.filter(pk=original.pk).update(
+                    evidence_data=different_pdf, evidence_sha256=digest
+                )
             events.update(after=event.after | {"evidence_sha256": digest})
         else:
             events.delete()
-            original.delete()
+            with _restore_with_history_defect(EquipmentEvent, "equipment_event_immutable"):
+                original.delete()
             equipment_event_factory()
 
     before = json.loads(reference.read_text(encoding="utf-8"))["categories"]
@@ -3272,9 +3278,10 @@ def test_corrupt_and_missing_rows_report_ids_and_fail(
         document.save()
 
     equipment_record = equipment_event_factory()
-    EquipmentEvent.objects.filter(pk=equipment_record.pk).update(
-        evidence_data=None, evidence_name="", evidence_sha256="", evidence_size=None
-    )
+    with _restore_with_history_defect(EquipmentEvent, "equipment_event_immutable"):
+        EquipmentEvent.objects.filter(pk=equipment_record.pk).update(
+            evidence_data=None, evidence_name="", evidence_sha256="", evidence_size=None
+        )
     training = training_record_factory()
     TrainingRecord.objects.filter(pk=training.pk).update(evidence_data=None)
     note = nonconformance_note_factory()

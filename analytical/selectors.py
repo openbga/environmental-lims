@@ -28,6 +28,7 @@ from receipt.models import RequestedTest, Subcontract
 from .holding import for_analyte
 from .models import (
     Batch,
+    BatchEquipmentCheck,
     HoldingTimeRule,
     ImportProfile,
     MDLCalculation,
@@ -38,6 +39,21 @@ from .models import (
     ResultRevision,
 )
 from .qc import FAIL, NOT_EVALUATED, PASS
+
+EQUIPMENT_CHECKS_SHOWN = 50
+
+
+def equipment_check_context(batch):
+    """Template context for the batch's equipment use checks: the newest evidence rows, their
+    total and whether the laboratory's setting is on now. Staff pages only."""
+    from laboratory.models import EquipmentSetting
+
+    checks = BatchEquipmentCheck.objects.filter(batch=batch)
+    return {
+        "equipment_checks": list(checks.select_related("checked_by")[:EQUIPMENT_CHECKS_SHOWN]),
+        "equipment_check_count": checks.count(),
+        "use_checks_on": EquipmentSetting.current().use_checks,
+    }
 
 
 def batch_import_history(batch):

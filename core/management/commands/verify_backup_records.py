@@ -11,7 +11,7 @@ from psycopg import Error as PsycopgError
 from core.management.commands._stored_file_manifest import _unique_keys
 from core.management.commands._verification_snapshot import add_snapshot_argument, imported_snapshot
 
-# One statement gives the six aggregates the same snapshot even in autocommit mode.
+# One statement gives every aggregate the same snapshot even in autocommit mode.
 _SUMMARY_SQL = """
     SELECT 'audit', count(*), max(id::text COLLATE "C") FROM core_auditevent
     UNION ALL SELECT 'custody', count(*), max(id::text COLLATE "C") FROM receipt_custodyevent
@@ -19,9 +19,21 @@ _SUMMARY_SQL = """
     UNION ALL SELECT 'report_versions', count(*), max(id)::text FROM reporting_reportversion
     UNION ALL SELECT 'report_files', count(*), NULL FROM reporting_reportfile
     UNION ALL SELECT 'issued_invoices', count(*), max(id)::text FROM commercial_issuedinvoice
+    UNION ALL SELECT 'equipment_events', count(*), max(id)::text FROM laboratory_equipmentevent
+    UNION ALL SELECT 'batch_equipment_checks', count(*), max(id)::text
+        FROM analytical_batchequipmentcheck
 """
 _UUID_GROUPS = {"audit", "custody"}
-_GROUPS = _UUID_GROUPS | {"result_revisions", "report_versions", "report_files", "issued_invoices"}
+# Groups every saved summary has had since it was introduced, and groups added later. A summary
+# saved by an older version lacks the later ones: they read as "not recorded", not as a mismatch.
+_ORIGINAL_GROUPS = _UUID_GROUPS | {
+    "result_revisions",
+    "report_versions",
+    "report_files",
+    "issued_invoices",
+}
+_LATER_GROUPS = {"equipment_events", "batch_equipment_checks"}
+_GROUPS = _ORIGINAL_GROUPS | _LATER_GROUPS
 _UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 _MAX_BIGINT = 2**63 - 1
 
@@ -60,9 +72,9 @@ def _load_counts(path):
         or type(summary["version"]) is not int
         or summary["version"] != 1
         or not isinstance(summary["records"], dict)
-        or summary["records"].keys() != _GROUPS
+        or not _ORIGINAL_GROUPS <= summary["records"].keys() <= _GROUPS
     ):
-        raise CommandError("Expected a version 1 record summary with all six record groups.")
+        raise CommandError("Expected a version 1 record summary with every original record group.")
     for group, fields in summary["records"].items():
         if (
             not isinstance(fields, dict)
@@ -97,9 +109,16 @@ class Command(BaseCommand):
 
         if expected is None:
             return json.dumps({"version": 1, "records": records}, sort_keys=True, indent=2)
-        differences = [group for group, fields in records.items() if expected[group] != fields]
+        recorded = [group for group in records if group in expected]
+        not_recorded = [group for group in records if group not in expected]
+        differences = [group for group in recorded if expected[group] != records[group]]
         if differences:
             raise CommandError(
                 "Recovery record summary differs for " + ", ".join(differences) + "."
             )
-        return "All six recovery record groups match the saved summary."
+        if not_recorded:
+            return (
+                f"All {len(recorded)} recorded recovery record groups match the saved summary. "
+                "Not recorded in the saved summary: " + ", ".join(not_recorded) + "."
+            )
+        return f"All {len(recorded)} recovery record groups match the saved summary."

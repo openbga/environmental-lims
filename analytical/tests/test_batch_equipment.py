@@ -114,7 +114,7 @@ def test_equipment_choice_through_the_pages(config, client, analyst):
     assert batch.equipment_id == icp.pk
     url = reverse("analytical:batch-equipment", args=[batch.pk])
     refused = client.post(url, {"equipment": retired.pk}, follow=True)
-    assert "Select a valid choice" in refused.content.decode()
+    assert "OLD-1 is retired" in refused.content.decode()
     batch.refresh_from_db()
     assert batch.equipment_id == icp.pk
     cleared = client.post(url, {"equipment": ""})

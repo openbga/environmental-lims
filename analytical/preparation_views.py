@@ -18,7 +18,7 @@ from core.models import AuditEvent
 from receipt.models import RequestedTest, Sample
 
 from . import forms as f
-from . import preparation, services
+from . import preparation, selectors, services
 from .models import Batch, PreparationRequirement, PreparedAliquot, PreparedTest, ResultRevision
 from .qc import BatchQC
 from .views import (
@@ -401,6 +401,7 @@ def preparation_detail(request, pk):
             "requirements": requirements,
             "has_qc_requirements": bool(qc.requirements),
             "history": history,
+            **selectors.equipment_check_context(batch),
         },
     )
 

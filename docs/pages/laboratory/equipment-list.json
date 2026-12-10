@@ -32,7 +32,8 @@
     "Due dates come from the latest uncorrected calibration and maintenance events. No interval is calculated for you.",
     "A date is overdue only after it has passed. Not scheduled means no due date was recorded.",
     "An asset can be overdue for one kind of event and due soon for the other.",
-    "Retired assets are left out of the Overdue and Due soon filters and show a dash for due dates."
+    "Retired assets are left out of the Overdue and Due soon filters and show a dash for due dates.",
+    "When use checks are on, a notice above the list says so. Equipment must then pass the check to be chosen for a batch."
   ],
   "sections": [
     {
@@ -47,6 +48,14 @@
         {
           "label": "New equipment",
           "description": "Admin and reviewer roles can register an asset. Open Asset ID to see the record and event history."
+        },
+        {
+          "label": "Use checks",
+          "description": "Admin role only. Opens the setting that turns the batch equipment use check on or off. Other roles do not see the button."
+        },
+        {
+          "label": "Use checks on notice",
+          "description": "Shown to every staff role while the setting is on: equipment chosen for a batch is refused when out of service or retired, without a calibration, failed at its latest calibration or past its calibration due date."
         }
       ]
     },
@@ -168,6 +177,7 @@
     "templates/includes/pagination.html",
     "templates/includes/sort_header.html",
     "templates/includes/grid_columns_dialog.html",
-    "static/js/grid.js"
+    "static/js/grid.js",
+    "laboratory/tests/test_equipment_history.py"
   ]
 }

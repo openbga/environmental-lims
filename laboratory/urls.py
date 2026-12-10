@@ -26,6 +26,7 @@ urlpatterns = [
     path("inventory/materials/<int:pk>/edit/", inventory_views.material_edit, name="material-edit"),
     # equipment
     path("equipment/", equipment_views.equipment_list, name="equipment-list"),
+    path("equipment/use-checks/", equipment_views.use_check_setting, name="equipment-use-checks"),
     path("equipment/new/", equipment_views.equipment_edit, name="equipment-create"),
     path("equipment/<int:pk>/", equipment_views.equipment_detail, name="equipment-detail"),
     path("equipment/<int:pk>/edit/", equipment_views.equipment_edit, name="equipment-edit"),
