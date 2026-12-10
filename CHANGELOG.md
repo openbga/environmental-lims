@@ -14,6 +14,10 @@ The same list is shown in the application under What's new.
 
   A registered sampler delivering a sample in person can record its bottle codes, condition and seals on the accepted shipment. At receipt, the custodian can match those bottles to laboratory labels and confirm the handover under their own sign-in. The client and intake staff can see what each person observed.
 
+- **Added:** Save a direct handover to laboratory intake without signal (2026-12-09, Submissions)
+
+  Open a sample’s handover form before losing signal, then save the bottle condition and seals on your registered browser when you give the bottles to intake. Reconnect and send the handover from Field device. The custodian can see when you handed over the bottles and when the laboratory received the record.
+
 - **Added:** Attach photos to a recorded carrier handover (2026-12-08, Submissions)
 
   Samplers can attach photos of bottle labels, seals and coolers to a recorded dispatch while connected on the field browser that recorded it. Clients and intake staff can download each original photo from the shipment.

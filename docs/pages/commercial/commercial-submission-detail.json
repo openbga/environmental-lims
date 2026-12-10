@@ -262,7 +262,11 @@
       "items": [
         {
           "label": "Relinquished by / Handed over / Field device",
-          "description": "The signed-in sampler, the time the laboratory recorded their handover, and the name of the registered browser they used."
+          "description": "The sampler’s account name and registered browser identify who handed over the bottles. For a handover recorded online, Handed over is the laboratory’s time."
+        },
+        {
+          "label": "Handed over (device clock) / Recorded by laboratory",
+          "description": "For a handover saved on the device, the first time shows when the sampler saved it, with the observed UTC offset. The second shows when the laboratory recorded the delivery. Physical receipt has its own time and custodian."
         },
         {
           "label": "Accepted version / Bottles handed over",
@@ -353,6 +357,7 @@
     "commercial/dispatch_photos.py",
     "commercial/direct_handover.py",
     "commercial/templates/commercial/_direct_handovers.html",
+    "commercial/templates/commercial/_handover_times.html",
     "e2e/test_direct_intake_handover.py"
   ]
 }

@@ -1,22 +1,32 @@
-"""Record a connected sampler's handover of a whole sample to laboratory intake."""
+"""Record a sampler's handover of a whole sample to laboratory intake."""
 
 from collections import defaultdict
 from uuid import UUID
 
-from django.core.exceptions import ValidationError
+from django.core import signing
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from core.audit import record_event
+from core.models import AuditEvent
 from receipt.models import Order
 from receipt.services import custody_name
 
-from . import field_devices, field_dispatch
+from . import field_collection_clock, field_devices, field_dispatch, submissions
+from .field_collection_access import scope_error
 from .models import Submission, SubmissionSnapshot
 from .selectors import history
 
 DIRECT_HANDOVER_ACTION = "submission.direct_handover"
 RECEIPT_ACTION = "submission.sample_received"
+CAPTURE_WINDOW_HEADER = "X-Field-Direct-Handover-Window"
+_CAPTURE_WINDOW_SALT = "commercial.direct_handover.capture_window"
+
+
+class DeliveryConflict(ValidationError):
+    """The saved handover conflicts with the authorized capture window or shipment."""
 
 
 def available_samples(submission, snapshot, *, lock_receipts=False):
@@ -50,36 +60,146 @@ def available_samples(submission, snapshot, *, lock_receipts=False):
     return available
 
 
+def issue_capture_window(
+    *, scope, snapshot, sample_id, verified_at, offline_until, sampler_name, device_name
+):
+    """Bind the sign-in window and names shown on the form to the frozen sample."""
+    return signing.Signer(salt=_CAPTURE_WINDOW_SALT).sign_object(
+        [scope, str(snapshot.pk), sample_id, verified_at, offline_until, sampler_name, device_name],
+        compress=True,
+    )
+
+
+def _check_capture_window(token, scope, snapshot, sample_id, instant):
+    invalid = "This saved handover does not have a matching offline capture window."
+    if not token or len(token) > 4096:
+        raise DeliveryConflict(invalid)
+    try:
+        window = signing.Signer(salt=_CAPTURE_WINDOW_SALT).unsign_object(token)
+    except signing.BadSignature as exc:
+        raise DeliveryConflict(invalid) from exc
+    if (
+        not isinstance(window, list)
+        or len(window) != 7
+        or window[:3] != [scope, str(snapshot.pk), sample_id]
+    ):
+        raise DeliveryConflict(invalid)
+    signed_in, ends = map(field_collection_clock.checked_at, window[3:5])
+    if signed_in is None or ends is None or not signed_in <= instant < ends:
+        raise DeliveryConflict("The device time is outside the original offline capture window.")
+    if instant > timezone.now():
+        raise DeliveryConflict("The device handover time is later than the laboratory’s time.")
+    declaration = next(row for row in snapshot.data["samples"] if row["id"] == sample_id)
+    collected = submissions._declared_instant(declaration["collected_at"])
+    for earliest in (collected, snapshot.decided_at):
+        # The browser records milliseconds. Server and declaration times can be more precise.
+        if earliest and instant < earliest.replace(microsecond=earliest.microsecond // 1000 * 1000):
+            raise DeliveryConflict(
+                "The device handover time is earlier than collection or shipment acceptance."
+            )
+    return window[5], window[6]
+
+
+def _registered_delivery(actor, device, delivery_id):
+    return AuditEvent.objects.filter(
+        object_type=Submission._meta.label_lower,
+        action=DIRECT_HANDOVER_ACTION,
+        actor=actor,
+        after__field_device_id=device.pk,
+        after__delivery_id=delivery_id,
+    )
+
+
+def deliver_handover(
+    *, scope, capture_window, delivery_id, handed_over_at, offset_minutes, bottle_codes, **handover
+):
+    """Record a saved handover or confirm its previous delivery from this registration."""
+    instant, delivery = field_dispatch._handover_observations(
+        delivery_id, handed_over_at, offset_minutes
+    )
+    return record_handover(
+        **handover,
+        _delivery_scope=scope,
+        _capture_window=capture_window,
+        _delivery=delivery,
+        _observed_at=instant,
+        _bottle_codes=field_dispatch._selected_codes(bottle_codes),
+    )
+
+
 @transaction.atomic
 def record_handover(
-    *, actor, browser_id, submission_id, snapshot_number, sample_id, condition, seal_numbers=""
+    *,
+    actor,
+    browser_id,
+    submission_id,
+    snapshot_number,
+    sample_id,
+    condition,
+    seal_numbers="",
+    _delivery_scope="",
+    _capture_window="",
+    _delivery=None,
+    _observed_at=None,
+    _bottle_codes=None,
 ):
     """Record the sampler's observation without creating a laboratory receipt."""
     actor = field_devices._lock_client_actor(actor)
     device = field_devices._lock_active_device(actor, browser_id)
+    if _delivery is not None and scope_error(device, _delivery_scope):
+        raise PermissionDenied("Reopen this sample from the original browser registration.")
     submission = Submission.objects.select_for_update().get(
         pk=submission_id, client_id=actor.client_id
     )
-    snapshot = submission.snapshots.filter(outcome=SubmissionSnapshot.Outcome.ACCEPTED).last()
+    accepted = submission.snapshots.filter(outcome=SubmissionSnapshot.Outcome.ACCEPTED)
+    snapshot = accepted.filter(number=snapshot_number).first()
+    observations = {
+        "condition": field_dispatch._observation(
+            "condition", "bottle condition", condition, max_length=160
+        ),
+        "seal_numbers": field_dispatch._observation(
+            "seal_numbers", "observed seal numbers", seal_numbers, max_length=500, required=False
+        ),
+    }
+    if _delivery is not None:
+        observations.update(_delivery)
+        # The registration lock serializes retries even when a delivery ID is reused on a sibling.
+        event = _registered_delivery(actor, device, _delivery["delivery_id"]).first()
+        if event is not None:
+            if (
+                snapshot is None
+                or event.object_id != str(submission.pk)
+                or event.after["snapshot_id"] != str(snapshot.pk)
+                or event.after["submission_sample"] != sample_id
+                or set(event.after["bottle_codes"]) != _bottle_codes
+                or any(event.after[key] != value for key, value in observations.items())
+            ):
+                raise DeliveryConflict(
+                    "This delivery identifier was already used for a different direct handover."
+                )
+            return event
     if (
         submission.status != Submission.Status.ACCEPTED
         or snapshot is None
-        or snapshot.number != snapshot_number
         or not submission.order_id
+        or accepted.filter(number__gt=snapshot_number).exists()
     ):
-        raise ValidationError("Reload the shipment and check the accepted version before handover.")
+        raise DeliveryConflict(
+            "Reload the shipment and check the accepted version before handover."
+        )
 
     # As in dispatch, keep the submission and order locked through the audit insert.
     submission.order = Order.objects.select_for_update(no_key=True).get(pk=submission.order_id)
     sample = available_samples(submission, snapshot, lock_receipts=True).get(sample_id)
     if sample is None:
-        raise ValidationError({"sample_id": "This sample is unavailable for direct handover."})
-    condition = field_dispatch._observation(
-        "condition", "bottle condition", condition, max_length=160
-    )
-    seals = field_dispatch._observation(
-        "seal_numbers", "observed seal numbers", seal_numbers, max_length=500, required=False
-    )
+        raise DeliveryConflict({"sample_id": "This sample is unavailable for direct handover."})
+    sampler_name, device_name = custody_name(actor), device.name
+    if _delivery is not None:
+        if set(sample["bottle_codes"]) != _bottle_codes:
+            raise DeliveryConflict("The saved handover must match every planned bottle code.")
+        sampler_name, device_name = _check_capture_window(
+            _capture_window, _delivery_scope, snapshot, sample_id, _observed_at
+        )
     return record_event(
         actor=actor,
         action=DIRECT_HANDOVER_ACTION,
@@ -89,12 +209,11 @@ def record_handover(
             "snapshot_id": str(snapshot.pk),
             "submission_sample": sample_id,
             **sample,
-            "sampler_name": custody_name(actor),
+            "sampler_name": sampler_name,
             "sampler_id": actor.pk,
-            "field_device_name": device.name,
+            "field_device_name": device_name,
             "field_device_id": device.pk,
-            "condition": condition,
-            "seal_numbers": seals,
+            **observations,
         },
     )
 
@@ -145,8 +264,13 @@ def validate_confirmation(
                 "confirming this handover."
             }
         )
-    # The receipt input displays and accepts minutes, while the sender event records seconds.
-    if received_at < handover.occurred_at.replace(second=0, microsecond=0):
+    observed_at = (
+        parse_datetime(handover.after["handed_over_at"])
+        if "handed_over_at" in handover.after
+        else handover.occurred_at
+    )
+    # The receipt input displays and accepts minutes, while the handover is more precise.
+    if received_at < observed_at.replace(second=0, microsecond=0):
         raise ValidationError(
             {"received_at": "Receipt cannot be earlier than the direct handover."}
         )

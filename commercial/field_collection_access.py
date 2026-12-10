@@ -75,13 +75,23 @@ def scope_error(device, supplied_scope):
     return ""
 
 
+def _collection_sign_in(request, device):
+    sign_in = request.session.get(_FIELD_SIGN_IN)
+    if sign_in and sign_in[:2] == [device.owner_id, device.client_id]:
+        return sign_in
+    return None
+
+
+def collection_login_marker(request, device):
+    sign_in = _collection_sign_in(request, device)
+    return sign_in[3] if sign_in and len(sign_in) == 4 else ""
+
+
 def collection_access(request, device):
     now = _current_time_ms()
-    sign_in = request.session.get(_FIELD_SIGN_IN)
+    sign_in = _collection_sign_in(request, device)
     # Earlier sessions can still collect online. Another browser's login does not renew this one.
-    verified_at = 0
-    if sign_in and sign_in[:2] == [device.owner_id, device.client_id]:
-        verified_at = sign_in[2]
+    verified_at = sign_in[2] if sign_in else 0
     return {
         "scope": collection_scope(device),
         "server_now": now,

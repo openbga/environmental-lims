@@ -30,6 +30,11 @@ urlpatterns = [
         name="direct-handover",
     ),
     path(
+        "shipments/<int:submission_id>/versions/<int:snapshot_number>/samples/<int:sample_id>/handover/deliver/",
+        direct_handover_views.deliver,
+        name="deliver-direct-handover",
+    ),
+    path(
         "shipments/<int:submission_id>/versions/<int:snapshot_number>/dispatch/deliver/",
         field_device_views.deliver_carrier_dispatch,
         name="deliver-carrier-dispatch",

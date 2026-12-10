@@ -647,13 +647,14 @@ need exact limits.
 
 ## Local field collections
 
-Registered field browsers allow local collection and carrier handover saves for `FIELD_OFFLINE_CAPTURE_DAYS`
-days after sign-in (default 7). This period also limits reopening a prepared carrier
+Registered field browsers allow local saves of sample collections, carrier dispatches and direct
+handovers to intake for `FIELD_OFFLINE_CAPTURE_DAYS` days after sign-in (default 7).
+This period also limits reopening a prepared carrier
 dispatch after the tab closes. Set it to 0 to disable new local saves. An existing
 session from before the upgrade needs a fresh sign-in for this feature. Expiry preserves
 saved entries. A revoked registration clears its saved entries when the browser learns
 of the revocation. Protect field devices with disk encryption and a screen lock. Database
-backups cover only the entries the laboratory has received. A handover can hold one
+backups cover only the entries the laboratory has received. A saved carrier handover can hold one
 original photo on the device, up to 10 MiB. Samplers send the saved handover and its
 photo together from Field device after reconnecting.
 

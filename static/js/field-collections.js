@@ -5,6 +5,7 @@
 
   const DATABASE = "vr-field-collections";
   const HANDOVER_DATABASE = "vr-field-carrier-handovers";
+  const DIRECT_HANDOVER_DATABASE = "vr-field-direct-handovers";
   const KEY = ["scope", "submission_id", "sample_id"];
   const FIELDS = [
     "delivery_id", "expected_revision", "time_zone", "collection_started_at",
@@ -117,11 +118,10 @@
     });
   }
 
-  function handoverTransaction(mode, operation) {
-    // A version bump on the collection DB would strand installed offline shells and
-    // already-open tabs that still request version 2.
+  function handoverTransaction(name, mode, operation) {
+    // Keep direct entries away from older tabs that interpret every row as a carrier dispatch.
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open(HANDOVER_DATABASE, 1);
+      const request = indexedDB.open(name, 1);
       request.onupgradeneeded = () => {
         const db = request.result;
         db.createObjectStore("revoked", { keyPath: "scope" });
@@ -149,23 +149,24 @@
     });
   }
 
-  function purgeHandovers(scope) {
-    return handoverTransaction("readwrite", (handovers, revoked) => {
+  function purgeHandovers(scope, name) {
+    return handoverTransaction(name, "readwrite", (handovers, revoked) => {
       revoked.put({ scope });
       deleteScope(handovers, scope);
     });
   }
 
-  async function accessHandovers(scope, mode, operation) {
+  async function accessHandovers(scope, mode, operation, direct = false) {
+    const name = direct ? DIRECT_HANDOVER_DATABASE : HANDOVER_DATABASE;
     const revokedEarlier = await transaction("readonly", (_drafts, revoked, done) => {
       const guard = revoked.get(scope);
       guard.onsuccess = () => done(Boolean(guard.result));
     });
     if (revokedEarlier) {
-      await purgeHandovers(scope).catch(() => {});
+      await purgeHandovers(scope, name).catch(() => {});
       return REVOKED;
     }
-    return handoverTransaction(mode, (handovers, revoked, done) => {
+    return handoverTransaction(name, mode, (handovers, revoked, done) => {
       const guard = revoked.get(scope);
       guard.onsuccess = () => {
         if (guard.result) done(REVOKED);
@@ -251,8 +252,11 @@
       deleteScope(drafts, scope);
       deleteScope(tx.objectStore("prepared"), scope);
     }, ["prepared", "preparationClock"]);
-    const results = await Promise.allSettled([collections, purgeHandovers(scope)]);
-    preparedWork?.notify({ scope, state: REVOKED, handoversPurged: results[1].status === "fulfilled" });
+    const results = await Promise.allSettled([
+      collections, purgeHandovers(scope, HANDOVER_DATABASE), purgeHandovers(scope, DIRECT_HANDOVER_DATABASE),
+    ]);
+    preparedWork?.notify({ scope, state: REVOKED, handoversPurged: results[1].status === "fulfilled",
+      directHandoversPurged: results[2].status === "fulfilled" });
     const failed = results.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;
   }
@@ -266,7 +270,8 @@
       reportDenial(event.detail.scope, REVOKED);
       // An older tab only knows about the collection DB. Its tombstone is
       // also checked at each handover access if the notification never arrives.
-      if (!event.detail.handoversPurged) purgeHandovers(event.detail.scope).catch(() => {});
+      if (!event.detail.handoversPurged) purgeHandovers(event.detail.scope, HANDOVER_DATABASE).catch(() => {});
+      if (!event.detail.directHandoversPurged) purgeHandovers(event.detail.scope, DIRECT_HANDOVER_DATABASE).catch(() => {});
     }
   });
 
@@ -3380,14 +3385,18 @@
     });
   }
 
-  const initHandovers = window.vrCarrierHandovers?.({
+  const handoverField = {
     accessHandovers, preparedWork, elapsedTimer, readRegistration, denyAccess, confirmDiscard, localSaveError,
     printFocus, printSheet,
     REVOKED, UNVERIFIED, STORAGE_UNAVAILABLE, SCOPE_HEADER, STATE_HEADER, CONNECTION_TIMEOUT,
-  });
+    directChangeKey: "vr-field-direct-handover-changed",
+  };
+  const initHandovers = window.vrCarrierHandovers?.(handoverField);
+  const initDirectHandovers = window.vrDirectHandovers?.(handoverField);
 
   function init() {
     initHandovers?.();
+    initDirectHandovers?.();
     const shell = document.querySelector("[data-field-offline]:not([data-field-ready])");
     if (shell && preparedWork) {
       shell.dataset.fieldReady = "";

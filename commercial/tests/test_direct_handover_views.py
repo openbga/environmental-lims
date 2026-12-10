@@ -4,7 +4,9 @@ from django.test import Client
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 
+from accounts.models import User
 from commercial import direct_handover, field_devices, field_dispatch, submissions
+from commercial.field_collection_access import collection_scope
 from receipt.models import CustodyEvent, Sample
 
 from .conftest import make_user
@@ -27,7 +29,10 @@ def _history_panel(response):
     return panel.split(b"</section>", 1)[0]
 
 
-def test_direct_handover_requires_owned_accepted_sample_and_active_registered_browser(client, lab):
+@pytest.mark.parametrize("concurrent_change", ["revocation", "client reassignment"])
+def test_direct_handover_requires_owned_accepted_sample_and_active_registered_browser(
+    client, lab, monkeypatch, concurrent_change
+):
     shipment = draft(lab)
     sample = add_sample(lab, shipment)
     entry = _entry(shipment, 1, sample.pk)
@@ -65,9 +70,23 @@ def test_direct_handover_requires_owned_accepted_sample_and_active_registered_br
     device = strict_client.get(device_url).context["device"]
     assert strict_client.get(_entry(shipment, 2, sample.pk)).status_code == 404
     assert strict_client.get(_entry(shipment, 1, sample.pk + 1)).status_code == 404
-    field_devices.revoke_device(actor=lab["admin"], pk=device.pk, reason="Test retirement")
-    revoked = strict_client.post(entry, {"condition": "Dry", "csrfmiddlewaretoken": token})
-    assert b"Active field device required" in revoked.content
+    original_record = direct_handover.record_handover
+
+    def change_access_before_record(**handover):
+        if concurrent_change == "revocation":
+            field_devices.revoke_device(actor=lab["admin"], pk=device.pk, reason="Test retirement")
+        else:
+            User.objects.filter(pk=lab["a"]["user"].pk).update(client=lab["b"]["client"])
+        return original_record(**handover)
+
+    monkeypatch.setattr(direct_handover, "record_handover", change_access_before_record)
+    denied = strict_client.post(entry, {"condition": "Dry", "csrfmiddlewaretoken": token})
+    if concurrent_change == "revocation":
+        assert b"Active field device required" in denied.content
+        marker = f'data-field-revoked data-scope="{collection_scope(device)}"'.encode()
+        assert marker in denied.content and marker in strict_client.get(entry).content
+    else:
+        assert denied.status_code == 403 and b"data-field-revoked" not in denied.content
     assert not direct_handover.handover_history(shipment)
 
 

@@ -1,0 +1,7 @@
+{% load commercial_extras ui %}
+{% if event.after.handed_over_at %}
+  {% fact label="Handed over (device clock)" %}<time datetime="{{ event.after.handed_over_at }}">{{ event.after|handover_device_time }}</time>{% endfact %}
+  {% fact label="Recorded by laboratory" %}<time datetime="{{ event.occurred_at|date:'c' }}">{{ event.occurred_at|date:"Y-m-d H:i:s T" }}</time>{% endfact %}
+{% else %}
+  {% fact label="Handed over" %}<time datetime="{{ event.occurred_at|date:'c' }}">{{ event.occurred_at|date:"Y-m-d H:i:s T" }}</time>{% endfact %}
+{% endif %}
