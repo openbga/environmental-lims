@@ -271,8 +271,8 @@ tbody td { color: var(--muted); border-radius: 0 var(--radius-sm) var(--radius-s
 .node:focus-visible { outline: none; }
 .node:focus-visible .node-icon { outline: 2px solid var(--action); outline-offset: 3px; }
 @media (min-width: 1101px) {
-  .route #n-field-custody, .route #n-kits-pickups, .route #n-stable-release, .route #n-invoicing, .route #n-deliverables { flex-direction: row-reverse; width: auto; transform: translate(calc(-100% + 1.375rem), -50%); text-align: right; }
-  .route #n-role-dashboards, .route #n-equipment-checks, .route #n-instrument-data, .route #n-client-delivery, .route #n-microbiology { flex-direction: row; width: auto; transform: translate(-1.375rem, -50%); text-align: left; }
+  .route #n-field-custody, .route #n-kits-pickups, .route #n-assistant-access, .route #n-instrument-data, .route #n-client-delivery { flex-direction: row-reverse; width: auto; transform: translate(calc(-100% + 1.375rem), -50%); text-align: right; }
+  .route #n-role-dashboards, .route #n-equipment-checks, .route #n-stable-release, .route #n-invoicing, .route #n-deliverables, .route #n-microbiology { flex-direction: row; width: auto; transform: translate(-1.375rem, -50%); text-align: left; }
 }
 .route .node-label { white-space: nowrap; }
 
@@ -306,11 +306,12 @@ tbody td { color: var(--muted); border-radius: 0 var(--radius-sm) var(--radius-s
 .route #n-role-dashboards { --x: 730; --y: 497; }
 .route #n-kits-pickups { --x: 470; --y: 445; }
 .route #n-equipment-checks { --x: 730; --y: 445; }
-.route #n-stable-release { --x: 470; --y: 393; }
-.route #n-instrument-data { --x: 730; --y: 393; }
-.route #n-invoicing { --x: 470; --y: 341; }
-.route #n-client-delivery { --x: 730; --y: 341; }
-.route #n-deliverables { --x: 470; --y: 289; }
+.route #n-assistant-access { --x: 470; --y: 393; }
+.route #n-stable-release { --x: 730; --y: 393; }
+.route #n-instrument-data { --x: 470; --y: 341; }
+.route #n-invoicing { --x: 730; --y: 341; }
+.route #n-client-delivery { --x: 470; --y: 289; }
+.route #n-deliverables { --x: 730; --y: 289; }
 .route #z-next { --x: 40; --y: 396; }
 .route #n-quality-system { --x: 170; --y: 240; }
 .route #n-management-view { --x: 305; --y: 185; }
@@ -320,11 +321,10 @@ tbody td { color: var(--muted); border-radius: 0 var(--radius-sm) var(--radius-s
 .route #n-organics { --x: 895; --y: 185; }
 .route #n-platform { --x: 1030; --y: 240; }
 .route #z-later { --x: 40; --y: 168; }
-.route #n-explore-formats { --x: 330; --y: 50; }
-.route #n-explore-assisted { --x: 465; --y: 50; }
-.route #n-explore-mcp { --x: 600; --y: 50; }
-.route #n-explore-multi-site { --x: 735; --y: 50; }
-.route #n-explore-disciplines { --x: 870; --y: 50; }
+.route #n-explore-formats { --x: 375; --y: 50; }
+.route #n-explore-assisted { --x: 525; --y: 50; }
+.route #n-explore-multi-site { --x: 675; --y: 50; }
+.route #n-explore-disciplines { --x: 825; --y: 50; }
 .route #z-exploring { --x: 40; --y: 50; }
 
 /* Arriving from the graphic: the card the node points to is marked in its stage colour while it is

@@ -45,7 +45,9 @@ Use DataTables with its Bootstrap adapter and ColReorder for column presentation
 Django-rendered rows, full-queryset filtering/sort links and pagination; disable client sorting,
 search and paging. Per-user preferences (`core/preferences.py`) store column IDs/order/visibility,
 page size and sort on the server, never in the browser, with keyboard controls and reset. No Ajax
-row API or second table/query framework.
+row API or second table/query framework. The one planned exception is assistant access: a
+read-only Model Context Protocol endpoint served by this application, off by default and
+specified in `docs/product.md` (Next: AI assistant access).
 
 ## Application boundaries and integrity
 
