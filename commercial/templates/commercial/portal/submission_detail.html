@@ -1,5 +1,5 @@
 {% extends "layouts/portal.html" %}
-{% load static ui %}
+{% load l10n static ui %}
 {% comment %}
 Client submission. Context: submission, samples (prefetched), snapshots, returned (latest returned snapshot),
 editable, planned_label_count, planned_label_limit, declared_seal_numbers (live when editable,
@@ -27,6 +27,13 @@ Clients can edit draft and returned submissions.
 {% endif %}
 {% endblock %}
 {% block content %}
+{% if direct_handovers %}
+  <div data-field-direct-handover-retirements data-submission-id="{{ submission.pk|unlocalize }}" hidden>
+    {% for event in direct_handovers %}
+      <span data-sample-id="{{ event.after.submission_sample|unlocalize }}" data-snapshot-number="{{ event.after.snapshot|unlocalize }}"></span>
+    {% endfor %}
+  </div>
+{% endif %}
 {% if returned %}
 {% notice tone="warning" label="Returned" blocking=True %}<strong>The laboratory asked for changes:</strong> {{ returned.decision_note }}<br>Edit the submission, then submit it again.{% endnotice %}
 {% elif submission.status == "submitted" %}

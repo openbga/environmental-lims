@@ -19,6 +19,7 @@
     {% url 'field:direct-handover' shipment.pk snapshot.number sample_id as handover_url %}
     <div{% if field_direct_handover_login %}
          data-field-direct-handover data-scope="{{ field_scope }}" data-handover-url="{{ handover_url }}"
+         data-bound="{{ form.is_bound|yesno:'true,false' }}"
          data-submission-id="{{ shipment.pk|unlocalize }}" data-snapshot-number="{{ snapshot.number|unlocalize }}"
          data-sample-id="{{ sample_id|unlocalize }}" data-client-sample-id="{{ sample.client_sample_id }}"
          data-shipment-number="{{ shipment.number }}" data-coc-reference="{{ snapshot.data.coc_reference|default_if_none:'' }}"
@@ -27,6 +28,12 @@
          data-offline-until="{{ field_offline_until|unlocalize }}"
          data-sign-in="{{ field_direct_handover_login }}" data-capture-window="{{ field_direct_handover_window }}"
     {% endif %}>
+      {% if field_direct_handover_login %}
+        <div class="vr-bulkbar" role="group" aria-label="Prepare handover for offline use" data-direct-handover-preparation hidden>
+          <button type="button" class="btn btn-outline-secondary" aria-describedby="direct-handover-prepare-status" data-direct-handover-prepare disabled>Prepare handover for offline use</button>
+          <p class="vr-form-note mb-0" id="direct-handover-prepare-status" data-direct-handover-prepare-status role="status"></p>
+        </div>
+      {% endif %}
       <p>Match all bottle labels below. Record the handover as you transfer these bottles to laboratory staff. Staff can confirm it when they record physical receipt.</p>
       {% panel title="Handover details" class="mb-3" %}
         <dl class="vr-facts">

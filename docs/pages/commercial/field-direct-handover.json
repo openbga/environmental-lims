@@ -3,15 +3,20 @@
   "routes": ["field:direct-handover"],
   "title": "Hand over to laboratory",
   "purpose": "Record your own delivery of one accepted sample’s bottles to laboratory intake.",
-  "summary": "Open this form while connected. When you personally give the listed bottles to intake, you can record the handover immediately or save it on this browser to send later.",
+  "summary": "Use this form when you give one sample’s bottles to laboratory intake. You can record the handover online or prepare a blank form before leaving coverage and save your observations offline.",
   "tasks": [
     {"title": "Record the bottles you are delivering", "steps": [
       "Check the shipment, accepted version and client sample ID. Match every printed label to [[Bottles to hand over]].",
       "Check [[Sampler]] and [[Field device]]. Enter the [[Bottle condition]] you see and any [[Observed seal numbers]].",
       "Select [[Record handover]] when you give the bottles to laboratory staff."
     ]},
+    {"title": "Prepare a sample before leaving coverage", "steps": [
+      "While connected, select [[Prepare handover for offline use]] for this sample. Wait for the ready message before closing the tab.",
+      "Without signal, open Field work or the Field device address ending in /field/ on the same registered browser.",
+      "Under [[Prepared direct handovers]], choose your sample by its client sample ID, shipment and accepted version."
+    ]},
     {"title": "Save a handover without signal", "steps": [
-      "Keep this form open until you hand over the bottles. Match all the codes and enter the condition and any seals.",
+      "In the open or reopened form, match every bottle code. When you hand over the bottles, enter the condition and any observed seals.",
       "Select [[Save handover on this device]]. Wait for the saved message before closing the form.",
       "Reconnect with the same account and browser. In [[Field device]], open [[Saved direct handovers]], check the entry and select [[Send handover]]."
     ]},
@@ -22,7 +27,7 @@
     ]}
   ],
   "good_to_know": [
-    "Open the form on your registered browser before losing signal. Keep it open until you save. A saved entry survives closing the tab.",
+    "Preparation keeps the bottle list and a blank form. Enter the condition and seals when you give the bottles to intake.",
     "The handover covers every declared bottle for one collected sample. Check the printed codes before handing any bottles over.",
     "The custodian records their own observations. Their confirmation is a separate action at physical receipt."
   ],
@@ -32,21 +37,26 @@
       {"label": "Sampler / Field device", "description": "Check the identity and registered browser that will be recorded. A local save keeps the names shown on the open form. The laboratory uses the account username when a name is missing or too long for the custody record."},
       {"label": "Bottles to hand over", "description": "Match every code to a bottle in hand. The complete plan must contain one to twenty coded bottles, and the collected sample must still be awaiting receipt on an open order. A previous carrier dispatch of any of its bottles or a direct handover closes this action."}
     ]},
+    {"title": "Prepare and reopen the form", "items": [
+      {"label": "Prepare handover for offline use", "description": "While connected, prepare this sample on its active registered browser. Wait for confirmation that it is ready offline. Preparing keeps a blank form even if you have started typing. Save or record any actual observations before you leave the open form."},
+      {"label": "Prepared direct handovers", "description": "Open Field work offline during the same sign-in and offline period. Choose the sample by client sample ID, shipment and accepted version. The displayed time tells you when the bottle list was available. Match the bottles in hand before saving. The laboratory checks eligibility again when you send. If the sample became unavailable, check its current submission with intake."},
+      {"label": "Back to prepared work / Review current handover online", "description": "Save your observations before returning to the prepared list or opening this sample’s current form while connected."}
+    ]},
     {"title": "Record observations", "items": [
       {"label": "Bottle condition", "description": "Required. Describe the condition you see for this group of bottles, in up to 160 characters."},
       {"label": "Observed seal numbers", "description": "Optional. Enter the identifiers visible on the seals, in up to 500 characters. Include letters and leading zeros."},
-      {"label": "Record handover", "description": "Record the full bottle list, your observations, account, registered browser, accepted version and the laboratory server time. The submission shows Pending laboratory confirmation until intake records a receipt or the shipment is cancelled."},
+      {"label": "Record handover", "description": "Record the full bottle list, your observations, account, registered browser, accepted version and the laboratory server time. Submitting closes the blank offline copy for this sample. If the form returns an error, correct the fields or prepare it again before leaving coverage. After recording, the submission shows Pending laboratory confirmation until receipt or shipment cancellation."},
       {"label": "Save handover on this device", "description": "Save every listed code, the bottle condition, seals, device time and UTC offset together on this browser. The form must still belong to your sign-in and offline period. Wait for confirmation of the local save before closing the tab. Staff see the observations after delivery."},
       {"label": "Field device", "description": "After reconnecting, open Saved direct handovers to review and send this sample. A lost reply leaves the original entry available to retry. If intake already received the sample or a carrier took a bottle before the first delivery, review the saved entry with intake."},
       {"label": "Add handover photo on the submission", "description": "After the laboratory records the handover, you can attach an original photo from this registered browser while connected. Intake staff can open the photo during their inspection."},
       {"label": "Cancel / Close form / Back to submission", "description": "Leave the form and return to the submission. To keep your observations, record or save the handover before leaving."}
     ]},
     {"title": "When the form is unavailable", "paragraphs": [
-      "When offline capture is unavailable for your sign-in, you can still record a handover while connected. To start a new offline period, sign in again while connected if the laboratory allows offline capture.",
+      "If preparation is available only in this tab, keep the form open until you save the handover. If offline capture is unavailable for your sign-in, record the handover while connected. Sign in again online to start a new offline period if the laboratory allows one.",
       "If this sample has a handover saved on this browser, open Field device to review it. If another tab sent or discarded it, reopen the submission and check the laboratory record before recording another handover.",
       "Active field device required means this browser has no active registration for your account. Open Field device to check its status, then return to the accepted submission.",
       "If a sample is unavailable for direct handover, check its current status, carrier dispatches and direct handovers on the submission. If a receipt or dispatch happened while you had the form open, review the current record before proceeding."
     ]}
   ],
-  "sources": ["commercial/direct_handover_views.py", "commercial/dispatch_photo_views.py", "commercial/direct_handover.py", "commercial/field_urls.py", "commercial/templates/commercial/portal/direct_handover.html", "commercial/templates/commercial/_direct_handovers.html", "commercial/tests/test_direct_handover_views.py", "commercial/tests/test_offline_direct_handover.py", "e2e/test_direct_intake_handover.py", "static/js/field-direct-handovers.js", "e2e/test_offline_direct_handover.py"]
+  "sources": ["commercial/direct_handover_views.py", "commercial/dispatch_photo_views.py", "commercial/direct_handover.py", "commercial/field_urls.py", "commercial/templates/commercial/portal/direct_handover.html", "commercial/templates/commercial/_direct_handovers.html", "commercial/tests/test_direct_handover_views.py", "commercial/tests/test_offline_direct_handover.py", "e2e/test_direct_intake_handover.py", "static/js/field-direct-handovers.js", "e2e/test_offline_direct_handover.py", "e2e/test_prepared_direct_handover.py", "static/js/field-offline.js", "commercial/templates/commercial/portal/field_offline.html"]
 }

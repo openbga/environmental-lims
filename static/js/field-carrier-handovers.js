@@ -1089,6 +1089,11 @@ window.vrCarrierHandovers = function (field) {
             clearTimeout(timeout);
             timeout = setTimeout(() => action.abort(), photo ? PHOTO_DELIVERY_TIMEOUT : field.CONNECTION_TIMEOUT);
             const result = photo === false ? PHOTO_UNAVAILABLE : await send(current, photo, action.signal);
+            if (direct && result === true) {
+              // Confirming this sample closes its accepted copy, regardless of which sign-in prepared it.
+              await field.preparedWork?.retireDirect(scope, current.submission_id, current.sample_id,
+                current.snapshot_number).catch(() => {});
+            }
             if (result && active()) {
               const canUpdate = result === true ? operationActive : active;
               const changed = await changeEntry(current, canUpdate, (store, row) => {

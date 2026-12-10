@@ -10,7 +10,12 @@ window.vrPreparedWork = function (database) {
   const STALE = "The prepared plan changed. Reopen the sample online to see the current plan.";
   const SHIPMENT_STALE = "This prepared shipment changed. Reconnect and prepare its current draft again.";
   const DISPATCH_STALE = "This prepared dispatch changed. Return to prepared work or reconnect to prepare it again.";
+  const DIRECT_STALE = "This prepared direct handover is no longer available. Return to prepared work or review the submission online.";
   const DISPATCH = "dispatch";
+  const DIRECT_PREFIX = "direct:";
+  const isDirect = (sampleId) => typeof sampleId === "string" && sampleId.startsWith(DIRECT_PREFIX);
+  const isHandover = (sampleId) => sampleId === DISPATCH || isDirect(sampleId);
+  const recordVerifiedAt = (row) => row?.directVerifiedAt ?? row?.verifiedAt;
   const UNAVAILABLE = "Browser storage is unavailable. Check that this browser allows site storage.";
   const BOTTLE_CODE = /^PLN-([1-9][0-9]{0,18})-([1-9][0-9]{0,18})-(?:0[1-9]|[1-9][0-9]{1,18})$/;
   const BOTTLE_INVALID = "Enter the full PLN code printed on the bottle label.";
@@ -30,10 +35,11 @@ window.vrPreparedWork = function (database) {
     return fingerprint.digest;
   }
 
-  // Older tabs query the label index using the exact sign-in fingerprint. Keep
-  // dispatches outside that range so those tabs never send them as draft samples.
+  // Keep each kind outside the label index range queried by older tabs.
   function labelWindow(tag, sampleId) {
-    return sampleId === DISPATCH ? tag + ":dispatch" : tag;
+    if (sampleId === DISPATCH) return tag + ":dispatch";
+    if (isDirect(sampleId)) return tag + ":handover";
+    return tag;
   }
 
   const channel = typeof BroadcastChannel === "function" ? new BroadcastChannel("vr-field-plans") : null;
@@ -94,10 +100,14 @@ window.vrPreparedWork = function (database) {
     };
   }
 
+  function directReservationKey([scope, submissionId, sampleId], revision) {
+    return [scope, submissionId, `${sampleId}:${revision}:pending`];
+  }
+
   function forget(scope, verifiedAt, submissionId, sampleId, revision, owned, loadedAt) {
     return transaction((tx, done) => {
       const store = tx.objectStore("prepared");
-      const stale = (row) => row?.verifiedAt === verifiedAt && (!revision || +row.revision <= +revision) &&
+      const stale = (row) => row && recordVerifiedAt(row) === verifiedAt && (!revision || +row.revision <= +revision) &&
         (loadedAt === undefined || row.loadedAt <= loadedAt);
       if (sampleId !== undefined) {
         const key = [scope, submissionId, sampleId];
@@ -109,8 +119,8 @@ window.vrPreparedWork = function (database) {
           }
         };
       } else {
-        // Retiring a collection or an entire draft does not retire an accepted dispatch.
-        deleteMatching(store, scope, (row) => row.sample_id !== DISPATCH && stale(row) &&
+        // Retiring a collection or an entire draft does not retire an accepted handover.
+        deleteMatching(store, scope, (row) => !isHandover(row.sample_id) && stale(row) &&
           (!submissionId || row.submission_id === submissionId));
       }
     }).then((removed) => {
@@ -118,23 +128,112 @@ window.vrPreparedWork = function (database) {
     });
   }
 
+  function readDirect(store, key, revision, inspect) {
+    const ready = store.get(key);
+    const pendingKey = directReservationKey(key, revision);
+    const pending = store.get(pendingKey);
+    pending.onsuccess = () => {
+      inspect(ready.result?.revision === revision ? ready.result : undefined, pending.result, pendingKey);
+    };
+  }
+
+  function checkDirect(key, revision, verifiedAt) {
+    return transaction((tx, done) => {
+      readDirect(tx.objectStore("prepared"), key, revision, (ready, pending) => done({
+        preparationId: recordVerifiedAt(ready) === verifiedAt ? ready.preparationId : undefined,
+        reservation: recordVerifiedAt(pending) === verifiedAt ? pending.reservation : undefined,
+      }));
+    });
+  }
+
+  function notifyDirectRetirement([scope, submissionId, sampleId], revision, verifiedAt, owned = true) {
+    notify({ scope, verifiedAt, submissionId, sampleId, revision, owned });
+  }
+
+  function forgetDirect(key, revision, verifiedAt, owned, checked) {
+    if (!checked) return Promise.resolve();
+    return transaction((tx, done) => {
+      const store = tx.objectStore("prepared");
+      readDirect(store, key, revision, (ready, pending, pendingKey) => {
+        if (checked.reservation && recordVerifiedAt(pending) === verifiedAt &&
+            pending.reservation === checked.reservation) store.delete(pendingKey);
+        const preparationId = ready?.preparationId;
+        if (preparationId && recordVerifiedAt(ready) === verifiedAt &&
+            (preparationId === checked.preparationId || preparationId === checked.reservation)) {
+          store.delete(key);
+          done(true);
+        }
+      });
+    }).then((removed) => {
+      if (removed) notifyDirectRetirement(key, revision, verifiedAt, owned);
+    });
+  }
+
+  function retireDirectCopy(store, key, revision, retired) {
+    store.delete(directReservationKey(key, revision));
+    const ready = store.get(key);
+    ready.onsuccess = () => {
+      if (!ready.result || ready.result.revision !== revision) return;
+      store.delete(key);
+      retired(recordVerifiedAt(ready.result));
+    };
+  }
+
+  function retireDirect(scope, submissionId, sampleId, revision) {
+    const key = [scope, submissionId, DIRECT_PREFIX + sampleId];
+    return transaction((tx, done) => {
+      retireDirectCopy(tx.objectStore("prepared"), key, revision, done);
+    }).then((verifiedAt) => {
+      if (verifiedAt) notifyDirectRetirement(key, revision, verifiedAt);
+    });
+  }
+
+  async function retireRecordedDirect(submissionId, records, signIn) {
+    if (!window.vrFieldIdentity.sameSignIn(signIn)) return;
+    const tag = await windowKey(signIn);
+    const retired = await transaction((tx, done) => {
+      const changes = [];
+      const clocks = tx.objectStore("preparationClock").getAll();
+      clocks.onsuccess = () => {
+        if (!window.vrFieldIdentity.sameSignIn(signIn)) return;
+        const store = tx.objectStore("prepared");
+        for (const { scope, windowKey } of clocks.result) {
+          if (windowKey !== tag) continue;
+          for (const { sampleId, snapshotNumber } of records) {
+            const key = [scope, submissionId, DIRECT_PREFIX + sampleId];
+            retireDirectCopy(store, key, snapshotNumber, (verifiedAt) => changes.push([key, snapshotNumber, verifiedAt]));
+          }
+        }
+        done(changes);
+      };
+    });
+    retired?.forEach(([key, revision, verifiedAt]) => notifyDirectRetirement(key, revision, verifiedAt));
+  }
+
   // Clean expired grants even after the associated cookie has expired. A new verified
   // sign-in also retires the previous window of that registration. Drafts stay untouched.
   async function prune() {
     const binding = identity();
-    const tag = binding && await windowKey(binding.loginMarker);
+    const marker = window.vrFieldIdentity.signIn();
+    const tag = marker && await windowKey(marker);
     return transaction((tx) => {
+      const prepared = tx.objectStore("prepared");
       const cursor = tx.objectStore("preparationClock").openCursor();
       cursor.onsuccess = () => {
         if (!cursor.result) return;
         const grant = cursor.result.value;
-        const superseded = binding?.scope === grant.scope && window.vrFieldIdentity.sameSignIn(binding.loginMarker) &&
+        const sameSignIn = marker === window.vrFieldIdentity.signIn();
+        const superseded = binding?.scope === grant.scope && binding.loginMarker === marker && sameSignIn &&
           (binding.verifiedAt !== grant.verifiedAt || tag !== grant.windowKey);
         const elapsed = Date.now() - grant.wall;
         if (superseded || !grant.expired && (elapsed < 0 || grant.server + elapsed >= grant.until)) {
-          deleteMatching(tx.objectStore("prepared"), grant.scope, (row) => row.verifiedAt === grant.verifiedAt);
+          deleteMatching(prepared, grant.scope, (row) => recordVerifiedAt(row) === grant.verifiedAt);
           if (superseded) cursor.result.delete();
           else cursor.result.update({ ...grant, expired: true });
+        } else if (sameSignIn && tag !== grant.windowKey) {
+          // A prepared copy from a prior sign-in cannot reopen. Saved handovers
+          // remain in their own store for authenticated recovery.
+          deleteMatching(prepared, grant.scope, (row) => isDirect(row.sample_id));
         }
         cursor.result.continue();
       };
@@ -177,7 +276,7 @@ window.vrPreparedWork = function (database) {
         advance(clock);
         clocks.put(clock);
         if (clock.expired) {
-          deleteMatching(tx.objectStore("prepared"), scope, (row) => row.verifiedAt === verifiedAt);
+          deleteMatching(tx.objectStore("prepared"), scope, (row) => recordVerifiedAt(row) === verifiedAt);
           deny(EXPIRED);
         } else {
           accept(clock);
@@ -186,10 +285,14 @@ window.vrPreparedWork = function (database) {
     };
   }
 
-  async function remember(record, server, until, marker) {
+  async function writePreparation(record, server, until, marker, { fromDialog, reservation, reserving } = {}) {
     const tag = await windowKey(marker);
     const label = labelWindow(tag, record.sample_id);
-    const eligible = () => matches(record.scope, record.verifiedAt) && window.vrFieldIdentity.sameSignIn(marker);
+    const direct = isDirect(record.sample_id);
+    // A portal dialog reads the same root sign-in marker but cannot read the /field/
+    // grant cookie. Its caller supplies scope and window from a fresh, scope-checked form.
+    const eligible = () => window.vrFieldIdentity.sameSignIn(marker) &&
+      (matches(record.scope, record.verifiedAt) || fromDialog && direct && !identity());
     return transaction((tx, done) => {
       const { scope, verifiedAt } = record;
       const revoked = tx.objectStore("revoked").get(scope);
@@ -200,29 +303,78 @@ window.vrPreparedWork = function (database) {
         previous.onsuccess = () => {
           if (!eligible() || !Number.isFinite(server) || !(server < until)) return;
           const store = tx.objectStore("prepared");
-          const read = store.get([scope, record.submission_id, record.sample_id]);
-          read.onsuccess = () => {
-            if (!eligible()) return;
-            if (read.result?.windowKey === label && (+read.result.revision > +record.revision ||
-                read.result.revision === record.revision && read.result.loadedAt > record.loadedAt)) return;
-            const wall = Date.now();
-            const prior = previous.result;
-            if (prior && prior.windowKey !== tag) {
-              deleteMatching(store, scope, (row) => row.windowKey !== labelWindow(tag, row.sample_id));
-            }
-            if (prior?.windowKey === tag) {
-              server = Math.max(server, prior.server + Math.max(0, wall - prior.wall));
-            }
-            if (!(server < until)) return;
-            clocks.put({ scope, verifiedAt, until, server, wall, windowKey: tag });
-            store.put({ ...record, windowKey: label });
-            done(true);
-          };
+          const key = [scope, record.submission_id, record.sample_id];
+          function commit() {
+            const read = store.get(key);
+            read.onsuccess = () => {
+              if (!eligible()) return;
+              if (read.result?.windowKey === label && (+read.result.revision > +record.revision ||
+                  read.result.revision === record.revision && read.result.loadedAt > record.loadedAt)) return;
+              const wall = Date.now();
+              const prior = previous.result;
+              if (prior && prior.windowKey !== tag) {
+                deleteMatching(store, scope, (row) => row.windowKey !== labelWindow(tag, row.sample_id));
+              }
+              if (prior?.windowKey === tag) {
+                server = Math.max(server, prior.server + Math.max(0, wall - prior.wall));
+              }
+              if (!(server < until)) return;
+              clocks.put({ scope, verifiedAt, until, server, wall, windowKey: tag });
+              const saved = { ...record, windowKey: label };
+              if (direct) {
+                // Older draft retirement deletes all rows with its verifiedAt value.
+                saved.directVerifiedAt = verifiedAt;
+                delete saved.verifiedAt;
+                if (reservation) saved.preparationId = reservation;
+              }
+              store.put(saved);
+              done(true);
+            };
+          }
+          if (!direct || reserving) {
+            commit();
+          } else if (reservation) {
+            // A definitive refusal or a newer preparation may have superseded this response.
+            const pendingKey = directReservationKey(key, record.revision);
+            const pending = store.get(pendingKey);
+            pending.onsuccess = () => {
+              if (pending.result?.reservation !== reservation || pending.result.windowKey !== label ||
+                  recordVerifiedAt(pending.result) !== verifiedAt) return;
+              store.delete(pendingKey);
+              commit();
+            };
+          }
         };
       };
-    }).then((stored) => {
+    });
+  }
+
+  function remember(record, server, until, marker, { fromDialog, reservation } = {}) {
+    return writePreparation(record, server, until, marker, { fromDialog, reservation }).then((stored) => {
       if (stored) notify({ scope: record.scope });
       return stored;
+    });
+  }
+
+  async function reserveDirect(
+    { scope, verifiedAt, submission_id, sample_id, revision }, server, until, marker, { fromDialog } = {},
+  ) {
+    const reservation = crypto.randomUUID();
+    const key = directReservationKey([scope, submission_id, sample_id], revision);
+    // Without label fields this reservation stays out of the list, including in older tabs.
+    if (await writePreparation({
+      scope, verifiedAt, submission_id, sample_id: key[2], revision, reservation,
+    }, server, until, marker, { fromDialog, reserving: true })) return reservation;
+  }
+
+  function cancelDirect(key, revision, reservation) {
+    return transaction((tx) => {
+      const store = tx.objectStore("prepared");
+      const pendingKey = directReservationKey(key, revision);
+      const pending = store.get(pendingKey);
+      pending.onsuccess = () => {
+        if (pending.result?.reservation === reservation) store.delete(pendingKey);
+      };
     });
   }
 
@@ -237,7 +389,7 @@ window.vrPreparedWork = function (database) {
         const record = request.result;
         if (!matches(scope, verifiedAt)) {
           deny(UNVERIFIED);
-        } else if (record?.windowKey !== labelWindow(tag, entryKey[2]) || record.verifiedAt !== verifiedAt) {
+        } else if (record?.windowKey !== labelWindow(tag, entryKey[2]) || recordVerifiedAt(record) !== verifiedAt) {
           deny(STALE, clock);
         } else {
           accept(record, clock);
@@ -248,7 +400,9 @@ window.vrPreparedWork = function (database) {
 
   function guardDraft(tx, form, entryKey, accept, deny) {
     getRecord(tx, form.scope, form.verifiedAt, form.windowKey, entryKey, (record) => {
-      if (record.revision === form.revision && (entryKey[2] !== DISPATCH || record.loadedAt === form.loadedAt) &&
+      const sampleId = entryKey[2];
+      if (record.revision === form.revision && (!isHandover(sampleId) || record.loadedAt === form.loadedAt) &&
+          (!isDirect(sampleId) || record.preparationId === form.preparationId) &&
           window.vrFieldIdentity.sameSignIn(form.loginMarker)) accept();
       else deny();
     }, deny);
@@ -273,13 +427,13 @@ window.vrPreparedWork = function (database) {
     }
   }
 
-  function readLabels(tx, scope, tag, includeDispatches, done) {
+  function readLabels(tx, scope, tag, includeHandovers, done) {
     // Return only identifiers and labels to the list. Load form markup on opening or bottle lookup.
     const rows = [];
     const drafts = tx.objectStoreNames.contains("drafts") ? tx.objectStore("drafts") : null;
     const index = tx.objectStore("prepared").index("labels");
-    // Both label keys begin with this exact fixed-length sign-in fingerprint.
-    const lastTag = includeDispatches ? labelWindow(tag, DISPATCH) : tag;
+    // Only the launch list includes handovers. Online collection checks read draft plans.
+    const lastTag = includeHandovers ? labelWindow(tag, DIRECT_PREFIX) : tag;
     const request = index.openKeyCursor(IDBKeyRange.bound([scope, tag], [scope, lastTag + "\0"], false, true));
     request.onsuccess = () => {
       const cursor = request.result;
@@ -290,7 +444,7 @@ window.vrPreparedWork = function (database) {
           submission_id: key[1], sample_id: key[2], expected_revision, delivery_id,
         } };
         rows.push(row);
-        if (drafts && key[2] !== "" && key[2] !== DISPATCH) {
+        if (drafts && key[2] !== "" && !isHandover(key[2])) {
           // A saved observation follows the sample across plan revisions, just as on the form.
           // Return only the delivery status to the list, without the saved observations.
           const saved = drafts.get(key);
@@ -348,6 +502,8 @@ window.vrPreparedWork = function (database) {
     const shipmentList = shipments.querySelector("ul");
     const dispatches = root.querySelector("[data-field-offline-dispatches]");
     const dispatchList = dispatches.querySelector("ul");
+    const directHandovers = root.querySelector("[data-field-offline-direct-handovers]");
+    const directList = directHandovers.querySelector("ul");
     const body = root.querySelector("[data-field-offline-form]");
     const status = root.querySelector("[data-field-offline-status]");
     const back = root.querySelector("[data-field-offline-back]");
@@ -381,10 +537,11 @@ window.vrPreparedWork = function (database) {
     }
 
     function clearLists() {
-      list.hidden = shipments.hidden = dispatches.hidden = true;
+      list.hidden = shipments.hidden = dispatches.hidden = directHandovers.hidden = true;
       list.replaceChildren();
       shipmentList.replaceChildren();
       dispatchList.replaceChildren();
+      directList.replaceChildren();
     }
 
     function clear() {
@@ -403,7 +560,7 @@ window.vrPreparedWork = function (database) {
     function connectivity() {
       if (active && !active.retained) {
         online.hidden = !navigator.onLine;
-        if (active.declaration || active.dispatch) {
+        if (active.declaration || active.handover) {
           status.textContent = active.label;
           return;
         }
@@ -420,6 +577,7 @@ window.vrPreparedWork = function (database) {
     }
 
     function refuse(message, canRetain) {
+      const restoreFocus = body.contains(document.activeElement);
       if (dirty && active && canRetain && body.querySelector("form")) {
         if (!active.retained) {
           body.replaceChildren(preserve(body.querySelector("form")));
@@ -431,9 +589,13 @@ window.vrPreparedWork = function (database) {
         online.hidden = true;
       } else {
         clear();
-        if ([STALE, SHIPMENT_STALE, DISPATCH_STALE].includes(message)) back.hidden = false;
+        if ([STALE, SHIPMENT_STALE, DISPATCH_STALE, DIRECT_STALE].includes(message)) back.hidden = false;
       }
       status.textContent = message;
+      if (restoreFocus) {
+        status.tabIndex = -1;
+        status.focus();
+      }
     }
 
     async function refresh() {
@@ -451,8 +613,9 @@ window.vrPreparedWork = function (database) {
         let message = expired ? EXPIRED : result.error || UNVERIFIED;
         if (message === STALE && entryKey?.[2] === "") message = SHIPMENT_STALE;
         if (message === STALE && entryKey?.[2] === DISPATCH) message = DISPATCH_STALE;
+        if (message === STALE && isDirect(entryKey?.[2])) message = DIRECT_STALE;
         const same = active && matches(active.key[0], active.verifiedAt);
-        const retainStale = active?.ownedChange && (message === STALE || message === DISPATCH_STALE);
+        const retainStale = active?.ownedChange && [STALE, DISPATCH_STALE, DIRECT_STALE].includes(message);
         refuse(message, expired || same && (message === EXPIRED || retainStale));
         return;
       }
@@ -462,8 +625,9 @@ window.vrPreparedWork = function (database) {
       entryKey ||= result.key;
       if (entryKey) {
         const record = result.record;
-        if (active?.dispatch && active.loadedAt !== record.loadedAt) {
-          refuse(DISPATCH_STALE, true);
+        if (active?.handover && (active.loadedAt !== record.loadedAt || active.revision !== record.revision ||
+            active.preparationId !== record.preparationId)) {
+          refuse(active.handover === DISPATCH ? DISPATCH_STALE : DIRECT_STALE, true);
           return;
         }
         if (active && active.revision !== record.revision) {
@@ -477,6 +641,7 @@ window.vrPreparedWork = function (database) {
           const collection = template.content.querySelector("[data-field-collection]");
           const declaration = entryKey[2] === "";
           const dispatch = entryKey[2] === DISPATCH;
+          const direct = isDirect(entryKey[2]);
           const handover = template.content.firstElementChild;
           let label = record.sample + " · " + record.shipment;
           if (declaration) {
@@ -487,24 +652,28 @@ window.vrPreparedWork = function (database) {
             }
             panel.open = true;
             label = record.shipment + " · Draft revision " + record.revision;
-          } else if (dispatch) {
-            if (template.content.childElementCount !== 1 || !handover?.matches("[data-field-handover][data-field-local-only]") ||
+          } else if (dispatch || direct) {
+            const selector = dispatch ? "[data-field-handover]" : "[data-field-direct-handover]";
+            if (template.content.childElementCount !== 1 || !handover?.matches(selector + "[data-field-local-only]") ||
                 handover.dataset.scope !== binding.scope || handover.dataset.submissionId !== entryKey[1] ||
-                handover.dataset.snapshotNumber !== record.revision || !Number.isFinite(record.loadedAt)) {
-              refuse(DISPATCH_STALE);
+                handover.dataset.snapshotNumber !== record.revision || !Number.isFinite(record.loadedAt) ||
+                direct && (!record.preparationId || DIRECT_PREFIX + handover.dataset.sampleId !== entryKey[2] ||
+                  handover.dataset.clientSampleId !== record.sample || handover.dataset.shipmentNumber !== record.shipment)) {
+              refuse(dispatch ? DISPATCH_STALE : DIRECT_STALE);
               return;
             }
             Object.assign(handover.dataset, {
               verifiedAt: binding.verifiedAt, offlineUntil: result.clock.until, serverNow: result.clock.server,
               windowKey: result.clock.windowKey, loadedAt: record.loadedAt,
-              dispatchUrl: record.url,
             });
+            handover.dataset[dispatch ? "dispatchUrl" : "handoverUrl"] = record.url;
+            if (direct) handover.dataset.preparationId = record.preparationId;
             const coc = handover.dataset.cocReference;
-            label = `${record.shipment}${coc ? " · COC " + coc : ""} · Accepted version ${record.revision}. ` +
+            label = `${direct ? label : record.shipment}${coc ? " · COC " + coc : ""} · Accepted version ${record.revision}. ` +
               `Bottles available as of ${new Date(record.loadedAt).toLocaleString()}.`;
             const heading = document.createElement("h2");
             heading.className = "h5";
-            heading.textContent = "Record carrier dispatch";
+            heading.textContent = dispatch ? "Record carrier dispatch" : "Hand over to laboratory";
             template.content.prepend(heading);
           } else if (collection) {
             collection.dataset.serverNow = String(result.clock.server);
@@ -518,16 +687,18 @@ window.vrPreparedWork = function (database) {
           back.hidden = false;
           back.textContent = collection ? "Back to prepared samples" : "Back to prepared work";
           if (dispatch) online.textContent = "Review current dispatch online";
+          else if (direct) online.textContent = "Review current handover online";
           else online.textContent = declaration ? "Review current shipment online" : "Review current collection online";
           online.href = record.url;
           active = {
-            key: entryKey, revision: record.revision, declaration, dispatch, label, loadedAt: record.loadedAt,
+            key: entryKey, revision: record.revision, declaration, handover: isHandover(entryKey[2]) ? entryKey[2] : null,
+            label, loadedAt: record.loadedAt, preparationId: record.preparationId,
             matchedBottle: Boolean(result.key),
             verifiedAt: binding.verifiedAt, loginMarker: binding.loginMarker,
             server: result.clock.server, until: result.clock.until, mono: performance.now(), wall: Date.now(),
           };
           dirty = false;
-          if (dispatch) {
+          if (active.handover) {
             initForm(handover);
           } else if (collection) {
             initForm(collection, { ...collection.dataset, windowKey: record.windowKey, loginMarker: binding.loginMarker });
@@ -544,6 +715,7 @@ window.vrPreparedWork = function (database) {
         for (const row of result.rows) {
           const declaration = row.key[2] === "";
           const dispatch = row.key[2] === DISPATCH;
+          const direct = isDirect(row.key[2]);
           let target = list;
           let label = row.sample + " · " + row.shipment;
           let itemType = "fieldOfflineSample";
@@ -555,11 +727,15 @@ window.vrPreparedWork = function (database) {
             target = dispatchList;
             label = `Open ${row.shipment} · `;
             itemType = "fieldOfflineDispatch";
+          } else if (direct) {
+            target = directList;
+            label = `Open ${label} · `;
+            itemType = "fieldOfflineDirect";
           }
           const item = document.createElement("li");
           item.className = "list-group-item";
           const button = window.vrUi.button(label, "quiet");
-          if (dispatch) {
+          if (dispatch || direct) {
             button.classList.add("d-inline-block");
             const version = document.createElement("span");
             version.className = "text-nowrap";
@@ -583,12 +759,14 @@ window.vrPreparedWork = function (database) {
         }
         shipments.hidden = !shipmentList.childElementCount;
         dispatches.hidden = !dispatchList.childElementCount;
+        directHandovers.hidden = !directList.childElementCount;
         list.hidden = !list.childElementCount;
         if (focusKey) focusItem(focusKey);
         showLookup(!list.hidden);
         const actions = [];
         if (!shipments.hidden) actions.push("Open a prepared shipment to review its declaration.");
         if (!dispatches.hidden) actions.push("Open a prepared dispatch to record a carrier handover on this device.");
+        if (!directHandovers.hidden) actions.push("Open a prepared direct handover to record it on this device.");
         if (!list.hidden) actions.push("Open a prepared sample to record a collection on this device.");
         let message = actions.join(" ") || EMPTY;
         if (!list.hidden && result.savedStatusUnavailable) message += " Saved collection status is unavailable.";
@@ -598,11 +776,13 @@ window.vrPreparedWork = function (database) {
     }
 
     function itemKey(node) {
-      return node?.dataset.fieldOfflineSample || node?.dataset.fieldOfflineShipment || node?.dataset.fieldOfflineDispatch;
+      return node?.dataset.fieldOfflineSample || node?.dataset.fieldOfflineShipment || node?.dataset.fieldOfflineDispatch ||
+        node?.dataset.fieldOfflineDirect;
     }
 
     function focusItem(key) {
-      Array.from(root.querySelectorAll("[data-field-offline-sample], [data-field-offline-shipment], [data-field-offline-dispatch]"))
+      Array.from(root.querySelectorAll(
+        "[data-field-offline-sample], [data-field-offline-shipment], [data-field-offline-dispatch], [data-field-offline-direct]"))
         .find((node) => itemKey(node) === key)?.focus({ preventScroll: true });
     }
 
@@ -655,7 +835,7 @@ window.vrPreparedWork = function (database) {
     online.addEventListener("auxclick", reviewOnline);
 
     back.addEventListener("click", () => {
-      const question = active?.dispatch ? "Leave this handover and discard unsaved changes?" :
+      const question = active?.handover ? "Leave this handover and discard unsaved changes?" :
         "Leave this collection and discard unsaved changes?";
       if (dirty && !window.confirm(question)) return;
       const key = active?.key.join("/");
@@ -696,7 +876,8 @@ window.vrPreparedWork = function (database) {
       if (change?.scope !== (active?.key[0] || identity()?.scope)) return;
       if (!active && change.state === "registration-revoked") clear();
       if (active && change.verifiedAt === active.verifiedAt &&
-          change.submissionId === active.key[1] && (change.sampleId === undefined || change.sampleId === active.key[2]) &&
+          change.submissionId === active.key[1] &&
+          (change.sampleId === active.key[2] || change.sampleId === undefined && !active.handover) &&
           (!change.revision || +active.revision <= +change.revision)) {
         if (typeof change.owned === "boolean") active.ownedChange = change.owned;
       }
@@ -711,7 +892,8 @@ window.vrPreparedWork = function (database) {
     refresh();
   }
 
-  return { remember, forget, prune, notify, guardDraft, canUse, shell, canQueue, signInKey: windowKey,
+  return { remember, forget, reserveDirect, cancelDirect, checkDirect, forgetDirect, retireDirect,
+    retireRecordedDirect, prune, notify, guardDraft, canUse, shell, canQueue, signInKey: windowKey,
     async entries(binding) { return (await read(binding)).rows?.map((row) => row.entry) || []; },
   };
 };
