@@ -1075,6 +1075,230 @@ acceptance, a use check that records its evidence, and impact assessments after 
   the equipment returns to service. TNI 2016 EL-V1M2 5.5.5, 5.5.7 and 5.5.8 (clause numbers only,
   via the NY ELAP checklist) are the basis. PIN signatures are not adopted.
 
+## Next: role dashboards
+
+Added 2026-12-09 at the owner's request: a dashboard for each role, built from records the
+product already keeps. The [roadmap](../website/about/roadmap/index.html#role-dashboards) lists
+the eight increments in order. This section holds the rules and the definition of every figure.
+
+What exists today: `/` (`core.views.dashboard`) shows staff one page of work queues, grouped as
+lines by laboratory area, for the union of the account's effective roles, followed by the ten
+newest received samples. An `admin` therefore sees every queue. Each queue's count is the count
+of the list it links to, and `tests/test_dashboard.py` checks that and bounds the page at 70
+queries. The approver group sees draft reports and issued reports with changed results but no
+list of reports ready to release. `laboratory:overview` (Lab overview) counts expiring lots,
+equipment due, open nonconformances and training. The client portal home
+(`reporting.portal_views.home`) shows the latest five reports, samples by status and held or
+rejected samples. Registered field samplers start from Field work.
+
+### Rules for every dashboard
+
+- **One page per role.** Roles are the groups in `accounts.roles.ROLES`; release authority is the
+  `authorize_release` permission. Pages: Bench (`analyst`), Receipt (`custodian`), Review
+  (`reviewer`), Release (any account that can authorize release), Clients and projects
+  (`project_manager`), Laboratory (`admin`), with Laboratory performance as a report page beside
+  Laboratory. Client users have the portal home. A person with several roles sees links to each
+  of their pages at the top of `/`; each page has its own URL, and the last page chosen is kept
+  as a server-side preference for the account (`core.preferences`). Without a preference, the
+  first page in the order above that the account holds opens. Admin's implied operational roles
+  give it every page, but Laboratory opens first.
+- **Order on the page.** Work first (queues the role acts on), then risk (what is about to go
+  wrong), then performance, which only Clients and projects and Laboratory performance have.
+  At most seven items per page; a line of related queues counts as one item. Announcements stay
+  above the queues as today. "Recently received" moves to Receipt only.
+- **A queue is a link to a list.** Every figure opens an existing list with the filter that
+  produces it, and the list's count equals the figure at the moment of reading. Where a list
+  lacks the filter, the increment adds it to that list (and to its page help) rather than
+  building a second list. The dashboard never shows rows the list cannot show. A list of "the
+  five nearest" shows the first five rows of the linked list in its linked order.
+- **Counts, overdue parts and oldest.** A queue shows its count, the part that is overdue or due
+  today where the work has a due time, and the age of its oldest item. "Due today" means a
+  delivery target (`Order.due_at`) before the end of the current day in the laboratory time zone
+  (`TIME_ZONE`); "overdue" means a target already passed. Holding-time warnings use each rule's
+  own warning window, which the laboratory sets; the product adds no default.
+- **Authorization.** A figure counts only records the person may open, through the same
+  server-side scope as the linked list. Staff pages are refused to client users, and portal
+  figures count only the signed-in client's records. Dashboards show sample, order, batch and
+  report identifiers, never personal data beyond the staff names the linked lists already show.
+  No figure ranks or compares individual staff. Figures count samples, tests, batches, orders and
+  reports, never people, so a small count identifies no one; the portal shows a client only its own
+  records.
+- **Stored facts.** Figures come from stored timestamps and recorded events: receipt time,
+  delivery targets and their audited reschedules (`order.rescheduled`), result revision
+  submission and review times, holding status stored on each result revision when it was
+  entered, QC corrective actions, report version release times and the `sample.received` audit
+  event. A figure never infers history from a record's current state when the event exists.
+- **States.** A queue with nothing waiting shows a muted 0 and the page says "Nothing is waiting
+  for you right now" when every queue is empty, as today. A section the account may not open is
+  absent. A figure whose inputs the laboratory has not configured says so in words (for example
+  "No holding-time rules apply to these tests", "12 orders have no delivery target") rather than
+  showing 0. If one section's query fails, that section shows that it could not be calculated and
+  the rest of the page still renders. Every page shows the time its figures were calculated.
+- **Presentation.** Queues use the existing line diagram (`docs/ui-standards.md`): label as the
+  link, status pill with words, count, oldest item. Lists of five are tables. Performance figures
+  are a table with the current period, the previous period and the change, each with its
+  numerator and denominator; a trend is a Chart.js line with the same table as its text
+  alternative. Status never by colour alone; both themes, phone and desktop, keyboard.
+- **Cost.** Work and risk figures are calculated on request, one aggregate query per queue where
+  possible. Each role page has a query-count test with a stated bound (at most 30 queries for a
+  role page, 40 for Laboratory performance) on the seeded demonstration data. Nothing is stored
+  or cached between requests in these increments.
+- **Page help and demonstration.** Each page gets help under `docs/pages/` that defines every
+  figure in the words below. `seed_demo --full` leaves at least one item in every queue and enough
+  history for each performance figure to show a current and a previous period.
+- **Done means.** On the public demonstration, each demo account (`demo_analyst`,
+  `demo_custodian`, `demo_reviewer`, `demo_approver`, `demo_project_manager`, `demo_client`, and
+  `demo_admin` for Laboratory and Laboratory performance) lands on its page; every section shows
+  at least one item; following any figure opens a list with the same count; the page help
+  defines each figure; and the page reads correctly in both themes and at phone width. Tests
+  cover role scoping, count-equals-list for every figure, client isolation on the portal, the
+  per-section error state and the query bound.
+- **Leaves out, for every dashboard.** A dashboard builder, per-person arrangement of tiles,
+  real-time push, export to business-intelligence tools, comparison between laboratories,
+  forecasts, targets the product sets and email digests.
+
+### Bench (`analyst`)
+
+Decisions: what to pick up next, what will miss its holding time, what came back for correction.
+Shared queues: every analyst sees the same work, as the worklist does today.
+
+| Figure | Definition | Opens |
+| --- | --- | --- |
+| Tests not yet in a batch | Requested tests whose result is awaiting entry and in no batch, excluding rejected samples. Overdue and due-today parts by the order's delivery target; oldest by sample receipt | Worklist, `status=not_batched` (add a `deadline` filter with the delivery schedule's values) |
+| In a batch, awaiting entry | Result awaiting entry and assigned to a batch | Worklist, `status=awaiting` |
+| Entered, not submitted | Current revision entered and not submitted | Worklist, `status=draft` |
+| Returned for correction | As built: current revision returned, oldest return first | Worklist, `status=returned` |
+| Holding time at risk or expired | As built, plus the five tests with the nearest holding deadline (lab ID, method, analyte, matrix, time left or time past) and the expired part | Worklist, `holding=at_risk`, sorted by holding deadline |
+| Open batches with a QC failure awaiting a disposition | Open analytical or preparation batches with a current QC measurement that evaluates as failing against the configured limits and no corrective action recorded for that target. Oldest by batch creation | Batch list (add the filter) |
+| Equipment and materials | As built: equipment calibration or maintenance overdue; lots expired and still on hand | Equipment list `due=overdue`; lot list `state=expired` |
+
+This increment also builds the frame used by the other pages: page selection and preference,
+the shared queue and section declaration, the count-equals-list test for every figure, the
+freshness time, the per-section error state and the query-count test. The queues "Nonconformances
+assigned to me" and "My training records expired or expiring within 30 days" stay on every staff
+page as a short "Assigned to you" line.
+
+### Receipt (`custodian`)
+
+Decisions: what arrives today and what to receive first, which samples need a disposition, which
+short holding times have started.
+
+| Figure | Definition | Opens |
+| --- | --- | --- |
+| Client submissions to accept | As built; oldest by submission time | Submissions, `status=submitted` |
+| Expected shipments | Accepted submissions with planned samples not yet received and an expected arrival today or earlier; late part when the expected arrival is before today; oldest by expected arrival | Submissions (add the filter) |
+| Samples on hold at receipt | As built; oldest by receipt time | Samples, `disposition=hold` |
+| Holding time at risk or expired, not yet in a batch | The Bench figure limited to tests not in a batch, with the five nearest | Worklist, `status=not_batched&holding=at_risk` |
+| Retention elapsed, awaiting disposal | Stored samples whose retention date has passed and that have no disposal hold | Sample storage, `state=elapsed` |
+| Recently received | As built: the ten newest received samples | Samples |
+
+### Review (`reviewer`)
+
+Decisions: which batch to review next, what is blocked by QC or holding time, which results are
+due to the client soon.
+
+| Figure | Definition | Opens |
+| --- | --- | --- |
+| Batches awaiting technical review | As built, including the note for batches holding only the reviewer's own results; oldest by submission; part held by QC or holding time | Review list; held part with `state=held` |
+| External source results awaiting review | As built, excluding the reviewer's own entries | Subcontracts, `state=unreviewed` |
+| QC failures awaiting a disposition | The Bench figure: reviewers also record dispositions, including for preparation QC | Batch list (same filter) |
+| MDL calculations awaiting review | Latest calculation recorded and not reviewed | MDL studies, `state=pending_review` |
+| Awaiting review and due today or overdue | Submitted result revisions whose order is overdue or due today | Review list (add a `deadline` filter) |
+| MDL studies past 13 months | Latest calculation older than 13 months (40 CFR 136 Appendix B, as already cited) | MDL studies, `due=overdue` |
+| Laboratory records | Equipment calibration or maintenance overdue, and a link to Lab overview for lots, nonconformances and training | Equipment list `due=overdue`; Lab overview |
+
+When equipment checks step 3 (independent acceptance) is built, add "Calibrations awaiting
+acceptance": passing calibrations not yet accepted, excluding those the reviewer recorded.
+
+### Release (release authority)
+
+Decisions: which report to release next, which issued report needs an amendment, what is due
+to a client today.
+
+| Figure | Definition | Opens |
+| --- | --- | --- |
+| Draft reports ready to release | Draft reports never issued whose tests are all approved or accepted from an external source. Overdue and due-today parts by the earliest delivery target among the report's orders; a note counts those for clients with an account-hold notice | Reports (add `attention=ready`) |
+| Issued reports with changed results | As built | Reports, `attention=changed` |
+| Draft reports with unapproved tests | As built | Reports, `attention=unapproved` |
+| Approved, awaiting a report | Requested tests approved and not in any issued report version; overdue and due-today parts; oldest by approval | Delivery schedule, `stage=approved` |
+
+### Clients and projects (`project_manager`)
+
+Decisions: which client deliveries are late or at risk, what commercial paperwork waits, which
+clients need a call. The page opens scoped to "My projects" (`Project.project_manager` is the
+signed-in person) when they manage any project, and offers "All projects". The scope is a list
+filter too: the increment adds a project-manager filter to the delivery schedule, reports,
+quotes, submissions and orders where they lack one.
+
+| Figure | Definition | Opens |
+| --- | --- | --- |
+| Client submissions to accept | As on Receipt, in scope | Submissions |
+| Draft quotes | As built, in scope | Quotes, `status=draft` |
+| Reports to finish | Draft reports, and issued reports with changed results, in scope | Reports, `status=draft`; `attention=changed` |
+| Reported orders without an invoice | Orders, not cancelled, whose requested tests on non-rejected samples are all in an issued report version and that have no invoice draft other than a cancelled one | Orders (add the filter) |
+| Work due | Requested tests not yet reported on non-rejected samples, overdue, due today and due within seven days, plus the five orders closest to or furthest past their target (chain of custody, client, target, tests outstanding) | Delivery schedule, `deadline=overdue`, `today`, `week` |
+| No delivery target | Orders in scope with received samples and no delivery target; they cannot be counted as on time | Delivery schedule, `deadline=unscheduled` |
+| On-time delivery | The Laboratory performance figure for the scope, last 30 days against the 30 days before | Laboratory performance, with the scope applied |
+
+### Client portal home (client users)
+
+Decisions: what the laboratory needs from the client, when results will arrive, what is new.
+
+| Figure | Definition | Opens |
+| --- | --- | --- |
+| Submissions returned for changes | The client's submissions with status returned | Portal submissions, `status=returned` |
+| Draft submissions | Not yet sent; oldest by creation | Portal submissions, `status=draft` |
+| Samples on hold or rejected | As built, as counts with the five newest | Portal samples, `status=on_hold`; `status=rejected` |
+| Work in progress by delivery date | The client's orders with received samples not yet fully reported: count, the part past its delivery target, and the five nearest targets (chain of custody, project, samples, target) | Portal samples (add a chain-of-custody filter) |
+| Latest reports | As built; amended versions marked | Portal reports |
+| Amended in the last 30 days | Reports whose newest version is an amendment released in the last 30 days | Portal reports (add the filter) |
+
+The portal shows a delivery target only as the date agreed with the laboratory, never a promise
+computed by the product. Leaves out results above a limit: the location comparison takes a limit
+for each request and stores none, so a home figure would need stored client limits first.
+
+### Laboratory (`admin`)
+
+Decisions: where work is piling up, what will miss its delivery target or holding time, which
+quality records are falling behind.
+
+| Figure | Definition | Opens |
+| --- | --- | --- |
+| Work in house by stage | A table with one row per delivery-schedule stage (not batched, awaiting entry, entered, returned, awaiting review, approved awaiting report, and the external stages): tests, overdue part, oldest by receipt | Delivery schedule, `stage=<stage>` |
+| Tests overdue or due today | Not reported, non-rejected | Delivery schedule, `deadline=overdue`; `today` |
+| Holding time at risk or expired | The Bench figure | Worklist, `holding=at_risk` |
+| Samples on hold at receipt | As on Receipt | Samples, `disposition=hold` |
+| Quality records | Nonconformances overdue; equipment overdue; MDL studies past 13 months; staff training expired or expiring within 30 days | NC list `overdue=yes`; equipment `due=overdue`; MDL `due=overdue`; training `state=attention` |
+| Laboratory certificates | Certificates in the laboratory profile expired or ending within 60 days; new reports leave such a certificate off | Laboratory profile |
+| Performance | A link to Laboratory performance with last month's on-time delivery | Laboratory performance |
+
+### Laboratory performance (`admin`)
+
+A report page, not a queue page. It answers how the laboratory is doing for a management review
+or a monthly meeting. Period: a calendar month in the laboratory time zone, last complete month
+by default, compared with the month before, with a twelve-month trend table and line. Calendar
+time throughout: a working calendar is part of the Later management view. Every figure shows
+its numerator and denominator and opens the records behind the numerator.
+
+| Figure | Definition |
+| --- | --- |
+| On-time delivery | Of the orders delivered in the period that had a delivery target, the share delivered by it. A requested test is delivered when the first report version citing its result (or its accepted external result) is released. An order is delivered when every requested test on its non-rejected samples is delivered; its delivery time is the latest of those. The target is the one in effect at delivery, taken from the order's reschedule events; a change after delivery does not count. Excludes cancelled orders. Orders delivered without a target are shown as their own count. Split by standard and rush |
+| Turnaround | For the same orders, the median and the 90th percentile of the time from the first sample receipt on the order to delivery, in days to one decimal |
+| Holding-time exceedances | Of the results first approved in the period whose approved revision was evaluated against a holding rule, the share stored as exceeded; by method. Results with no rule or not evaluable are shown as their own count |
+| Batches needing reanalysis or rejected data | Of the analytical batches closed in the period, the share with at least one QC corrective action whose latest disposition is reanalysis required or reject affected data; by method |
+| Results returned in review | Of the result revisions reviewed in the period (approved or returned), the share returned; by method |
+| Receipt exceptions | Of the samples received in the period, the share whose disposition at receipt (from the `sample.received` audit event) was hold, qualify or reject, or that had a discrepancy recorded at receipt; split by disposition |
+| Report amendments | Of the report versions released in the period, the share that amend an earlier version, with the five latest amendment reasons |
+
+Basis: management review inputs include the outcome of QC and proficiency testing, corrective
+actions, complaints, client feedback and changes in the volume and type of work (TNI 2016
+EL-V1M2 4.15.1, clause numbers via the NY ELAP checklist; ISO/IEC 17025:2017 8.9.2), and QC data
+are recorded so that trends can be seen (TNI 2016 EL-V1M2 5.9.1; ISO/IEC 17025:2017 7.7.1).
+Sample acceptance covers adherence to holding times (EL-V1M2 5.8.6). These say what a
+laboratory reviews; the definitions above and the choice of figures are the project's own, and
+no figure states that the laboratory meets a requirement. Proficiency-testing figures wait for
+proficiency-testing records (Later, quality system records).
+
 ## Quality bar for implementers
 
 The project wants clean, reusable code, standard libraries and components, a professional interface, and no overengineering. For this domain that means:
@@ -1106,6 +1330,7 @@ The project wants clean, reusable code, standard libraries and components, a pro
 | 8 | Field chain of custody: installable web app served by this application; offline period 7 days; staff field samplers and client users; clock offset limit 5 minutes; drawn signature only for a person without an account; field readings never reported as results | Working default, owner to confirm | Sets who carries laboratory data offline and for how long, and what a custody signature means |
 | 9 | Lab Ops link: clients matched by account code; client samplers may match a pickup from the field app; Environmental LIMS only reads Lab Ops tickets and writes links; Lab Ops address and token are deployment settings | Working default; the API is Lab Ops' to define | Opening pickups from the field app would need Lab Ops to accept new pickups through its API |
 | 10 | Equipment checks: port the QM LIMS design into the existing tables rather than share a package or read over an API; earlier calibrations count as accepted; use checks off until turned on; a calibration without a due date passes the use check | Working default; shared package stays open | A shared package later would relabel apps and add migrations in both products |
+| 11 | Role dashboards: one page per role; the last page chosen opens next, otherwise the first held in the order Bench, Receipt, Review, Release, Clients and projects, Laboratory, with Laboratory first for `admin`; project managers start on their own projects; Laboratory performance for `admin` only, by calendar month in calendar time; certificates flagged 60 days ahead; no stored figures | Working default, owner to confirm | Whether a reviewer or another role also reads Laboratory performance is laboratory policy; a working calendar changes turnaround (Later, management view) |
 
 ## Evidence and limits
 
@@ -1144,6 +1369,7 @@ BOD arithmetic and seed-correction meaning were researched on 2026-11-15 from Wa
 | NELAP and TNI recognition | [TNI 2023 status report](https://nelac-institute.org/docs/comm/advocacy/Correspondence/State%20of%20National%20Accreditation%20%282023%29.pdf) |
 | Chain of custody and receipt | [CLP Sampler's Guide 2020](https://www.epa.gov/sites/default/files/2021-03/documents/samplers_guide_clp_guidance_for_field_samplers_november_2020.pdf), [Region 4 sample management](https://www.epa.gov/sites/default/files/2015-06/documents/Sample-and-Evidence-Management.pdf), [MARLAP ch. 11](https://www.epa.gov/sites/default/files/2015-05/documents/402-b-04-001b-11-final.pdf) |
 | Field custody records, receipt checks and signatures (read 2026-12-01; program guidance, scope noted per source) | [SW-846 Chapter Nine (waste sampling), Rev. 0, 1986, 9.2.2.7](https://www.epa.gov/sites/default/files/2015-10/documents/chap9_0.pdf), [EPA 815-R-05-004 (drinking water certification manual, 2005), Ch. IV 6.2–6.6 and Appendix A](https://nepis.epa.gov/Exe/ZyPDF.cgi?Dockey=30006MXP.txt), [EPA Region 4 field procedure FSBPROC-005-R6 (2024), 2.5.1](https://www.epa.gov/sites/default/files/2015-06/documents/Sample-and-Evidence-Management.pdf), [40 CFR Part 3 (CROMERR), 3.1 and 3.3](https://www.ecfr.gov/current/title-40/part-3), [EPA Latitude/Longitude Data Standard, 2006](https://www.epa.gov/sites/default/files/2015-06/documents/latlongstandard-v2a_10022014.pdf), TNI 2016 EL-V1M2 5.5 and 5.8 clause numbers via the [NY ELAP checklist, 2023-11-22](https://www.wadsworth.org/sites/default/files/WebDoc/NYSELAP_QSChecklist_Final_11222023.pdf) (standard text not read) |
+| Role dashboard indicators: management review inputs, monitoring the validity of results, sample acceptance (read 2026-12-09; clause numbers and topics only, standard text not read) | TNI 2016 EL-V1M2 4.15.1, 5.8.6 and 5.9.1 via the [NY ELAP quality systems checklist, 2023-11-22](https://www.wadsworth.org/sites/default/files/WebDoc/NYSELAP_QSChecklist_Final_11222023.pdf), [ISO/IEC 17025:2017](https://www.iso.org/standard/66912.html) 7.7.1 and 8.9.2 |
 | App store licence terms | [FSF, More about the App Store GPL enforcement, 2010](https://www.fsf.org/blogs/licensing/more-about-the-app-store-gpl-enforcement) |
 | Laboratory identity and certificate numbers on reports | [NY ELAP quality systems checklist, 2023-11-22](https://www.wadsworth.org/sites/default/files/WebDoc/NYSELAP_QSChecklist_Final_11222023.pdf), [NY ELAP Certification Manual Item 132, 2024-02-12](https://www.wadsworth.org/sites/default/files/2024-02/Item_132-07.pdf), [TCEQ laboratory accreditation, modified 2026-09-18](https://www.tceq.texas.gov/agency/qa/env_lab_accreditation.html), [25 Pa. Code 252.705](https://www.pacodeandbulletin.gov/Display/pacode?file=/secure/pacode/data/025/chapter252/s252.705.html) |
 | EDD formats | [EarthSoft EQuIS lab guide, Oct 2024](https://earthsoft.com/wp-content/uploads/2024/10/EQuIS-EDD-Quick-Reference-Guide-for-Laboratories-2024.pdf), [NYSDEC EDD v5, May 2024](https://dec.ny.gov/sites/default/files/2024-05/eddmanualnewv2024.pdf), [EPA SEDD](https://www.epa.gov/clp/staged-electronic-data-deliverable-sedd), [CA GeoTracker EDF 1.2i](https://geotracker.waterboards.ca.gov/regulators/library/5878544449/LAB_EDF_FormatSpecs_rev11_2023-08-11.pdf), [EPA WQX](https://www.epa.gov/waterdata/water-quality-data-upload-wqx) |
