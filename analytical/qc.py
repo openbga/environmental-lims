@@ -268,6 +268,12 @@ def _digest(value):
     return hashlib.sha256(text.encode()).hexdigest()[:10]
 
 
+def measurement_issue_key(measurement, evaluation):
+    """The key a disposition of this measurement's failure is recorded under: the measurement and
+    the exact evaluation (values and limits), so a changed limit needs a new disposition."""
+    return f"m:{measurement.pk}:{_digest(evaluation.as_json())}"
+
+
 @dataclass(frozen=True)
 class QCIssue:
     """One QC finding. `key` identifies the finding *and its evaluated context*: a disposition
@@ -476,7 +482,7 @@ class BatchQC:
                 continue
             ev = self.evaluation(m)
             if ev.status != PASS:
-                key = f"m:{m.pk}:{_digest(ev.as_json())}"
+                key = measurement_issue_key(m, ev)
                 issues.append(
                     self._issue(
                         key=key,

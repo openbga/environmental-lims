@@ -63,7 +63,7 @@
         },
         {
           "label": "Status",
-          "description": "Defaults to Not yet approved, excluding approved results. Choices also include Not in a batch, Sent to an external laboratory, In batch, awaiting entry, Entered, Awaiting review, Returned, Approved and All statuses. Active external dispatch takes precedence over internal status."
+          "description": "Defaults to Not yet approved, excluding approved results. Choices also include Not in a batch, Sent to an external laboratory, In batch, awaiting entry, Entered, Awaiting review, Returned, Approved and All statuses. Active external dispatch takes precedence over internal status. Not in a batch leaves out tests on rejected samples, which cannot be batched."
         },
         {
           "label": "Holding time",
@@ -71,7 +71,11 @@
         },
         {
           "label": "More filters",
-          "description": "Expand Matrix, Client, In batch, Received from and Received to."
+          "description": "Expand Delivery target, Matrix, Client, In batch, Received from and Received to."
+        },
+        {
+          "label": "Delivery target",
+          "description": "Reads the order’s delivery target like the delivery schedule does: Overdue (the target has passed), Due today (the target falls on today’s date in the laboratory time zone, including an earlier time today that has passed), Next seven days, or No delivery target. Tests whose order has no target match only No delivery target. It narrows whatever status is chosen; the dashboard opens it from its overdue, due today and no-target parts."
         },
         {
           "label": "Matrix",
@@ -209,6 +213,8 @@
     "analytical/tests/test_subcontract_routing.py",
     "analytical/tests/test_disposed_samples.py",
     "core/views.py",
-    "tests/test_dashboard.py"
+    "tests/test_dashboard.py",
+    "receipt/scheduling.py",
+    "core/dashboard_figures.py"
   ]
 }

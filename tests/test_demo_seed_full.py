@@ -206,3 +206,44 @@ def test_default_seed_stays_minimal(password):
     assert not Batch.objects.exists()
     assert not Report.objects.exists()
     assert not Quote.objects.exists()
+
+
+def test_the_demo_analysts_bench_has_work_in_the_holding_time_qc_and_delivery_queues(
+    password, client
+):
+    """The Bench figures that need attention are demonstrated, once, with no corrective actions."""
+    from analytical.models import QCMeasurement
+    from core import dashboards
+    from receipt.models import Order
+
+    call_command("seed_demo", full=True, verbosity=0)
+    bench_orders = Order.objects.filter(coc_reference__startswith="SYN-BENCH-").count()
+    assert bench_orders == 6
+    call_command("seed_demo", full=True, verbosity=0)  # idempotent: nothing more
+    assert Order.objects.filter(coc_reference__startswith="SYN-BENCH-").count() == bench_orders
+
+    analyst = User.objects.get(username="demo_analyst")
+    client.force_login(analyst)
+    response = client.get("/dashboard/bench/")
+    assert response.status_code == 200
+    assert [s["error"] for s in response.context["sections"]] == [""] * len(
+        response.context["sections"]
+    )
+    count = {figure["label"]: figure["count"] for figure in response.context["figures"]}
+    assert count["Holding time at risk or expired"] >= 3
+    assert count["Holding time at risk or expired: expired"] >= 1
+    holding = next(s for s in response.context["sections"] if s["key"] == "holding")
+    rows = holding["table"]["rows"]
+    assert 1 <= len(rows) <= 5 and {row["state"] for row in rows} == {"Expired", "At risk"}
+    assert count["Open analytical batches with a QC failure"] >= 1
+    assert count["Open preparation batches with a QC failure"] >= 1
+    assert count["Tests not yet in a batch: overdue"] >= 1
+    assert count["Tests not yet in a batch: due today"] >= 1
+    assert count["Tests not yet in a batch: with no delivery target"] >= 1
+    assert not QCCorrectiveAction.objects.exists()
+    assert QCMeasurement.objects.filter(qc_sample__batch__kind="preparation").exists()
+    # Every figure still opens a list with the same count.
+    for figure in response.context["figures"]:
+        listing = client.get(figure["url"])
+        assert listing.context["page_obj"].paginator.count == figure["count"], figure["label"]
+    assert dashboards.pages_for(dashboards.Context(analyst))[0].key == "bench"

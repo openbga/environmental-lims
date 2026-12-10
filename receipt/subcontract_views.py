@@ -29,6 +29,7 @@ from .subcontracts import (
     filter_subcontracts_by_state,
     review_blocker,
     review_external_result,
+    reviewable_by,
     subcontracts_with_decision,
 )
 
@@ -91,6 +92,8 @@ def subcontract_list(request):
                 | Q(requested_test__sample__order__project__client__name__icontains=query)
             )
         queryset = filter_subcontracts_by_state(queryset, form.cleaned_data["state"])
+        if form.cleaned_data["actionable"] == "you":
+            queryset = reviewable_by(queryset, request.user)
     else:
         queryset = queryset.none()
     chips = active_filters(request, form)
@@ -106,6 +109,7 @@ def subcontract_list(request):
                 form,
                 chips,
                 inline=("state",),
+                more=("actionable",),
                 placeholder="Lab ID, client, external laboratory or reference",
             ),
             "q": grid.query,

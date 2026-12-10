@@ -10,6 +10,14 @@ The same list is shown in the application under What's new.
 
 ### High impact
 
+- **Changed:** Open a dashboard page for each of your roles (2026-12-10, Dashboard)
+
+  The dashboard now has one page for each role you hold: Bench, Receipt, Review, Release, Clients and projects and Laboratory. Links at the top switch between your pages, the page you chose last opens next time, and each page shows when its figures were calculated. Administrators start on Laboratory. If one section cannot be counted, the rest of the page still shows. Recently received moved to Receipt, and the queues your role had before stay on its page.
+
+- **Added:** See your bench work, holding times and QC failures on the Bench page (2026-12-10, Dashboard)
+
+  Analysts get a Bench page with the tests not yet in a batch (with the part overdue, due today or without a delivery target), tests awaiting entry, results entered but not submitted and results returned for correction. It also shows the five nearest holding deadlines, open batches with a QC failure that has no disposition, and overdue equipment and expired lots. Every figure opens the list it counts.
+
 - **Added:** Confirm a sampler’s direct handover at laboratory intake (2026-12-09, Client submissions)
 
   A registered sampler delivering a sample in person can record its bottle codes, condition and seals on the accepted shipment. At receipt, the custodian can match those bottles to laboratory labels and confirm the handover under their own sign-in. The client and intake staff can see what each person observed.
@@ -79,6 +87,10 @@ The same list is shown in the application under What's new.
   > The PDF renders on request. Each sheet supports up to 1 MiB of frozen declaration data and 3,000 test and container entries combined. Shipment instructions and field notes share a limit of 64 KiB and 2,000 line breaks. A download that exceeds these limits or the 10 MiB PDF limit returns a message to arrange a paper copy with the laboratory.
 
 ### Medium impact
+
+- **Added:** Filter the worklist by delivery target, batches by QC failures and review lists by what you may review (2026-12-10, Worklist)
+
+  The worklist has a Delivery target filter (overdue, due today, next seven days, no delivery target), read the same way as on the delivery schedule. Batches & QC and Preparation have a QC filter for open or closed batches with a failing QC measurement that has no recorded disposition. Technical review has a Show filter for the batches you may review, and Subcontracted tests an Review filter for the source results awaiting your review. The worklist's Not in a batch view now leaves out tests on rejected samples.
 
 - **Added:** Print a saved direct handover to laboratory intake (2026-12-10, Submissions)
 

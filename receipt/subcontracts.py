@@ -10,7 +10,7 @@ from django.db import connection, transaction
 from django.db.models import OuterRef, Q, Subquery
 from django.utils import timezone
 
-from accounts.roles import RECEIPT_ROLES, require_role
+from accounts.roles import RECEIPT_ROLES, has_role, require_role
 from analytical.models import Result
 from analytical.parsing import parse_decimal, parse_result_text
 from analytical.preparation import preparation_dependencies
@@ -54,6 +54,17 @@ def filter_subcontracts_by_state(queryset, state):
     if state == "unreviewed":
         return queryset.filter(latest_decision="")
     return queryset.filter(latest_decision=state)
+
+
+def reviewable_by(queryset, user):
+    """The external source results `user` may review now: nothing for an account without the
+    reviewer role (as the review page and service refuse it), otherwise the active subcontracts
+    whose latest source still awaits a decision, leaving out the results they entered
+    themselves. Shared by the subcontract list filter and the dashboard figure."""
+    if not has_role(user, "reviewer"):
+        return queryset.none()
+    awaiting = filter_subcontracts_by_state(queryset, "unreviewed")
+    return awaiting.exclude(latest_entered_by=user.pk)
 
 
 def _text(value, label, *, required=True, max_length=4000):

@@ -17,6 +17,7 @@ from catalog.models import Analyte, Method, TestDefinition
 from core.lookups import RemoteSelect
 from laboratory.models import Equipment
 from receipt.models import Client, Sample
+from receipt.scheduling import DEADLINES
 
 from . import calculations, importing, worksheets
 from . import import_profiles as ip
@@ -137,6 +138,9 @@ def _method_filter():
 
 
 MATRIX_FILTER = [("", "Any matrix"), *MATRICES]
+# A current QC measurement that fails its configured limits, with no corrective action recorded
+# for that finding (analytical.selectors.qc_failure_batches).
+QC_FAILURE_CHOICES = [("", "Any"), ("failed", "QC failure with no disposition")]
 
 
 class WorklistFilterForm(GridFilterForm):
@@ -162,6 +166,7 @@ class WorklistFilterForm(GridFilterForm):
         required=False,
         choices=[("", "Any"), ("expired", "Expired"), ("at_risk", "At risk or expired")],
     )
+    deadline = forms.ChoiceField(label="Delivery target", required=False, choices=DEADLINES)
     client = forms.ModelChoiceField(
         queryset=Client.objects.order_by("name"),
         required=False,
@@ -195,6 +200,7 @@ class BatchFilterForm(GridFilterForm):
         required=False,
         choices=[("", "Any"), ("awaiting", "Has results awaiting review")],
     )
+    qc = forms.ChoiceField(label="QC", required=False, choices=QC_FAILURE_CHOICES)
     created_from = date_field("Created from")
     created_to = date_field("Created to")
 
@@ -273,6 +279,11 @@ class ConfigFilterForm(GridFilterForm):
 class ReviewListFilterForm(GridFilterForm):
     method = _method_filter()
     matrix = forms.ChoiceField(choices=MATRIX_FILTER, required=False)
+    actionable = forms.ChoiceField(
+        label="Show",
+        required=False,
+        choices=[("", "All awaiting review"), ("you", "Batches you may review")],
+    )
 
 
 class ReviewBatchFilterForm(GridFilterForm):

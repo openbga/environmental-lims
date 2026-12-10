@@ -1,0 +1,138 @@
+{
+  "id": "core-dashboard-receipt",
+  "routes": [
+    "dashboard",
+    "dashboard-page"
+  ],
+  "match": {
+    "page": "receipt"
+  },
+  "title": "Receipt",
+  "purpose": "See samples on hold, client submissions waiting to be accepted and what was received most recently.",
+  "summary": "Samples on hold at receipt, client submissions to accept, deliveries past their target, holding times running out, and the ten newest received samples.",
+  "tasks": [
+    {
+      "title": "Decide a sample on hold",
+      "steps": [
+        "Select [[Samples on hold at receipt]] to open the held samples, oldest first.",
+        "Open a sample and record its disposition decision."
+      ]
+    },
+    {
+      "title": "Accept a client submission",
+      "steps": [
+        "Select [[Client submissions to accept]] to open the submissions waiting.",
+        "Open one to review and accept it."
+      ]
+    },
+    {
+      "title": "Receive a shipment",
+      "steps": [
+        "Select [[Receive samples]]. A new chain of custody opens for the actual receipt."
+      ]
+    },
+    {
+      "title": "Open a recently received sample",
+      "steps": [
+        "Under Recently received, select the Lab ID. Select [[All samples]] for the complete list."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "Counts are live and count different things: samples, tests or submissions. Do not add them across figures.",
+    "A delivery target is the date agreed with the client. It is separate from a method holding time.",
+    "Recently received appears only on this page and shows the ten newest received samples across the laboratory.",
+    "Every figure links to a list with the same count.",
+    "This page keeps the queues your role had on the single dashboard page that came before role pages. Nothing your role had is missing."
+  ],
+  "sections": [
+    {
+      "title": "Page",
+      "items": [
+        {
+          "label": "Announcements",
+          "description": "Current notices the laboratory’s administrators posted for staff appear first, newest first, each marked Notice or Important with a title and a plain-text message. They are the same on every page, cannot be dismissed, and disappear when they end or are withdrawn. Administrators manage them under Setup, Announcements."
+        },
+        {
+          "label": "Page links (Bench, Receipt, Review, Release, Clients and projects, Laboratory)",
+          "description": "Shown at the top under the Dashboard title: one link for each page your roles give you, the open one marked current (with a single page, it names that page). Each page has its own address, so you can bookmark it. Selecting a page opens it and remembers it for your account: the next time you open the dashboard it opens that page. Until you choose one, the first page you hold opens, in the order Bench, Receipt, Review, Release, Clients and projects, Laboratory; administrators start on Laboratory. A remembered page you no longer hold is ignored."
+        },
+        {
+          "label": "Figures calculated",
+          "description": "The time the page’s figures were counted, in the laboratory time zone. Figures are counted again each time the page loads and nothing is saved between visits, so reload to see the current numbers."
+        },
+        {
+          "label": "Receive samples",
+          "description": "Opens a new chain of custody for actual receipt. Available to custodians and project managers, including the admin role’s operational access."
+        },
+        {
+          "label": "Work, Risk panels and their lines",
+          "description": "Each panel holds lines, one per group of related figures. Work is what you act on; Risk is what is about to go wrong. A line shows its total; each figure on it shows a status, the age of its oldest item and any parts, then its count. The line colour only marks the area; the words and icon state the status. A figure’s label opens the list it counts while the count is above zero; a figure at 0 is muted and has no link. “Nothing is waiting for you right now” appears when every figure is 0."
+        },
+        {
+          "label": "A section that could not be calculated",
+          "description": "If counting one section fails, that section says it could not be calculated and the rest of the page still shows. Reload; if it persists, tell an administrator."
+        },
+        {
+          "label": "Assigned to you",
+          "description": "Two figures that follow you to every staff page: Nonconformances assigned to me (records you own that are not Closed) and My training records expired or expiring within 30 days (your own records that no renewal has replaced and that are expired, or current with an expiry in the next 30 days)."
+        }
+      ]
+    },
+    {
+      "title": "Figures",
+      "items": [
+        {
+          "label": "Samples on hold at receipt",
+          "description": "Samples whose receipt disposition is Hold. Each needs a disposition decision. Opens the sample list filtered to Hold; Oldest is the earliest receipt among them."
+        },
+        {
+          "label": "Client submissions to accept",
+          "description": "Client submissions in Submitted status. Oldest is the earliest submission time. Opens the submission list filtered to Submitted."
+        },
+        {
+          "label": "Tests past their delivery target",
+          "description": "Requested tests not yet reported, on samples that are not rejected, whose order’s delivery target has passed. Oldest is the earliest target. A delivery target is the date agreed with the client and is separate from a method holding time. Opens the delivery schedule filtered to Overdue."
+        },
+        {
+          "label": "Holding time at risk or expired",
+          "description": "Tests not yet in a batch, awaiting entry or returned whose collection-based holding deadline has passed or is inside the rule’s own warning window. A note counts those already expired. Opens the worklist filtered to at risk or expired."
+        }
+      ]
+    },
+    {
+      "title": "Recently received",
+      "items": [
+        {
+          "label": "Recently received / All samples",
+          "description": "The ten most recently received samples across the laboratory. Lab ID opens the sample; All samples opens the complete sample list. There are no search, sorting or paging controls here."
+        },
+        {
+          "label": "Lab ID / Client sample ID / Client / project / Matrix / Received / Disposition / Location",
+          "description": "The laboratory accession and the client’s sample identity, the client and project through the sample’s order, the material category, the recorded receipt time, the receipt disposition (proceed, qualify, hold or reject) and the current recorded custody or storage location."
+        }
+      ]
+    },
+    {
+      "title": "Access and records",
+      "paragraphs": [
+        "Only internal accounts with a laboratory role open these pages, and each page appears only for the roles it belongs to. A client account is sent to its own portal and is refused a staff page. A figure counts the same records its list opens for you, so every count equals the list’s count at the moment the page loaded. Counts are never saved tasks, rankings of people or comparisons between people."
+      ]
+    }
+  ],
+  "sources": [
+    "core/views.py",
+    "core/dashboards.py",
+    "core/dashboard_figures.py",
+    "core/preferences.py",
+    "templates/core/dashboard.html",
+    "accounts/roles.py",
+    "tests/test_dashboard.py",
+    "core/announcements.py",
+    "core/templatetags/announcements.py",
+    "templates/includes/announcements.html",
+    "tests/test_announcements.py",
+    "core/templatetags/navigation.py",
+    "tests/test_navigation.py"
+  ]
+}

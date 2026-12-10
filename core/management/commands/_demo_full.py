@@ -34,6 +34,7 @@ from reporting.pdf import ReportRenderError
 from reporting.services import create_report, release_report
 
 COC_PREFIX = "SYN-COC-"  # marks the synthetic working week; present means already seeded
+BENCH_PREFIX = "SYN-BENCH-"  # marks the bench attention work below; present means already seeded
 VERSION = "demo-1"
 UTILITIES = "Example Utilities"
 OUTFALL = "Test Creek Outfall 001"
@@ -121,6 +122,7 @@ def seed_full_demo(*, stdout, verbosity=1):
         week.clients()
         if pending:
             week.run()
+        seed_bench_attention(week)  # its own marker: also added to a demonstration seeded before it
     except (ValidationError, PermissionDenied, ReportRenderError) as exc:
         raise _fail(exc) from exc
     return pending
@@ -1087,3 +1089,139 @@ class Week:
         )
         mdl_services.calculate(actor=self.analyst, study_id=study.pk)
         return study
+
+
+# ---------------------------------------------------------------------------------- bench attention
+# Work that gives the demo analyst's Bench page something in every queue: tests whose holding
+# time is expired or running out (with their orders overdue, due today and without a delivery
+# target), and one open analytical and one open preparation batch with a failing control sample
+# that has no disposition. Its own function, marker and block, independent of the working week.
+
+
+def seed_bench_attention(week):
+    """Add the Bench attention work once (recognised by its chain-of-custody prefix)."""
+    if Order.objects.filter(coc_reference__startswith=BENCH_PREFIX).exists():
+        return False
+    number = 0
+
+    def order(project, due_at):
+        nonlocal number
+        number += 1
+        return receipt.create_order(
+            actor=week.custodian,
+            project=project,
+            coc_reference=f"{BENCH_PREFIX}{number:02d}",
+            due_at=due_at,
+            priority="standard",
+            delivery_method="lab_courier",
+            cooler_count=1,
+            instructions="Synthetic shipment for the demonstration laboratory.",
+        )
+
+    def lab_time(days_from_today, hour, minute=0):
+        day = week.today + timedelta(days=days_from_today)
+        return timezone.make_aware(datetime.combine(day, time(hour, minute)))
+
+    # Holding time: a nutrients test must be analysed within two days of collection (the demo
+    # rule warns six hours ahead). Collected 50, 46 and 44 hours ago: one expired, two at risk.
+    # Their orders are overdue, due later today and without a delivery target.
+    nutrients = week.tests("DEMO-NUTRIENTS-AQ", "wastewater")
+    for ident, hours, due_at in (
+        ("P2-HOLD-201", 50, lab_time(-1, 17)),
+        ("P2-HOLD-202", 46, lab_time(0, 23, 59)),
+        ("P2-HOLD-203", 44, None),
+    ):
+        week.receive(
+            order(week.plant, due_at),
+            ident,
+            nutrients,
+            source="effluent",
+            received_at=week.ago(hours=hours - 40),
+            collected_at=week.ago(hours=hours),
+            location="Synthetic Plant 2 effluent",
+        )
+
+    # An open analytical batch whose copper LCS is outside its limits and has no disposition (the
+    # lead control chart keeps its single point outside the limits).
+    water = week.tests("DEMO-METALS-AQ", "water")
+    samples = [
+        week.receive(
+            order(week.outfall, lab_time(5, 17)),
+            ident,
+            water,
+            source="surface_water",
+            received_at=week.ago(hours=6),
+            collector="Example Collector",
+            location="Synthetic Test Creek outfall 001",
+        )
+        for ident in ("OF001-W14", "OF001-W15")
+    ]
+    for sample in samples:
+        week.store(sample)
+    week.batch(
+        samples,
+        "DEMO-METALS-AQ",
+        "water",
+        prepared_at=week.ago(hours=5),
+        analysed_at=week.ago(hours=4),
+        stage="entered",
+        stages={sample.client_sample_id: "entered" for sample in samples},
+        lcs={"Copper": "26.0"},
+    )
+
+    # An open preparation batch whose copper LCS is outside its preparation limits, with no
+    # disposition: the digestion is recorded and the analytical run it will feed is still open.
+    soil = week.tests("DEMO-METALS-SOIL", "soil")
+    sample = week.receive(
+        order(week.beds, lab_time(7, 17)),
+        "DB-S06",
+        soil,
+        source="soil",
+        received_at=week.ago(hours=6),
+        location="Synthetic drying bed 6",
+    )
+    week.store(sample)
+    method = Method.objects.get(code="DEMO-METALS-SOIL", version=VERSION)
+    tests = week.requested([sample], method)
+    run = bench.create_batch(
+        actor=week.analyst,
+        method=method,
+        matrix="soil",
+        equipment=week.icp,
+        notes="Synthetic demonstration batch.",
+    )
+    bench.add_tests_to_batch(
+        actor=week.analyst, batch_id=run.pk, requested_test_ids=[rt.pk for rt in tests]
+    )
+    prep_method = (
+        PreparationRequirement.objects.filter(definition=tests[0].definition, is_active=True)
+        .select_related("method")
+        .get()
+        .method
+    )
+    prep = bench.create_batch(
+        actor=week.analyst,
+        kind="preparation",
+        method=prep_method,
+        matrix="soil",
+        prepared_at=week.ago(hours=5),
+        completed_at=week.ago(hours=4),
+        notes="Synthetic demonstration digestion.",
+    )
+    preparation.add_prepared_aliquot(
+        actor=week.analyst,
+        batch_id=prep.pk,
+        sample_id=sample.pk,
+        requested_test_ids=[rt.pk for rt in tests],
+        label=f"DIG-{sample.client_sample_id}",
+    )
+    definitions = list({rt.definition_id: rt.definition for rt in tests}.values())
+    week.qc(
+        prep,
+        definitions,
+        week.ago(hours=3),
+        run=run,
+        labels=("PMB-2", "PLCS-2"),
+        lcs={"Copper": "70.0"},
+    )
+    return True
