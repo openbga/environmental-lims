@@ -47,6 +47,34 @@ COLUMNS = {
 }
 
 
+DEADLINES = [
+    ("", "All delivery targets"),
+    ("overdue", "Overdue"),
+    ("today", "Due today"),
+    ("week", "Next seven days"),
+    ("unscheduled", "No delivery target"),
+]
+
+
+def deadline_condition(deadline, now):
+    """The Q on a requested test's order delivery target for a `deadline` filter value, or None
+    for no filter. Shared by the delivery schedule and the worklist so both read a value the same
+    way: today is the laboratory-time calendar day (TIME_ZONE), and an earlier target that day
+    that has already passed is both overdue and due today."""
+    today = timezone.localdate(now)
+    due = "sample__order__due_at"
+    match deadline:
+        case "overdue":
+            return Q(**{f"{due}__lt": now})
+        case "today":
+            return Q(**{f"{due}__date": today})
+        case "week":
+            return Q(**{f"{due}__gte": now, f"{due}__lte": now + timedelta(days=7)})
+        case "unscheduled":
+            return Q(**{f"{due}__isnull": True})
+    return None
+
+
 class ScheduleFilter(SearchFilter):
     client = forms.ModelChoiceField(
         queryset=Client.objects.all(),
@@ -64,16 +92,7 @@ class ScheduleFilter(SearchFilter):
         required=False, choices=[("", "All dispositions"), *Sample.Disposition.choices]
     )
     stage = forms.ChoiceField(required=False, choices=STAGES)
-    deadline = forms.ChoiceField(
-        required=False,
-        choices=[
-            ("", "All delivery targets"),
-            ("overdue", "Overdue"),
-            ("today", "Due today"),
-            ("week", "Next seven days"),
-            ("unscheduled", "No delivery target"),
-        ],
-    )
+    deadline = forms.ChoiceField(required=False, choices=DEADLINES)
 
 
 class RescheduleForm(StyledForm, forms.Form):
@@ -136,7 +155,6 @@ def schedule_response(request):
     form = ScheduleFilter(data)
     queryset = scheduled_tests()
     now = timezone.now()
-    today = timezone.localdate(now)
     if form.is_valid():
         filters = form.cleaned_data
         if query := filters["q"]:
@@ -164,18 +182,8 @@ def schedule_response(request):
                 queryset = queryset.exclude(sample__disposition="reject")
         elif stage != "all":
             queryset = queryset.filter(stage=stage)
-        match filters["deadline"]:
-            case "overdue":
-                queryset = queryset.filter(sample__order__due_at__lt=now)
-            case "today":
-                queryset = queryset.filter(sample__order__due_at__date=today)
-            case "week":
-                queryset = queryset.filter(
-                    sample__order__due_at__gte=now,
-                    sample__order__due_at__lte=now + timedelta(days=7),
-                )
-            case "unscheduled":
-                queryset = queryset.filter(sample__order__due_at__isnull=True)
+        if condition := deadline_condition(filters["deadline"], now):
+            queryset = queryset.filter(condition)
     else:
         queryset = queryset.none()
     page = grid.page(queryset, COLUMNS)

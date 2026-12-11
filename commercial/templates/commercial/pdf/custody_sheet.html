@@ -69,6 +69,19 @@
             {% endif %}
             <dt>Declared collector</dt><dd>{{ sample.collector_name }}</dd>
           </dl>
+          {% if sample.field_data %}
+            <h4>Sampler field readings and preservation (field data, not laboratory results)</h4>
+            <dl class="facts">
+              {% for reading in sample.field_data.readings %}
+                <dt>{{ reading.label }}</dt>
+                <dd>{{ reading.value }} {{ reading.unit }}, measured {{ reading.measured_at.display }}{% if reading.instrument %}, instrument {{ reading.instrument }}{% endif %}</dd>
+              {% endfor %}
+              {% if sample.field_data.preservation.filtered_at %}<dt>Field filtration</dt><dd>{{ sample.field_data.preservation.filtered_at.display }}</dd>{% endif %}
+              {% if sample.field_data.preservation.preservative_added_at %}<dt>Preservative added</dt><dd>{{ sample.field_data.preservation.preservative }}, {{ sample.field_data.preservation.preservative_added_at.display }}</dd>{% endif %}
+            </dl>
+            {% if sample.field_data.collection_corrected %}<p class="notes">The collection time was corrected after these were recorded. They were recorded against a collection time of {% if sample.field_data.collection_corrected.original_collected_at %}{{ sample.field_data.collection_corrected.original_collected_at.display }}{% else %}an earlier time that is not available{% endif %}. Any 15-minute note was evaluated against that original time.</p>{% endif %}
+            {% for warning in sample.field_data.warnings %}<p class="notes">Warning: {{ warning.text }}</p>{% endfor %}
+          {% endif %}
           {% if sample.field_notes %}
             <h4>Declared field notes</h4>
             <p class="notes">{{ sample.field_notes }}</p>

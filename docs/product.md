@@ -444,7 +444,7 @@ Every download returns the PDF stored at issue, including after later source edi
 void. An order can have one active draft or issued invoice. A reasoned void retains the
 issuer, original document and history, and permits a new draft from the order's current
 sources. Staff keep responsibility for sending invoices, handling corrections with clients
-and recording payments in their ledger. The application sends no email and exposes no
+and recording payments in their ledger. The application emails no invoice and exposes no
 invoice through the portal.
 
 Finalization and voiding follow an established invoice workflow. The roles, identifiers,
@@ -540,6 +540,54 @@ reports. The permittee checks the applicable averaging rule, coverage, represent
 each measurement, units and rounding before filing.
 [US EPA, permit GEG460000, pp. 99–102](https://www.epa.gov/system/files/documents/2024-03/geg460000-2024-finalsigned.pdf#page=99)
 and [pp. 158–159, checked 2026-11-19](https://www.epa.gov/system/files/documents/2024-03/geg460000-2024-finalsigned.pdf#page=159).
+
+### Client email notices
+
+Added 2026-12-10. The laboratory can email its client users when samples are received, when a
+receipt problem needs the client's decision, and when a report is issued or amended. All four are
+off until the admin role turns each on (Client notice settings), and nothing is recorded while the
+deployment has no email backend or no public web address (`EMAIL_BACKEND`, `PUBLIC_BASE_URL`). The
+laboratory's email provider and operating policy remain its own choice.
+
+- **Triggers.** Samples received: one notice per order and lab-local receipt day, however many
+  samples arrive that day; the message lists the client sample IDs received that day as of sending.
+  Receipt decision: a sample put on hold, at receipt or by a later disposition change; qualify and
+  reject send nothing. Report issued: version 1. Report amended: a later version.
+- **Recorded with the event, sent after it.** The notice is written in the transaction of the
+  receipt, disposition change or release, one per kind, event and recipient, so a repeat or a
+  concurrent request cannot add a second. The request then tries to send its new notices under one
+  total time budget (`CLIENT_NOTICE_INLINE_SECONDS`, default 5, 0 turns it off); the first failure,
+  the end of the budget, or a notice whose rows are locked by someone else (never waited for)
+  leaves the rest waiting. A failed or slow mail server never fails receipt or release. The budget
+  limits when a new message may start and the request's total wait for database locks; a mail-server
+  operation already in progress may run to its own timeout, and a notice that could not be handed
+  back stays claimed until the ten-minute limit, then goes out through the command. Each notice keeps its status,
+  attempts, last error, the address used and times. A notice counts as sent only when the backend
+  reports it accepted the message.
+- **Claim before sending.** A sender locks the notice and its recipient, rechecks everything that
+  decides delivery (kind on, recipient active, still of that client, has an address, not opted out;
+  for a receipt decision, the hold it announced is still the sample's current hold), copies the
+  address and marks the notice Sending, then sends outside any transaction and records the outcome.
+  One claimant at a time: the request, the command and Send again exclude each other. An account
+  change after the claim counts as after the send. Delivery is at least once: a claim older than ten
+  minutes is taken again, so a message can arrive twice, either because the sender died mid-send or
+  because recording the outcome of a message the mail server had accepted did not finish within its
+  two-second allowance.
+- **Retries are explicit.** The Client notices page (project manager and admin roles) lists notices,
+  filters them, and sends a failed one again as an attributed action; `manage.py send_client_notices`
+  sends what is pending or failed so a deployer can schedule it. There is no background worker.
+- **Content.** The laboratory's name, the client's own identifiers (order reference, client sample
+  IDs, report number and version), what happened and when in the laboratory's time zone, and a link
+  to a portal page that needs sign-in and applies the client ownership rules. Never a result, limit,
+  amendment reason, discrepancy text or attachment. Plain text only: the project has no email
+  template pattern to follow.
+- **Recipients (assumption, no owner policy).** The active portal users of the client who have an
+  email address and have not switched that notice off for themselves on their Email notices page
+  (stored with their per-account preferences). The list is chosen when the event commits and checked
+  again when the message is sent: a user deactivated, moved to another client or opted out in
+  between receives nothing and the notice is marked Not sent. No address typed on a client or
+  contact record is mailed (the "receives reports" flag on a contact stays information only), and
+  staff are not notified by email.
 
 Deliverable and reporting targets for milestones 2 to 4. All are exploratory. A recipient accepts an EDD only against its own current specification and reference values, so no format here is claimed as accepted until tested against one named recipient's spec.
 
@@ -946,12 +994,66 @@ Rules:
   Chapter Nine 9.2.2.7 (reconcile labels and seals against the custody record) and EPA
   815-R-05-004 Chapter IV 6.2 and 6.4 (record arrival temperature; verify paperwork,
   preservatives, containers and holding times or reject).
-- **Field readings and preservation.** pH, temperature, residual chlorine, dissolved oxygen and
-  conductivity are readings with unit, time and instrument, kept exactly as entered. Field
-  filtration and preservative addition keep their times; Table II footnotes 2, 7 and 24 put those
-  steps within 15 minutes of collection, and pH, temperature, residual chlorine and dissolved oxygen
-  by probe are to be analyzed within 15 minutes. The app warns; it does not refuse a late entry. Readings print as the
-  sampler's field data, not as laboratory results, and are not reviewed as results.
+- **Field readings and preservation.** Implemented 2026-12-10. A registered client sampler can add
+  field readings and field preservation steps to a sample on its collection form, including a
+  prepared form used offline. Each reading is one of pH (pH units), temperature (°C or °F),
+  residual chlorine (mg/L), dissolved oxygen by probe (mg/L or % saturation) or conductivity
+  (µS/cm or mS/cm). It keeps the value exactly as typed (one strict grammar, checked the same way offline
+  and on the server: an optional sign, ASCII digits 0-9 and an optional fraction with digits, no
+  exponent, at most 40 characters, 14 integer digits and 10 decimal places, trailing zeros
+  allowed; anything else is an inline error rather than being rounded or reinterpreted). Before any
+  check, the offline form and the server prepare the typed text identically: leading and trailing
+  spaces and tabs (U+0020, U+0009) are removed and nothing else, so a no-break space or a
+  zero-width or byte-order character is an error and never silently dropped; an empty result means
+  no reading was entered; every limit counts the prepared text, so padding of any length around a value is
+  never an error and is never kept. Instrument and preservative text are prepared the same way. The
+  saved copy on the device, its printout, the recovery check and the delivery hold the prepared
+  text, never the padding; the controls enforce no maximum themselves. The text is kept as prepared, the unit, the time measured (in the
+  collection's site time zone, with the same repeated-time choice as the collection time) and the
+  instrument as free text, because equipment records are staff-only. A sample has at most one
+  reading of each parameter. The sampler can also record the time of field filtration, and the
+  time a preservative was added with what was added. The data is stored in the collection's
+  audit event, delivered and retried exactly like the collection (stored once; a different record
+  under a used identifier is refused and kept for staff, each distinct refused payload once) and
+  frozen when the submission is sent. If the client corrects the collection time after delivery and
+  before sending, the observations still go into the version, labelled with the collection time they
+  were recorded against and stating that any 15-minute note was evaluated against that original
+  time; the original collection event is not changed. Once sent, PostgreSQL refuses any change to a
+  submitted version's payload or identity and any deletion (only the laboratory's review decision
+  is written afterwards), so what intake reads at receipt and on the custody sheet is what was
+  sent. Intake staff see it in the shipment history, the
+  declared samples, the paper custody sheet and at receipt; the sampler sees it in Review shipment.
+  It is labelled as the sampler's field data. It is never copied into results, result revisions
+  or reports and creates no test result, and it does not change holding-time calculation.
+  The 15-minute warning, read from the eCFR text of 40 CFR 136.3 Table II on 2026-12-10 (current
+  to the 2026-12-08 issue): the Table II rows for Hydrogen ion (pH), Temperature, Chlorine, total
+  residual and Oxygen, Dissolved by probe say "Analyze within 15 minutes"; footnote 2 says to
+  preserve each grab sample within 15 minutes of collection, except where Table II or the method
+  says otherwise; footnote 7 says to filter grab samples for dissolved metals within 15 minutes of
+  collection and before adding preservatives, and an automatically collected composite within 15
+  minutes after completion of collection; footnote 24 and the Orthophosphate row say to filter
+  within 15 minutes of collection. The Specific conductance row has no 15-minute step. The app
+  therefore warns, and never refuses, when a pH, temperature, residual chlorine or probe dissolved
+  oxygen reading, a field filtration, or a preservative added to a grab sample is recorded more
+  than 15 minutes after collection, or after the end of a composite. Exactly 15 minutes does not
+  warn. The elapsed time is the real time between two instants, so a clock change counts correctly.
+  Not extended beyond the text: conductivity is not watched; preservation of a composite is not
+  watched (footnote 2 sets no composite limit after collection); the order "filter before
+  preservative" is not checked; and the residual chlorine warning is for total residual chlorine,
+  the Table II parameter. The app knows neither the analysis nor the method, so every warning
+  states its basis conditionally and stays advice. A pH, temperature, residual chlorine or probe
+  dissolved oxygen note says Table II lists that parameter as analyze within 15 minutes for an
+  analysis under 40 CFR 136.3. A grab filtration note says that if the filtration was for
+  dissolved metals or orthophosphate, footnotes 7 and 24 set 15 minutes of collection. A composite
+  filtration note says only that, for dissolved metals in a composite collected with an automated
+  sampler, footnote 7 sets 15 minutes after the end of collection, and says nothing about
+  orthophosphate. A grab preservation note says that if this was preservation of a grab sample,
+  footnote 2 sets 15 minutes of collection, except where Table II or the method for the parameter
+  says otherwise. Each note ends by saying to disregard it for any other analysis. The sampler sees the
+  warning beside the time while typing, also offline. The warning as the server worked it out is
+  saved with the record and shown to intake staff as advice to weigh at receipt. Source:
+  [40 CFR 136.3](https://www.ecfr.gov/current/title-40/part-136/section-136.3), Table II and
+  footnotes 2, 7 and 24.
 - **Signatures.** A hand-over is the signed-in person's attributed action stating who relinquished
   or received which containers, when and in what condition. The planned option for a person
   without an account is a drawn signature kept as an image with their typed name.
@@ -1023,8 +1125,8 @@ Rules:
   that need it state the datum the device reports.
 - **Sending the record to the client.** After sending, the server renders the custody record as a
   stored PDF the client downloads in the portal. Offline, the app shows a read-only summary the
-  sampler can print or share from the device; the server PDF is the record. Email follows the
-  notifications work.
+  sampler can print or share from the device; the server PDF is the record. Email of the custody
+  record is not built; the client notices above cover receipt only.
 
 ### Bottle kits and pickups with OpenBGA Lab Ops
 
@@ -1139,15 +1241,37 @@ Added 2026-12-09 at the owner's request: a dashboard for each role, built from r
 product already keeps. The [roadmap](../website/about/roadmap/index.html#role-dashboards) lists
 the eight increments in order. This section holds the rules and the definition of every figure.
 
-What exists today: `/` (`core.views.dashboard`) shows staff one page of work queues, grouped as
-lines by laboratory area, for the union of the account's effective roles, followed by the ten
-newest received samples. An `admin` therefore sees every queue. Each queue's count is the count
-of the list it links to, and `tests/test_dashboard.py` checks that and bounds the page at 70
-queries. The approver group sees draft reports and issued reports with changed results but no
-list of reports ready to release. `laboratory:overview` (Lab overview) counts expiring lots,
-equipment due, open nonconformances and training. The client portal home
+What exists today: `/` (`core.views.dashboard`) opens a role page (`core/dashboards.py` registers
+each page once: key and URL `/dashboard/<key>/`, who holds it, and its sections), the last one
+chosen or the first the account holds. Bench is built to this section. The pages for Receipt,
+Review, Release, Clients and projects and Laboratory carry over the queues their roles had on the
+single page that preceded them (the union of the account's effective roles, grouped as lines),
+each count the count of the list it links to, until their own increment replaces the sections of
+one page. "Assigned to you" (nonconformances and training) and the time of calculation are on every
+page, and a section that fails shows that it could not be calculated while the rest renders.
+`tests/test_dashboard.py` proves every figure equals its list (the `figures_match_lists`
+fixture) and bounds each page at 30 queries, not counting the two savepoint statements that
+isolate each section. The approver group sees draft reports and issued reports with changed
+results but no list of reports ready to release. `laboratory:overview` (Lab overview) counts
+expiring lots, equipment due, open nonconformances and training. The client portal home
 (`reporting.portal_views.home`) shows the latest five reports, samples by status and held or
 rejected samples. Registered field samplers start from Field work.
+
+A figure that counts what a person may act on opens a list with that same filter: Review's
+technical-review and external-result figures leave out the reviewer's own work and open Technical
+review and Subcontracted tests with an `actionable` filter, while those lists, unfiltered, still
+show everything. A figure that could not be evaluated because limits are not configured (QC
+failures) is not counted as a failure and says so in a note.
+
+Choices made building the Bench page (2026-12-10): "due today" is a delivery target on today's
+date in the laboratory time zone, the delivery schedule's own reading, so a target earlier today
+that has passed is in both the overdue and the due-today part. The worklist's Not in a batch view
+leaves out rejected samples, so its count is the figure. "Open batches" are batches with status
+Open, analytical and preparation each with its own list and its own figure. A QC failure is a
+current measurement the batch's evaluator marks failed (`analytical.qc`), and "no corrective
+action recorded for that target" means no action of any disposition under the key that binds a
+disposition to the measurement and its limits; shortfalls and missing measurements are not
+counted here.
 
 ### Rules for every dashboard
 
@@ -1162,8 +1286,12 @@ rejected samples. Registered field samplers start from Field work.
   give it every page, but Laboratory opens first.
 - **Order on the page.** Work first (queues the role acts on), then risk (what is about to go
   wrong), then performance, which only Clients and projects and Laboratory performance have.
-  At most seven items per page; a line of related queues counts as one item. Announcements stay
-  above the queues as today. "Recently received" moves to Receipt only.
+  At most seven items per page as rendered; a line of related queues counts as one item, and
+  every panel the page renders for itself is an item: each section, each table panel a section
+  renders on its own (the nearest holding deadlines) and the "Assigned to you" line every staff
+  page carries, so a page declares at most six sections and table panels (checked when the page
+  is registered). Announcements stay above the queues as today. "Recently received" moves to
+  Receipt only.
 - **A queue is a link to a list.** Every figure opens an existing list with the filter that
   produces it, and the list's count equals the figure at the moment of reading. Where a list
   lacks the filter, the increment adds it to that list (and to its page help) rather than
@@ -1389,6 +1517,7 @@ The project wants clean, reusable code, standard libraries and components, a pro
 | 9 | Lab Ops link: clients matched by account code; client samplers may match a pickup from the field app; Environmental LIMS only reads Lab Ops tickets and writes links; Lab Ops address and token are deployment settings | Working default; the API is Lab Ops' to define | Opening pickups from the field app would need Lab Ops to accept new pickups through its API |
 | 10 | Equipment checks: port the QM LIMS design into the existing tables rather than share a package or read over an API; earlier calibrations count as accepted; use checks off until turned on; a calibration without a due date passes the use check | Working default; shared package stays open | A shared package later would relabel apps and add migrations in both products |
 | 11 | Role dashboards: one page per role; the last page chosen opens next, otherwise the first held in the order Bench, Receipt, Review, Release, Clients and projects, Laboratory, with Laboratory first for `admin`; project managers start on their own projects; Laboratory performance for `admin` only, by calendar month in calendar time; certificates flagged 60 days ahead; no stored figures | Working default, owner to confirm | Whether a reviewer or another role also reads Laboratory performance is laboratory policy; a working calendar changes turnaround (Later, management view) |
+| 12 | Client email notices: off until the admin role turns each kind on; recipients are the client's active portal users who have not opted out; no typed address and no staff are mailed; no result in any message | Working default, owner to confirm | Mailing a contact's typed address, notifying staff or adding a digest needs an owner decision on whose addresses and consent count |
 
 ## Evidence and limits
 

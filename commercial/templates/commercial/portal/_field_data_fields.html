@@ -1,0 +1,19 @@
+{% load ui %}{% comment %}
+The sampler's optional field readings and field preservation steps on Record collection.
+Parameters: form (the collection form). Each group is a fieldset with the controls that
+describe one reading or the preservation steps. A hidden notice follows each time control; the
+page script fills it when the step was recorded more than 15 minutes after collection. These are
+the sampler's field data, never laboratory results.
+{% endcomment %}
+<details class="vr-form-section" data-field-data{% if form.field_data_open %} open{% endif %}>
+  <summary class="h5">Field readings and preservation (optional)</summary>
+  <p class="form-text">Record what you measured or did at the sampling site. The laboratory keeps these as your field data. It does not treat them as laboratory results.</p>
+  {% for legend, help_text, fields, times in form.field_data_groups %}
+  <fieldset class="vr-form-section" data-field-data-group>
+    <legend>{{ legend }}</legend>
+    {% if help_text %}<p class="form-text">{{ help_text }}</p>{% endif %}
+    {% for field in fields %}{{ field.as_field_group }}{% endfor %}
+    {% for time in times %}{% notice tone="warning" label="More than 15 minutes" hook="field-time-warning" hidden=True %}<span data-vr-notice-text data-field-time-warning-for="{{ time.name }}" data-label="{{ time.label }}" data-rule="{{ time.rule }}" data-rule-composite="{{ time.rule_composite }}"{% if time.grab_only %} data-grab-only{% endif %}></span>{% endnotice %}{% endfor %}
+  </fieldset>
+  {% endfor %}
+</details>

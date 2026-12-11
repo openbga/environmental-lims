@@ -87,9 +87,10 @@
     </div>
     {% form_page form=form cancel_url=cancel_url submit_label="Record collection" no_submit=plan.tests|yesno:",True" note="Enter the local date and time at the sampling site." %}
       <fieldset class="vr-form-section">
-        {% for field in form.visible_fields %}{{ field.as_field_group }}{% endfor %}
+        {% for field in form.collection_fields %}{{ field.as_field_group }}{% endfor %}
         {% for field in form.hidden_fields %}{{ field }}{% endfor %}
       </fieldset>
+      {% include "commercial/portal/_field_data_fields.html" with form=form only %}
       {% if plan.tests and form.collection_clock_check %}
         <fieldset class="vr-form-section" data-field-collection-clock hidden>
           <legend>Device clock check (optional)</legend>

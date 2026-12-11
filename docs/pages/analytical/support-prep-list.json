@@ -73,6 +73,10 @@
           "description": "Under More filters: Any attention, Aliquots not yet used, or Open QC findings. Unused means an uncancelled aliquot has no result revision using it. QC findings uses the same current blocking evaluator as the detail page."
         },
         {
+          "label": "QC",
+          "description": "Under More filters. QC failure with no disposition lists preparation batches with a current QC measurement that fails the preparation limits and has no corrective action recorded for that finding. Unlike Attention’s Open QC findings, shortfalls and missing measurements are not counted. The dashboard opens it with Status set to Open membership."
+        },
+        {
           "label": "Prep start from / Prep start to",
           "description": "Optional inclusive dates of actual start in laboratory local time; the end cannot precede the start. A start date restriction excludes batches with no start recorded."
         }
@@ -137,6 +141,8 @@
     "core/grids.py",
     "templates/includes/grid_toolbar.html",
     "templates/includes/pagination.html",
-    "analytical/qc.py"
+    "analytical/qc.py",
+    "analytical/selectors.py",
+    "core/dashboard_figures.py"
   ]
 }

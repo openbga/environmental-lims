@@ -28,6 +28,14 @@ The same list is shown in the application under What's new.
 
   > `verify_backup_records` now also records packed kits, kit lines and kit bottles. A summary saved by an earlier version still compares: the groups it lacks are reported as not recorded, not as a difference. The history trigger inventory now lists the packed kit protections and the bottle catalog delete guard (`bottle_type_delete_immutable`).
 
+- **Added:** Email client users when samples arrive, a receipt problem needs their decision, and a report is issued or amended (2026-12-10, Client notices)
+
+  The laboratory can now email its client portal users about received samples, a sample held for the client's decision, and reports issued or amended. Messages carry no results and link to the portal. Each kind is off until an admin turns it on in Client notice settings, clients can switch kinds off for themselves under Email notices, and project managers and admins can follow delivery and send a failed notice again from Client notices.
+
+  Technical notes:
+
+  > Migration `core.0007_client_notices` adds four switches to the laboratory record (all off) and the notice table. It refuses to reverse once a notice exists or a kind is switched on (the check locks the settings and notice tables first and waits up to five seconds for writers); to return to an earlier release, roll the application code back and leave the migration applied (the earlier code ignores the additive schema). Reverse any migration only with the application stopped: on a running system the reversal may stop with a lock timeout or a deadlock error, or a request in flight may fail, and no recorded data is lost (see "Stop the application before reversing any migration" in `docs/operations.md`). Set `EMAIL_BACKEND` to a real backend and `PUBLIC_BASE_URL` to the portal address; without both nothing is recorded. `CLIENT_NOTICE_INLINE_SECONDS` (default 5, 0 turns it off) is the total time a receipt or release request may spend sending its notices right after it commits: it limits when a new message may start and the request's total wait for database locks, and a mail-server operation already in progress may run to its own timeout. There is no background worker: schedule `python manage.py send_client_notices` to send pending and failed notices. Delivery is at least once. See "Client email notices" in `docs/operations.md`.
+
 - **Added:** Maintain the bottle types the laboratory supplies (2026-12-10, Catalog)
 
   Staff can find a bottle by code, container type or preservative and check its nominal volume and the tests it serves on the Bottle types tab in Catalog. Administrators can add, edit, retire and reactivate bottle types, and choose the tests each bottle serves, with a history of each change.
@@ -35,6 +43,18 @@ The same list is shown in the application under What's new.
   Technical notes:
 
   > Catalog migration 0003 adds the bottle type table and the table of tests each type serves, and protects bottle type records from deletion. Reversing the migration works on an empty database and refuses once a bottle type exists.
+
+- **Changed:** Open a dashboard page for each of your roles (2026-12-10, Dashboard)
+
+  The dashboard now has one page for each role you hold: Bench, Receipt, Review, Release, Clients and projects and Laboratory. Links at the top switch between your pages, the page you chose last opens next time, and each page shows when its figures were calculated. Administrators start on Laboratory. If one section cannot be counted, the rest of the page still shows. Recently received moved to Receipt, and the queues your role had before stay on its page.
+
+- **Added:** Record field readings and field preservation with a collection (2026-12-10, Field device)
+
+  Samplers can add pH, temperature, residual chlorine, dissolved oxygen and conductivity readings, with unit, time measured and instrument, and the time of field filtration and preservative addition, under Field readings and preservation on Record collection. This works on a prepared form without signal, and the saved copy, its printout and the delivery after reconnecting include them. The form warns, without stopping the record, when a step that 40 CFR 136.3 Table II sets at 15 minutes is entered later. Intake staff and the client see the sampler's field data, with any warning, in the shipment history, on the paper custody sheet and at receipt. It is never reported as a laboratory result.
+
+- **Added:** See your bench work, holding times and QC failures on the Bench page (2026-12-10, Dashboard)
+
+  Analysts get a Bench page with the tests not yet in a batch (with the part overdue, due today or without a delivery target), tests awaiting entry, results entered but not submitted and results returned for correction. It also shows the five nearest holding deadlines, open batches with a QC failure that has no disposition, and overdue equipment and expired lots. Every figure opens the list it counts.
 
 - **Added:** Confirm a sampler’s direct handover at laboratory intake (2026-12-09, Client submissions)
 
@@ -114,6 +134,10 @@ The same list is shown in the application under What's new.
 
   > Migration `laboratory.0002` (reversing it drops the trigger; no history rows are removed) adds the PostgreSQL trigger `equipment_event_immutable` to `laboratory_equipmentevent` and applies to a populated database without rewriting rows, audit events or stored certificates. `verify_history_triggers`, and therefore `verify_paired_restore` and the backup inventory, list the trigger, so a restore that lacks it is reported as missing. `verify_backup_records` adds the groups `equipment_events` and `batch_equipment_checks`; a record summary saved by an earlier version lacks them and reads as "not recorded" rather than as a difference. Tooling that edits or deletes equipment events directly (including test or repair scripts) must disable the trigger deliberately first.
 
+- **Added:** Filter the worklist by delivery target, batches by QC failures and review lists by what you may review (2026-12-10, Worklist)
+
+  The worklist has a Delivery target filter (overdue, due today, next seven days, no delivery target), read the same way as on the delivery schedule. Batches & QC and Preparation have a QC filter for open or closed batches with a failing QC measurement that has no recorded disposition. Technical review has a Show filter for the batches you may review, and Subcontracted tests an Review filter for the source results awaiting your review. The worklist's Not in a batch view now leaves out tests on rejected samples.
+
 - **Added:** Print a saved direct handover to laboratory intake (2026-12-10, Submissions)
 
   Samplers can print a saved direct handover from the open form without signal or from Field device after reconnecting. The local copy identifies the sample and bottles, preserves the observed time, condition and seals, and marks delivery as unconfirmed.
@@ -125,6 +149,14 @@ The same list is shown in the application under What's new.
 - **Added:** Save a photo with an offline handover to laboratory intake (2026-12-10, Field device)
 
   Samplers can save one original photo of a bottle label, seal or cooler when they hand a sample directly to laboratory intake without signal. After reconnection, Send handover delivers the photo and observations together. Intake staff can download the original while checking the bottles.
+
+- **Security:** Submitted versions of a custody record can no longer be changed in the database (2026-12-10, Client submissions)
+
+  Once a client sends a chain of custody, the laboratory database refuses any change to what was submitted or to who submitted it, and refuses to delete a submitted version. Intake, the paper custody sheet and receipt therefore always read what the client actually sent. Accepting or returning a version works as before.
+
+  Technical notes:
+
+  > Migration `commercial` 0017 adds a PostgreSQL trigger `submission_snapshot_immutable` on the submitted versions table. It allows only the review decision columns (outcome, decided at, decided by, decision note) to change and refuses every other update and any delete. It reads any populated database as it is and rewrites no row. Reversing the migration drops only the trigger and its function, so reversal stays allowed. The history-trigger inventory discovers the new trigger by its name (it ends in `_immutable`). Comparing an inventory saved before this release reports the trigger as Added, as for any release that adds one, so take a new inventory after upgrading.
 
 - **Changed:** Compare field handover evidence at sample receipt (2026-12-09, Submissions)
 

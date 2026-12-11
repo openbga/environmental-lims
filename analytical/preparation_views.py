@@ -72,6 +72,7 @@ class PreparationFilterForm(forms.Form):
         ],
         required=False,
     )
+    qc = forms.ChoiceField(label="QC", choices=f.QC_FAILURE_CHOICES, required=False)
     started_from = forms.DateField(
         label="Prep start from", required=False, widget=forms.DateInput(attrs={"type": "date"})
     )
@@ -244,6 +245,12 @@ def preparation_list(request):
             batch=OuterRef("pk"), cancelled_at__isnull=True
         ).filter(~Exists(ResultRevision.objects.filter(prepared_aliquot=OuterRef("pk"))))
         qs = qs.filter(Exists(unused))
+    if data.get("qc") == "failed":
+        status = data.get("status")
+        failing = selectors.qc_failure_batches(
+            Batch.Kind.PREPARATION, status=status if status in ("open", "closed") else None
+        )
+        qs = qs.filter(pk__in=list(failing))
     qs = _scoped(form, qs).distinct()
     qc_counts = {}
     if data.get("attention") == "qc":
@@ -261,7 +268,7 @@ def preparation_list(request):
     ctx = _filter_context(
         request,
         form,
-        advanced=("attention", "started_from", "started_to"),
+        advanced=("attention", "qc", "started_from", "started_to"),
         grid="analytical.preparation",
         placeholder="Batch, method, sample ID or aliquot label",
     )

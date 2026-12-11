@@ -89,3 +89,38 @@ def test_returns_queue_uses_review_time_and_leads_to_correction(page: Page, sign
     page.goto(reverse("analytical:batch-worklist"))
     expect(page.locator("th[aria-sort=ascending]")).to_have_text(re.compile("Hold deadline"))
     assert page.console_errors == []
+
+
+def test_dashboard_pages_follow_the_roles_and_remember_the_last_choice(page: Page, sign_in_as):
+    """An administrator lands on Laboratory, chooses Bench from the page links, and Bench opens
+    next time; each page has its own help and a time of calculation."""
+    sign_in_as("admin")
+    expect(page.get_by_role("heading", level=1, name="Dashboard", exact=True)).to_be_visible()
+    pages = page.get_by_role("navigation", name="Dashboard pages")
+    expect(pages.get_by_role("link")).to_have_text(
+        ["Bench", "Receipt", "Review", "Clients and projects", "Laboratory"]
+    )
+    expect(pages.get_by_role("link", name="Laboratory")).to_have_attribute("aria-current", "page")
+    expect(page.get_by_text(re.compile(r"Figures calculated "))).to_be_visible()
+
+    pages.get_by_role("link", name="Bench", exact=True).click()
+    expect(pages.get_by_role("link", name="Bench", exact=True)).to_have_attribute(
+        "aria-current", "page"
+    )
+    expect(page).to_have_url(re.compile(r"/dashboard/bench/$"))
+    expect(page.get_by_text("Tests not yet in a batch", exact=True)).to_be_visible()
+    expect(page.get_by_role("heading", level=2, name="Nearest holding deadlines")).to_be_visible()
+
+    page.goto(reverse("dashboard"))
+    expect(pages.get_by_role("link", name="Bench", exact=True)).to_have_attribute(
+        "aria-current", "page"
+    )
+    page.locator(".vr-topbar [data-vr-documentation-toggle]").click()
+    help_panel = page.locator("#vr-documentation [data-vr-documentation-id]")
+    expect(help_panel).to_have_attribute("data-vr-documentation-id", "core-dashboard-bench")
+    page.get_by_role("navigation", name="Dashboard pages").get_by_role(
+        "link", name="Receipt"
+    ).click()
+    expect(pages.get_by_role("link", name="Receipt")).to_have_attribute("aria-current", "page")
+    expect(help_panel).to_have_attribute("data-vr-documentation-id", "core-dashboard-receipt")
+    assert page.console_errors == []

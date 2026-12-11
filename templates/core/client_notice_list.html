@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% load ui %}
+{% comment %}
+Client notices: the email notices raised for client users and how each delivery went (project
+manager and admin roles). Context: page_obj of ClientNotice rows decorated with status_tone,
+subject_label, subject_url (route name and argument), error_short (the last error cut to one line; the full text is in the title and for screen readers), can_resend and token (the stale-state token
+the resend posts); filter_form, inline, sort, active_filters, filtered; delivery_problem (why
+email cannot be sent, or None); kinds (label and on for each notice kind), any_on;
+can_change_settings; history (admin role: the newest changes to the switches, newest first). Sending a failed notice again is the one row action.
+{% endcomment %}
+{% block page_intro %}<p class="vr-page-intro">Emails to client users about samples received, receipt problems that need a decision, and reports issued or amended.</p>{% endblock %}
+{% block page_actions %}{% if can_change_settings %}<a class="btn btn-outline-secondary" href="{% url 'client-notice-settings' %}">{% icon name="sliders" %}Settings</a>{% endif %}{% endblock %}
+{% block content %}
+{% if delivery_problem %}
+{% notice tone="warning" label="Email not configured" %}{{ delivery_problem }} Notices are not recorded or sent until the deployment's email settings are in place.{% endnotice %}
+{% elif not any_on %}
+{% notice tone="info" label="Off" %}The laboratory has not turned any notice on, so none is sent.{% if can_change_settings %} Turn one on in the <a href="{% url 'client-notice-settings' %}">settings</a>.{% endif %}{% endnotice %}
+{% else %}
+<p class="vr-muted small">Sending: {% for kind in kinds %}{{ kind.label }} ({% if kind.on %}on{% else %}off{% endif %}){% if not forloop.last %}; {% endif %}{% endfor %}.</p>
+{% endif %}
+{% panel title="Notices" heading_id="notices-heading" table=True hidden_title=True %}
+  {% grid_toolbar label="Filter client notices" q=filter_form.q.value placeholder=filter_form.q.field.widget.attrs.placeholder inline=inline grid="core.client_notices" invalid=filter_form.errors chips=active_filters sort=sort %}
+  {% list_results items=page_obj noun="notices" filtered=filtered invalid=filter_form.errors clear_url=request.path error_body="Correct the highlighted filter above." no_results_title="No notices match these filters" no_results_body="Change or clear the filters." empty_title="No notices yet" empty_body="A notice is recorded for each client user when a sample is received, a receipt problem holds a sample, or a report is issued or amended, once the laboratory turns that notice on." %}
+  <div class="vr-table-wrap">
+    <table class="table table-hover vr-table" data-vr-grid="core.client_notices" data-vr-grid-version="1" aria-labelledby="notices-heading">
+      <thead><tr>
+        {% sort_header label="Recorded" asc="created" desc="-created" first="desc" col="created" locked=True %}
+        {% sort_header label="Notice" asc="kind" desc="-kind" col="kind" %}
+        <th scope="col" data-vr-col="subject" data-vr-col-label="About">About</th>
+        {% sort_header label="Client" asc="client" desc="-client" col="client" priority="low" %}
+        {% sort_header label="Recipient" asc="recipient" desc="-recipient" col="recipient" %}
+        {% sort_header label="Status" asc="status" desc="-status" col="status" %}
+        {% sort_header label="Attempts" asc="attempts" desc="-attempts" first="desc" col="attempts" priority="low" %}
+        {% sort_header label="Last try" asc="attempted" desc="-attempted" first="desc" col="attempted" priority="low" %}
+        <th scope="col" class="text-end" data-vr-col="actions" data-vr-col-label="Actions" data-vr-col-locked><span class="visually-hidden">Actions</span></th>
+      </tr></thead>
+      <tbody>
+        {% for n in page_obj %}
+        <tr>
+          <th scope="row" class="vr-nowrap"><time datetime="{{ n.created_at|date:'c' }}">{{ n.created_at|date:"Y-m-d H:i" }}</time></th>
+          <td class="vr-wrap">{{ n.kind_label }}</td>
+          <td class="vr-wrap">{% with route=n.subject_url %}<a class="vr-row-link" href="{% url route.0 route.1 %}">{{ n.subject_label }}</a>{% endwith %}</td>
+          <td class="vr-wrap">{{ n.client.name }}</td>
+          <td class="vr-wrap">{{ n.recipient.email }}</td>
+          <td class="vr-wrap">{% status label=n.get_status_display tone=n.status_tone plain=True %}{% if n.last_error %}<span class="d-block vr-muted small" title="{{ n.last_error }}"><span aria-hidden="true">{{ n.error_short }}</span><span class="visually-hidden">{{ n.last_error }}</span></span>{% endif %}</td>
+          <td class="text-end">{{ n.attempts }}</td>
+          <td class="vr-nowrap">{% if n.last_attempt_at %}<time datetime="{{ n.last_attempt_at|date:'c' }}">{{ n.last_attempt_at|date:"Y-m-d H:i" }}</time>{% else %}<span class="vr-muted">—</span>{% endif %}</td>
+          <td class="text-end vr-nowrap">{% if n.can_resend %}{% url 'client-notice-resend' n.pk as resend_url %}{% post_button action=resend_url label="Send again" small=True name="original_state" value=n.token %}{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endlist_results %}
+{% endpanel %}
+{% if can_change_settings %}{% history_panel events=history newest_first=True heading_id="settings-history-heading" title="Settings history" class="mt-3" empty_title="No changes recorded" empty_body="Changes to which notices are sent are listed here." %}{% endhistory_panel %}{% endif %}
+{% endblock %}

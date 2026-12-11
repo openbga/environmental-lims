@@ -133,6 +133,17 @@ EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "true").lower() == "true"
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "noreply@example.invalid")
+# The address clients reach this deployment at, for the links in client email notices
+# (core.notices). Without it, and without a real EMAIL_BACKEND, no notice is queued.
+PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "").strip().rstrip("/") or (
+    f"https://{render_hostname}" if render_hostname else ""
+)
+# Total seconds a request that raised client notices may spend sending them right after it
+# commits (one budget for the whole request). It limits when a new message may start and how long
+# the request waits for database locks in total; a mail-server operation already in progress may
+# run to its own timeout. 0 turns prompt sending off: only the send_client_notices command and
+# Send again deliver.
+CLIENT_NOTICE_INLINE_SECONDS = float(os.environ.get("CLIENT_NOTICE_INLINE_SECONDS", "5"))
 # Emailed one-time sign-in codes; offered only when mail can actually be delivered.
 ACCOUNT_LOGIN_BY_CODE_ENABLED = EMAIL_BACKEND != "django.core.mail.backends.dummy.EmailBackend"
 ACCOUNT_LOGIN_BY_CODE_TIMEOUT = 300

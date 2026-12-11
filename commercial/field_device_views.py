@@ -32,6 +32,7 @@ from . import (
     field_collection_recovery,
     field_devices,
     field_dispatch,
+    field_readings,
     submissions,
 )
 from .field_collection_access import (
@@ -800,6 +801,13 @@ def collect_sample(request, submission_id, sample_id):
                     if outcome == "replayed"
                     else "Collection recorded.",
                 )
+                if outcome == "recorded":
+                    for warning in field_readings.late_steps(
+                        values.get("field_data"),
+                        collection_type=sample.collection_type,
+                        collected_at=values["collected_at"],
+                    ):
+                        messages.warning(request, warning["text"])
             return response
     if saved_send:
         return HttpResponse(status=422, headers={STATE_HEADER: "collection-invalid"})

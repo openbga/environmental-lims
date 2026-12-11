@@ -1,0 +1,23 @@
+{% extends "layouts/portal.html" %}
+{% load ui %}
+{% comment %}
+Change which of the laboratory's email notices a client user receives (account_notices_edit),
+opened in the form dialog from the Email notices page. Context: page_title, form (send: one checkbox
+per notice the laboratory currently sends), kinds (those notices), lab, has_email.
+{% endcomment %}
+{% block content %}
+{% url 'account_notices' as here %}
+{% if not kinds %}
+{% empty_state title="No email notices" body="The laboratory is not sending email notices to client users at the moment." %}
+{% form_actions cancel_url=here no_submit=True %}{% endform_actions %}
+{% else %}
+{% if not has_email %}{% notice tone="warning" label="No address" %}Your account has no email address, so nothing can be sent to you.{% endnotice %}{% endif %}
+{% form_page form=form cancel_url=here submit_label="Save choices" no_required_note=True class="vr-narrow" %}
+  <fieldset class="vr-form-section">
+    <legend>Your notices</legend>
+    {{ form.send.as_field_group }}
+    <p class="vr-muted small">Emails never contain results. They name your order, sample IDs or report and link to this portal, where you sign in to see more.</p>
+  </fieldset>
+{% endform_page %}
+{% endif %}
+{% endblock %}
