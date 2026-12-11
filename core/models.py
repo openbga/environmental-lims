@@ -81,6 +81,16 @@ class Lab(models.Model):
     logo = models.ForeignKey(
         LabLogo, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
     )
+    # Which email notices to client users are on (core.notices). All start off; the admin role
+    # turns each on. db_default keeps the previous release's inserts valid during a deploy.
+    notify_samples_received = models.BooleanField(
+        "Samples received", default=False, db_default=False
+    )
+    notify_receipt_decision = models.BooleanField(
+        "A receipt problem needs a decision", default=False, db_default=False
+    )
+    notify_report_issued = models.BooleanField("Report issued", default=False, db_default=False)
+    notify_report_amended = models.BooleanField("Report amended", default=False, db_default=False)
 
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(id=1), name="single_lab")]
@@ -208,3 +218,88 @@ class UserPreference(models.Model):
 
     def __str__(self):
         return f"{self.user} {self.key}"
+
+
+class ClientNotice(models.Model):
+    """One email notice to one client user about one event (core.notices).
+
+    Written in the transaction of the event that causes it and sent after that transaction
+    commits. A notice is stored once per kind, event and recipient. Its status, attempts and last
+    error record delivery; the message is built from current records when it is sent and holds no
+    results, limits or attachments.
+    """
+
+    class Kind(models.TextChoices):
+        SAMPLES_RECEIVED = "samples_received", "Samples received"
+        RECEIPT_DECISION = "receipt_decision", "Receipt problem needs a decision"
+        REPORT_ISSUED = "report_issued", "Report issued"
+        REPORT_AMENDED = "report_amended", "Report amended"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Waiting to send"
+        SENDING = "sending", "Sending"
+        SENT = "sent", "Sent"
+        FAILED = "failed", "Failed"
+        SKIPPED = "skipped", "Not sent"
+
+    kind = models.CharField(max_length=20, choices=Kind.choices)
+    # Identifies the event within its kind: an order and receipt day, a disposition audit event,
+    # a report version. With the kind and recipient it makes a notice unique.
+    subject_ref = models.CharField(max_length=80)
+    client = models.ForeignKey("receipt.Client", on_delete=models.PROTECT, related_name="+")
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    order = models.ForeignKey(
+        "receipt.Order", null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    sample = models.ForeignKey(
+        "receipt.Sample", null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    report_version = models.ForeignKey(
+        "reporting.ReportVersion", null=True, on_delete=models.PROTECT, related_name="+"
+    )
+    occurred_at = models.DateTimeField(help_text="When the event happened.")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
+    attempts = models.PositiveSmallIntegerField(default=0)
+    last_error = models.CharField(max_length=500, blank=True)
+    sent_to = models.EmailField(blank=True, help_text="The address copied when a send was started.")
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_attempt_at = models.DateTimeField(null=True, blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)
+    # Set while a sender holds the notice (status sending); a claim older than
+    # core.notices.CLAIM_LIMIT is treated as a crashed sender and can be taken again.
+    claimed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["kind", "subject_ref", "recipient"], name="client_notice_once"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    kind="samples_received",
+                    order__isnull=False,
+                    sample__isnull=True,
+                    report_version__isnull=True,
+                )
+                | models.Q(
+                    kind="receipt_decision",
+                    order__isnull=True,
+                    sample__isnull=False,
+                    report_version__isnull=True,
+                )
+                | models.Q(
+                    kind__in=["report_issued", "report_amended"],
+                    order__isnull=True,
+                    sample__isnull=True,
+                    report_version__isnull=False,
+                ),
+                name="client_notice_one_subject",
+            ),
+        ]
+        indexes = [models.Index(fields=["status", "created_at"])]
+
+    def __str__(self):
+        return f"{self.get_kind_display()} to {self.recipient_id}"

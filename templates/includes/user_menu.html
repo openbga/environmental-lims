@@ -2,6 +2,7 @@
 {% url 'account_logout' as logout_url %}
 {% url 'account_password' as password_url %}
 {% url 'mfa_index' as mfa_url %}
+{% url 'account_notices' as notices_url %}
 <div class="dropdown">
   <button class="btn btn-sm vr-topbar-btn dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
     {% icon name="person-circle" %}<span class="d-none d-md-inline">{{ user.get_full_name|default:user.get_username }}</span><span class="visually-hidden d-md-none">Account</span>{% icon name="chevron-down" class="vr-caret" %}
@@ -18,6 +19,7 @@
     {% if password_url %}<a class="dropdown-item" href="{{ password_url }}">{% icon name="key" %}Password</a>{% endif %}
     {% if mfa_url %}<a class="dropdown-item" href="{{ mfa_url }}">{% icon name="lock" %}Two-factor authentication</a>{% endif %}
     {% endif %}
+    {% if user.client and notices_url %}<a class="dropdown-item" href="{{ notices_url }}">{% icon name="envelope" %}Email notices</a>{% endif %}
     {% if logout_url %}
     <form method="post" action="{{ logout_url }}">
       {% csrf_token %}

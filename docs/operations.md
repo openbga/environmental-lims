@@ -504,6 +504,12 @@ current one.
 A migration that must be reverted needs a deliberately written reverse or a staged fix, not a
 blind restore. Take a backup before each deploy that adds migrations.
 
+**Stop the application before reversing any migration.** Reversing is supported only with the
+application stopped: after a reversal the running newer code fails on the older schema whatever
+the locks. On a running system the reversal may stop with a lock timeout or a deadlock error, or
+a request in flight may fail; a reversal guard still never drops recorded data. To go back to an
+earlier release, prefer rolling the application code back and keeping the additive schema.
+
 Receipt migration `0014_order_report_package` adds an order preference with a database default
 of false. Earlier report versions keep their original PDF and results. Keep the column during
 a code rollback so order preferences survive. Older workers can still insert orders, but omit
@@ -663,6 +669,64 @@ collection time check at receipt. It accepts whole minutes from zero upward and 
 Set it to 0 to require confirmation whenever the entire measured range is ahead of or behind
 the laboratory server. A change applies to subsequent receipts. Each confirmation keeps the
 limit in effect at the time.
+
+## Client email notices
+
+The laboratory can email client users when samples arrive, a receipt problem needs a decision and
+a report is issued or amended (Client notices in the Release menu; the admin role turns each kind
+on, all are off at first). Delivery needs the deployment's own email setup:
+
+- `EMAIL_BACKEND` set to a real backend (`django.core.mail.backends.smtp.EmailBackend` with the
+  `EMAIL_*` values). With the dummy backend nothing is recorded and the settings page says email is
+  not configured.
+- `PUBLIC_BASE_URL`, the address clients open the portal at, for example
+  `https://lims.yourlab.example`. Links in the messages use it. On Render it defaults to the
+  service's external host name. Without either, nothing is recorded.
+- `DEFAULT_FROM_EMAIL` as the sender.
+
+A notice is written with the receipt, disposition change or report release that causes it. Just
+after that commits, the same request tries to send the new notices under one total time budget,
+`CLIENT_NOTICE_INLINE_SECONDS` (seconds, default 5). What holds, and no more: the budget limits when
+a new message may start (none starts after it is spent, or when the slowest send so far would not
+fit in what is left) and how long the request waits for database locks in total (row locks are not
+waited for; before each database statement both its lock wait and the statement as a whole are
+capped at the time left, so neither separate waits nor one statement waiting on several tables in
+turn can add up beyond the budget). A mail-server operation already in progress may run to its own
+timeout (the connection is given the time left, with a floor of one second). A notice that is
+contended, or that the budget did not reach, stays Waiting to send for the command. Recording the
+outcome of a message already attempted may take up to two more seconds, whatever the budget has
+left. A notice that could not be handed back stays Sending until the claim is 10 minutes old and is
+then delivered by the command (so it can arrive twice). One mail connection serves the request's messages and is closed before any hand-back.
+Everything after a first failure stays Waiting to send. Set it to 0 to turn prompt sending off, so that only the command and Send
+again deliver. A failure never undoes the event; the notice stays Failed with the error.
+
+There is no background worker. Schedule `python manage.py send_client_notices` (for example every
+few minutes) to send what is pending or failed; it exits with an error when any notice fails again,
+so a scheduler can alert. Project managers and admins can also send one failed notice again from
+the Client notices page.
+
+Delivery is at least once. A sender first claims a notice in a short transaction: it locks the
+notice and its recipient, checks everything again (the kind is still on, the recipient is active,
+still belongs to the client, has an address and has not opted out, and a receipt-decision notice's
+hold is still the sample's current hold), copies the address it will use onto the notice and marks
+it Sending. Mail goes out after that commit, outside any transaction, and a second short
+transaction records Sent or Failed. The claim keeps the request, the command and Send again from
+sending one notice twice. A notice counts as Sent only when the mail backend reports it accepted
+the message. An account change that commits after the claim counts as after the send. If a sender
+dies between the claim and the outcome, the notice stays Sending; once the claim is 10 minutes old
+the command takes it again, so the recipient can receive that message twice.
+
+Reversing migration `core.0007` is refused while any notice exists or any kind is switched on, since
+it would delete queued mail, the delivery record and the laboratory's choices. As for every
+migration (see "Stop the application before reversing any migration" under Recover production),
+reverse it only with the application stopped. The check locks the laboratory settings table and
+then the notice table (`ACCESS EXCLUSIVE`, waiting up to five seconds) and keeps those locks
+through the schema change, so no notice and no switched-on kind is ever dropped; on a running
+system it may stop with a lock timeout or a deadlock error, or a request in flight may fail. To go back to an
+earlier release, roll the application code back and leave the migration applied: its table and
+columns are additive and the earlier code ignores them. Notices are ordinary records in the database
+backup; they are not part of the history-trigger inventory or the recovery record counts, because
+their status changes.
 
 ## Browser security headers
 

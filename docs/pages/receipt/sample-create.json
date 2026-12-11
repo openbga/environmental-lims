@@ -193,6 +193,12 @@
         "Selecting a project loads its client’s current account-hold notice above the receipt fields. With JavaScript unavailable, open the client or chain of custody first to check the account. A validation error also shows the current notice for the submitted project.",
         "The notice includes the internal staff note and asks you to check with the project manager. It is information only: receipt is still allowed and sample disposition is unchanged. Hold notes are not included in client pages, report snapshots, PDFs or deliverables."
       ]
+    },
+    {
+      "title": "Client email notices",
+      "paragraphs": [
+        "When the admin role has turned the notices on and email is configured, saving a receipt records an email notice for each of the client's active portal users who have not switched it off: one Samples received notice per order and day, and a further Receipt problem needs a decision notice when the sample is saved on hold. They are sent just after the save and hold no results. A mail failure never undoes the receipt; follow it on Client notices."
+      ]
     }
   ],
   "sources": [
@@ -214,6 +220,7 @@
     "templates/django/forms/widgets/suggest_input.html",
     "receipt/tests/test_master_data.py",
     "templates/receipt/_account_hold.html",
-    "receipt/tests/test_account_hold.py"
+    "receipt/tests/test_account_hold.py",
+    "core/notices.py"
   ]
 }

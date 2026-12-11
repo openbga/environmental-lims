@@ -7,7 +7,7 @@ from django.urls import include, path
 from django.views.decorators.cache import never_cache
 
 from accounts import views as account_views
-from core import announcement_views, lab_profile_views, lookups, preferences, views
+from core import announcement_views, lab_profile_views, lookups, notice_views, preferences, views
 
 
 @never_cache
@@ -49,6 +49,17 @@ urlpatterns = [
         announcement_views.announcement_withdraw,
         name="announcement-withdraw",
     ),
+    path("lab/client-notices/", notice_views.client_notice_list, name="client-notice-list"),
+    path(
+        "lab/client-notices/settings/",
+        notice_views.client_notice_settings,
+        name="client-notice-settings",
+    ),
+    path(
+        "lab/client-notices/<int:pk>/resend/",
+        notice_views.client_notice_resend,
+        name="client-notice-resend",
+    ),
     path("lab/profile/", lab_profile_views.lab_profile, name="lab-profile"),
     path("lab/profile/edit/", lab_profile_views.lab_profile_edit, name="lab-profile-edit"),
     path("lab/profile/logo/", lab_profile_views.lab_logo_edit, name="lab-logo-edit"),
@@ -77,6 +88,7 @@ urlpatterns = [
     path("lookups/<slug:name>/", lookups.lookup, name="lookup"),
     path("preferences/", preferences.preference, name="preference"),
     path("accounts/password/", account_views.password, name="account_password"),
+    path("accounts/notices/", notice_views.account_notices, name="account_notices"),
     path("accounts/", include("allauth.urls")),
     path("admin/", admin.site.urls),
     path("", include("receipt.urls")),
