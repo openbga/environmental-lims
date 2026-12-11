@@ -695,7 +695,8 @@ turn can add up beyond the budget). A mail-server operation already in progress 
 timeout (the connection is given the time left, with a floor of one second). A notice that is
 contended, or that the budget did not reach, stays Waiting to send for the command. Recording the
 outcome of a message already attempted may take up to two more seconds, whatever the budget has
-left. A notice that could not be handed back stays Sending until the claim is 10 minutes old and is
+left; if it takes longer, the notice stays Sending and the command sends the message again after
+ten minutes. A notice that could not be handed back stays Sending until the claim is 10 minutes old and is
 then delivered by the command (so it can arrive twice). One mail connection serves the request's messages and is closed before any hand-back.
 Everything after a first failure stays Waiting to send. Set it to 0 to turn prompt sending off, so that only the command and Send
 again deliver. A failure never undoes the event; the notice stays Failed with the error.
@@ -714,7 +715,11 @@ transaction records Sent or Failed. The claim keeps the request, the command and
 sending one notice twice. A notice counts as Sent only when the mail backend reports it accepted
 the message. An account change that commits after the claim counts as after the send. If a sender
 dies between the claim and the outcome, the notice stays Sending; once the claim is 10 minutes old
-the command takes it again, so the recipient can receive that message twice.
+the command takes it again, so the recipient can receive that message twice. The same happens
+while the first sender is still alive: if the mail server has already accepted a message but
+recording that outcome does not finish within its two-second allowance (for example because the
+database is very busy), the notice stays Sending, and the command sends the message again after
+ten minutes.
 
 Reversing migration `core.0007` is refused while any notice exists or any kind is switched on, since
 it would delete queued mail, the delivery record and the laboratory's choices. As for every

@@ -570,7 +570,9 @@ laboratory's email provider and operating policy remain its own choice.
   address and marks the notice Sending, then sends outside any transaction and records the outcome.
   One claimant at a time: the request, the command and Send again exclude each other. An account
   change after the claim counts as after the send. Delivery is at least once: a claim older than ten
-  minutes (a sender that died mid-send) is taken again, so a message can arrive twice.
+  minutes is taken again, so a message can arrive twice, either because the sender died mid-send or
+  because recording the outcome of a message the mail server had accepted did not finish within its
+  two-second allowance.
 - **Retries are explicit.** The Client notices page (project manager and admin roles) lists notices,
   filters them, and sends a failed one again as an attributed action; `manage.py send_client_notices`
   sends what is pending or failed so a deployer can schedule it. There is no background worker.

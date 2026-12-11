@@ -39,7 +39,7 @@
     "Every notice is off until the admin role turns it on in the settings, and nothing is recorded while the deployment has no email backend or public web address.",
     "Emails carry no results, limits, amendment reasons or attachments: only the laboratory name, the client's own identifiers, what happened and a sign-in link to the portal.",
     "The recipient list is checked again when a message is sent, so a deactivated user, a user who switched the notice off, or a user who left the client gets nothing and the row shows Not sent.",
-    "A notice is recorded with the receipt or release that caused it. A mail failure never undoes either. Delivery is at least once: a send that died midway can be sent again after ten minutes.",
+    "A mail failure never undoes a receipt or release. Delivery is at least once: a send that died midway, or whose outcome could not be saved within two seconds, is sent again after ten minutes.",
     "Staff and addresses typed on client or contact records are never emailed."
   ],
   "sections": [
