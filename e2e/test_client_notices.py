@@ -24,12 +24,22 @@ def test_notice_settings_failed_send_and_client_opt_out(page: Page, demo, settin
     sign_in(page, "demo_admin", demo.password)
     page.goto("/lab/client-notices/")
     expect(page.get_by_text("The laboratory has not turned any notice on")).to_be_visible()
+    list_url = page.url
+    dialog = page.locator("#vr-form-dialog")
     page.get_by_role("link", name="Settings", exact=True).click()
-    expect(page.get_by_role("heading", level=1, name="Client notice settings")).to_be_visible()
-    page.get_by_label(re.compile(r"^Samples received")).check()
-    page.get_by_role("button", name="Save settings").click()
+    expect(dialog).to_be_visible()
+    expect(page.locator("#vr-form-title")).to_have_text("Client notice settings")
+    dialog.get_by_role("link", name="Cancel", exact=True).click()
+    expect(dialog).to_be_hidden()
+    assert page.url == list_url
+    page.get_by_role("link", name="Settings", exact=True).click()
+    dialog.get_by_label(re.compile(r"^Samples received")).check()
+    dialog.get_by_role("button", name="Save settings").click()
+    expect(dialog).to_be_hidden()
     expect(page.get_by_text("Client notice settings saved.")).to_be_visible()
     expect(page.get_by_text("Samples received (on)")).to_be_visible()
+    expect(page.get_by_role("heading", name="Settings history")).to_be_visible()
+    assert page.url == list_url
     sign_out(page)
 
     # A receipt while the mail server is down still succeeds; the notice shows as failed.
@@ -66,12 +76,19 @@ def test_notice_settings_failed_send_and_client_opt_out(page: Page, demo, settin
     page.get_by_role("button", name=re.compile("demo_client|Demo|Client")).click()
     page.get_by_role("link", name="Email notices").click()
     expect(page.get_by_role("heading", level=1, name="Email notices")).to_be_visible()
-    box = page.get_by_label(re.compile(r"^Samples received"))
+    expect(page.get_by_text("You receive this").first).to_be_visible()
+    state_url = page.url
+    dialog = page.locator("#vr-form-dialog")
+    page.get_by_role("link", name="Change choices", exact=True).click()
+    expect(dialog).to_be_visible()
+    box = dialog.get_by_label(re.compile(r"^Samples received"))
     expect(box).to_be_checked()
     box.uncheck()
-    page.get_by_role("button", name="Save choices").click()
+    dialog.get_by_role("button", name="Save choices").click()
+    expect(dialog).to_be_hidden()
     expect(page.get_by_text("Your email notice choices are saved.")).to_be_visible()
-    expect(page.get_by_label(re.compile(r"^Samples received"))).not_to_be_checked()
+    expect(page.get_by_text("Switched off by you")).to_have_count(1)
+    assert page.url == state_url
     assert UserPreference.objects.filter(user__username="demo_client", key="notices.off").exists()
     receive_water("E2E-NOTICE-2")
     assert not ClientNotice.objects.filter(order__coc_reference="E2E-NOTICE-2").exists()

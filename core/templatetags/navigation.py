@@ -564,6 +564,7 @@ ACCOUNT_ROUTES = frozenset(
         "whats-new",
         "account_password",
         "account_notices",
+        "account_notices_edit",
         "account_change_password",
         "account_set_password",
         "account_email",

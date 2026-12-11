@@ -1,25 +1,25 @@
 {% extends "layouts/portal.html" %}
 {% load ui %}
 {% comment %}
-A client user's own choice of the emails they receive (account_notices). Context: page_title, form
-(send: one checkbox per notice the laboratory currently sends), kinds (those notices), lab,
-has_email (whether the account has an address to send to).
+A client user's own email notices as they stand (account_notices): each notice the laboratory
+currently sends and whether this user receives it. The change opens in the form dialog
+(account_notices_edit). Context: page_title, lab, has_email (whether the account has an address to
+send to), notices (label, description and on for each notice the laboratory currently sends).
 {% endcomment %}
 {% block page_intro %}<p class="vr-page-intro">The emails {{ lab.name|default:"the laboratory" }} sends you about your samples and reports.</p>{% endblock %}
+{% block page_actions %}{% if notices %}<a class="btn btn-primary" href="{% url 'account_notices_edit' %}">{% icon name="envelope" %}Change choices</a>{% endif %}{% endblock %}
 {% block content %}
-{% if not kinds %}
+{% if not notices %}
 {% panel title="Email notices" heading_id="notices-heading" class="vr-narrow" %}
   {% empty_state title="No email notices" body="The laboratory is not sending email notices to client users at the moment." %}
 {% endpanel %}
 {% else %}
 {% if not has_email %}{% notice tone="warning" label="No address" %}Your account has no email address, so nothing can be sent to you.{% endnotice %}{% endif %}
-{% url 'account_notices' as here %}
-{% form_page form=form cancel_url=here submit_label="Save choices" no_required_note=True class="vr-narrow" %}
-  <fieldset class="vr-form-section">
-    <legend>Your notices</legend>
-    {{ form.send.as_field_group }}
-    <p class="vr-muted small">Emails never contain results. They name your order, sample IDs or report and link to this portal, where you sign in to see more.</p>
-  </fieldset>
-{% endform_page %}
+{% panel title="Your notices" heading_id="notices-heading" class="vr-narrow" %}
+  <p class="vr-muted">Emails never contain results. They name your order, sample IDs or report and link to this portal, where you sign in to see more.</p>
+  <dl class="vr-facts">
+    {% for notice in notices %}{% fact label=notice.label wide=True %}{% if notice.on %}{% status label="You receive this" tone="success" %}{% else %}{% status label="Switched off by you" tone="neutral" %}{% endif %}<span class="d-block vr-muted small">{{ notice.description }}</span>{% endfact %}{% endfor %}
+  </dl>
+{% endpanel %}
 {% endif %}
 {% endblock %}

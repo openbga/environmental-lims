@@ -4,26 +4,26 @@
     "account_notices"
   ],
   "title": "Email notices",
-  "purpose": "Choose which of the laboratory's email notices you receive.",
-  "summary": "Choose which emails you receive from the laboratory about your orders, samples and reports. The page lists only the notices the laboratory currently sends.",
+  "purpose": "See which of the laboratory's email notices you receive, and change your choice.",
+  "summary": "Shows the emails the laboratory sends you about your orders, samples and reports and whether you receive each. The page lists only the notices the laboratory currently sends. Change choices opens the form in a dialog.",
   "tasks": [
     {
       "title": "Stop an email",
       "steps": [
-        "Untick it under [[Email me when]].",
-        "Select [[Save choices]]."
+        "Select [[Change choices]].",
+        "Untick it under [[Email me when]] and select [[Save choices]]."
       ]
     },
     {
       "title": "Start receiving one again",
       "steps": [
-        "Tick it and save."
+        "Select [[Change choices]], tick it and save."
       ]
     },
     {
       "title": "Read what an email contains",
       "steps": [
-        "Each line describes the email. None contains results; they link to this portal, where you sign in."
+        "Each line on this page describes the email. None contains results; they link to this portal, where you sign in."
       ]
     }
   ],
@@ -38,29 +38,31 @@
       "title": "Fields",
       "items": [
         {
-          "label": "Email me when",
-          "description": "One checkbox for each notice the laboratory currently sends: samples received, a receipt problem that needs your decision, a report issued, a report amended. Ticked means you receive it. New choices apply to events after you save."
+          "label": "Your notices",
+          "description": "One line for each notice the laboratory currently sends: samples received, a receipt problem that needs your decision, a report issued, a report amended. It says You receive this or Switched off by you."
         },
         {
-          "label": "Save choices",
-          "description": "Stores your choice. Notices already waiting to be sent are checked against it when they go out."
+          "label": "Change choices",
+          "description": "Opens the form where you tick the notices you want. Shown only when the laboratory sends at least one notice."
         }
       ]
     },
     {
       "title": "States",
       "paragraphs": [
-        "When the laboratory sends no notices the page says so and has no form. A staff account that opens the page is refused. The page is reached from the account menu in the portal."
+        "When the laboratory sends no notices the page says so and has no button. When your account has no email address a warning says nothing can be sent to you. A staff account that opens the page is refused. The page is reached from the account menu in the portal."
       ]
     }
   ],
   "sources": [
     "config/urls.py",
-    "core/notice_views.py",
+    "core/form_surfaces.py",
     "core/notice_forms.py",
+    "core/notice_views.py",
     "core/notices.py",
     "core/preferences.py",
     "templates/core/account_notices.html",
+    "templates/core/account_notices_form.html",
     "templates/includes/user_menu.html",
     "tests/test_client_notices.py"
   ]

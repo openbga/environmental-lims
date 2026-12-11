@@ -1,0 +1,71 @@
+{
+  "id": "core-account-notices-edit",
+  "routes": [
+    "account_notices_edit"
+  ],
+  "title": "Change email notices",
+  "purpose": "Choose which of the laboratory's email notices you receive, in a dialog opened from the Email notices page.",
+  "summary": "Tick the emails you want from the laboratory about your orders, samples and reports. The form lists only the notices the laboratory currently sends. Your choice applies to you only.",
+  "tasks": [
+    {
+      "title": "Stop an email",
+      "steps": [
+        "On the Email notices page, select [[Change choices]].",
+        "Untick it under [[Email me when]].",
+        "Select [[Save choices]]. You return to the Email notices page."
+      ]
+    },
+    {
+      "title": "Start receiving one again",
+      "steps": [
+        "Tick it and save."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "Your choice applies to you only, not to others at your organization.",
+    "Emails go to the address on your account. If it has none, nothing can be sent and the form says so.",
+    "If the laboratory turns a notice off, it disappears from the form and your earlier choice for it is kept.",
+    "Staff accounts are never emailed, so the form is for client portal accounts only."
+  ],
+  "sections": [
+    {
+      "title": "Fields",
+      "items": [
+        {
+          "label": "Email me when",
+          "description": "One checkbox for each notice the laboratory currently sends: samples received, a receipt problem that needs your decision, a report issued, a report amended. Ticked means you receive it. New choices apply to events after you save."
+        }
+      ]
+    },
+    {
+      "title": "Actions and result",
+      "items": [
+        {
+          "label": "Save choices",
+          "description": "Stores your choice, closes the dialog and returns to the Email notices page with a confirmation. Notices already waiting to be sent are checked against it when they go out."
+        },
+        {
+          "label": "Cancel",
+          "description": "Closes the dialog without changing anything; opened by its address, the form opens in the same dialog and Cancel goes to the Email notices page."
+        }
+      ]
+    },
+    {
+      "title": "States",
+      "paragraphs": [
+        "When the laboratory sends no notices the form says so and has only Cancel. A staff account that opens it is refused."
+      ]
+    }
+  ],
+  "sources": [
+    "config/urls.py",
+    "core/notice_views.py",
+    "core/notice_forms.py",
+    "core/notices.py",
+    "core/preferences.py",
+    "core/form_surfaces.py",
+    "templates/core/account_notices_form.html",
+    "tests/test_client_notices.py"
+  ]
+}
