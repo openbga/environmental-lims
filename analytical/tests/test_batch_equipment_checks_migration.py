@@ -11,6 +11,8 @@ from analytical.models import Batch, BatchEquipmentCheck
 from laboratory import equipment as equipment_service
 from laboratory.models import Equipment, EquipmentSetting
 
+from .conftest import accept
+
 pytestmark = pytest.mark.django_db(transaction=True)
 
 ANALYTICAL_ONLY = [("analytical", "0015_import_source_files")]
@@ -22,13 +24,15 @@ def _asset(analyst):
     asset = Equipment.objects.create(
         asset_id="ICP-1", name="Synthetic ICP", location="Instrument room", created_by=analyst
     )
-    equipment_service.record_equipment_event(
-        actor=analyst,
-        equipment_id=asset.pk,
-        kind="calibration",
-        performed_on=timezone.localdate(),
-        performed_by=analyst,
-        outcome="acceptable",
+    accept(
+        equipment_service.record_equipment_event(
+            actor=analyst,
+            equipment_id=asset.pk,
+            kind="calibration",
+            performed_on=timezone.localdate(),
+            performed_by=analyst,
+            outcome="acceptable",
+        )
     )
     return asset
 

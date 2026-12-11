@@ -1,0 +1,105 @@
+{
+  "id": "laboratory-failure-review-decide",
+  "routes": [
+    "laboratory:failure-review-decide"
+  ],
+  "title": "Decide a batch",
+  "purpose": "Record whether a failed calibration affects the results of one batch.",
+  "summary": "Record your decision on one batch of a failure review, with the reason. Only the reviewer and admin roles can decide.",
+  "tasks": [
+    {
+      "title": "Record a decision",
+      "steps": [
+        "Choose [[Decision]].",
+        "Explain it in [[Reason]] and select [[Record decision]]."
+      ]
+    },
+    {
+      "title": "Change your mind",
+      "steps": [
+        "Open the dialog again from [[Decide again]] and record another decision. The latest stands."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "A decision is added to the history and cannot be edited or deleted.",
+    "Decisions stop when the review is closed.",
+    "The decision records what the laboratory concluded; amending a report or repeating an analysis stays in the existing workflows.",
+    "Both the decision and the reason are required. If someone decided this batch after you opened the form, it says so and keeps your text; reload the review and decide again."
+  ],
+  "sections": [
+    {
+      "title": "Fields and action",
+      "items": [
+        {
+          "label": "Decision",
+          "description": "Required. Results not affected, or Results affected: follow-up needed."
+        },
+        {
+          "label": "Reason",
+          "description": "Required. Why the results of this batch are or are not affected."
+        },
+        {
+          "label": "Record decision",
+          "description": "Saves the decision and an audit event together after rechecking that the review is still open."
+        },
+        {
+          "label": "Hidden state",
+          "description": "The form carries which decision of the batch was the latest when it opened. The server checks it under lock and refuses a decision made on an older view, keeping what you typed."
+        }
+      ]
+    },
+    {
+      "title": "Access",
+      "paragraphs": [
+        "Only the reviewer and admin roles. The server refuses everyone else and a batch that is not an item of the review."
+      ]
+    },
+    {
+      "title": "Saving and errors",
+      "paragraphs": [
+        "An asterisk marks required fields. Cancel returns to the parent record or list without saving. Success opens the saved record with a confirmation. Validation errors appear above the form and beside affected fields; correct them and submit again. Text input remains after validation errors; select an evidence file again if necessary. Dates use year-month-day; date and time fields use the deployment time zone."
+      ]
+    },
+    {
+      "title": "Form dialog controls",
+      "paragraphs": [
+        "With enhancement enabled, the form opens in a dialog, including when its URL is opened directly. Without enhancement it remains a normal page. While loading or saving, controls are disabled to avoid duplicate submissions; focus moves to the first invalid field or first editable field when ready. Saving successfully navigates to the resulting record."
+      ],
+      "items": [
+        {
+          "label": "Maximize / Restore size",
+          "description": "Expand the dialog to full screen or restore its normal size. Small screens use a full-screen layout."
+        },
+        {
+          "label": "Cancel / Close form / Escape",
+          "description": "Close an unchanged form. When opened over another page, return focus to its opening control; when opened directly, return to the Cancel destination. Clicking outside the dialog does not close it."
+        },
+        {
+          "label": "Keep editing / Discard changes",
+          "description": "After an input change, attempting to leave asks Discard your unsaved changes? Keep editing retains the form; Discard changes closes or follows the requested destination without saving. Escape during that prompt keeps editing."
+        },
+        {
+          "label": "Try again",
+          "description": "Shown after a failed initial load. Retry loading the form. Save/connection errors keep the current input and show an error so you can retry the submission. Validation errors replace the form with its submitted values and field messages; files may need selecting again."
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "laboratory/urls.py",
+    "laboratory/forms.py",
+    "laboratory/models.py",
+    "laboratory/permissions.py",
+    "laboratory/equipment_views.py",
+    "laboratory/calibration.py",
+    "laboratory/templates/laboratory/form.html",
+    "laboratory/tests/test_calibration.py",
+    "laboratory/tests/test_calibration_history.py",
+    "core/form_surfaces.py",
+    "core/form_dialog.py",
+    "templates/includes/form_dialog.html",
+    "static/js/form-dialog.js",
+    "tests/test_form_dialog.py"
+  ]
+}

@@ -14,6 +14,8 @@ from core.models import AuditEvent
 from laboratory import equipment as equipment_service
 from laboratory.models import Equipment, EquipmentSetting
 
+from .conftest import accept
+
 pytestmark = pytest.mark.django_db
 
 
@@ -31,8 +33,8 @@ def asset(actor, asset_id="ICP-1", status="in_service"):
     )
 
 
-def calibrate(actor, equipment, *, on=None, due=None, outcome="acceptable", **extra):
-    return equipment_service.record_equipment_event(
+def calibrate(actor, equipment, *, on=None, due=None, outcome="acceptable", accepted=True, **extra):
+    event = equipment_service.record_equipment_event(
         actor=actor,
         equipment_id=equipment.pk,
         kind="calibration",
@@ -42,6 +44,9 @@ def calibrate(actor, equipment, *, on=None, due=None, outcome="acceptable", **ex
         next_due_on=due,
         **extra,
     )
+    if accepted and outcome == "acceptable":
+        accept(event)
+    return event
 
 
 @pytest.fixture
@@ -109,7 +114,7 @@ def test_with_the_setting_off_nothing_changes_and_no_evidence_is_kept(config, an
     svc.set_batch_equipment(actor=analyst, batch_id=batch.pk, equipment=other)
     assert not BatchEquipmentCheck.objects.exists()
     event = AuditEvent.objects.get(action="batch.equipment_set")
-    assert event.after == {"equipment": "ICP-2"}
+    assert event.after == {"equipment": "ICP-2", "equipment_id": other.pk}
     with pytest.raises(ValidationError, match="retired"):
         choose(analyst, config, asset(analyst, "OLD-1", status="retired"))
 
@@ -188,6 +193,10 @@ def test_the_latest_calibration_decides_and_a_correction_replaces_the_one_it_cor
         corrects_id=failed.pk,
         correction_reason="Entered the wrong outcome.",
     )
+    accept(fixed)
+    # The failure took the equipment out of service; this test is about which calibration counts,
+    # so put it back directly (returning to service is covered with the failure review).
+    Equipment.objects.filter(pk=equipment.pk).update(status="in_service")
     batch = choose(analyst, config, equipment)
     assert batch.equipment_checks.get().calibration_id == fixed.pk
 
@@ -472,3 +481,33 @@ def test_the_banner_follows_the_committed_save_not_the_setting_afterwards(
     assert kept == (1 if on_at_save else 0)
     assert ("passed the use check" in page) is on_at_save
     assert ("shown for information only" in page) is not on_at_save
+
+
+def test_the_choice_follows_acceptance_and_the_evidence_names_it(config, analyst, checks_on):
+    equipment = asset(analyst)
+    event = calibrate(analyst, equipment, accepted=False)
+    with pytest.raises(ValidationError, match="awaits acceptance"):
+        choose(analyst, config, equipment)
+    assert not BatchEquipmentCheck.objects.exists()
+    acceptance = accept(event)
+    batch = choose(analyst, config, equipment)
+    check = batch.equipment_checks.get()
+    assert check.calibration_id == event.pk and check.calibration_acceptance == acceptance
+    assert acceptance.accepted_by.username == "acceptor1" and acceptance.basis == "independent"
+
+
+def test_a_failure_stops_use_until_the_equipment_returns_to_service(config, analyst, checks_on):
+    equipment = asset(analyst)
+    calibrate(analyst, equipment, on=today() - timedelta(days=5))
+    choose(analyst, config, equipment)  # fine while it passes
+    calibrate(analyst, equipment, on=today() - timedelta(days=1), outcome="not_acceptable")
+    equipment.refresh_from_db()
+    assert equipment.status == "out_of_service"
+    with pytest.raises(ValidationError) as refused:
+        choose(analyst, config, equipment)
+    text = " ".join(refused.value.message_dict["equipment"])
+    assert "out of service" in text and "was not acceptable" in text
+    # a newer passing calibration, accepted, does not end the failure on its own
+    calibrate(analyst, equipment, on=today())
+    with pytest.raises(ValidationError, match="out of service"):
+        choose(analyst, config, equipment)

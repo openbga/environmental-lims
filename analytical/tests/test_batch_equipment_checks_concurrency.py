@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.utils import timezone
 
 from analytical import services as svc
@@ -15,6 +16,8 @@ from core.models import AuditEvent
 from laboratory import equipment as equipment_service
 from laboratory.models import Equipment, EquipmentEvent, EquipmentSetting
 from laboratory.tests.test_concurrency import Hold, assert_waiting, race, run
+
+from .conftest import accept
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -28,14 +31,16 @@ def ready(config, analyst, admin_user):
         asset_id="ICP-1", name="Synthetic ICP", location="Instrument room", created_by=analyst
     )
     today = timezone.localdate()
-    equipment_service.record_equipment_event(
-        actor=analyst,
-        equipment_id=asset.pk,
-        kind="calibration",
-        performed_on=today - timedelta(days=10),
-        performed_by=analyst,
-        outcome="acceptable",
-        next_due_on=today + timedelta(days=20),
+    accept(
+        equipment_service.record_equipment_event(
+            actor=analyst,
+            equipment_id=asset.pk,
+            kind="calibration",
+            performed_on=today - timedelta(days=10),
+            performed_by=analyst,
+            outcome="acceptable",
+            next_due_on=today + timedelta(days=20),
+        )
     )
     return asset
 
@@ -181,15 +186,21 @@ def test_a_lock_wait_across_local_midnight_uses_the_new_day(monkeypatch, config,
     monkeypatch.setattr(svc, "timezone", clock)
     hold = Hold(monkeypatch, equipment_service)
     outcomes, pids = {}, {}
-    record = lambda: equipment_service.record_equipment_event(  # noqa: E731
-        actor=analyst,
-        equipment_id=ready.pk,
-        kind="calibration",
-        performed_on=today,
-        performed_by=analyst,
-        outcome="acceptable",
-        next_due_on=today,
-    )
+
+    def record():
+        with transaction.atomic():  # recorded and accepted together, under the equipment lock
+            event = equipment_service.record_equipment_event(
+                actor=analyst,
+                equipment_id=ready.pk,
+                kind="calibration",
+                performed_on=today,
+                performed_by=analyst,
+                outcome="acceptable",
+                next_due_on=today,
+            )
+            accept(event)
+        return event
+
     threads = [run("first", record, outcomes, pids)]
     assert hold.reached.wait(15), outcomes.get("first")
     threads.append(run("second", choose(analyst, config, ready), outcomes, pids))

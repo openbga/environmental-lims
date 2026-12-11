@@ -25,13 +25,14 @@
     "Saving the status the asset already has is refused.",
     "Retired assets cannot take new events or corrections, and they drop out of the due-date attention filters.",
     "Out of service assets can still have calibration and maintenance recorded.",
-    "Changing status keeps every earlier event and due date."
+    "After a failed calibration, In service is refused until its failure review is closed and a later passing calibration is accepted."
   ],
   "sections": [
     {
       "title": "Access and status effects",
       "paragraphs": [
-        "Only admin and reviewer roles. Status begins at the current value. All three states can transition to either different state, including returning a retired asset to In service or Out of service. No event outcome or due-date condition is required by this action."
+        "Only admin and reviewer roles. Status begins at the current value. All three states can transition to either different state, including returning a retired asset to In service or Out of service. No event outcome or due-date condition is required by this action.",
+        "Equipment with a failed calibration that no accepted passing calibration has followed (even one recorded before reviews existed), or with a failure review not yet closed, cannot return to In service: the form refuses and names what is missing. Equipment that never failed is unaffected. The same holds for any other way of changing status."
       ]
     },
     {
@@ -105,6 +106,7 @@
     "core/form_dialog.py",
     "templates/includes/form_dialog.html",
     "static/js/form-dialog.js",
-    "tests/test_form_dialog.py"
+    "tests/test_form_dialog.py",
+    "laboratory/calibration.py"
   ]
 }

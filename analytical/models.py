@@ -357,6 +357,15 @@ class BatchEquipmentCheck(models.Model):
     calibration_performed_on = models.DateField()
     calibration_outcome = models.CharField(max_length=14, choices=EquipmentEvent.Outcome.choices)
     calibration_due_on = models.DateField(null=True, blank=True)
+    # The acceptance that made the calibration count. Empty on evidence kept before acceptance
+    # existed; calibrations from that time carry a legacy acceptance of their own.
+    calibration_acceptance = models.ForeignKey(
+        "laboratory.CalibrationAcceptance",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
     setting_on = models.BooleanField(default=True)
     setting_revision = models.PositiveIntegerField()
     checked_by = models.ForeignKey(

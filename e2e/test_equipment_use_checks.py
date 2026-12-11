@@ -17,7 +17,7 @@ def test_admin_turns_on_checks_and_analyst_is_refused_then_accepted(page, demo):
     from analytical import services
     from analytical.models import BatchEquipmentCheck
     from catalog.models import Method
-    from laboratory import equipment
+    from laboratory import calibration, equipment
 
     analyst = User.objects.get(username="demo_analyst")
     reviewer = User.objects.get(username="demo_reviewer")
@@ -60,7 +60,7 @@ def test_admin_turns_on_checks_and_analyst_is_refused_then_accepted(page, demo):
     expect(page.get_by_text("SYN-USE-1 has no calibration recorded.")).to_be_visible()
     assert not BatchEquipmentCheck.objects.exists()
 
-    equipment.record_equipment_event(
+    event = equipment.record_equipment_event(
         actor=analyst,
         equipment_id=asset.pk,
         kind="calibration",
@@ -68,6 +68,11 @@ def test_admin_turns_on_checks_and_analyst_is_refused_then_accepted(page, demo):
         performed_by=analyst,
         outcome="acceptable",
     )
+    page.reload()
+    page.locator("#equipment > summary").click()
+    choose_equipment()
+    expect(page.get_by_text("awaits acceptance")).to_be_visible()
+    calibration.accept_calibration(actor=reviewer, equipment_id=asset.pk, event_id=event.pk)
     page.reload()
     page.locator("#equipment > summary").click()
     choose_equipment()

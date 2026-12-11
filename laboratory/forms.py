@@ -21,6 +21,7 @@ from .models import (
     Equipment,
     EquipmentEvent,
     EquipmentSetting,
+    FailureReviewDecision,
     Material,
     MaterialLot,
     Nonconformance,
@@ -444,6 +445,9 @@ class EquipmentFilter(FilterForm):
             ("soon", "Due soon"),
             ("unscheduled", "No due date recorded"),
             ("failed", "Last event not acceptable"),
+            ("awaiting", "Calibration awaiting acceptance"),
+            ("accept", "Calibration I may accept"),
+            ("review", "Failure review open"),
         ],
     )
     days = DaysField(label="Due within")
@@ -567,6 +571,37 @@ class UseCheckSettingForm(GroupedForm, StyledForm, forms.Form):
     def __init__(self, *args, setting, **kwargs):
         super().__init__(*args, **kwargs)
         self.initial.update(use_checks=setting.use_checks, expected_revision=setting.revision)
+
+
+class AcceptCalibrationForm(GroupedForm, StyledForm, forms.Form):
+    groups = (("Acceptance", ["note"]),)
+    note = forms.CharField(
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="Optional. Kept in the history with your acceptance.",
+    )
+
+
+class ReviewDecisionForm(GroupedForm, StyledForm, forms.Form):
+    groups = (("Decision", ["decision", "reason"]),)
+    decision = forms.ChoiceField(
+        choices=[("", "Choose a decision"), *FailureReviewDecision.Decision.choices]
+    )
+    reason = forms.CharField(
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="Why the results of this batch are or are not affected. Kept in the history.",
+    )
+    expected_state = forms.IntegerField(widget=forms.HiddenInput)  # the item as the form saw it
+
+
+class CloseReviewForm(GroupedForm, StyledForm, forms.Form):
+    groups = (("Closing", ["note"]),)
+    note = forms.CharField(
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="Optional. Kept in the history with the closing.",
+    )
+    expected_decisions = forms.CharField(widget=forms.HiddenInput)  # the decisions as seen
 
 
 class EquipmentEventForm(GroupedForm, StyledForm, forms.Form):

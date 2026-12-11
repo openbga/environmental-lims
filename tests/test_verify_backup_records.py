@@ -27,10 +27,28 @@ GROUPS = (
     "kit_bottles",
     "equipment_events",
     "batch_equipment_checks",
+    "calibration_acceptances",
+    "failure_reviews",
+    "failure_review_items",
+    "failure_review_decisions",
+    "failure_review_closures",
 )
 CORE_GROUPS = GROUPS[:6]
 KIT_GROUPS = GROUPS[6:9]
-EQUIPMENT_GROUPS = GROUPS[9:]
+EQUIPMENT_GROUPS = GROUPS[9:11]
+ACCEPTANCE_GROUPS = GROUPS[11:]
+
+
+@pytest.fixture
+def people_for_summary(staff):
+    """One accepted calibration and one closed review with a decision on one batch."""
+    from laboratory.tests.test_calibration import closed_review_scenario
+
+    return closed_review_scenario(
+        staff("rec-analyst", "analyst"),
+        staff("rec-reviewer", "reviewer"),
+        staff("rec-admin", "admin"),
+    )
 
 
 def _capture(*args):
@@ -48,7 +66,7 @@ def test_empty_summary_matches_saved_copy(db, tmp_path):
     assert json.loads(captured) == _empty_summary()
     reference = tmp_path / "summary.json"
     reference.write_text(captured, encoding="utf-8")
-    assert "All eleven recovery record groups match" in _capture("--compare", str(reference))
+    assert "All sixteen recovery record groups match" in _capture("--compare", str(reference))
 
 
 def test_records_match_the_six_recovery_tables(staff, receipt_data, django_assert_num_queries):
@@ -269,7 +287,7 @@ def test_packed_kits_lines_and_bottle_codes_are_counted(staff, tmp_path):
     assert summary["kit_bottles"] == {"count": 2, "max_id": str(last.pk)}
     saved = tmp_path / "source-records.json"
     saved.write_text(_capture(), encoding="utf-8")
-    assert "All eleven recovery record groups match" in _capture("--compare", str(saved))
+    assert "All sixteen recovery record groups match" in _capture("--compare", str(saved))
     # A restore that lost bottle codes (the saved summary holds more than the restored database)
     # is a difference, named.
     saved_summary = json.loads(saved.read_text(encoding="utf-8"))
@@ -314,8 +332,12 @@ def test_each_known_generation_of_the_summary_is_accepted(db, tmp_path):
     output = _capture("--compare", _saved(tmp_path, generation_two))
     assert "All nine recovery record groups match" in output
     assert "Not recorded" in output and "equipment_events, batch_equipment_checks" in output
-    output = _capture("--compare", _saved(tmp_path, current))  # generation three
+    generation_three = {key: current[key] for key in GROUPS[:11]}
+    output = _capture("--compare", _saved(tmp_path, generation_three))
     assert "All eleven recovery record groups match" in output
+    assert "Not recorded" in output and "calibration_acceptances" in output
+    output = _capture("--compare", _saved(tmp_path, current))  # generation four
+    assert "All sixteen recovery record groups match" in output
     assert "Not recorded" not in output
 
 
@@ -329,6 +351,7 @@ def test_each_known_generation_of_the_summary_is_accepted(db, tmp_path):
         "report_files",
         "equipment_events",
         "batch_equipment_checks",
+        *ACCEPTANCE_GROUPS,
     ],
 )
 def test_a_summary_missing_a_group_of_its_generation_is_refused(db, tmp_path, missing):
@@ -353,6 +376,27 @@ def test_a_generation_two_summary_with_only_one_equipment_group_is_refused(db, t
         _capture("--compare", _saved(tmp_path, records))
 
 
+@pytest.mark.parametrize("present", ACCEPTANCE_GROUPS)
+def test_a_generation_three_summary_with_only_one_acceptance_group_is_refused(
+    db, tmp_path, present
+):
+    current = json.loads(_capture())["records"]
+    records = {key: current[key] for key in (*GROUPS[:11], present)}
+    with pytest.raises(CommandError, match="one known generation"):
+        _capture("--compare", _saved(tmp_path, records))
+
+
+def test_the_acceptance_and_review_groups_are_counted(people_for_summary):
+    summary = json.loads(_capture())["records"]
+    assert summary["calibration_acceptances"]["count"] == 1
+    assert summary["failure_reviews"]["count"] == 1
+    assert summary["failure_review_items"]["count"] == 1
+    assert summary["failure_review_decisions"]["count"] == 1
+    assert summary["failure_review_closures"]["count"] == 1
+    for group in ACCEPTANCE_GROUPS:
+        assert summary[group]["max_id"] is not None
+
+
 def test_a_summary_with_an_unknown_group_is_refused(db, tmp_path):
     records = json.loads(_capture())["records"]
     records["private-extra-category"] = {"count": 0, "max_id": None}
@@ -366,5 +410,6 @@ def test_a_new_generation_is_one_list_entry():
 
     assert command._GENERATIONS[0] == tuple(CORE_GROUPS)
     assert command._GENERATIONS[1] == tuple(GROUPS[:9])
-    assert command._GENERATIONS[2] == tuple(GROUPS)
+    assert command._GENERATIONS[2] == tuple(GROUPS[:11])
+    assert command._GENERATIONS[3] == tuple(GROUPS)
     assert command._GROUPS == set(command._GENERATIONS[-1])

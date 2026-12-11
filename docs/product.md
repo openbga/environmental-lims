@@ -1209,9 +1209,59 @@ updates and deletions on equipment events (`equipment_event_immutable`) and a us
 equipment, off until an admin turns it on (`laboratory.EquipmentSetting`, a single row; absent
 means off), with its evidence in `analytical.BatchEquipmentCheck` (also append-only,
 `batch_equipment_check_immutable`). The check runs under the equipment row lock that recording
-a calibration or a status change also takes. Still to build: calibration that counts only after
-independent acceptance and the review after a failure; QM LIMS also has signed acceptance, which
-is not adopted.
+a calibration or a status change also takes. Built 2026-12-11 (steps 3 and 4): a passing calibration
+counts for the use check only once someone else accepts it (`CalibrationAcceptance`, its own
+append-only row; the use-check evidence names the acceptance), and a failed calibration takes the
+equipment out of service at once and opens a `FailureReview` listing the batches that used it. Signed
+acceptance is not adopted.
+
+Assumptions of this build, for the owner to confirm:
+
+- **Who accepts and decides.** The reviewer and admin roles accept calibrations and decide and close
+  review items; analysts record. No new role. Acceptance is refused for the person who recorded the
+  calibration and for the staff member named as having performed it (an outside provider cannot
+  log in), and for the same people across the whole correction chain: nobody who recorded or
+  performed any event a calibration corrects may accept the correction. One predicate serves the
+  queue scope, the service (under lock) and PostgreSQL, which checks it at insert (refusing a chain whose parent is not there yet) and again at commit, when the whole chain exists.
+- **What counts.** The latest uncorrected calibration among failures and accepted passing ones, by
+  date performed, then order recorded. A newer passing calibration still awaiting acceptance does not
+  displace an older accepted one; the use check says it awaits acceptance. The calibration due date,
+  the equipment list, its Overdue filter, Lab overview and the dashboard queue read the same counted
+  calibration as the gate; a pending calibration's date is shown separately.
+- **Window of a review.** From the day of the last accepted passing calibration before the failure
+  (a corrected calibration does not count; a calibration recorded before acceptance existed does) to
+  the day of the failure, both days included, in laboratory days. With none earlier, from the start of
+  the records. The batch list is fixed when the review opens. Review items are per assignment, not per batch: each certain and each uncertain
+  assignment of equipment to a batch inside the window is its own item with its own decision, and a
+  review cannot close until all are decided. Each assignment is a certain item in at most one
+  review, attributed by the first rule that applies: (1) use-check evidence, by its equipment id;
+  (2) an audit event that carries an equipment id, by that id (every one written from now on carries
+  the id of the equipment row read under the lock); (3) an older event that carries only an asset ID
+  and is the batch's latest assignment, by the batch's current equipment, ignoring the label; (4) any
+  other label-only event whose asset ID has only ever belonged to one equipment, to that equipment;
+  (5) any other label-only event whose asset ID more than one equipment has carried cannot be
+  attributed, so it is listed in the review of each equipment that carried the ID as an item of its
+  own kind (recorded under an asset ID more than one instrument has carried), needing a decision like
+  any other and never presented as a certain attribution. A batch naming the equipment with neither
+  evidence nor an assignment event is dated by its creation. A review reads the history and the
+  batches' equipment while holding the equipment row, and every change of which equipment a batch
+  names locks the equipment it leaves and the one it takes, so a reassignment in flight waits for the
+  review and lands after it is sealed.
+- **Decisions.** Two choices, results not affected or affected (follow-up needed), each with a reason;
+  several may be recorded before closing and the latest stands; closing needs every item decided and
+  ends decisions. Amending a report or repeating an analysis stays in the existing workflows.
+- **Return to service.** Refused while any review is open, while the latest counted calibration is a
+  failure, or while a failure has not been followed by an accepted passing calibration, judged on the failed
+  calibration chains themselves, with or without a review (failures from before reviews existed are
+  held to it, without creating a review): an accepted passing calibration must be later than the
+  latest date any failed event in the chain carries, original or correction (an acceptance from before the failure never substitutes,
+  and the use check agrees). Equipment that never
+  failed returns as before. A status cannot be changed through the equipment edit.
+- **Before acceptance existed.** Migration `laboratory.0003` gave each earlier passing calibration a
+  legacy acceptance and an audit entry saying so; PostgreSQL refuses any new legacy acceptance, and
+  reversing the migration is refused while any acceptance exists. Earlier failures get no review.
+- **Concurrency.** A decision carries the latest decision of its batch as the form saw it and the
+  closing carries the decisions of every batch; both are required and checked under lock.
 
 - **Decision: port the design.** Extend the existing tables and services; copy code from QM LIMS
   with a note of its source commit (same AGPL-3.0-only licence and copyright notice, BGASoft Inc.

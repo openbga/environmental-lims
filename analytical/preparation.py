@@ -119,7 +119,11 @@ def lock_work_batches(batch_ids, *, aliquot_ids=(), definition_ids=()):
     list(Method.objects.select_for_update().filter(pk__in=methods).order_by("pk"))
     locked = {
         b.pk: b
-        for b in Batch.objects.select_for_update(of=("self",))
+        # NO KEY UPDATE: foreign keys to a batch (review items, results) take a key-share lock at
+        # commit, which this does not block, so a transaction that holds equipment and writes
+        # rows that point at a batch cannot deadlock with one that holds the batch and waits for
+        # the equipment.
+        for b in Batch.objects.select_for_update(of=("self",), no_key=True)
         .select_related("method")
         .filter(pk__in=batches)
         .order_by("pk")
