@@ -88,7 +88,10 @@ def test_full_seed_builds_a_working_week_once(password, monkeypatch):
     review = list(Batch.objects.filter(results__status="submitted").distinct())
     blocked = [b for b in review if any(i.blocking for i in BatchQC.load(b).all_issues())]
     assert blocked and len(blocked) < len(review)
-    assert not QCCorrectiveAction.objects.exists()
+    # the only dispositions are the performance history's closed batches (SYN-PERF-)
+    assert not QCCorrectiveAction.objects.exclude(
+        batch__method__code="DEMO-METALS-AQ", batch__status="closed"
+    ).exists()
     assert Batch.objects.filter(kind="preparation").exists()
 
     # A soil result worked from its extract reading to dry weight with the percent solids of
@@ -160,9 +163,11 @@ def test_full_seed_builds_a_working_week_once(password, monkeypatch):
     assert old.decision == "adopted" and old.calculated_at < timezone.now() - timedelta(days=396)
 
     # Reports: drafts, a released first version and an amendment, visible to the portal client.
-    versions = Counter(Report.objects.values_list("latest_version", flat=True))
+    # (the performance history's reports are titled "Synthetic YYYYMM ..." and have their own)
+    working_week = Report.objects.exclude(title__regex=r"^Synthetic [0-9]{6} ")
+    versions = Counter(working_week.values_list("latest_version", flat=True))
     assert versions[0] >= 1 and versions[1] >= 1 and versions[2] == 1
-    amendment = ReportVersion.objects.get(number=2)
+    amendment = ReportVersion.objects.get(number=2, report__in=working_week)
     assert amendment.amends.number == 1 and amendment.amendment_reason.startswith("Synthetic")
     assert bytes(amendment.file.pdf).startswith(b"%PDF")
     assert all(s["include_qc_summary"] for s in amendment.file.snapshot["content"]["samples"])
@@ -249,7 +254,10 @@ def test_the_demo_analysts_bench_has_work_in_the_holding_time_qc_and_delivery_qu
     assert count["Tests not yet in a batch: overdue"] >= 1
     assert count["Tests not yet in a batch: due today"] >= 1
     assert count["Tests not yet in a batch: with no delivery target"] >= 1
-    assert not QCCorrectiveAction.objects.exists()
+    # the only dispositions are the performance history's closed batches (SYN-PERF-)
+    assert not QCCorrectiveAction.objects.exclude(
+        batch__method__code="DEMO-METALS-AQ", batch__status="closed"
+    ).exists()
     assert QCMeasurement.objects.filter(qc_sample__batch__kind="preparation").exists()
     # Every figure still opens a list with the same count.
     for figure in response.context["figures"]:
@@ -342,3 +350,69 @@ def test_role_pages_show_work_in_every_section_within_the_query_ceiling(password
                 q["sql"] for q in captured if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))
             ]
             assert len(reads) <= 30, (username, page.key, len(reads))
+
+
+def test_the_demo_administrator_sees_the_laboratory_and_four_months_of_performance(
+    password, client
+):
+    """The demonstration administrator's Laboratory page has something in every section and
+    every figure equals its list; Laboratory performance shows each figure in at least three
+    months (a late order, one with no target, one moved after delivery, one released exactly at
+    its target, a returned result, a holding-time exceedance, a batch needing reanalysis, a receipt
+    exception and an amendment) within the 40-query ceiling, and seeding again adds nothing."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from core import performance
+    from core.months import Month
+    from receipt.models import Order
+
+    call_command("seed_demo", full=True, verbosity=0)
+    orders = Order.objects.filter(coc_reference__startswith="SYN-PERF-").count()
+    assert orders >= 24
+    call_command("seed_demo", full=True, verbosity=0)  # idempotent
+    assert Order.objects.filter(coc_reference__startswith="SYN-PERF-").count() == orders
+
+    admin = User.objects.get(username="demo_admin")
+    client.force_login(admin)
+    response = client.get("/dashboard/laboratory/")
+    assert response.status_code == 200
+    for section in response.context["sections"]:
+        assert not section["error"], section["key"]
+        if section["key"] in ("assigned",):
+            continue
+        assert section["total"] or section["key"] == "performance", section["key"]
+    for figure in response.context["figures"]:
+        listing = client.get(figure["url"])
+        counted = (
+            listing.context["page_obj"].paginator.count
+            if "page_obj" in listing.context
+            else len(listing.context["certificates"])
+        )
+        assert counted == figure["count"], figure["label"]
+
+    report = performance.compute(Month.current().previous)
+    months = [month for month in report.months if report.on_time[month.key].extra["delivered"]]
+    assert len(months) >= 3
+    for figure, cells in (
+        ("holding", report.holding),
+        ("rework", report.rework),
+        ("returned", report.returned),
+        ("receipt", report.receipt),
+        ("amendments", report.amendments),
+    ):
+        assert sum(cell.numerator for cell in cells.values()) >= 1, figure
+    assert sum(cell.extra["late"] for cell in report.on_time.values()) >= 3
+    assert sum(cell.extra["no_target"] for cell in report.on_time.values()) >= 3
+
+    url = "/dashboard/performance/"
+    client.get(url)
+    with CaptureQueriesContext(connection) as captured:
+        page = client.get(url)
+    reads = [q for q in captured if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))]
+    assert page.status_code == 200 and len(reads) <= 40, len(reads)
+    for page_url in ("/dashboard/laboratory/", url):
+        with CaptureQueriesContext(connection) as captured:
+            client.get(page_url)
+        reads = [q for q in captured if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))]
+        assert len(reads) <= (40 if page_url == url else 30), (page_url, len(reads))

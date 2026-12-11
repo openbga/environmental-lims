@@ -579,6 +579,11 @@ REVIEW_SORTS = {
     "batch": ("pk",),
     "awaiting": ("awaiting",),
 }
+REVIEWED_SORTS = {
+    "reviewed": ("reviewed_at",),
+    "sample": ("result__requested_test__sample__lab_id",),
+    "method": ("method_code",),
+}
 BATCH_SORTS = {
     "created": ("created_at",),
     "number": ("pk",),
@@ -770,3 +775,18 @@ def past_recalculation(studies, now):
             if basis and recalculation_due(basis) < now
         ]
     )
+
+
+REWORK = (QCCorrectiveAction.Disposition.REANALYZE, QCCorrectiveAction.Disposition.REJECT_DATA)
+
+
+def needing_rework():
+    """Exists for a batch with at least one QC corrective action whose latest disposition (per QC
+    target) is reanalysis required or reject affected data."""
+    newer = QCCorrectiveAction.objects.filter(
+        batch_id=OuterRef("batch_id"), target_key=OuterRef("target_key"), pk__gt=OuterRef("pk")
+    )
+    latest = QCCorrectiveAction.objects.filter(
+        batch_id=OuterRef("pk"), disposition__in=REWORK
+    ).exclude(Exists(newer))
+    return Exists(latest)

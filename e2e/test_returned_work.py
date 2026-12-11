@@ -98,9 +98,18 @@ def test_dashboard_pages_follow_the_roles_and_remember_the_last_choice(page: Pag
     expect(page.get_by_role("heading", level=1, name="Dashboard", exact=True)).to_be_visible()
     pages = page.get_by_role("navigation", name="Dashboard pages")
     expect(pages.get_by_role("link")).to_have_text(
-        ["Bench", "Receipt", "Review", "Clients and projects", "Laboratory"]
+        [
+            "Bench",
+            "Receipt",
+            "Review",
+            "Clients and projects",
+            "Laboratory",
+            "Laboratory performance",
+        ]
     )
-    expect(pages.get_by_role("link", name="Laboratory")).to_have_attribute("aria-current", "page")
+    expect(pages.get_by_role("link", name="Laboratory", exact=True)).to_have_attribute(
+        "aria-current", "page"
+    )
     expect(page.get_by_text(re.compile(r"Figures calculated "))).to_be_visible()
 
     pages.get_by_role("link", name="Bench", exact=True).click()
@@ -155,3 +164,32 @@ def test_release_page_opens_for_the_account_that_releases_reports(page: Page, si
         expect(page.get_by_role("heading", level=1, name="Reports", exact=True)).to_be_visible()
         assert "attention=ready" in page.url
     assert page.console_errors == []
+
+
+def test_laboratory_performance_opens_from_the_laboratory_page_and_follows_a_month(
+    page: Page, sign_in_as
+):
+    """An administrator opens Laboratory, follows the Laboratory performance link, sees the month's
+    figures with the charts drawn and their table, picks another month and reaches a list."""
+    sign_in_as("admin")
+    pages = page.get_by_role("navigation", name="Dashboard pages")
+    expect(
+        page.locator("#main").get_by_role("heading", level=3, name=re.compile("^Work in house"))
+    ).to_be_visible()
+    pages.get_by_role("link", name="Laboratory performance").click()
+    expect(page).to_have_url(re.compile(r"/dashboard/performance/$"))
+    expect(page.get_by_role("heading", level=1, name="Laboratory performance")).to_be_visible()
+    main = page.locator("#main")
+    expect(main.get_by_role("heading", level=2, name=re.compile(r"at a glance"))).to_be_visible()
+    # Chart.js draws both charts (a canvas with a size), and the table of the same numbers is there.
+    for canvas_id in ("performance-shares", "performance-days"):
+        box = page.locator(f"#{canvas_id}").bounding_box()
+        assert box and box["width"] > 200 and box["height"] > 100
+    expect(main.get_by_role("table", name="Trend table")).to_be_visible()
+    # Choose the month in progress: it is offered and labelled as incomplete.
+    pick(page.get_by_role("combobox", name="Month"), index=0)  # the month in progress
+    page.get_by_role("button", name="Show month").click()
+    expect(main.get_by_role("heading", level=2, name=re.compile(r"at a glance"))).to_be_visible()
+    # A bad month in the address shows the error state, not figures.
+    page.goto(reverse("laboratory-performance") + "?month=2026-13")
+    expect(page.get_by_text("That month cannot be shown")).to_be_visible()

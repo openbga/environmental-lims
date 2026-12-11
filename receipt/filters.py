@@ -3,6 +3,7 @@
 from django import forms
 
 from core.lookups import RemoteSelect
+from core.months import MonthField
 
 from .forms import StaffChoiceField, StyledForm
 from .models import Client, Order, Project, Sample
@@ -71,6 +72,30 @@ class OrderFilter(SearchFilter):
     )
     created_from = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
     created_to = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    delivered = MonthField(
+        label="Delivered in",
+        help_text=(
+            "Calendar month (YYYY-MM, laboratory time) in which every test was first reported. "
+            "Cancelled orders and rejected samples are left out."
+        ),
+    )
+    delivery = forms.ChoiceField(
+        required=False,
+        label="Delivery",
+        choices=[
+            ("", "Any delivered order"),
+            ("on_time", "On time"),
+            ("late", "Late"),
+            ("with_target", "With a delivery target (on time or late)"),
+            ("no_target", "Delivered with no target"),
+        ],
+    )
+
+    def clean(self):
+        data = super().clean()
+        if data.get("delivery") and not data.get("delivered"):
+            self.add_error("delivered", "Enter the month delivered to filter by delivery.")
+        return data
 
 
 class SampleFilter(SearchFilter):
@@ -102,5 +127,30 @@ class SampleFilter(SearchFilter):
     )
     received_from = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
     received_to = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    received_month = MonthField(
+        label="Received in",
+        help_text="Calendar month (YYYY-MM, laboratory time) the sample was received.",
+    )
+    at_receipt = forms.ChoiceField(
+        required=False,
+        label="At receipt",
+        choices=[
+            ("", "Any"),
+            ("exception", "Hold, qualify, reject or a discrepancy"),
+            ("hold", "Hold"),
+            ("qualify", "Qualify"),
+            ("reject", "Reject"),
+            ("discrepancy", "Discrepancy recorded"),
+            ("recorded", "A receipt event is recorded"),
+            ("not_recorded", "No receipt event recorded"),
+        ],
+        help_text="Read from the receipt event, not the sample's current disposition.",
+    )
     collected_from = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
     collected_to = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
+
+    def clean(self):
+        data = super().clean()
+        if data.get("at_receipt") and not data.get("received_month"):
+            self.add_error("received_month", "Enter the month received to filter by receipt.")
+        return data

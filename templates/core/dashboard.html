@@ -55,11 +55,11 @@ received samples (Receipt); `links` plain links on a line ([{label, url}]).
 {% endpanel %}
 {% endfor %}
 {% else %}
-{% panel title=group.name heading_id="tier-"|add:group.key count=group.total|floatformat:"0g"|add:" waiting" flush=True class="mb-3" %}
+{% panel title=group.name heading_id="tier-"|add:group.key count=group.caption flush=True class="mb-3" %}
   <div class="vr-lines">
     {% for section in group.sections %}
     <section class="vr-line" data-family="{{ section.family }}" aria-labelledby="line-{{ group.key }}-{{ section.key }}">
-      <h3 class="vr-line-name" id="line-{{ group.key }}-{{ section.key }}"><span class="vr-line-roundel" aria-hidden="true"></span>{{ section.title }}{% if not section.error %}<span class="vr-line-total">{{ section.total|floatformat:"0g" }}</span>{% endif %}</h3>
+      <h3 class="vr-line-name" id="line-{{ group.key }}-{{ section.key }}"><span class="vr-line-roundel" aria-hidden="true"></span>{{ section.title }}{% if not section.error and section.tier != "performance" %}<span class="vr-line-total">{{ section.total|floatformat:"0g" }}</span>{% endif %}</h3>
       <ol class="vr-stations">
         {% if section.error %}
         <li class="vr-station" data-state="zero">

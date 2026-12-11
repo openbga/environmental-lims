@@ -1,0 +1,164 @@
+{
+  "id": "analytical-main-reviewed-list",
+  "routes": [
+    "analytical:reviewed-list"
+  ],
+  "title": "Reviewed results",
+  "purpose": "Find result revisions a reviewer approved or returned, by month, decision, holding-time outcome and method.",
+  "summary": "Every result revision a reviewer approved or returned, newest first. Laboratory performance opens it for a month; a result returned twice appears twice.",
+  "tasks": [
+    {
+      "title": "Find reviewed results",
+      "steps": [
+        "Type a sample ID, client sample ID or analyte in [[Search]], then select [[Apply]].",
+        "Select the sample ID to open the result."
+      ]
+    },
+    {
+      "title": "List the results reviewed in a month",
+      "steps": [
+        "Enter the month as YYYY-MM in [[Reviewed in]]. Optionally set [[Decision]].",
+        "Select [[Apply]]."
+      ]
+    },
+    {
+      "title": "Find reviewed results that exceeded holding time",
+      "steps": [
+        "Open [[More filters]], set [[Holding time]] to Exceeded and select [[Apply]].",
+        "Add [[Reviewed in]] to limit it to one month."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "Each row is one revision. A result returned and then approved shows as two rows, so row counts are not counts of results.",
+    "First approval of the result, under More filters, leaves out later approvals of a correction. Laboratory performance counts holding times that way.",
+    "Holding time is the status stored on each revision. This page does not recalculate it.",
+    "Revisions still awaiting review are not listed. They are on the review queue."
+  ],
+  "sections": [
+    {
+      "title": "Access",
+      "paragraphs": [
+        "These are staff pages. Active users with an application staff role can read them; client accounts cannot. Nothing on the page changes a record."
+      ]
+    },
+    {
+      "title": "Filters",
+      "items": [
+        {
+          "label": "Search",
+          "description": "Case-insensitive match on the sample’s lab ID, client sample ID or the analyte name recorded on the revision."
+        },
+        {
+          "label": "Reviewed in",
+          "description": "A calendar month written YYYY-MM, in laboratory time, from midnight on its first day to the end of its last. Lists revisions reviewed in that month. A future month or text not in the form YYYY-MM is an error and shows no rows."
+        },
+        {
+          "label": "Decision",
+          "description": "Approved or returned (the default) lists both; Approved or Returned lists one decision."
+        },
+        {
+          "label": "More filters",
+          "description": "Expand Approval, Holding time and Method."
+        },
+        {
+          "label": "Approval",
+          "description": "Any, or First approval of the result: approved revisions that are the first approval of their result. A correction approved later is not a first approval. Setting it leaves out returned revisions."
+        },
+        {
+          "label": "Holding time",
+          "description": "Any; Evaluated against a rule (met or exceeded); Met; Exceeded; Not evaluable; No holding rule; or No rule or not evaluable (everything not evaluated against a rule). Reads the holding time status stored on the revision."
+        },
+        {
+          "label": "Method",
+          "description": "One exact method version, including inactive versions, or Any method."
+        }
+      ]
+    },
+    {
+      "title": "Columns",
+      "items": [
+        {
+          "label": "Sample",
+          "description": "The sample’s lab ID; it opens the result and stays visible. Sortable."
+        },
+        {
+          "label": "Client sample ID",
+          "description": "The identifier the client supplied."
+        },
+        {
+          "label": "Method",
+          "description": "The method code of the revision’s test. Sortable."
+        },
+        {
+          "label": "Analyte",
+          "description": "The analyte name recorded on the revision."
+        },
+        {
+          "label": "Revision",
+          "description": "The revision number of the result. A correction creates a higher number."
+        },
+        {
+          "label": "Decision",
+          "description": "Approved or Returned."
+        },
+        {
+          "label": "Holding time",
+          "description": "Met, Exceeded (marked as a danger status), Not evaluable or No holding rule configured, as stored on the revision."
+        },
+        {
+          "label": "Reviewed",
+          "description": "When the reviewer decided, in laboratory time. Default sort is newest first. Sortable."
+        },
+        {
+          "label": "Batch",
+          "description": "The batch number the revision belongs to; it opens the batch."
+        }
+      ]
+    },
+    {
+      "title": "Filtering and table controls",
+      "items": [
+        {
+          "label": "Apply",
+          "description": "Apply search and filters to the entire matching dataset and return to page 1. Invalid filters show errors and no rows; they never widen the query."
+        },
+        {
+          "label": "Clear all",
+          "description": "Remove search and filters and restore this page’s defaults. A filter chip removes only that filter."
+        },
+        {
+          "label": "Rows per page",
+          "description": "Choose 25 (default), 50 or 100. First, Previous, Next and Last page links retain filters. Counts describe all matching records."
+        },
+        {
+          "label": "Columns",
+          "description": "Show or hide optional columns and change their order using movement controls or header dragging. Changes apply immediately and are saved for this table in your account, on any workstation. Locked columns stay available."
+        },
+        {
+          "label": "Reset columns",
+          "description": "Restore the original column visibility and order. Done or Close dismisses the Columns dialog."
+        }
+      ],
+      "paragraphs": [
+        "Newest review first by default. Sample, Method and Reviewed headings sort the whole filtered list."
+      ]
+    },
+    {
+      "title": "Empty states",
+      "paragraphs": [
+        "No results have been reviewed means no revision has been approved or returned yet. No reviewed results match these filters offers Clear all. An invalid filter shows its error and no rows."
+      ]
+    }
+  ],
+  "sources": [
+    "analytical/urls.py",
+    "analytical/views.py",
+    "analytical/forms.py",
+    "analytical/selectors.py",
+    "analytical/models.py",
+    "core/months.py",
+    "core/performance.py",
+    "analytical/templates/analytical/reviewed_list.html"
+  ]
+}

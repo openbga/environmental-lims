@@ -6,9 +6,17 @@ What was added or changed in OpenBGA Environmental LIMS, newest first. Changes a
 grouped by the calendar month they were merged in and ranked from high to low impact.
 The same list is shown in the application under What's new.
 
-## December 2026 (2026-12-01 to 2026-12-10)
+## December 2026 (2026-12-01 to 2026-12-11)
 
 ### High impact
+
+- **Added:** Review a calendar month of delivery, turnaround and quality figures in Laboratory performance (2026-12-11, Dashboard)
+
+  Administrators can open Laboratory performance beside the Laboratory page. For a chosen month it shows on-time delivery and turnaround of orders, holding-time exceedances among approved results, batches needing reanalysis or with rejected data, results returned in review, receipt exceptions and report amendments, each with the month before, the change, and twelve months of trend as a chart with a table of the same numbers. Every figure shows what was counted and out of what, and opens the records behind it for that month. The figures say nothing about whether the laboratory meets a requirement.
+
+- **Added:** See work in house, overdue tests, holding times and quality records on the Laboratory page (2026-12-11, Dashboard)
+
+  Administrators get a Laboratory page. It shows the tests in each stage of the delivery schedule with the overdue part and the oldest, tests past their delivery target or due today, holding times at risk, samples on hold, overdue nonconformances, overdue equipment, MDL studies past 13 months, staff training that has expired or ends within 30 days, and laboratory certificates that have expired or end within 60 days, with last month's on-time orders. Every figure opens the list it counts. Equipment overdue moved under Quality records; the expired lots figure is now on Lab overview, linked from the page.
 
 - **Changed:** Open a dashboard page for each of your roles (2026-12-10, Dashboard)
 
@@ -99,6 +107,14 @@ The same list is shown in the application under What's new.
   > The PDF renders on request. Each sheet supports up to 1 MiB of frozen declaration data and 3,000 test and container entries combined. Shipment instructions and field notes share a limit of 64 KiB and 2,000 line breaks. A download that exceeds these limits or the 10 MiB PDF limit returns a message to arrange a paper copy with the laboratory.
 
 ### Medium impact
+
+- **Added:** Open the records behind a month of performance from the lists (2026-12-11, Chains of custody)
+
+  Chains of custody can be filtered by the month they were delivered in and by whether they were delivered on time, late, with a delivery target or with none. Samples can be filtered by the month received and by what happened at receipt, read from the receipt record. Batches & QC can be filtered by the month closed and by a corrective action of reanalysis or rejected data. Two new lists open the same way: Reviewed results lists approved and returned result revisions, and Issued report versions lists every version of every report, with its amendment reason.
+
+  Technical notes:
+
+  > No migration. New query parameters: `delivered`, `delivery` (orders), `received_month`, `at_receipt` (samples), `closed`, `rework` (batches), `reviewed`, `decision`, `approval`, `holding`, `method` (`/analytical/review/history/`) and `released`, `kind` (`/reports/versions/`). Months are written `YYYY-MM` in laboratory time.
 
 - **Added:** Filter the worklist by delivery target, batches by QC failures and review lists by what you may review (2026-12-10, Worklist)
 
@@ -393,6 +409,14 @@ The same list is shown in the application under What's new.
   When a sample arrives with collection details that differ from the client’s declaration, intake staff record the reason. The submission history shows the declared and received values, the accepted version and who received the sample.
 
 ### Low impact
+
+- **Changed:** Delivery schedule stages leave out work on rejected samples (2026-12-11, Delivery schedule)
+
+  Choosing a stage on the Delivery schedule other than Reported or All work now leaves out tests on samples rejected at receipt, as Outstanding work already did, unless you choose a disposition. Laboratory counts each stage the same way, so its figure equals the list.
+
+- **Added:** Show only the certificates that have expired or end soon on the laboratory profile (2026-12-11, Laboratory profile)
+
+  The laboratory profile can show only certificates that have expired or end within 60 days, from the Laboratory page figure; Show all certificates returns to the full list.
 
 - **Fixed:** Flag collection times skipped by a clock change (2026-12-04, Field work)
 

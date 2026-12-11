@@ -7,7 +7,14 @@ from django.urls import include, path
 from django.views.decorators.cache import never_cache
 
 from accounts import views as account_views
-from core import announcement_views, lab_profile_views, lookups, preferences, views
+from core import (
+    announcement_views,
+    lab_profile_views,
+    lookups,
+    performance_views,
+    preferences,
+    views,
+)
 
 
 @never_cache
@@ -30,6 +37,9 @@ admin.site.login = admin_login
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
+    path(
+        "dashboard/performance/", performance_views.performance_page, name="laboratory-performance"
+    ),
     path("dashboard/<slug:page>/", views.dashboard_page, name="dashboard-page"),
     path("health/", views.health, name="health"),
     path("whats-new/", views.whats_new, name="whats-new"),

@@ -547,7 +547,11 @@ def test_upgrade_evidence_preserves_issued_files_and_laboratory_history(monkeypa
     assert not failed_counts_path.exists()
 
     # Reject reattachment, substituted bytes and changed metadata in the candidate database.
-    other_nc = Nonconformance.objects.exclude(pk=opened.nonconformance_id).get()
+    other_nc = (
+        Nonconformance.objects.exclude(pk=opened.nonconformance_id)
+        .exclude(title__startswith="Synthetic: corrective action")  # the performance history's
+        .get()
+    )
     for label, records, changes in (
         (
             "equipment event attachments",

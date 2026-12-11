@@ -12,7 +12,9 @@ from analytical import services as svc
 from analytical.models import Batch, HoldingTimeRule, QCLimit, ResultRevision
 from commercial.models import Quote, Submission
 from core import dashboard_figures, dashboards
+from core.months import last_complete
 from receipt.models import Order, Sample
+from receipt.scheduling import STAGES
 from receipt.services import receive_sample
 
 pytestmark = pytest.mark.django_db
@@ -139,6 +141,30 @@ EQUIPMENT = {
 }
 REPORTS = {"Draft reports", "Issued reports with changed results"}
 INTAKE = {"Samples on hold at receipt", "Client submissions to accept"}
+# The Laboratory page: one station per delivery-schedule stage (each with its overdue part), the
+# delivery-target and holding figures, the quality records, certificates and last month's delivery.
+STAGE_LABELS = [label for key, label in STAGES if key not in ("open", "all", "reported")]
+LAB_RECORDS = {
+    "Nonconformances overdue",
+    "Equipment calibration or maintenance overdue",
+    "MDL studies past 13 months",
+    "Staff training records expired or expiring within 30 days",
+}
+LAST_MONTH = f"Orders delivered on time in {last_complete().label}"
+LABORATORY = {
+    *STAGE_LABELS,
+    *(f"{label}: overdue" for label in STAGE_LABELS),
+    "Tests past their delivery target",
+    "Tests due today",
+    *HOLDING,
+    "Samples on hold at receipt",
+    *LAB_RECORDS,
+    "Laboratory certificates expired or ending within 60 days",
+    LAST_MONTH,
+    f"{LAST_MONTH}: delivered late",
+    f"{LAST_MONTH}: delivered with no target",
+    *ASSIGNED,
+}
 # Every figure each page shows (an account holding the role), parts and Assigned to you included.
 PAGE_FIGURES = {
     "bench": {
@@ -200,7 +226,7 @@ PAGE_FIGURES = {
         *HOLDING,
         *ASSIGNED,
     },
-    "laboratory": {*EQUIPMENT, *ASSIGNED},
+    "laboratory": LABORATORY,
 }
 BENCH_FIGURES = PAGE_FIGURES["bench"]
 
@@ -323,7 +349,8 @@ def test_administrators_open_laboratory_first_and_hold_every_operational_page(cl
     response = client.get(reverse("dashboard"))
     assert response.context["dashboard"].key == "laboratory"
     keys = [tab["url"].rstrip("/").rsplit("/", 1)[1] for tab in response.context["page_tabs"]]
-    assert keys == ["bench", "receipt", "review", "projects", "laboratory"]  # no release power
+    # no release power; the Laboratory performance report sits beside Laboratory
+    assert keys == ["bench", "receipt", "review", "projects", "laboratory", "performance"]
     client.get(page_url("receipt"))
     assert client.get(reverse("dashboard")).context["dashboard"].key == "receipt"
 
@@ -445,7 +472,9 @@ def test_nothing_waiting_is_said_only_when_every_queue_section_calculated(
     with pytest.raises(AssertionError, match="could not be calculated"):
         figures_match_lists(client, response, PAGE_FIGURES["laboratory"])
     # The one deliberate exception, and only for the figures of the sections that survived.
-    figures_match_lists(client, response, PAGE_FIGURES["laboratory"] - EQUIPMENT, allow_errors=True)
+    figures_match_lists(
+        client, response, PAGE_FIGURES["laboratory"] - LAB_RECORDS, allow_errors=True
+    )
 
 
 def test_the_parity_helper_refuses_a_page_missing_a_figure_it_expects(
@@ -2122,8 +2151,10 @@ def test_approved_tests_awaiting_a_report_were_never_issued_and_can_be_reported(
     assert {rt.sample.client_sample_id for rt in current.context["page_obj"]} == {
         "AW-ISSUED",  # its correction is approved again: the schedule reads the current revision
         "AW-WAITING",
-        "AW-REJECTED",
+        # a stage leaves out a rejected sample's work unless the disposition is chosen
     }
+    rejected = client.get(schedule, {"stage": "approved", "disposition": "reject"})
+    assert {rt.sample.client_sample_id for rt in rejected.context["page_obj"]} == {"AW-REJECTED"}
     never = client.get(schedule, {"stage": "approved", "issued": "never", "per_page": 100})
     assert {rt.sample.client_sample_id for rt in never.context["page_obj"]} == {"AW-WAITING"}
     response = client.get(page_url("release"))
@@ -2171,3 +2202,157 @@ def test_release_page_needs_the_explicit_release_permission_the_release_service_
     client.force_login(granted_analyst)
     tabs = client.get(reverse("dashboard")).context["page_tabs"]
     assert [tab["label"] for tab in tabs] == ["Bench", "Release"]
+
+
+# --------------------------------------------------------------------------------- Laboratory
+
+
+@pytest.fixture
+def laboratory_world(staff, bench):
+    """The Bench data plus what the Laboratory page adds: an overdue nonconformance, expired
+    training, and certificates around the sixty-day boundary."""
+    from core.models import Lab, LabCertificate
+    from laboratory import nonconformance
+    from laboratory.models import TrainingRecord
+
+    Lab.objects.get_or_create(pk=1, defaults={"name": "Example Environmental Lab"})
+    today = timezone.localdate()
+    analyst = staff("lab-world-analyst", "analyst")
+    nonconformance.open_nonconformance(
+        actor=analyst,
+        title="Synthetic overdue",
+        description="Synthetic.",
+        severity="minor",
+        discovered_on=today - timedelta(days=10),
+        due_on=today - timedelta(days=2),
+    )
+    nonconformance.open_nonconformance(
+        actor=analyst,
+        title="Synthetic not due",
+        description="Synthetic.",
+        severity="minor",
+        discovered_on=today - timedelta(days=1),
+        due_on=today + timedelta(days=9),
+    )
+    TrainingRecord.objects.create(
+        staff=analyst,
+        record_type="training",
+        title="Synthetic expired training",
+        completed_on=today - timedelta(days=400),
+        effective_on=today - timedelta(days=400),
+        expires_on=today - timedelta(days=1),
+        reviewed_by=staff("lab-world-lead", "reviewer"),
+        reviewed_on=today - timedelta(days=400),
+        recorded_by=analyst,
+    )
+    for number, (days, printed) in enumerate(
+        [(-1, True), (0, False), (60, False), (61, False), (None, False), (-30, False)]
+    ):
+        LabCertificate.objects.create(
+            authority="Synthetic authority",
+            number=f"SYN-{number}",
+            valid_until=None if days is None else today + timedelta(days=days),
+            show_on_reports=printed,
+        )
+    return {"today": today}
+
+
+def test_the_laboratory_page_figures_equal_their_lists_with_work_in_every_section(
+    client, staff, laboratory_world, figures_match_lists
+):
+    client.force_login(staff("lab-page-admin", "admin"))
+    response = client.get(page_url("laboratory"))
+    figures = figures_match_lists(client, response, PAGE_FIGURES["laboratory"])
+    by_label = {figure["label"]: figure["count"] for figure in figures}
+    assert by_label["Nonconformances overdue"] == 1  # the one not yet due is not counted
+    assert by_label["Staff training records expired or expiring within 30 days"] >= 1
+    # Expired yesterday, ending today, ending in sixty days and long expired: four. Sixty-one days
+    # out and no end date are not flagged.
+    assert by_label["Laboratory certificates expired or ending within 60 days"] == 4
+    certificates = queue(response, "Laboratory certificates expired or ending within 60 days")
+    assert "1 marked for printing is expired and left off new reports." in certificates["note"]
+    # Every section holds something to look at.
+    assert all(
+        section["total"] or section["key"] == "performance"
+        for section in response.context["sections"]
+        if section["key"] != "assigned"
+    )
+
+
+def test_each_stage_leaves_out_rejected_samples_and_the_stage_figures_sum_to_outstanding_work(
+    client, staff, laboratory_world, figures_match_lists
+):
+    admin = staff("lab-stage-admin", "admin")
+    client.force_login(admin)
+    stages = [
+        figure
+        for figure in client.get(page_url("laboratory")).context["figures"]
+        if figure["label"] in STAGE_LABELS
+    ]
+    assert len(stages) == len(STAGE_LABELS)
+    outstanding = client.get(reverse("receipt:schedule"), {"per_page": 100})
+    assert (
+        sum(figure["count"] for figure in stages) == outstanding.context["page_obj"].paginator.count
+    )
+    rejected = Sample.objects.filter(disposition="reject")
+    assert rejected.exists()  # the Bench data holds a rejected sample
+    for figure in stages:
+        listed = client.get(figure["url"], {"per_page": 100})
+        assert not [rt for rt in listed.context["page_obj"] if rt.sample.disposition == "reject"]
+
+
+def test_the_certificate_filter_on_the_profile_and_its_invalid_state(
+    client, staff, laboratory_world
+):
+    client.force_login(staff("lab-profile-admin", "admin"))
+    url = reverse("lab-profile")
+    everything = client.get(url)
+    flagged = client.get(url, {"state": "attention"})
+    assert len(everything.context["certificates"]) == 6
+    assert {row.number for row in flagged.context["certificates"]} == {
+        "SYN-0",
+        "SYN-1",
+        "SYN-2",
+        "SYN-5",
+    }
+    bad = client.get(url, {"state": "everything"})
+    assert bad.status_code == 200 and bad.context["certificates"] == []
+    assert b"not recognised" in bad.content
+
+
+def test_the_laboratory_page_and_its_report_are_refused_to_every_other_account(
+    client, staff, laboratory_world
+):
+    from accounts.models import User
+
+    for role in ("analyst", "custodian", "reviewer", "approver", "project_manager"):
+        client.force_login(staff(f"lab-no-{role}", role))
+        assert client.get(page_url("laboratory")).status_code == 403, role
+        assert client.get(reverse("laboratory-performance")).status_code == 403, role
+    outsider = User.objects.create_user("lab-client", "lab-client@example.invalid", "x-pass-729!")
+    from receipt.models import Client as ClientRecord
+
+    outsider.client = ClientRecord.objects.first()
+    outsider.save()
+    client.force_login(outsider)
+    assert client.get(page_url("laboratory")).status_code == 403
+    assert client.get(reverse("laboratory-performance")).status_code == 403
+
+
+def test_the_stage_figures_cost_one_query(client, staff, laboratory_world):
+    admin = staff("lab-stage-queries", "admin")
+    ctx = dashboards.Context(admin)
+    with CaptureQueriesContext(connection) as captured:
+        found = dashboard_figures.work_in_house(ctx)
+    assert len(found["queues"]) == len(STAGE_LABELS) and len(captured) == 1
+
+
+def test_the_laboratory_performance_figure_is_last_months_orders_delivered_on_time(client, staff):
+    admin = staff("lab-last-month", "admin")
+    client.force_login(admin)
+    response = client.get(page_url("laboratory"))
+    figure = queue(response, LAST_MONTH)
+    assert figure["count"] == 0 and "No order was delivered" in figure["note"]
+    assert [link["url"] for link in response.context["sections"][-2]["links"]] == [
+        reverse("laboratory-performance")
+    ]

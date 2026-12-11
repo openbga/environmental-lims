@@ -15,6 +15,7 @@ from django.db.models import Q
 
 from catalog.models import Analyte, Method, TestDefinition
 from core.lookups import RemoteSelect
+from core.months import MonthField
 from laboratory.models import Equipment
 from receipt.models import Client, Sample
 from receipt.scheduling import DEADLINES
@@ -203,6 +204,51 @@ class BatchFilterForm(GridFilterForm):
     qc = forms.ChoiceField(label="QC", required=False, choices=QC_FAILURE_CHOICES)
     created_from = date_field("Created from")
     created_to = date_field("Created to")
+    closed = MonthField(
+        label="Closed in",
+        help_text="Calendar month (YYYY-MM, laboratory time) the batch was closed.",
+    )
+    rework = forms.ChoiceField(
+        label="Corrective action",
+        required=False,
+        choices=[("", "Any"), ("yes", "Reanalysis required or data rejected")],
+        help_text="The latest disposition of at least one QC target is reanalysis or rejection.",
+    )
+
+
+class ReviewedFilterForm(GridFilterForm):
+    q = _search("Sample ID, client sample ID, analyte")
+    reviewed = MonthField(
+        label="Reviewed in",
+        help_text="Calendar month (YYYY-MM, laboratory time) the result revision was reviewed.",
+    )
+    decision = forms.ChoiceField(
+        required=False,
+        choices=[("", "Approved or returned"), ("approved", "Approved"), ("returned", "Returned")],
+    )
+    approval = forms.ChoiceField(
+        label="Approval",
+        required=False,
+        choices=[("", "Any"), ("first", "First approval of the result")],
+    )
+    holding = forms.ChoiceField(
+        label="Holding time",
+        required=False,
+        choices=[
+            ("", "Any"),
+            ("evaluated", "Evaluated against a rule (met or exceeded)"),
+            ("met", "Met"),
+            ("exceeded", "Exceeded"),
+            ("not_evaluable", "Not evaluable"),
+            ("not_evaluated", "No holding rule"),
+            ("unevaluated", "No rule or not evaluable"),
+        ],
+    )
+    method = forms.ModelChoiceField(
+        queryset=Method.objects.order_by("code", "version"),
+        required=False,
+        empty_label="Any method",
+    )
 
 
 class ResultsFilterForm(GridFilterForm):

@@ -62,6 +62,36 @@ from .services import (
 from .work_status import requested_test_work, sample_route
 
 
+def _received_in_month(queryset, cleaned):
+    """The Samples list's `received_month` and `at_receipt` filters: the samples Laboratory
+    performance counts for that month (core.performance.received_samples), read from the receipt
+    event."""
+    if not cleaned.get("received_month"):
+        return queryset
+    from core import performance
+    from core.months import Month
+
+    month = Month.parse(cleaned["received_month"])
+    rows = performance.received_samples(month.start, month.end).filter(
+        performance.receipt_condition(cleaned.get("at_receipt", ""))
+    )
+    return queryset.filter(pk__in=rows.values("pk"))
+
+
+def _delivered_in_month(queryset, cleaned):
+    """The Orders list's `delivered` and `delivery` filters: the orders Laboratory performance
+    counts as delivered in that month (core.performance.delivery_order_ids)."""
+    if not cleaned.get("delivered"):
+        return queryset
+    from core import performance
+    from core.months import Month
+
+    month = Month.parse(cleaned["delivered"])
+    return queryset.filter(
+        pk__in=performance.delivery_order_ids(month, cleaned.get("delivery", ""))
+    )
+
+
 @login_required
 def sample_list(request):
     require_staff(request.user)
@@ -89,6 +119,7 @@ def sample_list(request):
             "project": "order__project",
         },
         date_fields=(("received", "received_at"), ("collected", "collected_at")),
+        refine=_received_in_month,
         template="receipt/sample_list.html",
         title="Samples",
         placeholder="Lab ID, client sample ID, client, project or location",
@@ -100,6 +131,8 @@ def sample_list(request):
             "source_type",
             "received_from",
             "received_to",
+            "received_month",
+            "at_receipt",
             "collected_from",
             "collected_to",
         ),
@@ -392,11 +425,12 @@ def order_list(request):
             "priority": "priority",
         },
         date_fields=(("created", "created_at"),),
+        refine=_delivered_in_month,
         template="receipt/order_list.html",
         title="Chains of custody",
         placeholder="Reference, PO, tracking number, client or project",
         inline=("client", "priority"),
-        more=("project", "created_from", "created_to"),
+        more=("project", "created_from", "created_to", "delivered", "delivery"),
     )
 
 

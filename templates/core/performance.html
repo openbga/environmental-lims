@@ -1,0 +1,180 @@
+{% extends "base.html" %}
+{% load static ui %}
+{% comment %}
+Laboratory performance (core.performance_views.performance_page): administrators' monthly report.
+Context: page_tabs (the dashboard pages and this report), form (the month), calculated_at and,
+when the month is valid, month and previous (core.months.Month), summary (one row per figure:
+current and previous cell, each with text, numerator, denominator, unit and the lists behind the
+numerator and denominator), trend (twelve rows, newest first), chart (the payload of the two
+charts: labels, shares and days; the trend table carries the same numbers), details.
+{% endcomment %}
+{% block page_dateline %}{% include "includes/dateline.html" %}{% endblock %}
+{% block page_intro %}<p class="vr-page-intro">How the laboratory did in a calendar month, set against the month before and the last twelve months. Every figure shows what was counted and out of what, and opens the records behind it. The figures say nothing about whether the laboratory meets a requirement.</p>{% endblock %}
+{% block content %}
+{% include "includes/section_tabs.html" with tabs=page_tabs label="Dashboard pages" %}
+{% panel title="Month" heading_id="month-heading" class="mb-3" %}
+  {# form: filter #}
+  <form class="vr-form" method="get" action="{{ request.path }}" novalidate>
+    {{ form }}
+    {% form_actions submit_label="Show month" secondary=True %}{% endform_actions %}
+  </form>
+{% endpanel %}
+{% if not month %}
+  {% empty_state kind="error" title="That month cannot be shown" body="Choose a month from the list. Nothing is calculated for a month that is not listed." clear_url=request.path %}
+{% else %}
+<p class="vr-muted small" role="status">{{ month.label }}. Figures calculated <time datetime="{{ calculated_at|date:'c' }}" title="{{ calculated_at|date:'Y-m-d H:i:s T' }}">{{ calculated_at|date:"Y-m-d H:i" }}</time>. Calendar months in laboratory time; a month is counted from midnight on its first day.</p>
+{% panel title=month.label|add:" at a glance" heading_id="summary-heading" table=True flush=True class="mb-3" %}
+  <div class="vr-table-wrap">
+    <table class="table vr-table" aria-labelledby="summary-heading">
+      <caption class="visually-hidden">Each figure for {{ month.label }} and {{ previous.label }} with the records counted and the change in percentage points or days. A number links to the records behind it.</caption>
+      <thead><tr>
+        <th scope="col">Figure</th>
+        <th scope="col" class="text-end">{{ month.label }}</th>
+        <th scope="col">Counted</th>
+        <th scope="col" class="text-end">{{ previous.label }}</th>
+        <th scope="col">Counted</th>
+        <th scope="col" class="text-end">Change</th>
+      </tr></thead>
+      <tbody>
+        {% for row in summary %}
+        {% if row.turnaround %}
+        <tr>
+          <th scope="row">Turnaround, median<div class="small vr-muted">Days from first receipt to delivery, orders with a target</div></th>
+          <td class="text-end">{{ row.median }}</td>
+          <td rowspan="2" class="vr-wrap">{% if row.current.denominator %}<a href="{{ row.current.numerator_url }}">{{ row.current.denominator|floatformat:"0g" }} orders</a>{% else %}0 orders{% endif %}</td>
+          <td class="text-end">{{ row.previous_median }}</td>
+          <td rowspan="2" class="vr-wrap">{% if row.previous.denominator %}<a href="{{ row.previous.numerator_url }}">{{ row.previous.denominator|floatformat:"0g" }} orders</a>{% else %}0 orders{% endif %}</td>
+          <td class="text-end">{{ row.change_median }}</td>
+        </tr>
+        <tr>
+          <th scope="row">Turnaround, 90th percentile</th>
+          <td class="text-end">{{ row.p90 }}</td>
+          <td class="text-end">{{ row.previous_p90 }}</td>
+          <td class="text-end">{{ row.change_p90 }}</td>
+        </tr>
+        {% else %}
+        <tr>
+          <th scope="row">{{ row.title }}</th>
+          <td class="text-end">{{ row.current.text }}</td>
+          <td class="vr-wrap">{% if row.current.numerator %}<a href="{{ row.current.numerator_url }}">{{ row.current.numerator|floatformat:"0g" }}</a>{% else %}{{ row.current.numerator }}{% endif %} of {% if row.current.denominator %}<a href="{{ row.current.denominator_url }}">{{ row.current.denominator|floatformat:"0g" }}</a>{% else %}{{ row.current.denominator }}{% endif %} {{ row.current.unit }}</td>
+          <td class="text-end">{{ row.previous.text }}</td>
+          <td class="vr-wrap">{% if row.previous.numerator %}<a href="{{ row.previous.numerator_url }}">{{ row.previous.numerator|floatformat:"0g" }}</a>{% else %}{{ row.previous.numerator }}{% endif %} of {% if row.previous.denominator %}<a href="{{ row.previous.denominator_url }}">{{ row.previous.denominator|floatformat:"0g" }}</a>{% else %}{{ row.previous.denominator }}{% endif %} {{ row.previous.unit }}</td>
+          <td class="text-end">{{ row.change }}</td>
+        </tr>
+        {% endif %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endpanel %}
+
+{% panel title="Last twelve months" heading_id="trend-heading" class="mb-3" %}
+  {% fill count %}{{ trend.0.month.label }} and the eleven months before it{% endfill %}
+  <p class="vr-form-note">Percentages are shares of the records counted that month, so a month with few records moves a line sharply. A gap in a line is a month with nothing to count. The table under each chart gives the same numbers.</p>
+  <h3 class="h6">Shares of records, percent</h3>
+  <div class="ratio ratio-16x9">
+    <canvas id="performance-shares" role="img" aria-label="Line chart of six shares in percent by month over twelve months ending {{ month.label }}: on-time delivery, holding-time exceedances, batches needing reanalysis or rejected data, results returned in review, receipt exceptions and report amendments. The table below lists every value.">Line chart of monthly shares. The table below lists every value.</canvas>
+  </div>
+  <h3 class="h6">Turnaround of orders, days</h3>
+  <div class="ratio ratio-16x9">
+    <canvas id="performance-days" role="img" aria-label="Line chart of median and 90th percentile turnaround in days by month over twelve months ending {{ month.label }}. The table below lists every value.">Line chart of monthly turnaround. The table below lists every value.</canvas>
+  </div>
+  {{ chart|json_script:"performance-trend-data" }}
+{% endpanel %}
+{% panel title="Trend table" heading_id="trend-table-heading" count="newest month first" table=True flush=True class="mb-3" %}
+  <div class="vr-table-wrap">
+    <table class="table vr-table" aria-labelledby="trend-table-heading">
+      <caption class="visually-hidden">Twelve calendar months, newest first. Each share is shown with the records counted and links to them; turnaround is in days.</caption>
+      <thead><tr>
+        <th scope="col">Month</th>
+        <th scope="col" class="text-end">On-time delivery</th>
+        <th scope="col" class="text-end">Median turnaround</th>
+        <th scope="col" class="text-end">90th percentile turnaround</th>
+        <th scope="col" class="text-end">Holding-time exceedances</th>
+        <th scope="col" class="text-end">Reanalysis or rejected data</th>
+        <th scope="col" class="text-end">Returned in review</th>
+        <th scope="col" class="text-end">Receipt exceptions</th>
+        <th scope="col" class="text-end">Report amendments</th>
+      </tr></thead>
+      <tbody>
+        {% for row in trend %}
+        <tr{% if row.current %} aria-current="true"{% endif %}>
+          <th scope="row" class="vr-nowrap">{{ row.month.label }}</th>
+          {% with c=row.cells.on_time %}<td class="text-end">{{ c.text }}<div class="small vr-muted">{% if c.numerator %}<a href="{{ c.numerator_url }}">{{ c.numerator }}</a>{% else %}0{% endif %} of {% if c.denominator %}<a href="{{ c.denominator_url }}">{{ c.denominator }}</a>{% else %}0{% endif %}</div></td>{% endwith %}
+          <td class="text-end">{{ row.median }}</td>
+          <td class="text-end">{{ row.p90 }}</td>
+          {% with c=row.cells.holding %}<td class="text-end">{{ c.text }}<div class="small vr-muted">{% if c.numerator %}<a href="{{ c.numerator_url }}">{{ c.numerator }}</a>{% else %}0{% endif %} of {% if c.denominator %}<a href="{{ c.denominator_url }}">{{ c.denominator }}</a>{% else %}0{% endif %}</div></td>{% endwith %}
+          {% with c=row.cells.rework %}<td class="text-end">{{ c.text }}<div class="small vr-muted">{% if c.numerator %}<a href="{{ c.numerator_url }}">{{ c.numerator }}</a>{% else %}0{% endif %} of {% if c.denominator %}<a href="{{ c.denominator_url }}">{{ c.denominator }}</a>{% else %}0{% endif %}</div></td>{% endwith %}
+          {% with c=row.cells.returned %}<td class="text-end">{{ c.text }}<div class="small vr-muted">{% if c.numerator %}<a href="{{ c.numerator_url }}">{{ c.numerator }}</a>{% else %}0{% endif %} of {% if c.denominator %}<a href="{{ c.denominator_url }}">{{ c.denominator }}</a>{% else %}0{% endif %}</div></td>{% endwith %}
+          {% with c=row.cells.receipt %}<td class="text-end">{{ c.text }}<div class="small vr-muted">{% if c.numerator %}<a href="{{ c.numerator_url }}">{{ c.numerator }}</a>{% else %}0{% endif %} of {% if c.denominator %}<a href="{{ c.denominator_url }}">{{ c.denominator }}</a>{% else %}0{% endif %}</div></td>{% endwith %}
+          {% with c=row.cells.amendments %}<td class="text-end">{{ c.text }}<div class="small vr-muted">{% if c.numerator %}<a href="{{ c.numerator_url }}">{{ c.numerator }}</a>{% else %}0{% endif %} of {% if c.denominator %}<a href="{{ c.denominator_url }}">{{ c.denominator }}</a>{% else %}0{% endif %}</div></td>{% endwith %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endpanel %}
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-6">
+    {% panel title="On-time delivery and turnaround" heading_id="detail-delivery-heading" class="h-100" %}
+      <dl class="vr-facts">
+        {% fact label="Orders delivered" %}{% if details.on_time.delivered %}<a href="{{ details.on_time.delivered_url }}">{{ details.on_time.delivered|floatformat:"0g" }}</a>{% else %}0{% endif %}{% endfact %}
+        {% fact label="Delivered late" %}{% if details.on_time.late %}<a href="{{ details.on_time.late_url }}">{{ details.on_time.late|floatformat:"0g" }}</a>{% else %}0{% endif %}{% endfact %}
+        {% fact label="Delivered with no target" %}{% if details.on_time.no_target %}<a href="{{ details.on_time.no_target_url }}">{{ details.on_time.no_target|floatformat:"0g" }}</a>{% else %}0{% endif %}{% endfact %}
+        {% for item in details.on_time.priorities %}{% fact label=item.label|add:" turnaround, on time" %}{{ item.text }} ({{ item.cell.numerator }} of {{ item.cell.denominator }} orders){% endfact %}{% endfor %}
+      </dl>
+      <p class="vr-form-note">An order counts as delivered when the first report version citing each of its tests, or its accepted external result, has been released; its delivery time is the latest of those. The target is the one in effect at that time, read from the order's recorded changes. Orders delivered without a target are not in the share. Turnaround runs from the first sample received on the order to delivery.</p>
+    {% endpanel %}
+  </div>
+  <div class="col-lg-6">
+    {% panel title="Holding-time exceedances" heading_id="detail-holding-heading" class="h-100" %}
+      {% include "core/_performance_methods.html" with rows=details.holding.methods noun="results" %}
+      <dl class="vr-facts">
+        {% fact label="Approved with no rule or not evaluable" %}{% if details.holding.not_evaluated %}<a href="{{ details.holding.not_evaluated_url }}">{{ details.holding.not_evaluated|floatformat:"0g" }}</a>{% else %}0{% endif %} of {{ details.holding.approved|floatformat:"0g" }} results first approved{% endfact %}
+      </dl>
+      <p class="vr-form-note">Counts the first approval of each result in the month. A correction approved later is not counted again.</p>
+    {% endpanel %}
+  </div>
+  <div class="col-lg-6">
+    {% panel title="Batches needing reanalysis or rejected data" heading_id="detail-rework-heading" class="h-100" %}
+      {% include "core/_performance_methods.html" with rows=details.rework.methods noun="batches" %}
+      <p class="vr-form-note">Analytical batches closed in the month with at least one QC target whose latest recorded disposition is reanalysis required or reject affected data.</p>
+    {% endpanel %}
+  </div>
+  <div class="col-lg-6">
+    {% panel title="Results returned in review" heading_id="detail-returned-heading" class="h-100" %}
+      {% include "core/_performance_methods.html" with rows=details.returned.methods noun="revisions" %}
+      <p class="vr-form-note">Each approved or returned result revision reviewed in the month counts once, so a result returned twice counts twice.</p>
+    {% endpanel %}
+  </div>
+  <div class="col-lg-6">
+    {% panel title="Receipt exceptions" heading_id="detail-receipt-heading" class="h-100" %}
+      <dl class="vr-facts">
+        {% for item in details.receipt.splits %}{% fact label=item.label %}{% if item.count %}<a href="{{ item.url }}">{{ item.count|floatformat:"0g" }}</a>{% else %}0{% endif %}{% endfact %}{% endfor %}
+        {% fact label="No receipt event recorded" %}{% if details.receipt.not_recorded %}<a href="{{ details.receipt.not_recorded_url }}">{{ details.receipt.not_recorded|floatformat:"0g" }}</a> (not counted above){% else %}0{% endif %}{% endfact %}
+      </dl>
+      <p class="vr-form-note">Read from what was recorded when each sample was received, not from the sample's disposition now. A sample with a discrepancy and a hold is in both lines.</p>
+    {% endpanel %}
+  </div>
+  <div class="col-lg-6">
+    {% panel title="Report amendments" heading_id="detail-amendments-heading" class="h-100" %}
+      {% fill actions %}{% if details.amendments %}<a class="small" href="{{ details.all_amendments_url }}">All amendments of the month</a>{% endif %}{% endfill %}
+      {% if details.amendments %}
+      <ul class="list-unstyled mb-0">
+        {% for version in details.amendments %}
+        <li class="mb-2"><a class="vr-id" href="{% url 'reporting:report-detail' version.report_id %}">{{ version.report.number }} v{{ version.number }}</a> <span class="vr-muted small">{{ version.released_at|date:"Y-m-d" }}</span><div>{{ version.amendment_reason }}</div></li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="vr-muted mb-0">No report was amended in {{ month.label }}.</p>
+      {% endif %}
+    {% endpanel %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+{% block extra_js %}{% if month %}
+<script src="{% static 'vendor/chartjs-4.6.1/chart.umd.min.js' %}"></script>
+<script src="{% static 'js/performance-trend.js' %}"></script>
+{% endif %}{% endblock %}

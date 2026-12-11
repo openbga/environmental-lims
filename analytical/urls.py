@@ -100,6 +100,7 @@ urlpatterns = [
     path("results/<int:pk>/bottles/", bod_views.result_bottles, name="result-bottles"),
     path("results/<int:pk>/", views.result_detail, name="result-detail"),
     path("review/", views.review_list, name="review-list"),
+    path("review/history/", views.reviewed_list, name="reviewed-list"),
     path("review/batches/<int:pk>/", views.review_batch, name="review-batch"),
     path("config/", views.qc_config, name="qc-config"),
     path("config/<slug:kind>/new/", views.config_edit, name="config-new"),
