@@ -191,7 +191,8 @@ the archive has been restored.
 If an older backup contains only some of the inventories, run the individual comparisons for
 the references available. For example, `verify_backup_records --compare PATH/source-records.json`
 names groups whose count or greatest identifier changed. Matching these figures can still
-miss edits to individual rows.
+miss edits to individual rows. A summary saved by an earlier version lacks the equipment groups
+(`equipment_events`, `batch_equipment_checks`); the comparison reports them as not recorded.
 
 For a separately managed backup with writes paused, save the JSON with
 `python manage.py verify_backup_records > source-records.json` on the source. For older backups, compare any

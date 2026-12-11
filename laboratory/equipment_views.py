@@ -12,12 +12,20 @@ from django.views.decorators.http import require_http_methods
 from core.due import due_state
 
 from . import equipment as service
-from .forms import EquipmentEventForm, EquipmentFilter, EquipmentForm, StatusForm, apply_errors
+from .forms import (
+    EquipmentEventForm,
+    EquipmentFilter,
+    EquipmentForm,
+    StatusForm,
+    UseCheckSettingForm,
+    apply_errors,
+)
 from .lists import grid_response
-from .models import Equipment, EquipmentEvent
+from .models import Equipment, EquipmentEvent, EquipmentSetting
 from .permissions import (
     EQUIPMENT_MANAGER_ROLES,
     EQUIPMENT_ROLES,
+    SETTING_ROLES,
     STAFF_ROLES,
     staff_role_required,
 )
@@ -73,10 +81,15 @@ def equipment_list(request):
         inline=("status", "due", "days"),
         more=("equipment_type", "location"),
         title="Equipment",
-        extra={"today": today, **role_flags(request.user)},
+        extra={
+            "today": today,
+            "use_checks_on": EquipmentSetting.current().use_checks,
+            **role_flags(request.user),
+        },
     )
 
 
+USE_CHECKS_SHOWN = 50
 URGENCY = {"overdue": 0, "soon": 1, "ok": 2, "none": 3}
 
 
@@ -101,12 +114,16 @@ def equipment_detail(request, pk):
             :200
         ]
     )
+    checks = equipment.batch_use_checks.select_related("batch", "checked_by")
     return render(
         request,
         "laboratory/equipment_detail.html",
         {
             "page_title": equipment.asset_id,
             "equipment": equipment,
+            "use_checks": list(checks[:USE_CHECKS_SHOWN]),
+            "use_check_count": checks.count(),
+            "use_checks_on": EquipmentSetting.current().use_checks,
             "primary_event": most_urgent_event(equipment),
             "events": events,
             "nonconformances": equipment.nonconformances.order_by("-pk")[:20],
@@ -244,6 +261,49 @@ def event_edit(request, pk, event_pk=None):
             "The earlier record stays in the history and is marked as corrected."
             if corrects
             else "The next due date is the lab's decision. This system does not suggest intervals."
+        ],
+        status=422 if request.method == "POST" and form.errors else 200,
+    )
+
+
+@staff_role_required(*SETTING_ROLES)
+@require_http_methods(["GET", "POST"])
+def use_check_setting(request):
+    """Turn the batch equipment use check on or off. The admin role only."""
+    setting = EquipmentSetting.current()
+    form = UseCheckSettingForm(request.POST or None, setting=setting)
+    if request.method == "POST" and form.is_valid():
+        try:
+            _, changed = service.set_use_checks(
+                actor=request.user,
+                use_checks=form.cleaned_data["use_checks"],
+                expected_revision=form.cleaned_data["expected_revision"],
+                reason=form.cleaned_data["reason"],
+            )
+        except ValidationError as exc:
+            apply_errors(form, exc)
+        else:
+            if changed:
+                messages.success(
+                    request,
+                    "Equipment use checks are on. Choosing equipment for a batch is now checked."
+                    if form.cleaned_data["use_checks"]
+                    else "Equipment use checks are off. Equipment is recorded for information.",
+                )
+            else:
+                messages.info(request, "No changes to save.")
+            return redirect("laboratory:equipment-list")
+    return form_page(
+        request,
+        form,
+        title="Equipment use checks",
+        cancel_url=reverse("laboratory:equipment-list"),
+        submit="Save setting",
+        crumbs=_crumbs(("Use checks", None)),
+        notes=[
+            f"Use checks are {'on' if setting.use_checks else 'off'} now. They are off until "
+            "an admin turns them on. Turning them on or off does not change batches that already "
+            "have equipment or the evidence already kept.",
         ],
         status=422 if request.method == "POST" and form.errors else 200,
     )

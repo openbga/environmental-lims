@@ -25,8 +25,12 @@ GROUPS = (
     "kits",
     "kit_lines",
     "kit_bottles",
+    "equipment_events",
+    "batch_equipment_checks",
 )
 CORE_GROUPS = GROUPS[:6]
+KIT_GROUPS = GROUPS[6:9]
+EQUIPMENT_GROUPS = GROUPS[9:]
 
 
 def _capture(*args):
@@ -44,7 +48,7 @@ def test_empty_summary_matches_saved_copy(db, tmp_path):
     assert json.loads(captured) == _empty_summary()
     reference = tmp_path / "summary.json"
     reference.write_text(captured, encoding="utf-8")
-    assert "All nine recovery record groups match" in _capture("--compare", str(reference))
+    assert "All eleven recovery record groups match" in _capture("--compare", str(reference))
 
 
 def test_records_match_the_six_recovery_tables(staff, receipt_data, django_assert_num_queries):
@@ -100,8 +104,26 @@ def test_records_match_the_six_recovery_tables(staff, receipt_data, django_asser
         sha256="c" * 64,
     )
 
+    from laboratory import equipment as equipment_service
+
+    asset = equipment_service.save_equipment(
+        actor=staff("backup-equipment-admin", "admin"),
+        asset_id="SYN-BAK-1",
+        name="Synthetic balance",
+        location="Synthetic bench",
+    )
+    event = equipment_service.record_equipment_event(
+        actor=analyst,
+        equipment_id=asset.pk,
+        kind="calibration",
+        performed_on=timezone.localdate(),
+        performed_by=analyst,
+        outcome="acceptable",
+    )
     with django_assert_num_queries(1):
         summary = json.loads(_capture())
+    assert summary["records"]["equipment_events"] == {"count": 1, "max_id": str(event.pk)}
+    assert summary["records"]["batch_equipment_checks"] == {"count": 0, "max_id": None}
     for key, model in [("audit", AuditEvent), ("custody", CustodyEvent)]:
         ids = [str(pk) for pk in model.objects.values_list("pk", flat=True)]
         assert summary["records"][key] == {"count": len(ids), "max_id": max(ids)}
@@ -109,6 +131,15 @@ def test_records_match_the_six_recovery_tables(staff, receipt_data, django_asser
     assert summary["records"]["report_versions"] == {"count": 2, "max_id": "10"}
     assert summary["records"]["report_files"] == {"count": 1, "max_id": None}
     assert summary["records"]["issued_invoices"] == {"count": 1, "max_id": str(invoice.pk)}
+
+
+def test_the_equipment_groups_are_compared_when_the_saved_summary_has_them(staff, tmp_path):
+    saved = json.loads(_capture())
+    saved["records"]["batch_equipment_checks"] = {"count": 3, "max_id": "7"}
+    target = tmp_path / "source-records.json"
+    target.write_text(json.dumps(saved), encoding="utf-8")
+    with pytest.raises(CommandError, match="differs for batch_equipment_checks"):
+        _capture("--compare", str(target))
 
 
 def test_compare_reports_count_and_same_count_id_differences(staff, tmp_path):
@@ -144,6 +175,8 @@ def test_compare_reports_count_and_same_count_id_differences(staff, tmp_path):
         ("issued_invoices", {"count": -1, "max_id": "1"}),
         ("issued_invoices", {"count": 1, "max_id": "9223372036854775808"}),
         ("issued_invoices", {"count": 1, "max_id": "1", "extra": None}),
+        ("equipment_events", {"count": 1, "max_id": "11111111-1111-4111-8111-111111111111"}),
+        ("batch_equipment_checks", {"count": 1, "max_id": None}),
     ],
 )
 def test_invalid_saved_fields_fail_before_querying(group, fields, tmp_path):
@@ -236,7 +269,7 @@ def test_packed_kits_lines_and_bottle_codes_are_counted(staff, tmp_path):
     assert summary["kit_bottles"] == {"count": 2, "max_id": str(last.pk)}
     saved = tmp_path / "source-records.json"
     saved.write_text(_capture(), encoding="utf-8")
-    assert "All nine recovery record groups match" in _capture("--compare", str(saved))
+    assert "All eleven recovery record groups match" in _capture("--compare", str(saved))
     # A restore that lost bottle codes (the saved summary holds more than the restored database)
     # is a difference, named.
     saved_summary = json.loads(saved.read_text(encoding="utf-8"))
@@ -277,12 +310,27 @@ def test_each_known_generation_of_the_summary_is_accepted(db, tmp_path):
     assert "All six recovery record groups match" in _capture(
         "--compare", _saved(tmp_path, generation_one)
     )
-    assert "All nine recovery record groups match" in _capture(
-        "--compare", _saved(tmp_path, current)
-    )
+    generation_two = {key: current[key] for key in (*CORE_GROUPS, *KIT_GROUPS)}
+    output = _capture("--compare", _saved(tmp_path, generation_two))
+    assert "All nine recovery record groups match" in output
+    assert "Not recorded" in output and "equipment_events, batch_equipment_checks" in output
+    output = _capture("--compare", _saved(tmp_path, current))  # generation three
+    assert "All eleven recovery record groups match" in output
+    assert "Not recorded" not in output
 
 
-@pytest.mark.parametrize("missing", ["kits", "kit_lines", "kit_bottles", "audit", "report_files"])
+@pytest.mark.parametrize(
+    "missing",
+    [
+        "kits",
+        "kit_lines",
+        "kit_bottles",
+        "audit",
+        "report_files",
+        "equipment_events",
+        "batch_equipment_checks",
+    ],
+)
 def test_a_summary_missing_a_group_of_its_generation_is_refused(db, tmp_path, missing):
     records = json.loads(_capture())["records"]
     del records[missing]
@@ -293,6 +341,14 @@ def test_a_summary_missing_a_group_of_its_generation_is_refused(db, tmp_path, mi
 def test_a_generation_one_summary_with_only_some_later_groups_is_refused(db, tmp_path):
     current = json.loads(_capture())["records"]
     records = {key: current[key] for key in (*CORE_GROUPS, "kits")}
+    with pytest.raises(CommandError, match="one known generation"):
+        _capture("--compare", _saved(tmp_path, records))
+
+
+@pytest.mark.parametrize("present", EQUIPMENT_GROUPS)
+def test_a_generation_two_summary_with_only_one_equipment_group_is_refused(db, tmp_path, present):
+    current = json.loads(_capture())["records"]
+    records = {key: current[key] for key in (*CORE_GROUPS, *KIT_GROUPS, present)}
     with pytest.raises(CommandError, match="one known generation"):
         _capture("--compare", _saved(tmp_path, records))
 
@@ -309,5 +365,6 @@ def test_a_new_generation_is_one_list_entry():
     from core.management.commands import verify_backup_records as command
 
     assert command._GENERATIONS[0] == tuple(CORE_GROUPS)
-    assert command._GENERATIONS[1] == tuple(GROUPS)
+    assert command._GENERATIONS[1] == tuple(GROUPS[:9])
+    assert command._GENERATIONS[2] == tuple(GROUPS)
     assert command._GROUPS == set(command._GENERATIONS[-1])

@@ -20,6 +20,7 @@ from .models import (
     MATRICES,
     Equipment,
     EquipmentEvent,
+    EquipmentSetting,
     Material,
     MaterialLot,
     Nonconformance,
@@ -546,6 +547,26 @@ class StatusForm(GroupedForm, StyledForm, forms.Form):
         super().__init__(*args, **kwargs)
         if equipment:
             self.initial.update(status=equipment.status, expected_revision=equipment.revision)
+
+
+class UseCheckSettingForm(GroupedForm, StyledForm, forms.Form):
+    groups = (("Batch equipment", ["use_checks", "reason"]),)
+    use_checks = forms.BooleanField(
+        required=False,
+        label=EquipmentSetting._meta.get_field("use_checks").verbose_name,
+        help_text=EquipmentSetting._meta.get_field("use_checks").help_text
+        + " Each choice that passes keeps its evidence with the batch.",
+    )
+    reason = forms.CharField(
+        required=False,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="Required when you change the setting. Kept in the history.",
+    )
+    expected_revision = forms.IntegerField(widget=forms.HiddenInput)
+
+    def __init__(self, *args, setting, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.initial.update(use_checks=setting.use_checks, expected_revision=setting.revision)
 
 
 class EquipmentEventForm(GroupedForm, StyledForm, forms.Form):

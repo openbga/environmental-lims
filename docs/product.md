@@ -1100,10 +1100,16 @@ pickups from another product is under its Exploring. Lab Ops owns that API's def
 
 Compared 2026-12-01 with QM LIMS at its default branch. Built here: `laboratory.Equipment` and
 `EquipmentEvent` (calibration and maintenance, stored certificate, external performer, correction
-chain, laboratory-set next due date, retired status), a due-state queue, `Batch.equipment` as
-information, and run calibration curves in `analytical` that QM LIMS does not have. QM LIMS adds
-database triggers on equipment evidence, calibration that counts only after independent signed
-acceptance, a use check that records its evidence, and impact assessments after a failure.
+chain, laboratory-set next due date, retired status), a due-state queue, `Batch.equipment`, and
+run calibration curves in `analytical` that QM LIMS does not have. Built 2026-12-10 (steps 1 and 2
+of the roadmap card, ported from the QM LIMS design at its default branch): PostgreSQL refuses
+updates and deletions on equipment events (`equipment_event_immutable`) and a use check on batch
+equipment, off until an admin turns it on (`laboratory.EquipmentSetting`, a single row; absent
+means off), with its evidence in `analytical.BatchEquipmentCheck` (also append-only,
+`batch_equipment_check_immutable`). The check runs under the equipment row lock that recording
+a calibration or a status change also takes. Still to build: calibration that counts only after
+independent acceptance and the review after a failure; QM LIMS also has signed acceptance, which
+is not adopted.
 
 - **Decision: port the design.** Extend the existing tables and services; copy code from QM LIMS
   with a note of its source commit (same AGPL-3.0-only licence and copyright notice, BGASoft Inc.

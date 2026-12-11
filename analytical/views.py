@@ -457,6 +457,7 @@ def batch_detail(request, pk):
                 initial={"prepared_at": _local_value(batch.prepared_at)}
             ),
             "equipment_form": f.BatchEquipmentForm(batch=batch),
+            **selectors.equipment_check_context(batch),
             "batch_equipment": [batch.equipment] if batch.equipment_id else [],
             "open": batch.status == "open",
             "actions": qc.actions.values(),
@@ -581,13 +582,19 @@ def batch_equipment(request, pk):
     form = f.BatchEquipmentForm(request.POST, batch=batch)
     if form.is_valid():
         try:
-            services.set_batch_equipment(
+            saved = services.set_batch_equipment(
                 actor=request.user, batch_id=pk, equipment=form.cleaned_data["equipment"]
             )
         except ValidationError as exc:
             _report_errors(request, exc)
         else:
-            messages.success(request, "Equipment saved. It is shown for information only.")
+            # The message follows what the committed save kept, not the setting as it is now.
+            messages.success(
+                request,
+                "Equipment saved. It passed the use check and the evidence is kept below."
+                if saved.equipment_check is not None
+                else "Equipment saved. It is shown for information only.",
+            )
     else:
         for errors in form.errors.values():
             for msg in errors:

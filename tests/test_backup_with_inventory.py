@@ -542,7 +542,7 @@ def test_a_backup_with_packed_kits_restores_into_an_empty_database_and_verifies(
                     assert cursor.fetchone() == (3,)
                 stdout = StringIO()
                 call_command("verify_paired_restore", "--inventory-dir", str(output), stdout=stdout)
-                assert "All nine recovery record groups match" in stdout.getvalue()
+                assert "All eleven recovery record groups match" in stdout.getvalue()
                 assert "History trigger inventory matches." in stdout.getvalue()
                 # The restored database still seals the kit and refuses an unsealed commit.
                 with pytest.raises(Exception, match="before it is sealed"):

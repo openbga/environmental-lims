@@ -17,6 +17,7 @@ INVENTORY_ROLES = ("admin", "analyst", "reviewer")  # receive and use stock
 INVENTORY_MANAGER_ROLES = ("admin", "reviewer")  # define materials; adjust, dispose, reverse
 EQUIPMENT_ROLES = ("admin", "analyst", "reviewer")  # record calibration / maintenance
 EQUIPMENT_MANAGER_ROLES = ("admin", "reviewer")  # register assets; change status
+SETTING_ROLES = ("admin",)  # turn the batch equipment use check on or off
 TRAINING_ROLES = ("admin", "reviewer")  # record training and demonstrations of capability
 
 
@@ -62,6 +63,7 @@ __all__ = [
     "INVENTORY_MANAGER_ROLES",
     "INVENTORY_ROLES",
     "LEAD_ROLES",
+    "SETTING_ROLES",
     "STAFF_ROLES",
     "TRAINING_ROLES",
     "can_manage_nonconformance",

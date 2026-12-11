@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% load ui %}
 {% load laboratory_extras %}
-{% comment %}Equipment. Context: page_obj (equipment_with_due), filter_form, q, sort, per_page, active_filters, filtered, today, can_manage_equipment.{% endcomment %}
-{% block page_actions %}{% if can_manage_equipment %}<a class="btn btn-primary" href="{% url 'laboratory:equipment-create' %}">{% icon name="plus-lg" %}New equipment</a>{% endif %}{% endblock %}
+{% comment %}Equipment. Context: use_checks_on, can_set_use_checks, page_obj (equipment_with_due), filter_form, q, sort, per_page, active_filters, filtered, today, can_manage_equipment.{% endcomment %}
+{% block page_actions %}{% if can_set_use_checks %}<a class="btn btn-outline-secondary" href="{% url 'laboratory:equipment-use-checks' %}">Use checks</a>{% endif %}{% if can_manage_equipment %}<a class="btn btn-primary" href="{% url 'laboratory:equipment-create' %}">{% icon name="plus-lg" %}New equipment</a>{% endif %}{% endblock %}
 {% block content %}
+{% if use_checks_on %}{% notice tone="info" label="Use checks on" %}Equipment chosen for a batch is refused when it is out of service or retired, has no calibration recorded, failed its latest calibration or is past its calibration due date. Each choice that passes keeps its evidence with the batch.{% endnotice %}{% endif %}
 {% if can_manage_equipment %}{% url 'laboratory:equipment-create' as create_url %}{% endif %}
 {% panel title="Equipment" heading_id="eq-heading" table=True hidden_title=True %}
   {% grid_toolbar label="Filter equipment" q=q placeholder="Asset ID, name, model or serial number" inline=inline more=more more_open=more_open grid="laboratory.equipment" %}
