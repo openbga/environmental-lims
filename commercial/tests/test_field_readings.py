@@ -852,6 +852,7 @@ def test_reading_value_parity_table(lab, typed, key, outcome):
     assert field_readings.value_outcome(typed, key) == outcome
     prepared = typed.strip(" \t")
     assert field_readings.prepare_text(typed) == prepared
+    problem = field_readings.typed_value_problem(typed, key)
 
     # The service: what a delivered value becomes.
     unit = field_readings.BY_KEY[key].units[0]
@@ -861,7 +862,6 @@ def test_reading_value_parity_table(lab, typed, key, outcome):
             stored = field_readings.canonical({"readings": [row]})["readings"][0]
             assert stored["value"] == expected_text(typed)  # kept exactly as typed
     else:
-        problem = field_readings.value_problem(prepared, key)
         assert problem and problem[0] == outcome
         with pytest.raises(ValidationError) as caught:
             field_readings.canonical({"readings": [row]})
@@ -879,7 +879,6 @@ def test_reading_value_parity_table(lab, typed, key, outcome):
         assert form.cleaned_data["field_data"] is None
     else:
         assert not form.is_valid()
-        problem = field_readings.value_problem(prepared, key)
         assert form.errors[f"reading_{key}_value"] == [problem[1]]
 
 
@@ -961,3 +960,52 @@ def test_only_the_basis_table_ii_supports_is_asserted_and_stays_conditional():
     # The stored evidence uses the same sentence.
     stored = stored_warnings({"preservation": steps(filtered=at(20))}, "composite")
     assert stored[0]["text"] == composite
+
+
+def test_the_raw_bound_applies_to_instrument_and_preservative_like_the_value():
+    limits = field_readings.RAW_LIMITS
+    instrument = " " * 100 + "Meter 14" + " " * (limits["instrument"] - 108)
+    assert len(instrument) == limits["instrument"]
+    kept = field_readings.canonical({"readings": [{**reading("ph"), "instrument": instrument}]})
+    assert kept["readings"][0]["instrument"] == "Meter 14"
+    with pytest.raises(ValidationError) as caught:
+        field_readings.canonical({"readings": [{**reading("ph"), "instrument": instrument + " "}]})
+    assert caught.value.message_dict["reading_ph_instrument"] == [
+        field_readings.raw_message(limits["instrument"])
+    ]
+    padded = " " * 200 + "HNO3" + " " * (limits["preservative"] - 204)
+    assert (
+        field_readings.canonical({"preservation": steps(added=at(5), preservative=padded)})[
+            "preservation"
+        ]["preservative"]
+        == "HNO3"
+    )
+    with pytest.raises(ValidationError) as caught:
+        field_readings.canonical({"preservation": steps(added=at(5), preservative=padded + " ")})
+    assert caught.value.message_dict["preservation_added"] == [
+        field_readings.raw_message(limits["preservative"])
+    ]
+    # Blanks alone beyond the bound are something entered, so they are refused, not dropped.
+    with pytest.raises(ValidationError):
+        field_readings.canonical(
+            {"readings": [{**reading("ph"), "instrument": " " * (limits["instrument"] + 1)}]}
+        )
+
+
+def test_the_text_controls_carry_the_raw_bound_as_maxlength(client, lab):
+    submission = _submission(lab["a"], "SUB-001", "COC-001")
+    sample = _sample(submission, "Pending grab")
+    sample.tests.add(lab["tests"]["lead"])
+    _register_browser(client, lab["a"]["user"])
+    page = client.get(_collection_form_path(sample), headers={"X-VR-Form": "1"}).content.decode()
+    limits = field_readings.RAW_LIMITS
+    for parameter in field_readings.PARAMETERS:
+        for part, limit in (("value", limits["value"]), ("instrument", limits["instrument"])):
+            control = page.split(f'name="reading_{parameter.key}_{part}"', 1)[0].rsplit(
+                "<input", 1
+            )[1]
+            control += page.split(f'name="reading_{parameter.key}_{part}"', 1)[1].split(">", 1)[0]
+            assert f'maxlength="{limit}"' in control
+    control = page.split('name="preservation_added"', 1)[0].rsplit("<input", 1)[1]
+    control += page.split('name="preservation_added"', 1)[1].split(">", 1)[0]
+    assert f'maxlength="{limits["preservative"]}"' in control

@@ -105,7 +105,29 @@ def prepare_text(value):
     return value.strip(" \t") if isinstance(value, str) else ""
 
 
-def _text(field, value, max_length, label):
+# A bound on the raw text before preparation, so a short value cannot be padded with an unbounded
+# run of blanks. Twice the prepared limit (value: 40 characters). Over the bound is a format error
+# on both sides, and the text controls carry the same maxlength. The offline form has the same
+# numbers (RAW_LIMITS in static/js/field-collections.js).
+RAW_LIMITS = {"value": 80, "instrument": 240, "preservative": 320}
+
+
+def raw_message(limit):
+    return f"Enter at most {limit} characters, including spaces."
+
+
+def too_long_raw(value, limit):
+    return isinstance(value, str) and len(value) > limit
+
+
+def entered(value, limit):
+    """Whether the sampler entered anything: text after preparation, or more than the raw bound."""
+    return bool(prepare_text(value)) or too_long_raw(value, limit)
+
+
+def _text(field, value, max_length, label, raw_limit):
+    if too_long_raw(value, raw_limit):
+        raise _error(field, raw_message(raw_limit))
     value = prepare_text(value)
     if len(value) > max_length:
         raise _error(field, f"{label} must be at most {max_length} characters.")
@@ -159,17 +181,26 @@ def value_problem(text, key=None):
     return None
 
 
+def typed_value_problem(typed, key):
+    """The refusal (kind, message) for text as typed, or None: the raw bound, then preparation."""
+    if too_long_raw(typed, RAW_LIMITS["value"]):
+        return "format", raw_message(RAW_LIMITS["value"])
+    text = prepare_text(typed)
+    return value_problem(text, key) if text else None
+
+
 def value_outcome(typed, key):
     """What typed text becomes: "none" (nothing entered), a refusal kind, or "saved"."""
-    text = prepare_text(typed)
-    if not text:
+    if not entered(typed, RAW_LIMITS["value"]):
         return "none"
-    problem = value_problem(text, key)
+    problem = typed_value_problem(typed, key)
     return problem[0] if problem else "saved"
 
 
 def _value_text(parameter, text):
     field = reading_field(parameter.key, "value")
+    if too_long_raw(text, RAW_LIMITS["value"]):
+        raise _error(field, raw_message(RAW_LIMITS["value"]))
     text = prepare_text(text)
     if not text:
         raise _error(field, "Enter the value.")
@@ -221,6 +252,7 @@ def _canonical_reading(parameter, row):
             row.get("instrument"),
             MAX_INSTRUMENT_LENGTH,
             "Instrument",
+            RAW_LIMITS["instrument"],
         )
     except ValidationError as exc:
         errors.update(exc.message_dict)
@@ -289,6 +321,7 @@ def canonical(field_data):
                 preservation.get("preservative"),
                 MAX_PRESERVATIVE_LENGTH,
                 "Preservative",
+                RAW_LIMITS["preservative"],
             )
         except ValidationError as exc:
             errors.update(exc.message_dict)

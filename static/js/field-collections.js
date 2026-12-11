@@ -27,6 +27,10 @@
     "preservation_filtered_at", "preservation_filtered_at_occurrence", "preservation_added_at",
     "preservation_added_at_occurrence", "preservation_added",
   ];
+  const PREPARED_FIELDS = [
+    ...FIELD_DATA_PARAMETERS.flatMap(({ key }) => [`reading_${key}_value`, `reading_${key}_instrument`]),
+    "preservation_added",
+  ];
   const FIELDS = [
     "delivery_id", "expected_revision", "time_zone", "collection_started_at",
     "collection_started_at_occurrence", "collected_at", "collected_at_occurrence",
@@ -1308,6 +1312,13 @@
         fields[name] = data.get(name);
       }
     }
+    // The draft, the printed copy, the recovery check and the delivery keep the prepared text,
+    // never the raw text, so padding cannot grow them. The server prepares text the same way.
+    for (const name of PREPARED_FIELDS) {
+      if (Object.hasOwn(fields, name)) {
+        fields[name] = prepared(fields[name]);
+      }
+    }
     // Readings and steps the sampler did not enter are not part of the collection. A reading
     // is in use when it has a value, time or instrument; its default unit alone is not input.
     for (const { key } of FIELD_DATA_PARAMETERS) {
@@ -1670,6 +1681,14 @@
     return String(text ?? "").replace(/^[ \t]+|[ \t]+$/g, "");
   }
 
+  // A bound on the raw text before preparation, so a short value cannot be padded with an unbounded
+  // run of blanks: twice the prepared limit. The same numbers as RAW_LIMITS on the server, and the
+  // text controls carry them as maxlength. Over the bound is a format error.
+  const RAW_LIMITS = { value: 80, instrument: 240, preservative: 320 };
+  const rawMessage = (limit) => `Enter at most ${limit} characters, including spaces.`;
+  const tooLongRaw = (text, limit) => Array.from(String(text ?? "")).length > limit;
+  const entered = (text, limit) => Boolean(prepared(text)) || tooLongRaw(text, limit);
+
   // One strict grammar for a reading value, the same on the server (commercial/field_readings.py):
   // an optional sign, ASCII digits 0-9, and an optional fraction with digits. No exponent, no
   // trailing or leading point. At most 40 characters, 10 decimal places (trailing zeros do not
@@ -1716,12 +1735,17 @@
 
   // What typed text becomes: "none" (nothing entered), a refusal kind, or "saved" (kept as prepared).
   function readingValueOutcome(typed, key) {
-    const text = prepared(typed);
-    return text ? (readingValueProblem(text, key)?.kind ?? "saved") : "none";
+    if (!entered(typed, RAW_LIMITS.value)) {
+      return "none";
+    }
+    if (tooLongRaw(typed, RAW_LIMITS.value)) {
+      return "format";
+    }
+    return readingValueProblem(prepared(typed), key)?.kind ?? "saved";
   }
 
   // For the parity test: window.vrFieldReadings.valueOutcome(typed, parameterKey).
-  window.vrFieldReadings = { valueOutcome: readingValueOutcome, prepared };
+  window.vrFieldReadings = { valueOutcome: readingValueOutcome, prepared, rawLimits: RAW_LIMITS };
 
   function requiredFieldDataTime(name, fields) {
     const parameter = FIELD_DATA_PARAMETERS.find(({ key }) => name === `reading_${key}_measured_at`);
@@ -1757,28 +1781,39 @@
           setters.get(target)(message);
           first ||= target;
         };
+        // The raw text is read from the control: the saved fields hold the prepared text.
+        const typed = (name) => control(name)?.value ?? fields[name] ?? "";
         for (const { key } of FIELD_DATA_PARAMETERS) {
           const text = (part) => prepared(fields[`reading_${key}_${part}`]);
-          const value = text("value");
-          const instrument = text("instrument");
-          if (!value && !text("measured_at") && !instrument) {
+          const rawValue = typed(`reading_${key}_value`);
+          const rawInstrument = typed(`reading_${key}_instrument`);
+          if (!entered(rawValue, RAW_LIMITS.value) && !text("measured_at") &&
+              !entered(rawInstrument, RAW_LIMITS.instrument)) {
             continue;
           }
-          const problem = value ? readingValueProblem(value, key)?.message : "";
+          const value = prepared(rawValue);
+          const problem = tooLongRaw(rawValue, RAW_LIMITS.value) ? rawMessage(RAW_LIMITS.value) :
+            value ? readingValueProblem(value, key)?.message : "";
           if (problem) {
             flag(`reading_${key}_value`, problem);
           } else if (complete && !value) {
             flag(`reading_${key}_value`, "Enter the value.");
           }
-          if (Array.from(instrument).length > INSTRUMENT_LENGTH) {
+          const instrument = prepared(rawInstrument);
+          if (tooLongRaw(rawInstrument, RAW_LIMITS.instrument)) {
+            flag(`reading_${key}_instrument`, rawMessage(RAW_LIMITS.instrument));
+          } else if (Array.from(instrument).length > INSTRUMENT_LENGTH) {
             flag(`reading_${key}_instrument`, `Instrument must be at most ${INSTRUMENT_LENGTH} characters.`);
           }
           if (complete && !text("unit")) {
             flag(`reading_${key}_unit`, "Choose a unit.");
           }
         }
-        const preservative = prepared(fields.preservation_added);
-        if (Array.from(preservative).length > PRESERVATIVE_LENGTH) {
+        const rawPreservative = typed("preservation_added");
+        const preservative = prepared(rawPreservative);
+        if (tooLongRaw(rawPreservative, RAW_LIMITS.preservative)) {
+          flag("preservation_added", rawMessage(RAW_LIMITS.preservative));
+        } else if (Array.from(preservative).length > PRESERVATIVE_LENGTH) {
           flag("preservation_added", `Preservative must be at most ${PRESERVATIVE_LENGTH} characters.`);
         } else if (complete && prepared(fields.preservation_added_at) && !preservative) {
           flag("preservation_added", "Enter what was added.");
@@ -2347,6 +2382,21 @@
       keep.focus();
     });
   }
+
+  // A send from the open form posts the prepared text too, as a saved copy does. This listens on the
+  // window in the capture phase so it runs before the dialog script reads the form's data.
+  window.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || !form.closest("[data-field-collection]")) {
+      return;
+    }
+    for (const name of PREPARED_FIELDS) {
+      const control = form.elements.namedItem(name);
+      if (control && !control.length && control.value !== prepared(control.value)) {
+        control.value = prepared(control.value);
+      }
+    }
+  }, true);
 
   function collection(root, offlineForm) {
     const form = root.querySelector("form");

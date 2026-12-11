@@ -5,15 +5,17 @@ from urllib.parse import parse_qs
 
 import pytest
 from conftest import Lab
+from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.urls import reverse
 from helpers import field, pdf_text, pick
-from playwright.sync_api import Page, expect
+from playwright.sync_api import Page, Playwright, Route, expect
 from test_field_collection import (
     open_planned_samples,
     save_collection_on_device,
     wait_for_local_collection_count,
 )
+from test_field_collection_recovery import open_collection
 
 from analytical.models import Result
 from commercial import field_readings
@@ -314,6 +316,20 @@ def test_the_offline_script_reads_reading_values_like_the_server(
         assert field_readings.value_outcome(text, key) == outcome
 
 
+def type_into(control, text):
+    """Type into a control the way a sampler does. A longer text than the control's maxlength is
+    set directly, as a paste or a restored draft would be, so the rule itself is what refuses it."""
+    limit = control.get_attribute("maxlength")
+    if limit and len(text) > int(limit):
+        control.evaluate(
+            "(el, text) => {"
+            " el.value = text; el.dispatchEvent(new Event('input', { bubbles: true })); }",
+            text,
+        )
+    else:
+        control.fill(text)
+
+
 def _saved_row(page: Page):
     return page.evaluate(
         """() => new Promise((resolve, reject) => {
@@ -356,7 +372,7 @@ def test_the_offline_form_handles_every_typed_value_as_the_server_form_does(
             pick(field(group, "Unit"), parameter.units[0])
             chosen_units.add(key)
         value = field(group, "Value")
-        value.fill(typed)
+        type_into(value, typed)
         # A time makes the reading one the sampler meant to record, as in the server table.
         enter_time(group, "Time measured", "" if outcome == "none" else "2025-01-15T08:50")
         ready.click()
@@ -367,20 +383,17 @@ def test_the_offline_form_handles_every_typed_value_as_the_server_form_does(
             # ones this row should leave, not for a new version.
             for _ in range(100):
                 row = _saved_row(page)
-                if row and row["fields"].get(name) == (typed if outcome == "saved" else None):
+                if row and row["fields"].get(name) == (
+                    expected_text(typed) if outcome == "saved" else None
+                ):
                     break
                 page.wait_for_timeout(100)
             else:
                 raise AssertionError(f"{context} was not saved ready: {row and row['fields']}")
             previous = row
             expect(value).not_to_have_attribute("aria-invalid", "true")
-            if outcome == "saved":
-                saved = page.evaluate(
-                    "(text) => window.vrFieldReadings.prepared(text)", row["fields"][name]
-                )
-                assert saved == expected_text(typed), context
         else:
-            problem = field_readings.value_problem(typed.strip(" \t"), key)
+            problem = field_readings.typed_value_problem(typed, key)
             assert problem and problem[0] == outcome
             expect(value, context).to_have_attribute("aria-invalid", "true")
             expect(group, context).to_contain_text(problem[1])
@@ -389,3 +402,92 @@ def test_the_offline_form_handles_every_typed_value_as_the_server_form_does(
         # Leave the control empty for the next row.
         value.fill("")
         enter_time(group, "Time measured", "")
+
+
+def test_a_value_padded_to_the_raw_bound_is_saved_prepared_and_recovered_with_a_small_request(
+    page: Page, playwright: Playwright, demo: Lab, planned_sample: SubmissionSample
+):
+    sample = planned_sample
+    collect_url = reverse("field:collect-sample", args=[sample.submission_id, sample.pk])
+    status_url = reverse("field:collection-status")
+    bound = field_readings.RAW_LIMITS["value"]
+    padded = " " * 20 + "7.25" + " " * (bound - 24)
+    assert len(padded) == bound
+
+    open_planned_samples(page, demo)
+    dialog = open_collection(page, sample)
+    pick(field(dialog, "Collection time zone"), "America/Phoenix")
+    field(dialog, "Collected at").fill("2025-01-15T08:45")
+    dialog.get_by_text("Field readings and preservation (optional)", exact=True).click()
+    group = dialog.get_by_role("group", name="pH", exact=True)
+    value = field(group, "Value")
+    assert value.get_attribute("maxlength") == str(bound)
+    type_into(value, padded)
+    enter_time(group, "Time measured", "2025-01-15T08:50")
+    delivery_id = dialog.locator('input[name="delivery_id"]').input_value()
+
+    # One character more is the same inline error as the server's, and saves nothing.
+    type_into(value, padded + " ")
+    dialog.get_by_role("button", name="Mark ready to send", exact=True).click()
+    expect(value).to_have_attribute("aria-invalid", "true")
+    expect(group).to_contain_text(field_readings.raw_message(bound))
+    assert _saved_row(page) is None
+    with pytest.raises(ValidationError) as refused:
+        field_readings.canonical({"readings": [_reading_row(padded + " ")]})
+    assert refused.value.message_dict["reading_ph_value"] == [field_readings.raw_message(bound)]
+
+    # Up to the bound it is ready offline, and the saved copy holds the prepared text.
+    type_into(value, padded)
+    page.context.set_offline(True)
+    dialog.get_by_role("button", name="Mark ready to send", exact=True).click()
+    wait_for_local_collection_count(page, 1)
+    row = _saved_row(page)
+    assert row["fields"]["reading_ph_value"] == "7.25"
+    page.context.set_offline(False)
+
+    # Delivery whose confirmation is lost: the server records it, the browser never hears.
+    server = playwright.request.new_context(storage_state=page.context.storage_state())
+    sent = []
+
+    def lose_confirmation(route: Route):
+        response = server.fetch(route.request, max_redirects=0)
+        sent.append((route.request.post_data, response.status))
+        route.abort()
+
+    try:
+        page.route(f"**{collect_url}", lose_confirmation, times=1)
+        dialog.get_by_role("button", name="Send saved collection", exact=True).click()
+        page.wait_for_function("true")
+        for _ in range(100):
+            if sent:
+                break
+            page.wait_for_timeout(100)
+    finally:
+        server.dispose()
+    [(payload, status)] = sent
+    assert status == 204
+    assert parse_qs(payload)["reading_ph_value"] == ["7.25"]  # the delivery carries prepared text
+    page.close()
+
+    reopened = page.context.new_page()
+    with reopened.expect_response(lambda response: response.url.endswith(status_url)) as check:
+        reopened.goto(reverse("field:device"))
+    request = check.value.request
+    [entry] = request.post_data_json["entries"]
+    assert entry["delivery_id"] == delivery_id
+    assert entry["fields"]["reading_ph_value"] == "7.25"
+    assert len(request.post_data_buffer) < 4096
+    assert [item["state"] for item in check.value.json()["entries"]] == ["recorded"]
+    wait_for_local_collection_count(reopened, 0)
+    stored = FieldCollectionDelivery.objects.get().event.after["field_data"]
+    assert stored["readings"][0]["value"] == "7.25"
+
+
+def _reading_row(value):
+    return {
+        "parameter": "ph",
+        "value": value,
+        "unit": "pH units",
+        "measured_at": "2025-01-15T15:50:00+00:00",
+        "instrument": "",
+    }

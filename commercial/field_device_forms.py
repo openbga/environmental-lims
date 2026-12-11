@@ -247,7 +247,12 @@ def _field_data_fields():
             # no stripping and no length limit here, so every limit counts the prepared text.
             strip=False,
             widget=forms.TextInput(
-                attrs={"inputmode": "decimal", "autocomplete": "off", "spellcheck": "false"}
+                attrs={
+                    "inputmode": "decimal",
+                    "autocomplete": "off",
+                    "spellcheck": "false",
+                    "maxlength": field_readings.RAW_LIMITS["value"],
+                }
             ),
         )
         fields[name(parameter.key, "unit")] = forms.ChoiceField(
@@ -264,6 +269,7 @@ def _field_data_fields():
             required=False,
             label="Instrument",
             strip=False,
+            widget=forms.TextInput(attrs={"maxlength": field_readings.RAW_LIMITS["instrument"]}),
             help_text="The meter or kit you used, with its serial number if you have it.",
         )
         groups.append(
@@ -290,6 +296,7 @@ def _field_data_fields():
         required=False,
         label="Preservative added",
         strip=False,
+        widget=forms.TextInput(attrs={"maxlength": field_readings.RAW_LIMITS["preservative"]}),
         help_text="For example nitric acid to pH below 2.",
     )
     groups.append(
@@ -626,10 +633,11 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm, FieldDataField
                 part: raw[field_readings.reading_field(parameter.key, part)]
                 for part in ("value", "unit", "measured_at", "instrument")
             }
+            limits = field_readings.RAW_LIMITS
             if (
-                field_readings.prepare_text(row["value"])
+                field_readings.entered(row["value"], limits["value"])
                 or row["measured_at"]
-                or field_readings.prepare_text(row["instrument"])
+                or field_readings.entered(row["instrument"], limits["instrument"])
             ):
                 readings.append({"parameter": parameter.key, **row})
         steps = {

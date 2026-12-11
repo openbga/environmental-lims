@@ -957,8 +957,12 @@ Rules:
   check, the offline form and the server prepare the typed text identically: leading and trailing
   spaces and tabs (U+0020, U+0009) are removed and nothing else, so a no-break space or a
   zero-width or byte-order character is an error and never silently dropped; an empty result means
-  no reading was entered; every limit counts the prepared text. Instrument and preservative text
-  are prepared the same way. The text is kept as prepared, the unit, the time measured (in the
+  no reading was entered; every limit counts the prepared text. The raw text is bounded first, so
+  padding cannot inflate a record: more than 80 characters typed in a value (240 in an instrument,
+  320 in a preservative) is an inline error on both sides and the text controls stop typing at
+  that number. Instrument and preservative text are prepared the same way. The saved copy on
+  the device, its printout, the recovery check and the delivery hold the prepared text, never the
+  padding. The text is kept as prepared, the unit, the time measured (in the
   collection's site time zone, with the same repeated-time choice as the collection time) and the
   instrument as free text, because equipment records are staff-only. A sample has at most one
   reading of each parameter. The sampler can also record the time of field filtration, and the

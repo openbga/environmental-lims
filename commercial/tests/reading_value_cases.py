@@ -24,6 +24,7 @@ def expected_text(typed):
 
 LONGEST_ALLOWED = "7." + "0" * 38  # 40 characters, the value 7 with trailing zeros kept as typed
 OVER_LONGEST = "7." + "0" * 39  # 41 characters
+RAW_BOUND = 80  # characters typed before preparation; the same number on both sides
 
 READING_VALUE_CASES = [
     # Accepted: an optional sign, ASCII digits and an optional fraction.
@@ -57,7 +58,17 @@ READING_VALUE_CASES = [
     ("\t" + LONGEST_ALLOWED + "\t", "ph", "saved"),
     (" " + OVER_LONGEST + " ", "ph", "length"),  # 41 after preparation
     ("     " + OVER_LONGEST, "ph", "length"),
-    (" " * 41, "ph", "none"),  # blanks alone never count against the length
+    (" " * 41, "ph", "none"),  # blanks alone never count against the prepared length
+    # The bound on the raw text: padding up to it is fine, one character more is a format error.
+    (" " * 20 + "7.25" + " " * (RAW_BOUND - 24), "ph", "saved"),
+    ("\t" * 38 + "7.25" + "\t" * (RAW_BOUND - 42), "ph", "saved"),
+    (LONGEST_ALLOWED + " " * (RAW_BOUND - 40), "ph", "saved"),
+    (" " * 20 + "7.25" + " " * (RAW_BOUND - 23), "ph", "format"),
+    (LONGEST_ALLOWED + " " * (RAW_BOUND - 39), "ph", "format"),
+    (" " * RAW_BOUND, "ph", "none"),
+    (" " * (RAW_BOUND + 1), "ph", "format"),  # blanks alone, over the bound: entered, and refused
+    ("\t" * (RAW_BOUND + 1), "ph", "format"),
+    ("7.25" + "\u00a0" * RAW_BOUND, "ph", "format"),
     # Nothing else is trimmed or ignored: these are format errors, never "no reading".
     ("\u00a0", "ph", "format"),  # no-break space only
     ("\u202f", "ph", "format"),  # narrow no-break space only
