@@ -36,7 +36,7 @@ TREND_MONTHS = 12
 PERCENT = Decimal("0.1")
 RESCHEDULED = "order.rescheduled"
 RECEIVED = "sample.received"
-TESTS_CHANGED = "sample.tests_changed"
+MATRIX_CORRECTED = "sample.matrix_corrected"
 HOLDING_EVALUATED = (
     ResultRevision.HoldingStatus.MET,
     ResultRevision.HoldingStatus.EXCEEDED,
@@ -203,11 +203,16 @@ def delivery_records(start, end):
         return []
     # Recorded changes to what was requested, and to delivery targets, of these orders: one query.
     changes = defaultdict(list)
-    added = defaultdict(list)
+    replays = defaultdict(list)
     samples = {test["sample"] for order in orders.values() for test in order["tests"]}
     for event in (
         AuditEvent.objects.filter(
-            Q(action=TESTS_CHANGED, object_type="receipt.sample", object_id__in=samples)
+            # Any recorded change of a sample's requested tests carries `definition_ids`.
+            Q(
+                object_type="receipt.sample",
+                object_id__in=samples,
+                after__has_key="definition_ids",
+            )
             | Q(
                 action=RESCHEDULED,
                 object_type="receipt.order",
@@ -220,12 +225,15 @@ def delivery_records(start, end):
         if event["action"] == RESCHEDULED:
             changes[event["object_id"]].append(event)
         else:
-            added[event["object_id"]].append(event)
+            replays[event["object_id"]].append(event)
     delivered = {}
+    request_times = {}
     for order_id, order in orders.items():
         for test in order["tests"]:
-            test["requested"] = _requested_at(
-                added.get(test["sample"], []), test["definition"], test["received"]
+            if test["sample"] not in request_times:
+                request_times[test["sample"]] = _request_times(replays.get(test["sample"], []))
+            test["requested"] = request_times[test["sample"]].get(
+                test["definition"], test["received"]
             )
         moment = _delivery_time(order["tests"])
         if moment is not None and start <= moment < end:
@@ -255,17 +263,37 @@ def delivery_records(start, end):
     return found
 
 
-def _requested_at(events, definition, received_at):
-    """When a requested test was asked for: the time of the last `sample.tests_changed` event that
-    added its definition to an already received sample; otherwise (an initial test) the time its
-    sample was received. A sample received later on the same order is therefore later work."""
-    moment = received_at
-    for event in events:  # oldest first
+def _request_times(events):
+    """When each test of a sample was asked for, from the sample's recorded changes to what was
+    requested, oldest first: {definition id: time}. A definition not in the result (a test the
+    sample was received with) is requested at the sample's `received_at`.
+
+    A change adds the definitions in its `after` that are not in its `before`, at the event's time,
+    and drops those no longer in `after`. A matrix correction replaces the tests rather than
+    requesting new ones: every definition in its `after` takes the earliest request time among the
+    definitions in its `before`, because that work was owed since then."""
+    times = {}
+    for event in events:
         before = (event["before"] or {}).get("definition_ids") or []
         after = (event["after"] or {}).get("definition_ids") or []
-        if definition in after and definition not in before:
-            moment = event["occurred_at"]
-    return moment
+        if event["action"] == MATRIX_CORRECTED:
+            owed = [times[d] for d in before if d in times]
+            # A definition with no entry was requested at receipt, the earliest time there is.
+            earliest = None if len(owed) < len(before) or not before else min(owed)
+            for definition in after:
+                if earliest is None:
+                    times.pop(definition, None)
+                else:
+                    times[definition] = earliest
+            for definition in set(before) - set(after):
+                times.pop(definition, None)
+        else:
+            for definition in after:
+                if definition not in before:
+                    times[definition] = event["occurred_at"]
+            for definition in set(before) - set(after):
+                times.pop(definition, None)
+    return times
 
 
 def _delivery_time(tests):

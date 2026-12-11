@@ -1422,7 +1422,9 @@ Laboratory performance reads only stored times and recorded events:
 - *Delivered.* A requested test is delivered when the first report version citing its result, or
   its accepted external result, is released. A test is requested when its sample was received or,
   for a test added to a received sample later, at the `sample.tests_changed` event that added it
-  (its definition is in the event's `after` and not in its `before`). An order is delivered at the
+  (its definition is in the event's `after` and not in its `before`). A matrix correction replaces
+  a sample's tests rather than requesting new ones: each replacement takes the earliest request time
+  among the tests it replaces, so work owed since receipt stays owed since receipt. An order is delivered at the
   first release time T at which every test requested at or before T on its non-rejected samples has
   been delivered at or before T, with at least one such test: going through the order's first
   release times in ascending order, the first that satisfies this. A test requested after T is new
