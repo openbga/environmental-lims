@@ -317,17 +317,16 @@ def test_the_offline_script_reads_reading_values_like_the_server(
 
 
 def type_into(control, text):
-    """Type into a control the way a sampler does. A longer text than the control's maxlength is
-    set directly, as a paste or a restored draft would be, so the rule itself is what refuses it."""
-    limit = control.get_attribute("maxlength")
-    if limit and len(text) > int(limit):
-        control.evaluate(
-            "(el, text) => {"
-            " el.value = text; el.dispatchEvent(new Event('input', { bubbles: true })); }",
-            text,
-        )
+    """Enter text the way a sampler's paste or insertion does: one native insertion into the
+    focused control, replacing what it held. The browser applies its own rules to it, so a
+    control that shortened the text would show here."""
+    control.click()
+    control.page.keyboard.press("ControlOrMeta+A")
+    if text:
+        control.page.keyboard.insert_text(text)
     else:
-        control.fill(text)
+        control.page.keyboard.press("Delete")
+    expect(control).to_have_value(text)  # nothing was shortened, trimmed or rewritten
 
 
 def _saved_row(page: Page):
@@ -421,10 +420,20 @@ def test_a_value_padded_to_the_raw_bound_is_saved_prepared_and_recovered_with_a_
     dialog.get_by_text("Field readings and preservation (optional)", exact=True).click()
     group = dialog.get_by_role("group", name="pH", exact=True)
     value = field(group, "Value")
-    assert value.get_attribute("maxlength") == str(bound)
+    assert value.get_attribute("maxlength") is None  # a browser must never shorten the text
     type_into(value, padded)
     enter_time(group, "Time measured", "2025-01-15T08:50")
     delivery_id = dialog.locator('input[name="delivery_id"]').input_value()
+
+    # The reviewed case: 77 spaces then 7.25 in one insertion is 81 characters. The control keeps
+    # all of it, so it reads as too long and nothing is saved, not as a shorter number.
+    type_into(value, " " * 77 + "7.25")
+    dialog.get_by_role("button", name="Mark ready to send", exact=True).click()
+    expect(value).to_have_attribute("aria-invalid", "true")
+    expect(group).to_contain_text(field_readings.raw_message(bound))
+    assert _saved_row(page) is None
+    with pytest.raises(ValidationError):
+        field_readings.canonical({"readings": [_reading_row(" " * 77 + "7.25")]})
 
     # One character more is the same inline error as the server's, and saves nothing.
     type_into(value, padded + " ")

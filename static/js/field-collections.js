@@ -1682,8 +1682,9 @@
   }
 
   // A bound on the raw text before preparation, so a short value cannot be padded with an unbounded
-  // run of blanks: twice the prepared limit. The same numbers as RAW_LIMITS on the server, and the
-  // text controls carry them as maxlength. Over the bound is a format error.
+  // run of blanks: twice the prepared limit. The same numbers as RAW_LIMITS on the server. Over the
+  // bound is a format error with a message; the controls have no maxlength, because a browser
+  // would silently shorten a longer paste into a different, valid-looking value.
   const RAW_LIMITS = { value: 80, instrument: 240, preservative: 320 };
   const rawMessage = (limit) => `Enter at most ${limit} characters, including spaces.`;
   const tooLongRaw = (text, limit) => Array.from(String(text ?? "")).length > limit;

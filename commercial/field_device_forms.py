@@ -244,14 +244,15 @@ def _field_data_fields():
             required=False,
             label="Value",
             # Nothing runs before field_readings.prepare_text, which the offline form also applies:
-            # no stripping and no length limit here, so every limit counts the prepared text.
+            # no stripping and no length limit here, so every limit counts the prepared text. No
+            # maxlength either: a browser would silently shorten a longer paste, so an over-long
+            # text stays whole and field_readings.RAW_LIMITS refuses it with a message.
             strip=False,
             widget=forms.TextInput(
                 attrs={
                     "inputmode": "decimal",
                     "autocomplete": "off",
                     "spellcheck": "false",
-                    "maxlength": field_readings.RAW_LIMITS["value"],
                 }
             ),
         )
@@ -269,7 +270,6 @@ def _field_data_fields():
             required=False,
             label="Instrument",
             strip=False,
-            widget=forms.TextInput(attrs={"maxlength": field_readings.RAW_LIMITS["instrument"]}),
             help_text="The meter or kit you used, with its serial number if you have it.",
         )
         groups.append(
@@ -296,7 +296,6 @@ def _field_data_fields():
         required=False,
         label="Preservative added",
         strip=False,
-        widget=forms.TextInput(attrs={"maxlength": field_readings.RAW_LIMITS["preservative"]}),
         help_text="For example nitric acid to pH below 2.",
     )
     groups.append(

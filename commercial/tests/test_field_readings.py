@@ -992,20 +992,22 @@ def test_the_raw_bound_applies_to_instrument_and_preservative_like_the_value():
         )
 
 
-def test_the_text_controls_carry_the_raw_bound_as_maxlength(client, lab):
+def test_the_text_controls_have_no_maxlength_so_a_browser_never_shortens_the_text(client, lab):
     submission = _submission(lab["a"], "SUB-001", "COC-001")
     sample = _sample(submission, "Pending grab")
     sample.tests.add(lab["tests"]["lead"])
     _register_browser(client, lab["a"]["user"])
     page = client.get(_collection_form_path(sample), headers={"X-VR-Form": "1"}).content.decode()
-    limits = field_readings.RAW_LIMITS
-    for parameter in field_readings.PARAMETERS:
-        for part, limit in (("value", limits["value"]), ("instrument", limits["instrument"])):
-            control = page.split(f'name="reading_{parameter.key}_{part}"', 1)[0].rsplit(
-                "<input", 1
-            )[1]
-            control += page.split(f'name="reading_{parameter.key}_{part}"', 1)[1].split(">", 1)[0]
-            assert f'maxlength="{limit}"' in control
-    control = page.split('name="preservation_added"', 1)[0].rsplit("<input", 1)[1]
-    control += page.split('name="preservation_added"', 1)[1].split(">", 1)[0]
-    assert f'maxlength="{limits["preservative"]}"' in control
+
+    def control(name):
+        head = page.split(f'name="{name}"', 1)
+        assert len(head) == 2, name
+        return head[0].rsplit("<input", 1)[1] + head[1].split(">", 1)[0]
+
+    names = [
+        f"reading_{parameter.key}_{part}"
+        for parameter in field_readings.PARAMETERS
+        for part in ("value", "instrument")
+    ]
+    for name in [*names, "preservation_added"]:
+        assert "maxlength" not in control(name).lower(), name
