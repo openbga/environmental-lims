@@ -415,6 +415,7 @@ def bench(staff, work, receipt_data):
     from datetime import datetime, time
 
     from analytical.models import QCLimit, QCMeasurement, QCSample
+    from laboratory.calibration import accept_calibration
     from laboratory.models import Equipment, EquipmentEvent, Material, MaterialLot
 
     custodian = staff("bench-custodian", "custodian")
@@ -497,7 +498,7 @@ def bench(staff, work, receipt_data):
     equipment = Equipment.objects.create(
         asset_id="EQ-DASH-1", name="Synthetic balance", location="Bench 1", created_by=analyst
     )
-    EquipmentEvent.objects.create(
+    calibrated = EquipmentEvent.objects.create(
         equipment=equipment,
         kind=EquipmentEvent.Kind.CALIBRATION,
         performed_on=timezone.localdate() - timedelta(days=90),
@@ -505,6 +506,12 @@ def bench(staff, work, receipt_data):
         outcome="acceptable",
         performed_by=analyst,
         recorded_by=analyst,
+    )
+    # A passing calibration sets the due date only once someone else has accepted it.
+    accept_calibration(
+        actor=staff("bench-acceptor", "reviewer"),
+        equipment_id=equipment.pk,
+        event_id=calibrated.pk,
     )
     material = Material.objects.create(
         name="Synthetic standard", kind="standard", unit="mg/L", created_by=analyst
