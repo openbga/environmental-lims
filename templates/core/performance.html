@@ -122,16 +122,16 @@ charts: labels, shares and days; the trend table carries the same numbers), deta
         {% fact label="Orders delivered" %}{% if details.on_time.delivered %}<a href="{{ details.on_time.delivered_url }}">{{ details.on_time.delivered|floatformat:"0g" }}</a>{% else %}0{% endif %}{% endfact %}
         {% fact label="Delivered late" %}{% if details.on_time.late %}<a href="{{ details.on_time.late_url }}">{{ details.on_time.late|floatformat:"0g" }}</a>{% else %}0{% endif %}{% endfact %}
         {% fact label="Delivered with no target" %}{% if details.on_time.no_target %}<a href="{{ details.on_time.no_target_url }}">{{ details.on_time.no_target|floatformat:"0g" }}</a>{% else %}0{% endif %}{% endfact %}
-        {% for item in details.on_time.priorities %}{% fact label=item.label|add:" turnaround, on time" %}{{ item.text }} ({{ item.cell.numerator }} of {{ item.cell.denominator }} orders){% endfact %}{% endfor %}
+        {% for item in details.on_time.priorities %}{% fact label=item.label|add:", on time (by current priority)" %}{{ item.text }} ({% if item.cell.numerator %}<a href="{{ item.numerator_url }}">{{ item.cell.numerator }}</a>{% else %}0{% endif %} of {% if item.cell.denominator %}<a href="{{ item.denominator_url }}">{{ item.cell.denominator }}</a>{% else %}0{% endif %} orders){% endfact %}{% endfor %}
       </dl>
-      <p class="vr-form-note">An order counts as delivered when the first report version citing each of its tests, or its accepted external result, has been released; its delivery time is the latest of those. The target is the one in effect at that time, read from the order's recorded changes. Orders delivered without a target are not in the share. Turnaround runs from the first sample received on the order to delivery.</p>
+      <p class="vr-form-note">The standard and rush lines group orders by the turnaround choice they have now. It can be changed after delivery, so these two lines are not the priority at the time of delivery. An order counts as delivered when the first report version citing each of its tests, or its accepted external result, has been released; its delivery time is the latest of those. The target is the one in effect at that time, read from the order's recorded changes. Orders delivered without a target are not in the share. Turnaround runs from the first sample received on the order to delivery.</p>
     {% endpanel %}
   </div>
   <div class="col-lg-6">
     {% panel title="Holding-time exceedances" heading_id="detail-holding-heading" class="h-100" %}
       {% include "core/_performance_methods.html" with rows=details.holding.methods noun="results" %}
       <dl class="vr-facts">
-        {% fact label="Approved with no rule or not evaluable" %}{% if details.holding.not_evaluated %}<a href="{{ details.holding.not_evaluated_url }}">{{ details.holding.not_evaluated|floatformat:"0g" }}</a>{% else %}0{% endif %} of {{ details.holding.approved|floatformat:"0g" }} results first approved{% endfact %}
+        {% fact label="Approved with no rule or not evaluable" %}{% if details.holding.not_evaluated %}<a href="{{ details.holding.not_evaluated_url }}">{{ details.holding.not_evaluated|floatformat:"0g" }}</a>{% else %}0{% endif %} of {% if details.holding.approved %}<a href="{{ details.holding.approved_url }}">{{ details.holding.approved|floatformat:"0g" }}</a>{% else %}0{% endif %} results first approved{% endfact %}
       </dl>
       <p class="vr-form-note">Counts the first approval of each result in the month. A correction approved later is not counted again.</p>
     {% endpanel %}

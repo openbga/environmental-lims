@@ -7,6 +7,7 @@ created directly with the release time a case needs, so no PDF is rendered.
 
 from datetime import datetime, timedelta
 from decimal import Decimal
+from fractions import Fraction
 
 import pytest
 from django.db import connection
@@ -239,7 +240,7 @@ def test_turnaround_is_the_median_and_ninetieth_percentile_in_days_to_one_decima
     assert extra["median_days"] == Decimal("3.0")
     assert extra["p90_days"] == Decimal("4.6")  # between the fourth and fifth by interpolation
     # One order: both are its own turnaround.
-    one = performance.percentile([Decimal(90000)], Decimal("0.5"))
+    one = performance.percentile([90_000_000_000], Fraction(1, 2))
     assert one == Decimal("1.0")
 
 
@@ -573,4 +574,235 @@ def test_the_page_calculates_in_a_fixed_number_of_queries_whatever_the_work(lab,
     reads = [q for q in filled if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))]
     assert response.status_code == 200
     assert len(reads) <= 40
-    assert len(reads) - len(empty) <= 2  # the order and rescheduling reads only appear with work
+    assert len(reads) - len(empty) <= 6  # the delivery and receipt reads appear only with work
+    for day in range(10, 17):  # seven more orders: the number of queries does not move
+        lab.deliver(local(2026, 5, day, 8), local(2026, 5, day + 1, 8), due=local(2026, 5, 25, 8))
+    client.get(url, {"month": "2026-05"})
+    with CaptureQueriesContext(connection) as more:
+        client.get(url, {"month": "2026-05"})
+    assert len(more) == len(filled)
+
+
+# ------------------------------------------------------------------------------------- corrections
+
+
+def may_orders(client, month="2026-05", **params):
+    response = client.get(reverse("receipt:order-list"), {"delivered": month, **params})
+    return response.context["page_obj"].paginator.count
+
+
+def test_a_closed_month_does_not_move_when_a_report_draft_or_amendment_changes_scope(lab, client):
+    """Delivery is read from the citations frozen on released versions, never from the
+    editable scope of a report draft."""
+    sample_a, version = lab.deliver(
+        local(2026, 5, 4, 8), local(2026, 5, 6, 8), due=local(2026, 5, 7, 8)
+    )
+    other = lab.sample(local(2026, 6, 2, 8), due=local(2026, 6, 20, 8))
+    lab.approve(other, local(2026, 6, 4, 8))
+    client.force_login(lab.admin)
+    before = performance.delivery_months([MONTH, NEXT])
+    assert (before[MONTH.key].numerator, before[MONTH.key].denominator) == (1, 1)
+    assert may_orders(client, delivery="on_time") == 1
+
+    # An unreleased scope edit (the report's draft samples replaced by another order's sample).
+    version.report.samples.set([other])
+    edited = performance.delivery_months([MONTH, NEXT])
+    assert edited[MONTH.key].numerator == 1 and edited[MONTH.key].denominator == 1
+    assert may_orders(client, delivery="on_time") == 1
+    assert edited[NEXT.key].extra["delivered"] == 0
+
+    # An issued amendment with the new scope: May stays, June is the amendment's own delivery.
+    lab.release([other], local(2026, 6, 5, 8), amends=version, reason="Synthetic scope change.")
+    after = performance.delivery_months([MONTH, NEXT])
+    assert (after[MONTH.key].numerator, after[MONTH.key].denominator) == (1, 1)
+    assert after[NEXT.key].extra["delivered"] == 1
+    assert may_orders(client, delivery="on_time") == 1
+    assert may_orders(client, "2026-06") == 1
+    assert sample_a
+
+
+@pytest.mark.parametrize("month", ["0000-05", "1999-12", "3000-01", "9999-12", "0001-01"])
+def test_months_outside_the_calendar_range_are_invalid_filters_on_all_five_lists(
+    lab, client, month
+):
+    """A year no date can hold gives the invalid-filter state, never a server error."""
+    with pytest.raises(ValueError):
+        Month.parse(month)
+    client.force_login(lab.admin)
+    for url in (
+        reverse("receipt:order-list") + f"?delivered={month}",
+        reverse("receipt:sample-list") + f"?received_month={month}",
+        reverse("analytical:batch-list") + f"?closed={month}",
+        reverse("analytical:reviewed-list") + f"?reviewed={month}",
+        reverse("reporting:version-list") + f"?released={month}",
+    ):
+        response = client.get(url)
+        assert response.status_code == 200, url
+        assert response.context["filter_form"].errors, url
+        assert response.context["page_obj"].paginator.count == 0, url
+
+
+def test_every_breakdown_count_opens_the_rows_behind_it(lab, client):
+    """The priority and by-method counts, and the other counts shown beside the shares,
+    link to a list whose count they equal; the breakdowns the page must show are required."""
+    from analytical.models import HoldingTimeRule, Qualifier
+
+    Qualifier.objects.create(code="H", description="Holding time", indicates_holding_time=True)
+    definition = lab.data["tests"][0]
+    HoldingTimeRule.objects.create(
+        method=definition.method,
+        matrix="water",
+        name="Synthetic three hours",
+        start_event="collection",
+        end_event="analysis",
+        duration=timedelta(hours=3),
+        warning_window=timedelta(minutes=10),
+    )
+    received = local(2026, 5, 4, 8)
+    lab.deliver(received, local(2026, 5, 6, 8), due=local(2026, 5, 7, 8))  # standard, on time
+    lab.deliver(received, local(2026, 5, 9, 8), due=local(2026, 5, 8, 8), priority="rush")  # late
+    lab.deliver(received, local(2026, 5, 9, 9), due=None)
+    exceeded = lab.sample(local(2026, 5, 3, 9), collected_at=local(2026, 5, 3, 3))
+    revision, batch = lab.approve(exceeded, local(2026, 5, 10, 12), qualifiers=("H",))
+    lab.release([exceeded], local(2026, 5, 12, 8))
+    lab.at(local(2026, 5, 15, 12))
+    svc.close_batch(actor=lab.analyst, batch_id=batch.pk)
+    QCCorrectiveAction.objects.create(
+        batch=batch,
+        target_key="k",
+        qc_type="lcs",
+        disposition="reanalyze",
+        note="Synthetic.",
+        recorded_by=lab.analyst,
+    )
+    returned = lab.sample(local(2026, 5, 3, 8), collected_at=local(2026, 5, 3, 7, 50))
+    definition = returned.requested_tests.get().definition
+    lab.at(local(2026, 5, 13, 8))
+    batch2 = svc.create_batch(actor=lab.analyst, method=definition.method, matrix="water")
+    test = returned.requested_tests.get()
+    svc.add_tests_to_batch(actor=lab.analyst, batch_id=batch2.pk, requested_test_ids=[test.pk])
+    revision2 = svc.enter_result(
+        actor=lab.analyst,
+        result_id=test.result.pk,
+        supplied_text="0.0100",
+        reporting_limit_applied="0.0050",
+        dilution_factor="1",
+        analysis_started_at=returned.received_at + timedelta(seconds=30),
+    )
+    svc.submit_result(actor=lab.analyst, revision_id=revision2.pk)
+    lab.at(local(2026, 5, 13, 9))
+    svc.return_result(actor=lab.reviewer, revision_id=revision2.pk, reason="Synthetic.")
+
+    client.force_login(lab.admin)
+    page = client.get(reverse("laboratory-performance"), {"month": "2026-05"})
+    details = page.context["details"]
+    checked = 0
+
+    def opens(url, count):
+        nonlocal checked
+        listing = client.get(url)
+        assert listing.status_code == 200, url
+        assert listing.context["page_obj"].paginator.count == count, (url, count)
+        checked += 1
+
+    priorities = {item["label"]: item for item in details["on_time"]["priorities"]}
+    assert priorities["Standard"]["cell"].denominator == 1  # the delivery with no target is not in
+    assert priorities["Rush"]["cell"].denominator == 1
+    for item in priorities.values():
+        opens(item["numerator_url"], item["cell"].numerator)
+        opens(item["denominator_url"], item["cell"].denominator)
+    for figure in ("holding", "rework", "returned"):
+        rows = details[figure]["methods"]
+        assert rows, f"the page must break {figure} down by method"
+        for row in rows:
+            opens(row["numerator_url"], row["numerator"])
+            opens(row["denominator_url"], row["denominator"])
+    assert details["holding"]["approved"] >= 1
+    opens(details["holding"]["approved_url"], details["holding"]["approved"])
+    opens(details["holding"]["not_evaluated_url"], details["holding"]["not_evaluated"])
+    opens(details["on_time"]["delivered_url"], details["on_time"]["delivered"])
+    opens(details["on_time"]["late_url"], details["on_time"]["late"])
+    opens(details["on_time"]["no_target_url"], details["on_time"]["no_target"])
+    for split in details["receipt"]["splits"]:
+        opens(split["url"], split["count"])
+    assert checked >= 18
+
+
+def test_the_standard_and_rush_split_is_labelled_current_priority_and_filters_on_it(lab, client):
+    """The split reads the order's priority now; the page says so and the links filter on
+    the same basis, so after a later change the page and its lists still agree."""
+    sample, _ = lab.deliver(local(2026, 5, 4, 8), local(2026, 5, 6, 8), due=local(2026, 5, 7, 8))
+    client.force_login(lab.admin)
+    url = reverse("laboratory-performance")
+    page = client.get(url, {"month": "2026-05"})
+    assert b"by current priority" in page.content
+    Order.objects.filter(pk=sample.order_id).update(priority="rush")  # changed after delivery
+    page = client.get(url, {"month": "2026-05"})
+    priorities = {i["label"]: i for i in page.context["details"]["on_time"]["priorities"]}
+    assert (
+        priorities["Rush"]["cell"].numerator == 1 and priorities["Standard"]["cell"].numerator == 0
+    )
+    assert may_orders(client, delivery="on_time", priority="rush") == 1
+    assert may_orders(client, delivery="on_time", priority="standard") == 0
+    assert "current priority" in open("docs/pages/core/laboratory-performance.json").read()
+
+
+def test_turnaround_is_built_from_integer_microseconds_and_rounds_half_to_even(lab, client):
+    """Elapsed times of 7200.000002 s and 18719.999998 s have the exact median 0.15 days,
+    which rounds half to even to 0.2; a float conversion reports 0.1."""
+    received = local(2026, 5, 4, 8)
+    lab.deliver(
+        received, received + timedelta(seconds=7200, microseconds=2), due=received + timedelta(30)
+    )
+    lab.deliver(
+        received,
+        received + timedelta(seconds=18719, microseconds=999998),
+        due=received + timedelta(30),
+    )
+    extra = performance.delivery_months([MONTH])[MONTH.key].extra
+    assert extra["median_days"] == Decimal("0.2")
+    client.force_login(lab.admin)
+    page = client.get(reverse("laboratory-performance"), {"month": "2026-05"})
+    assert b"0.2 days" in page.content
+    day = 86_400_000_000
+    for tenths, expected in ((25, "0.2"), (35, "0.4"), (15, "0.2"), (5, "0.0"), (45, "0.4")):
+        micro = day * tenths // 100  # 0.25, 0.35, ... days exactly
+        assert performance.percentile([micro], Fraction(1, 2)) == Decimal(expected), tenths
+    assert performance.percentile([0, day], Fraction(9, 10)) == Decimal("0.9")
+
+
+def test_opening_the_report_does_not_change_the_remembered_role_page(lab, client):
+    """The report link is not a role page: it is shown on every page an administrator holds,
+    does not set the remembered page, and role pages still need their role."""
+    from core import preferences
+
+    client.force_login(lab.admin)
+    client.get(reverse("dashboard-page", args=["receipt"]))
+    page = client.get(reverse("laboratory-performance"))
+    labels = [tab["label"] for tab in page.context["page_tabs"]]
+    assert labels[-1] == "Laboratory performance"
+    assert [t["current"] for t in page.context["page_tabs"]].count(True) == 1
+    chosen = preferences.for_request(page.wsgi_request)
+    assert chosen.get(preferences.DASHBOARD_KEY) == "receipt"
+    other = client.get(reverse("dashboard-page", args=["bench"]))
+    assert other.context["page_tabs"][-1]["label"] == "Laboratory performance"
+    assert not other.context["page_tabs"][-1]["current"]
+    # A non-administrator never gets the link, and still cannot open a role page it does not hold.
+    analyst = lab.analyst
+    client.force_login(analyst)
+    tabs = client.get(reverse("dashboard-page", args=["bench"])).context["page_tabs"]
+    assert "Laboratory performance" not in [tab["label"] for tab in tabs]
+    assert client.get(reverse("dashboard-page", args=["laboratory"])).status_code == 403
+
+
+def test_every_dashboard_help_describes_the_administrator_report_link():
+    """Wherever the link appears its help says what it is and that it sets no default."""
+    import glob
+    import json
+
+    files = glob.glob("docs/pages/core/dashboard-*.json")
+    assert len(files) == 7
+    for path in files:
+        text = json.dumps(json.load(open(path)))
+        assert "Laboratory performance" in text, path
+        assert "does not change the" in text and "remembered" in text, path

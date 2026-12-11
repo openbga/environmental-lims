@@ -117,8 +117,9 @@ def save(request, key, value):
         raise ValueError(f"Not a valid value for {key!r}.")
     if prefs.get(key) == value:
         return
-    exists = UserPreference.objects.filter(user=request.user, key=key).exists()
-    if not exists and UserPreference.objects.filter(user=request.user).count() >= MAX_PREFERENCES:
+    # `prefs` is every saved preference of this user, read once for the request: it answers both
+    # questions without two more queries.
+    if key not in prefs and len(prefs) >= MAX_PREFERENCES:
         raise ValueError("Too many saved preferences.")
     UserPreference.objects.update_or_create(user=request.user, key=key, defaults={"value": value})
     prefs[key] = value

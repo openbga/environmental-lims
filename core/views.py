@@ -41,8 +41,8 @@ def dashboard(request):
     """/ opens the page last chosen, else the first the account holds (core.dashboards)."""
     if request.user.client_id:
         return redirect("portal:home")
-    require_staff(request.user)
     ctx = dashboards.Context(request.user)
+    ctx.require_staff()
     pages = dashboards.pages_for(ctx)
     chosen = preferences.for_request(request).get(preferences.DASHBOARD_KEY)
     page = dashboards.default_page(pages, ctx, chosen)
@@ -54,8 +54,8 @@ def dashboard(request):
 @login_required
 def dashboard_page(request, page):
     """One role's page at its own URL. Opening it is choosing it: it opens next time."""
-    require_staff(request.user)  # a client account never reaches a staff page
     ctx = dashboards.Context(request.user)
+    ctx.require_staff()  # a client account never reaches a staff page
     pages = dashboards.pages_for(ctx)
     chosen = dashboards.BY_KEY.get(page)
     if chosen is None:

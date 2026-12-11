@@ -14,6 +14,7 @@ from django import forms
 from django.utils import timezone
 
 KEY = re.compile(r"(\d{4})-(0[1-9]|1[0-2])", re.ASCII)
+FIRST_YEAR, LAST_YEAR = 2000, 2999  # a month outside these never reaches a query or a date
 MONTH_NAMES = (
     "January",
     "February",
@@ -41,7 +42,10 @@ class Month:
         found = KEY.fullmatch(text or "")
         if not found:
             raise ValueError("Use the form YYYY-MM, for example 2026-11.")
-        return cls(int(found.group(1)), int(found.group(2)))
+        month = cls(int(found.group(1)), int(found.group(2)))
+        if not FIRST_YEAR <= month.year <= LAST_YEAR:
+            raise ValueError(f"Choose a month from {FIRST_YEAR}-01 to {LAST_YEAR}-12.")
+        return month
 
     @classmethod
     def of(cls, moment):

@@ -122,3 +122,24 @@ def test_settings_are_read_once_per_sign_in(client, staff):
     client.logout()
     client.force_login(user)  # a new sign-in reads the database again
     assert page_prefs(client, reverse("dashboard")) == {}
+
+
+def test_a_first_save_uses_the_preferences_already_read_for_the_request(client, staff):
+    """Saving a new preference does not look the key up or count the user's rows again: the
+    request already holds them all (this keeps a first dashboard visit within its query ceiling)."""
+    from django.db import connection
+    from django.test import RequestFactory
+    from django.test.utils import CaptureQueriesContext
+
+    from core import preferences
+
+    user = staff("pref-first", "analyst")
+    request = RequestFactory().get("/")
+    request.user = user
+    request.session = {}
+    preferences.for_request(request)
+    with CaptureQueriesContext(connection) as captured:
+        preferences.save(request, preferences.DASHBOARD_KEY, "bench")
+    statements = [q["sql"] for q in captured if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))]
+    assert not [sql for sql in statements if "COUNT(" in sql or sql.startswith("SELECT 1")]
+    assert preferences.for_request(request)[preferences.DASHBOARD_KEY] == "bench"

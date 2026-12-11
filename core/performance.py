@@ -18,9 +18,8 @@ from datetime import datetime
 from decimal import ROUND_HALF_EVEN, Decimal
 from fractions import Fraction
 
-from django.db.models import CharField, Count, Exists, Max, Min, OuterRef, Q, Subquery
-from django.db.models.fields.json import KeyTextTransform
-from django.db.models.functions import Cast, Least, TruncMonth
+from django.db.models import CharField, Count, Min, Q
+from django.db.models.functions import Cast, TruncMonth
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
@@ -31,9 +30,9 @@ from reporting.models import ReportVersion
 
 from .models import AuditEvent
 from .months import Month
+from .sql import InSet
 
 TREND_MONTHS = 12
-ONE_DAY = Decimal(86400)
 PERCENT = Decimal("0.1")
 RESCHEDULED = "order.rescheduled"
 RECEIVED = "sample.received"
@@ -118,19 +117,18 @@ class Delivery:
         return self.delivered_at <= self.target
 
     @property
-    def turnaround_seconds(self):
+    def turnaround_microseconds(self):
+        """Elapsed time in whole microseconds, from the timedelta's integer fields (no float)."""
         if self.first_received is None:
             return None
-        return max(Decimal(0), Decimal((self.delivered_at - self.first_received).total_seconds()))
+        elapsed = self.delivered_at - self.first_received
+        return max(0, (elapsed.days * 86400 + elapsed.seconds) * 1_000_000 + elapsed.microseconds)
 
 
-def _released_first(link):
-    """The earliest release among the report versions that cite a requested test through `link`."""
-    return Subquery(
-        ReportVersion.objects.filter(**{link: OuterRef("pk")})
-        .order_by("released_at", "pk")
-        .values("released_at")[:1]
-    )
+def _first_release(path, end):
+    """First release time among the versions released before `end` that cite a requested test
+    through `path` (a join, aggregated per requested test: no per-row subquery)."""
+    return Min(path, filter=Q(**{f"{path}__lt": end}))
 
 
 def delivery_records(start, end):
@@ -142,70 +140,85 @@ def delivery_records(start, end):
     are excluded, as is an order with no such test. The target in effect is read from the order's
     `order.rescheduled` audit events: the last change at or before delivery, else the target the
     first change replaced, else (never rescheduled) the order's target. A change after delivery
-    does not count. Three queries.
+    does not count.
+
+    Set-based, so its cost is linear in the records whatever the planner knows: the orders cited
+    by versions released in the window (an uncorrelated set, from the frozen citations only, never
+    from a report draft's editable scope), each such order's tests with their first release (one
+    grouped join over the citation tables), the first receipt per order (grouped) and the
+    reschedule events of the delivered orders. Three queries.
     """
+    cited = ReportVersion.objects.filter(released_at__gte=start, released_at__lt=end)
+    internal = cited.values("result_revisions__result__requested_test__sample__order_id")
+    external = cited.values(
+        "external_result_revisions__subcontract__requested_test__sample__order_id"
+    )
     tests = (
-        RequestedTest.objects.filter(sample__order__cancelled_at__isnull=True)
+        RequestedTest.objects.filter(
+            InSet("sample__order_id", internal) | InSet("sample__order_id", external),
+            sample__order__cancelled_at__isnull=True,
+        )
         .exclude(sample__disposition=Sample.Disposition.REJECT)
-        .filter(
-            Exists(
-                ReportVersion.objects.filter(
-                    report__samples__order_id=OuterRef("sample__order_id"),
-                    released_at__gte=start,
-                    released_at__lt=end,
-                )
-            )
-        )
+        .values("pk", "sample__order_id", "sample__order__priority", "sample__order__due_at")
         .annotate(
-            delivered_at=Least(
-                _released_first("result_revisions__result__requested_test_id"),
-                _released_first("external_result_revisions__subcontract__requested_test_id"),
-            )
+            first_internal=_first_release("result__revisions__report_versions__released_at", end),
+            first_external=_first_release(
+                "subcontracts__results__report_versions__released_at", end
+            ),
         )
+        .order_by()
     )
-    rows = list(
-        tests.values("sample__order_id", "sample__order__priority", "sample__order__due_at")
-        .annotate(
-            total=Count("pk"),
-            open=Count("pk", filter=Q(delivered_at__isnull=True)),
-            delivered=Max("delivered_at"),
+    orders = {}
+    for row in tests:
+        order = orders.setdefault(
+            row["sample__order_id"],
+            {
+                "priority": row["sample__order__priority"],
+                "due_at": row["sample__order__due_at"],
+                "delivered": [],
+                "open": 0,
+            },
         )
-        .filter(open=0, total__gt=0, delivered__gte=start, delivered__lt=end)
-        .order_by("delivered", "sample__order_id")
-    )
-    if not rows:
+        moments = [m for m in (row["first_internal"], row["first_external"]) if m is not None]
+        if moments:
+            order["delivered"].append(min(moments))
+        else:
+            order["open"] += 1
+    delivered = {
+        order_id: max(order["delivered"])
+        for order_id, order in orders.items()
+        if order["delivered"] and not order["open"] and start <= max(order["delivered"]) < end
+    }
+    if not delivered:
         return []
-    ids = [row["sample__order_id"] for row in rows]
+    received = dict(
+        Sample.objects.filter(order_id__in=delivered)
+        .values_list("order_id")
+        .annotate(first=Min("received_at"))
+        .order_by()
+    )
     changes = defaultdict(list)
     for event in (
         AuditEvent.objects.filter(
             action=RESCHEDULED,
             object_type="receipt.order",
-            object_id__in=[str(pk) for pk in ids],
+            object_id__in=[str(pk) for pk in delivered],
         )
         .order_by("occurred_at", "id")
         .values("object_id", "occurred_at", "before", "after")
     ):
         changes[event["object_id"]].append(event)
-    received = dict(
-        Sample.objects.filter(order_id__in=ids)
-        .values_list("order_id")
-        .annotate(first=Min("received_at"))
-        .order_by()
-    )
     found = []
-    for row in rows:
-        order_id = row["sample__order_id"]
-        delivered_at = row["delivered"]
-        target = _target_in_effect(
-            changes.get(str(order_id), []), delivered_at, row["sample__order__due_at"]
-        )
+    for order_id, delivered_at in sorted(delivered.items(), key=lambda item: (item[1], item[0])):
+        order = orders[order_id]
         found.append(
             Delivery(
                 order_id=order_id,
                 delivered_at=delivered_at,
-                priority=row["sample__order__priority"],
-                target=target,
+                priority=order["priority"],
+                target=_target_in_effect(
+                    changes.get(str(order_id), []), delivered_at, order["due_at"]
+                ),
                 first_received=received.get(order_id),
             )
         )
@@ -246,19 +259,21 @@ def delivery_order_ids(month, kind=""):
     ]
 
 
-def percentile(seconds, fraction):
-    """The `fraction` quantile of a sorted list by linear interpolation between neighbouring
-    values (the continuous definition), exactly, as days to one decimal."""
-    position = Fraction(fraction) * (len(seconds) - 1)
+MICROSECONDS_PER_DAY = 86400 * 1_000_000
+
+
+def percentile(microseconds, fraction):
+    """The `fraction` quantile of a sorted list of whole-microsecond durations by linear
+    interpolation between neighbouring values, as days to one decimal. Exact rational arithmetic
+    throughout and one half-to-even rounding at the end."""
+    position = Fraction(fraction) * (len(microseconds) - 1)
     lower = int(position)
-    upper = min(lower + 1, len(seconds) - 1)
-    weight = position - lower
-    value = (
-        Fraction(seconds[lower]) + (Fraction(seconds[upper]) - Fraction(seconds[lower])) * weight
-    )
-    return (Decimal(value.numerator) / Decimal(value.denominator) / ONE_DAY).quantize(
-        PERCENT, ROUND_HALF_EVEN
-    )
+    upper = min(lower + 1, len(microseconds) - 1)
+    value = Fraction(microseconds[lower]) + (
+        Fraction(microseconds[upper]) - Fraction(microseconds[lower])
+    ) * (position - lower)
+    tenths = round(value / MICROSECONDS_PER_DAY * 10)  # exact; Python rounds halves to even
+    return Decimal(tenths) / 10
 
 
 def delivery_months(months):
@@ -282,9 +297,9 @@ def delivery_months(months):
                 sum(1 for record in of_kind if record.on_time), len(of_kind)
             )
         seconds = sorted(
-            record.turnaround_seconds
+            record.turnaround_microseconds
             for record in with_target
-            if record.turnaround_seconds is not None
+            if record.turnaround_microseconds is not None
         )
         result[month.key] = Cell(
             len(on_time),
@@ -307,13 +322,16 @@ def delivery_months(months):
 
 def first_approval():
     """Condition on a result revision: it is the first approval of its result. A correction
-    approved later is a further approval, not the first."""
-    earlier = ResultRevision.objects.filter(
-        result_id=OuterRef("result_id"),
-        status=ResultRevision.Status.APPROVED,
-        number__lt=OuterRef("number"),
+    approved later is a further approval, not the first. The first approved revision of each
+    result is the one created first (revisions are numbered in creation order), found once as a
+    grouped set rather than by a lookup for every row."""
+    firsts = (
+        ResultRevision.objects.filter(status=ResultRevision.Status.APPROVED)
+        .values("result_id")
+        .annotate(first=Min("pk"))
+        .values("first")
     )
-    return ~Exists(earlier)
+    return InSet("pk", firsts)
 
 
 def first_approvals(start, end):
@@ -386,14 +404,14 @@ def closed_batches(start, end):
 
 def rework_months(months):
     """Of the analytical batches closed in each month, the share needing reanalysis or with
-    rejected data. One query."""
+    rejected data. One query; the batches needing it are an uncorrelated grouped set."""
     start, end = _window(months)
-    rows = _by_month(
-        closed_batches(start, end),
-        "closed_at",
-        "method",
-        "method__code",
-        rework=analytical.needing_rework(),
+    rows = list(
+        closed_batches(start, end)
+        .annotate(month=TruncMonth("closed_at", tzinfo=timezone.get_default_timezone()))
+        .values("month", "method", "method__code")
+        .annotate(n=Count("pk"), reworked=Count("pk", filter=analytical.needing_rework()))
+        .order_by()
     )
     cells = {}
     table = defaultdict(lambda: defaultdict(lambda: defaultdict(int)))
@@ -401,10 +419,10 @@ def rework_months(months):
     for row in rows:
         cell = cells.setdefault(_key(row), Cell())
         cell.denominator += row["n"]
-        if row["rework"]:
-            cell.numerator += row["n"]
+        cell.numerator += row["reworked"]
         codes[row["method"]] = row["method__code"]
-        table[_key(row)][row["method"]][row["rework"]] += row["n"]
+        table[_key(row)][row["method"]][True] += row["reworked"]
+        table[_key(row)][row["method"]][False] += row["n"] - row["reworked"]
     return cells, table, codes
 
 
@@ -446,76 +464,100 @@ def returned_months(months):
 # ------------------------------------------------------------------------- receipt exceptions
 
 
-def received_samples(start, end):
-    """Samples received in [start, end), each with what the `sample.received` audit event
-    recorded at receipt: `at_receipt` (the disposition), `had_discrepancy` and whether the
-    event exists (`has_receipt_event`). The sample's current disposition is not read."""
-    event = AuditEvent.objects.filter(
-        action=RECEIVED,
-        object_type="receipt.sample",
-        object_id=Cast(OuterRef("pk"), CharField()),
-    ).order_by("occurred_at", "id")
-    with_fields = event.annotate(
-        disposition_text=KeyTextTransform("disposition", "after"),
-        discrepancy_text=KeyTextTransform("discrepancy", "after"),
-    )
-    return Sample.objects.filter(received_at__gte=start, received_at__lt=end).annotate(
-        has_receipt_event=Exists(event),
-        at_receipt=Subquery(with_fields.values("disposition_text")[:1]),
-        had_discrepancy=Exists(
-            with_fields.exclude(discrepancy_text="").exclude(discrepancy_text__isnull=True)
-        ),
-    )
+@dataclass
+class Receipt:
+    """A sample received in a window with what its `sample.received` event recorded."""
+
+    sample_id: object
+    received_at: datetime
+    has_event: bool
+    disposition: str
+    discrepancy: bool
+
+    def matches(self, kind):
+        """The Samples list's `at_receipt` filter value: ``exception`` (hold, qualify or reject at
+        receipt, or a discrepancy recorded), a disposition, ``discrepancy``, ``recorded`` (a
+        receipt event exists) or ``not_recorded``; "" matches every sample."""
+        match kind:
+            case "exception":
+                return self.has_event and (
+                    self.disposition in EXCEPTION_DISPOSITIONS or self.discrepancy
+                )
+            case "hold" | "qualify" | "reject":
+                return self.has_event and self.disposition == kind
+            case "discrepancy":
+                return self.has_event and self.discrepancy
+            case "recorded":
+                return self.has_event
+            case "not_recorded":
+                return not self.has_event
+        return True
 
 
-def receipt_condition(kind):
-    """Q on `received_samples` rows for the Samples list's `at_receipt` filter value:
-    ``exception`` (hold, qualify or reject at receipt, or a discrepancy recorded), a disposition,
-    ``discrepancy``, ``recorded`` (a receipt event exists) or ``not_recorded``."""
-    recorded = Q(has_receipt_event=True)
-    match kind:
-        case "exception":
-            return recorded & (Q(at_receipt__in=EXCEPTION_DISPOSITIONS) | Q(had_discrepancy=True))
-        case "hold" | "qualify" | "reject":
-            return recorded & Q(at_receipt=kind)
-        case "discrepancy":
-            return recorded & Q(had_discrepancy=True)
-        case "recorded":
-            return recorded
-        case "not_recorded":
-            return Q(has_receipt_event=False)
-    return Q()
+def receipt_records(start, end):
+    """Samples received in [start, end), each with the disposition and discrepancy recorded by its
+    `sample.received` audit event (the sample's current disposition is not read). Two queries: the
+    samples, and the events of exactly those samples through an uncorrelated set."""
+    window = Sample.objects.filter(received_at__gte=start, received_at__lt=end)
+    samples = list(window.values_list("pk", "received_at"))
+    if not samples:
+        return []
+    events = {}
+    for event in (
+        AuditEvent.objects.filter(
+            InSet("object_id", window.annotate(text=Cast("pk", CharField())).values("text")),
+            action=RECEIVED,
+            object_type="receipt.sample",
+        )
+        .order_by("occurred_at", "id")
+        .values("object_id", "after")
+    ):
+        events.setdefault(event["object_id"], event["after"])
+    records = []
+    for pk, received_at in samples:
+        after = events.get(str(pk))
+        records.append(
+            Receipt(
+                sample_id=pk,
+                received_at=received_at,
+                has_event=after is not None,
+                disposition=(after or {}).get("disposition", ""),
+                discrepancy=bool((after or {}).get("discrepancy")),
+            )
+        )
+    return records
+
+
+def receipt_sample_ids(month, kind):
+    """The samples the Samples list shows for `received_month` and an `at_receipt` kind."""
+    return [
+        record.sample_id
+        for record in receipt_records(month.start, month.end)
+        if record.matches(kind)
+    ]
 
 
 def receipt_months(months):
     """Of the samples received in each month, the share whose disposition at receipt was hold,
     qualify or reject, or that had a discrepancy recorded. Samples with no receipt event are not
-    counted either way and are shown as their own count. One query."""
+    counted either way and are shown as their own count. Two queries."""
     start, end = _window(months)
-    rows = _by_month(
-        received_samples(start, end),
-        "received_at",
-        "has_receipt_event",
-        "at_receipt",
-        "had_discrepancy",
-    )
     cells = {}
-    for row in rows:
+    for record in receipt_records(start, end):
         cell = cells.setdefault(
-            _key(row),
+            _month_key(record.received_at),
             Cell(extra={"hold": 0, "qualify": 0, "reject": 0, "discrepancy": 0, "not_recorded": 0}),
         )
-        if not row["has_receipt_event"]:
-            cell.extra["not_recorded"] += row["n"]
+        if not record.has_event:
+            cell.extra["not_recorded"] += 1
             continue
-        cell.denominator += row["n"]
-        exception = row["at_receipt"] in EXCEPTION_DISPOSITIONS or row["had_discrepancy"]
-        if exception:
-            cell.numerator += row["n"]
-        if row["at_receipt"] in EXCEPTION_DISPOSITIONS:
-            cell.extra[row["at_receipt"]] += row["n"]
-        if row["had_discrepancy"]:
-            cell.extra["discrepancy"] += row["n"]
+        cell.denominator += 1
+        if record.matches("exception"):
+            cell.numerator += 1
+        if record.disposition in EXCEPTION_DISPOSITIONS:
+            cell.extra[record.disposition] += 1
+        if record.discrepancy:
+            cell.extra["discrepancy"] += 1
     return cells
 
 
@@ -531,19 +573,16 @@ def amendment_months(months):
     """Of the report versions released in each month, the share that amend an earlier version.
     One query."""
     start, end = _window(months)
-    rows = _by_month(
-        released_versions(start, end),
-        "released_at",
-        amends_something=Exists(
-            ReportVersion.objects.filter(pk=OuterRef("pk"), amends__isnull=False)
-        ),
+    rows = list(
+        released_versions(start, end)
+        .annotate(month=TruncMonth("released_at", tzinfo=timezone.get_default_timezone()))
+        .values("month")
+        .annotate(n=Count("pk"), amended=Count("pk", filter=Q(amends__isnull=False)))
+        .order_by()
     )
     cells = {}
     for row in rows:
-        cell = cells.setdefault(_key(row), Cell())
-        cell.denominator += row["n"]
-        if row["amends_something"]:
-            cell.numerator += row["n"]
+        cells[_key(row)] = Cell(row["amended"], row["n"])
     return cells
 
 
@@ -628,5 +667,5 @@ def compute(month):
 
 
 def last_month_on_time(month):
-    """On-time delivery for one month (the Laboratory page's figure): a Cell. Three queries."""
+    """On-time delivery for one month (the Laboratory page's figure): a Cell. Two queries."""
     return delivery_months([month])[month.key]

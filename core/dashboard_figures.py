@@ -621,17 +621,29 @@ def _in_house():
     return scheduled_tests().exclude(stage="reported").exclude(sample__disposition="reject")
 
 
-def work_in_house(ctx):
-    """One station per delivery-schedule stage: the tests in it, the overdue part by the order's
-    delivery target and the oldest by sample receipt. One query counts every stage."""
+def in_house_totals(ctx):
+    """Every in-house figure of the Laboratory page from one query: each stage's tests, overdue
+    part and oldest receipt, and the tests overdue and due today with their oldest target."""
     overdue = deadline_condition("overdue", ctx.now)
-    totals = {}
+    today = deadline_condition("today", ctx.now)
+    totals = {
+        "overdue_count": Count("pk", filter=overdue),
+        "overdue_oldest": Min("sample__order__due_at", filter=overdue),
+        "today_count": Count("pk", filter=today),
+        "today_oldest": Min("sample__order__due_at", filter=today),
+    }
     for key, _ in IN_HOUSE_STAGES:
         here = Q(stage=key)
         totals[f"{key}_count"] = Count("pk", filter=here)
         totals[f"{key}_overdue"] = Count("pk", filter=here & overdue)
         totals[f"{key}_oldest"] = Min("sample__received_at", filter=here)
-    found = _in_house().aggregate(**totals)
+    return _in_house().aggregate(**totals)
+
+
+def work_in_house(ctx):
+    """One station per delivery-schedule stage: the tests in it, the overdue part by the order's
+    delivery target and the oldest by sample receipt."""
+    found = ctx.in_house
     queues = []
     for key, label in IN_HOUSE_STAGES:
         late = found[f"{key}_overdue"]
@@ -655,20 +667,33 @@ def work_in_house(ctx):
     return {"queues": queues}
 
 
-def tests_due_today(ctx):
-    """Tests whose order's delivery target falls on today's date (laboratory time), not reported,
-    not rejected: the delivery schedule's `deadline=today`. One that has already passed today is
-    also in the overdue figure."""
-    return queue(
-        "Tests due today",
-        _in_house().filter(deadline_condition("today", ctx.now)),
-        "receipt:schedule",
-        {"deadline": "today"},
-        oldest="sample__order__due_at",
-        tone="warning",
-        status="Due today",
-        note="A target earlier today that has passed is also counted as overdue.",
-    )
+def deadline_figures(ctx):
+    """Tests past their delivery target and tests due today (not reported, not rejected): the
+    delivery schedule's `deadline=overdue` and `deadline=today`. A target earlier today that has
+    passed is in both."""
+    found = ctx.in_house
+    return {
+        "queues": [
+            _figure(
+                "Tests past their delivery target",
+                found["overdue_count"],
+                "receipt:schedule",
+                {"deadline": "overdue"},
+                oldest=found["overdue_oldest"],
+                tone="danger",
+            ),
+            _figure(
+                "Tests due today",
+                found["today_count"],
+                "receipt:schedule",
+                {"deadline": "today"},
+                oldest=found["today_oldest"],
+                tone="warning",
+                status="Due today",
+                note="A target earlier today that has passed is also counted as overdue.",
+            ),
+        ]
+    }
 
 
 def nonconformances_overdue(ctx):

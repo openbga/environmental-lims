@@ -23,7 +23,7 @@ from analytical.models import (
 from analytical.qc import BatchQC
 from catalog.models import TestDefinition
 from commercial.models import Quote, Submission
-from core.models import AuditEvent, Lab
+from core.models import AuditEvent, Lab, UserPreference
 from laboratory.models import Material, Nonconformance
 from receipt.models import Client, RequestedTest, Sample
 from reporting.models import Report, ReportVersion
@@ -374,9 +374,23 @@ def test_the_demo_administrator_sees_the_laboratory_and_four_months_of_performan
     assert Order.objects.filter(coc_reference__startswith="SYN-PERF-").count() == orders
 
     admin = User.objects.get(username="demo_admin")
+    # A freshly seeded database has no planner statistics (nothing here runs ANALYZE),
+    # like one just restored or reset. Every request below runs under a short statement timeout,
+    # so a query whose cost depends on the planner's luck fails here instead of hanging a page. (The
+    # test database also carries the dead rows of the tests rolled back before this one, which
+    # makes every scan slower than on a fresh database: that is why the limit is 20 seconds; the
+    # per-row subqueries this guards against ran for minutes.)
+    with connection.cursor() as cursor:
+        cursor.execute("SET LOCAL statement_timeout = 20000")
     client.force_login(admin)
-    response = client.get("/dashboard/laboratory/")
+    # The first visit after signing in also saves the dashboard page and the What's new marker
+    # and updates the session: it must fit the 30-query ceiling too, not only repeat visits.
+    with CaptureQueriesContext(connection) as first:
+        response = client.get("/dashboard/laboratory/")
+    first_reads = [q for q in first if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))]
     assert response.status_code == 200
+    assert len(first_reads) <= 30, len(first_reads)
+    assert UserPreference.objects.filter(user=admin).count() == 2  # it did initialize both
     for section in response.context["sections"]:
         assert not section["error"], section["key"]
         if section["key"] in ("assigned",):
@@ -406,6 +420,15 @@ def test_the_demo_administrator_sees_the_laboratory_and_four_months_of_performan
     assert sum(cell.extra["no_target"] for cell in report.on_time.values()) >= 3
 
     url = "/dashboard/performance/"
+    populated = client.get(url)  # the last complete month, with its 12-month trend
+    assert populated.status_code == 200
+    for row in populated.context["summary"]:  # every number opens its list, same timeout
+        for key in ("current", "previous"):
+            for link in ("numerator_url", "denominator_url"):
+                assert client.get(row[key][link]).status_code == 200, (row["title"], link)
+    for row in populated.context["trend"]:
+        for cell in row["cells"].values():
+            assert client.get(cell["numerator_url"]).status_code == 200
     client.get(url)
     with CaptureQueriesContext(connection) as captured:
         page = client.get(url)

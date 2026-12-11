@@ -3,7 +3,18 @@
 from datetime import timedelta
 
 from django import forms
-from django.db.models import Case, CharField, Exists, F, OuterRef, Q, Subquery, Value, When
+from django.db.models import (
+    BooleanField,
+    Case,
+    CharField,
+    Exists,
+    F,
+    OuterRef,
+    Q,
+    Subquery,
+    Value,
+    When,
+)
 from django.http import HttpResponseBadRequest
 from django.shortcuts import render
 from django.utils import timezone
@@ -12,6 +23,7 @@ from analytical.models import ResultRevision
 from catalog.models import Method
 from core.grids import GridRequest, active_filters
 from core.lookups import RemoteSelect
+from core.sql import InSet
 
 from .filters import SearchFilter
 from .forms import StyledForm
@@ -136,37 +148,58 @@ def never_issued(tests):
     )
 
 
-def scheduled_tests():
-    issued_latest = ResultRevision.objects.filter(
-        result__requested_test_id=OuterRef("pk"),
-        number=F("result__latest_number"),
-        report_versions__isnull=False,
-    )
-    active_external = Subcontract.objects.filter(
-        requested_test_id=OuterRef("pk"), cancelled_at__isnull=True
-    )
-    external_latest = SubcontractResult.objects.filter(
-        subcontract__requested_test_id=OuterRef("pk"),
+def _external_tests(**conditions):
+    """Requested tests that have an active subcontract whose latest external result meets
+    `conditions`: one set, read once, not a lookup for every requested test."""
+    return SubcontractResult.objects.filter(
         subcontract__cancelled_at__isnull=True,
         number=F("subcontract__latest_number"),
-    )
+        **conditions,
+    ).values("subcontract__requested_test_id")
+
+
+def scheduled_tests():
+    """Requested tests with their delivery-schedule `stage`.
+
+    The stage is decided from sets of requested-test ids, each computed once (tests whose latest
+    result revision or latest external result is cited by an issued version, tests with an active
+    subcontract and its latest decision), so the cost is linear in the records whatever the
+    planner knows. It used to be a correlated lookup per test, which a database without
+    statistics (just restored or reset) ran for minutes."""
+    reported_internal = ResultRevision.objects.filter(
+        number=F("result__latest_number"), report_versions__isnull=False
+    ).values("result__requested_test_id")
+    reported_external = _external_tests(report_versions__isnull=False)
+    active_external = Subcontract.objects.filter(cancelled_at__isnull=True)
     return RequestedTest.objects.select_related(
         "sample__order__project__client",
         "definition__method",
         "definition__analyte",
         "result__batch",
     ).annotate(
-        latest_reported=Exists(issued_latest)
-        | Exists(external_latest.filter(report_versions__isnull=False)),
-        has_external=Exists(active_external),
-        external_subcontract_id=Subquery(active_external.values("pk")[:1]),
-        external_decision=Subquery(external_latest.values("review_decision")[:1]),
+        latest_reported=Case(
+            When(InSet("pk", reported_internal) | InSet("pk", reported_external), then=Value(True)),
+            default=Value(False),
+            output_field=BooleanField(),
+        ),
+        external_subcontract_id=Subquery(
+            active_external.filter(requested_test_id=OuterRef("pk")).values("pk")[:1]
+        ),
         stage=Case(
             When(latest_reported=True, then=Value("reported")),
-            When(has_external=True, external_decision="accepted", then=Value("external_accepted")),
-            When(has_external=True, external_decision="rejected", then=Value("external_rejected")),
-            When(has_external=True, external_decision="", then=Value("external_entered")),
-            When(has_external=True, then=Value("external_sent")),
+            When(
+                InSet("pk", _external_tests(review_decision="accepted")),
+                then=Value("external_accepted"),
+            ),
+            When(
+                InSet("pk", _external_tests(review_decision="rejected")),
+                then=Value("external_rejected"),
+            ),
+            When(InSet("pk", _external_tests(review_decision="")), then=Value("external_entered")),
+            When(
+                InSet("pk", active_external.values("requested_test_id")),
+                then=Value("external_sent"),
+            ),
             When(result__batch__isnull=True, then=Value("unbatched")),
             default=F("result__status"),
             output_field=CharField(),

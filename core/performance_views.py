@@ -15,7 +15,6 @@ from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
 
-from accounts.roles import require_staff
 from receipt.forms import StyledForm
 from receipt.models import Order
 
@@ -41,10 +40,13 @@ def _url(name, **params):
     return f"{reverse(name)}?{urlencode(params)}"
 
 
-def _orders(month, delivery=""):
-    return _url(
-        "receipt:order-list", delivered=month.key, **({"delivery": delivery} if delivery else {})
-    )
+def _orders(month, delivery="", priority=""):
+    params = {"delivered": month.key}
+    if delivery:
+        params["delivery"] = delivery
+    if priority:  # the order's turnaround choice as it stands now (see "by current priority")
+        params["priority"] = priority
+    return _url("receipt:order-list", **params)
 
 
 # For each figure: where its numerator and its denominator open, for a month.
@@ -206,15 +208,20 @@ def _chart(report):
     }
 
 
-def _method_rows(table, codes, month, numerator, denominator):
+def _method_rows(table, codes, month, numerator, denominator, links):
+    """One row per method with its counts; `links(method id)` gives the lists behind the numerator
+    and the denominator for that method and month."""
     rows = []
     for row in performance.method_breakdown(table, codes, month, numerator, denominator):
+        numerator_url, denominator_url = links(row["method"])
         rows.append(
             {
                 "code": row["code"],
                 "numerator": row["cell"].numerator,
                 "denominator": row["cell"].denominator,
                 "text": share_text(row["cell"].share),
+                "numerator_url": numerator_url,
+                "denominator_url": denominator_url,
             }
         )
     return rows
@@ -228,6 +235,8 @@ def _details(report):
             "label": dict(Order.Priority.choices)[priority],
             "cell": cell,
             "text": share_text(cell.share),
+            "numerator_url": _orders(month, "on_time", priority),
+            "denominator_url": _orders(month, "with_target", priority),
         }
         for priority, cell in on_time.extra.get("priorities", {}).items()
     ]
@@ -257,17 +266,42 @@ def _details(report):
                 approval="first",
                 holding="unevaluated",
             ),
+            "approved_url": _url("analytical:reviewed-list", reviewed=key, approval="first"),
             "methods": _method_rows(
                 holding_table,
                 holding_codes,
                 month,
                 lambda status: status == "exceeded",
                 lambda status: status in ("met", "exceeded"),
+                lambda method: (
+                    _url(
+                        "analytical:reviewed-list",
+                        reviewed=key,
+                        approval="first",
+                        holding="exceeded",
+                        method=method,
+                    ),
+                    _url(
+                        "analytical:reviewed-list",
+                        reviewed=key,
+                        approval="first",
+                        holding="evaluated",
+                        method=method,
+                    ),
+                ),
             ),
         },
         "rework": {
             "methods": _method_rows(
-                rework_table, rework_codes, month, lambda flag: bool(flag), lambda flag: True
+                rework_table,
+                rework_codes,
+                month,
+                lambda flag: bool(flag),
+                lambda flag: True,
+                lambda method: (
+                    _url("analytical:batch-list", closed=key, rework="yes", method=method),
+                    _url("analytical:batch-list", closed=key, method=method),
+                ),
             )
         },
         "returned": {
@@ -277,6 +311,12 @@ def _details(report):
                 month,
                 lambda status: status == "returned",
                 lambda status: True,
+                lambda method: (
+                    _url(
+                        "analytical:reviewed-list", reviewed=key, decision="returned", method=method
+                    ),
+                    _url("analytical:reviewed-list", reviewed=key, method=method),
+                ),
             )
         },
         "receipt": {
@@ -320,8 +360,8 @@ class MonthForm(StyledForm, forms.Form):
 
 @login_required
 def performance_page(request):
-    require_staff(request.user)
     ctx = dashboards.Context(request.user)
+    ctx.require_staff()
     if not ctx.has("admin"):
         raise PermissionDenied("Laboratory performance is for administrators.")
     pages = dashboards.pages_for(ctx)

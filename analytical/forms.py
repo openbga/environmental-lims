@@ -194,7 +194,13 @@ class WorklistFilterForm(GridFilterForm):
 class BatchFilterForm(GridFilterForm):
     q = _search("Batch, method, sample ID, analyte")
     status = forms.ChoiceField(required=False, choices=[("", "Any status"), *Batch.Status.choices])
-    method = _method_filter()
+    # Every method, inactive ones too: a batch closed under a method since retired is still history
+    # that Laboratory performance links to.
+    method = forms.ModelChoiceField(
+        queryset=Method.objects.order_by("code", "version"),
+        required=False,
+        empty_label="Any method",
+    )
     matrix = forms.ChoiceField(choices=MATRIX_FILTER, required=False)
     attention = forms.ChoiceField(
         label="Review",

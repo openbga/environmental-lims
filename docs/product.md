@@ -1200,6 +1200,18 @@ Laboratory performance reads only stored times and recorded events:
 - *Report amendments.* Report versions released in the month; the share that amend an earlier
   version, with the five latest reasons.
 
+A historical figure reads the immutable record, never an editable one. What each reads: delivery
+reads the citations frozen on released report versions (result revisions and accepted external
+results), the order's recorded target changes and its samples' receipt times; editing a report
+draft's sample scope cannot move a delivered month. Holding-time, returned-in-review and
+first-approval figures read result revisions, which cannot change after review. Rework reads the
+append-only QC dispositions and each batch's closing time. Receipt exceptions read the
+`sample.received` event. Amendments read released versions. Three facts are read as they stand now
+because the record keeps them only as current state: whether a sample is rejected (a sample
+rejected, or restored, after delivery changes which tests an order needs), the order's turnaround
+choice behind the standard and rush split (labelled "by current priority" on the page, and its links
+filter on the same basis), and, for an order never rescheduled, its target.
+
 Every number opens the records behind it for that month: Orders (`delivered`, `delivery`), Samples
 (`received_month`, `at_receipt`), Batches & QC (`closed`, `rework`), Reviewed results
 (`/analytical/review/history/`, a list of approved and returned revisions) and Issued report

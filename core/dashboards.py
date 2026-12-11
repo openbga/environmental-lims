@@ -18,12 +18,12 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import cached_property
 
-from django.core.exceptions import ImproperlyConfigured
+from django.core.exceptions import ImproperlyConfigured, PermissionDenied
 from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 
-from accounts.roles import can_authorize_release, effective_roles
+from accounts.roles import ROLES, can_authorize_release, effective_roles
 
 from . import dashboard_figures as figures
 
@@ -72,10 +72,20 @@ class Context:
     def has(self, *roles):
         return bool(self.roles.intersection(roles))
 
+    def require_staff(self):
+        """The staff check of accounts.roles.require_staff, on the roles already read for this
+        request (one query, not two)."""
+        if not self.roles.intersection(ROLES):
+            raise PermissionDenied("Your role does not permit this action.")
+
     # Shared by the sections that need it: loaded once, on first use.
     @cached_property
     def qc_findings(self):
         return figures.page_qc_findings()
+
+    @cached_property
+    def in_house(self):
+        return figures.in_house_totals(self)
 
 
 @dataclass(frozen=True)
@@ -319,7 +329,7 @@ PAGES = (
                 "Delivery targets",
                 "work",
                 "bench",
-                _lines("past_target", "tests_due_today"),
+                _section_of("deadline_figures"),
             ),
             Section(
                 "holding",

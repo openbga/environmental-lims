@@ -25,6 +25,7 @@ from django.utils import timezone
 
 from accounts.roles import has_role
 from core.models import AuditEvent
+from core.sql import InSet
 from receipt.models import RequestedTest, Subcontract
 from receipt.scheduling import deadline_condition
 
@@ -781,12 +782,15 @@ REWORK = (QCCorrectiveAction.Disposition.REANALYZE, QCCorrectiveAction.Dispositi
 
 
 def needing_rework():
-    """Exists for a batch with at least one QC corrective action whose latest disposition (per QC
-    target) is reanalysis required or reject affected data."""
-    newer = QCCorrectiveAction.objects.filter(
-        batch_id=OuterRef("batch_id"), target_key=OuterRef("target_key"), pk__gt=OuterRef("pk")
+    """Condition on Batch: at least one QC target's latest corrective action (the highest id for
+    the batch and target, as actions are append-only) is reanalysis required or reject affected
+    data. Two uncorrelated sets, each read once, instead of a lookup for every batch."""
+    latest = (
+        QCCorrectiveAction.objects.values("batch_id", "target_key")
+        .annotate(last=Max("pk"))
+        .values("last")
     )
-    latest = QCCorrectiveAction.objects.filter(
-        batch_id=OuterRef("pk"), disposition__in=REWORK
-    ).exclude(Exists(newer))
-    return Exists(latest)
+    return InSet(
+        "pk",
+        QCCorrectiveAction.objects.filter(pk__in=latest, disposition__in=REWORK).values("batch_id"),
+    )

@@ -123,19 +123,19 @@
       "items": [
         {
           "label": "On-time delivery and turnaround",
-          "description": "Orders delivered (linking to the month’s delivered orders), Delivered late, Delivered with no target, and on-time share and counts for each priority (standard and rush). An order is delivered when the first report version citing each of its requested tests, or its accepted external result, has been released; its delivery time is the latest of those, on non-rejected samples only. The target in effect is read from the order’s recorded changes to its delivery target: the last change on or before delivery counts, and a change after delivery does not. An order never changed uses its current target."
+          "description": "Orders delivered (linking to the month’s delivered orders), Delivered late, Delivered with no target, and the on-time share and counts for Standard and Rush, labelled by current priority: the orders are grouped by the turnaround choice they have now, which can be changed after delivery, so these two lines are not the priority at the time of delivery. Their counts link to the delivered orders of that month with the same priority filter. An order is delivered when the first report version citing each of its requested tests, or its accepted external result, has been released; its delivery time is the latest of those, on non-rejected samples only. The target in effect is read from the order’s recorded changes to its delivery target: the last change on or before delivery counts, and a change after delivery does not. An order never changed uses its current target."
         },
         {
           "label": "Holding-time exceedances (detail)",
-          "description": "A table by method with Counted (exceeded), Of (evaluated) and Share, then Approved with no rule or not evaluable out of the results first approved, linking to those results."
+          "description": "A table by method with Counted (exceeded), Of (evaluated) and Share, each count linking to the results first approved that month for that method, then Approved with no rule or not evaluable out of the results first approved, linking to those results."
         },
         {
           "label": "Batches needing reanalysis or rejected data (detail)",
-          "description": "A table by method with batches needing it, batches closed and the share. Shows No batches to count when none closed."
+          "description": "A table by method with batches needing it, batches closed and the share; each count links to the batches closed that month for that method. Shows No batches to count when none closed."
         },
         {
           "label": "Results returned in review (detail)",
-          "description": "A table by method with revisions returned, revisions reviewed and the share."
+          "description": "A table by method with revisions returned, revisions reviewed and the share; each count links to those revisions for that method and month."
         },
         {
           "label": "Receipt exceptions (detail)",

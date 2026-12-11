@@ -72,10 +72,9 @@ def _received_in_month(queryset, cleaned):
     from core.months import Month
 
     month = Month.parse(cleaned["received_month"])
-    rows = performance.received_samples(month.start, month.end).filter(
-        performance.receipt_condition(cleaned.get("at_receipt", ""))
+    return queryset.filter(
+        pk__in=performance.receipt_sample_ids(month, cleaned.get("at_receipt", ""))
     )
-    return queryset.filter(pk__in=rows.values("pk"))
 
 
 def _delivered_in_month(queryset, cleaned):

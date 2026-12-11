@@ -1,6 +1,6 @@
 {% comment %}
 By-method breakdown of one performance figure for the month (core/performance.html only):
-rows [{code, numerator, denominator, text}], noun. Not a registered component: it is a fragment
+rows [{code, numerator, denominator, text, numerator_url, denominator_url}], noun. Not a registered component: it is a fragment
 of that one page and reads only the two values it is given.
 {% endcomment %}
 {% if rows %}
@@ -10,7 +10,7 @@ of that one page and reads only the two values it is given.
     <thead><tr><th scope="col">Method</th><th scope="col" class="text-end">Counted</th><th scope="col" class="text-end">Of</th><th scope="col" class="text-end">Share</th></tr></thead>
     <tbody>
       {% for row in rows %}
-      <tr><th scope="row">{{ row.code }}</th><td class="text-end">{{ row.numerator }}</td><td class="text-end">{{ row.denominator }}</td><td class="text-end">{{ row.text }}</td></tr>
+      <tr><th scope="row">{{ row.code }}</th><td class="text-end">{% if row.numerator %}<a href="{{ row.numerator_url }}">{{ row.numerator }}</a>{% else %}0{% endif %}</td><td class="text-end">{% if row.denominator %}<a href="{{ row.denominator_url }}">{{ row.denominator }}</a>{% else %}0{% endif %}</td><td class="text-end">{{ row.text }}</td></tr>
       {% endfor %}
     </tbody>
   </table>
