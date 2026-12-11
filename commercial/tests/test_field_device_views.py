@@ -11,7 +11,7 @@ from django.test import Client
 from django.urls import reverse
 from psycopg.errors import LockNotAvailable
 
-from commercial import field_device_views, field_devices, submissions
+from commercial import field_device_views, field_devices, field_readings, submissions
 from commercial.field_collection_access import RECORDED_HEADER, SCOPE_HEADER, STATE_HEADER
 from commercial.field_device_views import BROWSER_COOKIE, BROWSER_COOKIE_MAX_AGE
 from commercial.labels import planned_labels
@@ -1411,7 +1411,10 @@ def test_composite_collection_uses_lab_local_times_and_returns_to_list(client, l
     assert b"Enter the local date and time at the sampling site." in response.content
     assert b"Collection time zone" in response.content
     assert b'<option value="America/Chicago" selected' in response.content
-    assert response.content.count(b'data-vr-time-zone-field="time_zone"') == 2
+    # The two collection times, then the optional readings' and preservation steps' times.
+    assert response.content.count(b'data-vr-time-zone-field="time_zone"') == 2 + len(
+        field_readings.TIME_FIELDS
+    )
     assert response.context["form"]["collection_started_at"].value() is None
     assert response.context["form"]["collected_at"].value() is None
     assert response.context["form"]["collector_name"].value() == planned.collector_name

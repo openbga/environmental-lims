@@ -1,0 +1,30 @@
+{% load commercial_extras ui %}{% comment %}
+The sampler's saved field readings and preservation steps on a printed local copy. A script
+fills the rows from the saved collection and shows the section only when the sampler entered
+any. These are the sampler's field data, never laboratory results. The list of rules gives the
+script the Table II sentence for each step that carries a 15-minute limit.
+{% endcomment %}
+<section data-field-print-field-data hidden aria-labelledby="field-print-field-data-title">
+  <h2 class="h5" id="field-print-field-data-title">Field readings and preservation</h2>
+  <p>Recorded by the sampler in the field. These are field data, not laboratory results.</p>
+  <table class="table vr-table" data-field-print-readings hidden>
+    <caption class="visually-hidden">Field readings</caption>
+    <thead>
+      <tr>
+        <th scope="col">Parameter</th>
+        <th scope="col">Value</th>
+        <th scope="col">Unit</th>
+        <th scope="col">Time measured</th>
+        <th scope="col">Instrument</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+  <dl class="vr-facts" data-field-print-preservation hidden>
+    {% fact label="Time filtered" %}<span data-field-print-field-data-value="filtered"></span>{% endfact %}
+    {% fact label="Time preservative added" %}<span data-field-print-field-data-value="added"></span>{% endfact %}
+    {% fact label="Preservative added" %}<span class="vr-preserve-space" data-field-print-field-data-value="preservative"></span>{% endfact %}
+  </dl>
+  <ul data-field-print-field-data-warnings hidden></ul>
+  <ul hidden data-field-print-rules>{% field_data_steps as steps %}{% for step in steps %}<li data-name="{{ step.name }}" data-label="{{ step.label }}" data-rule="{{ step.rule }}" data-rule-composite="{{ step.rule_composite }}"{% if step.grab_only %} data-grab-only{% endif %}></li>{% endfor %}</ul>
+</section>

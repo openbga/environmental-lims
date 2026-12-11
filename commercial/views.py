@@ -3,6 +3,7 @@ services enforce it again."""
 
 from datetime import UTC, datetime, timedelta
 from datetime import timezone as fixed_timezone
+from zoneinfo import ZoneInfo
 
 from django.contrib import messages
 from django.core.exceptions import ValidationError
@@ -15,7 +16,15 @@ from django.views.decorators.http import require_POST
 from accounts.roles import has_role
 from core.security_headers import BOTTLE_CAMERA_POLICY
 
-from . import direct_handover, field_collection_clock, field_dispatch, pricing, quotes, submissions
+from . import (
+    direct_handover,
+    field_collection_clock,
+    field_dispatch,
+    field_readings,
+    pricing,
+    quotes,
+    submissions,
+)
 from .field_devices import COLLECTION_DELIVERY_CONFLICT
 from .forms import (
     ExpectedContainerFormSet,
@@ -412,6 +421,28 @@ def _field_delivery_comparisons(events, submission):
             )
             if original_position.get(key) != attempted_position.get(key)
         )
+        original_data = field_readings.summary(original.get("field_data"))
+        attempted_data = field_readings.summary(event.after.get("field_data"))
+        if original_data != attempted_data:
+            event.delivery_rows.append(
+                (
+                    "Field readings and preservation",
+                    original_data or None,
+                    attempted_data or None,
+                )
+            )
+
+
+def _event_field_data(after):
+    """Show the sampler's field data of a collection event, in the zone the sampler chose."""
+    from .field_devices import collection_time_zones, historical_zone_key
+
+    data = after.get("field_data")
+    if not isinstance(data, dict):
+        return None
+    zone_key = historical_zone_key(after.get("time_zone"))
+    zone = ZoneInfo(zone_key) if zone_key in collection_time_zones() else None
+    return field_readings.declaration(data, lambda value: submissions.declared_time(value, zone))
 
 
 def _field_delivery_clock(clock):
@@ -507,6 +538,7 @@ def submission_detail(request, pk):
     for event in events:
         if event.action == "submission.sample_collected":
             event.device_position = event.after.get("device_position")
+            event.field_data = _event_field_data(event.after)
             event.delivery_clock = _field_delivery_clock(event.after.get("delivery_clock"))
             event.collection_clock_check = _field_collection_clock_check(
                 event.after.get("collection_clock_check")
@@ -708,6 +740,7 @@ def submission_receive(request, pk, sample_pk):
             "direct_handover": direct,
             "independently_received": independently_received,
             "declared_seal_numbers": declaration["declared_seal_numbers"],
+            "field_data": declaration["field_data"],
             "bottle_plan": declaration if codes else None,
             "collection_time_confirmation": _receipt_clock_confirmation(confirmation),
             "now": timezone.now(),

@@ -1,0 +1,38 @@
+{% load ui %}{% comment %}
+The sampler's field readings and field preservation steps, as frozen with a submitted version or
+read from the collection event. Parameters: field_data (readings, preservation, warnings). They are
+the sampler's own observations, declared and not verified. Never laboratory results. Place inside
+a dl.vr-facts.
+{% endcomment %}
+{% if field_data.readings %}
+  {% fact label="Sampler's field readings" wide=True %}
+    <ul class="list-unstyled mb-0">
+      {% for reading in field_data.readings %}
+        <li>{{ reading.label }} <strong>{{ reading.value }}</strong> {{ reading.unit }} · <time datetime="{{ reading.measured_at.iso }}">{{ reading.measured_at.display }}</time>{% if reading.instrument %} · {{ reading.instrument }}{% endif %}</li>
+      {% endfor %}
+    </ul>
+    <div class="vr-muted">Recorded by the sampler. Field data, not laboratory results.</div>
+  {% endfact %}
+{% endif %}
+{% if field_data.preservation %}
+  {% fact label="Sampler's field preservation" wide=True %}
+    <ul class="list-unstyled mb-0">
+      {% if field_data.preservation.filtered_at %}<li>Filtered <time datetime="{{ field_data.preservation.filtered_at.iso }}">{{ field_data.preservation.filtered_at.display }}</time></li>{% endif %}
+      {% if field_data.preservation.preservative_added_at %}<li>{{ field_data.preservation.preservative }} added <time datetime="{{ field_data.preservation.preservative_added_at.iso }}">{{ field_data.preservation.preservative_added_at.display }}</time></li>{% endif %}
+    </ul>
+  {% endfact %}
+{% endif %}
+{% if field_data.collection_corrected %}
+  {% fact label="Collection time corrected" wide=True %}
+    The collection time was corrected after these were recorded. They were recorded against a collection time of
+    {% if field_data.collection_corrected.original_collected_at %}<time datetime="{{ field_data.collection_corrected.original_collected_at.iso }}">{{ field_data.collection_corrected.original_collected_at.display }}</time>{% else %}an earlier time that is not available{% endif %}.
+    Any 15-minute note below was evaluated against that original time.
+  {% endfact %}
+{% endif %}
+{% if field_data.warnings %}
+  {% fact label="Recorded more than 15 minutes after collection" wide=True %}
+    <ul class="list-unstyled mb-0">
+      {% for warning in field_data.warnings %}<li>{% status label="Warning" tone="warning" plain=True %} {{ warning.text }}</li>{% endfor %}
+    </ul>
+  {% endfact %}
+{% endif %}

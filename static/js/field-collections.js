@@ -7,11 +7,36 @@
   const HANDOVER_DATABASE = "vr-field-carrier-handovers";
   const DIRECT_HANDOVER_DATABASE = "vr-field-direct-handovers";
   const KEY = ["scope", "submission_id", "sample_id"];
+  // The sampler's optional readings and preservation steps. Django owns the units and the rules.
+  const FIELD_DATA_PARAMETERS = [
+    { key: "ph", label: "pH" },
+    { key: "temperature", label: "Temperature" },
+    { key: "residual_chlorine", label: "Residual chlorine" },
+    { key: "dissolved_oxygen", label: "Dissolved oxygen (probe)" },
+    { key: "conductivity", label: "Conductivity" },
+  ];
+  const READING_PARTS = ["value", "unit", "measured_at", "measured_at_occurrence", "instrument"];
+  const FIELD_DATA_TIMES = {
+    ...Object.fromEntries(FIELD_DATA_PARAMETERS.map(({ key, label }) =>
+      [`reading_${key}_measured_at`, `${label} time measured`])),
+    preservation_filtered_at: "Time filtered",
+    preservation_added_at: "Time preservative added",
+  };
+  const FIELD_DATA_FIELDS = [
+    ...FIELD_DATA_PARAMETERS.flatMap(({ key }) => READING_PARTS.map((part) => `reading_${key}_${part}`)),
+    "preservation_filtered_at", "preservation_filtered_at_occurrence", "preservation_added_at",
+    "preservation_added_at_occurrence", "preservation_added",
+  ];
+  const PREPARED_FIELDS = [
+    ...FIELD_DATA_PARAMETERS.flatMap(({ key }) => [`reading_${key}_value`, `reading_${key}_instrument`]),
+    "preservation_added",
+  ];
   const FIELDS = [
     "delivery_id", "expected_revision", "time_zone", "collection_started_at",
     "collection_started_at_occurrence", "collected_at", "collected_at_occurrence",
-    "collector_name", "collection_location", "device_position",
+    "collector_name", "collection_location", "device_position", ...FIELD_DATA_FIELDS,
   ];
+  const FIFTEEN_MINUTES = 15n * 60n * 1000000n;
   const FIELD_LABELS = {
     time_zone: "Collection time zone",
     collection_started_at: "Collection started at",
@@ -20,6 +45,8 @@
     collected_at_occurrence: "Collected time occurrence",
     collector_name: "Collector",
     collection_location: "Collection location",
+    ...Object.fromEntries(Object.entries(FIELD_DATA_TIMES).map(([name, label]) =>
+      [name + "_occurrence", label + " occurrence"])),
   };
   const OPTIONAL_PRINT_FIELDS = ["collection_started_at", "collection_started_at_occurrence", "collected_at_occurrence"];
   const SCOPE_HEADER = "X-Field-Collection-Scope";
@@ -468,6 +495,30 @@
 
   function directSendPending(entry) {
     return entry?.attempted === true && entry.directSend === true;
+  }
+
+  // Saved entries with readings are large. The server refuses a status request over 128 KiB or
+  // 50 entries, so a batch ends before either limit, counting each entry as it would be sent in full.
+  const STATUS_BATCH_ENTRIES = 50;
+  const STATUS_BATCH_BYTES = 96 * 1024;
+
+  function statusBatches(requests) {
+    const encoder = new TextEncoder();
+    const batches = [];
+    let start = 0;
+    let bytes = 0;
+    requests.forEach((entry, index) => {
+      const size = entry.sample_id === "" ? 64 :
+        encoder.encode(JSON.stringify(entry.fields ? recoveryPayload(entry) : collectionMetadata(entry))).length + 1;
+      if (index > start && (index - start >= STATUS_BATCH_ENTRIES || bytes + size > STATUS_BATCH_BYTES)) {
+        batches.push([start, index]);
+        start = index;
+        bytes = 0;
+      }
+      bytes += size;
+    });
+    batches.push([start, requests.length]);
+    return batches;
   }
 
   function recoveryPayload(entry) {
@@ -1261,6 +1312,26 @@
         fields[name] = data.get(name);
       }
     }
+    // The draft, the printed copy, the recovery check and the delivery keep the prepared text,
+    // never the raw text, so padding cannot grow them. The server prepares text the same way.
+    for (const name of PREPARED_FIELDS) {
+      if (Object.hasOwn(fields, name)) {
+        fields[name] = prepared(fields[name]);
+      }
+    }
+    // Readings and steps the sampler did not enter are not part of the collection. A reading
+    // is in use when it has a value, time or instrument; its default unit alone is not input.
+    for (const { key } of FIELD_DATA_PARAMETERS) {
+      const names = READING_PARTS.map((part) => `reading_${key}_${part}`);
+      if (!["value", "measured_at", "instrument"].some((part) => prepared(fields[`reading_${key}_${part}`]))) {
+        names.forEach((name) => delete fields[name]);
+      }
+    }
+    for (const name of FIELD_DATA_FIELDS) {
+      if (fields[name] === "") {
+        delete fields[name];
+      }
+    }
     return fields;
   }
 
@@ -1601,6 +1672,252 @@
     };
   }
 
+  // The preparation every free-text input of the readings block goes through, on this side and on
+  // the server (commercial/field_readings.py prepare_text): remove leading and trailing spaces and
+  // tabs (U+0020, U+0009) and nothing else. A no-break space, zero-width or byte-order character is
+  // never trimmed, so it stays in the text and fails the format rule. An empty result means the
+  // sampler entered nothing.
+  function prepared(text) {
+    return String(text ?? "").replace(/^[ \t]+|[ \t]+$/g, "");
+  }
+
+  // A bound on the raw text before preparation, so a short value cannot be padded with an unbounded
+  // run of blanks: twice the prepared limit. The same numbers as RAW_LIMITS on the server. Over the
+  // bound is a format error with a message; the controls have no maxlength, because a browser
+  // would silently shorten a longer paste into a different, valid-looking value.
+  const RAW_LIMITS = { value: 80, instrument: 240, preservative: 320 };
+  const rawMessage = (limit) => `Enter at most ${limit} characters, including spaces.`;
+  const tooLongRaw = (text, limit) => Array.from(String(text ?? "")).length > limit;
+  const entered = (text, limit) => Boolean(prepared(text)) || tooLongRaw(text, limit);
+
+  // One strict grammar for a reading value, the same on the server (commercial/field_readings.py):
+  // an optional sign, ASCII digits 0-9, and an optional fraction with digits. No exponent, no
+  // trailing or leading point. At most 40 characters, 10 decimal places (trailing zeros do not
+  // count) and 14 integer digits (leading zeros do not count). Read as text, never as a number.
+  const READING_VALUE = /^([+-]?)([0-9]+)(?:\.([0-9]+))?$/;
+  const READING_VALUE_LENGTH = 40;
+  const INSTRUMENT_LENGTH = 120;
+  const PRESERVATIVE_LENGTH = 160;
+  const READING_DECIMAL_PLACES = 10;
+  const READING_INTEGER_DIGITS = 14;
+  const NON_NEGATIVE_READINGS = ["residual_chlorine", "dissolved_oxygen", "conductivity"];
+
+  // Returns {kind, message} for a refused text, or null. The text is already prepared.
+  function readingValueProblem(text, key) {
+    const label = FIELD_DATA_PARAMETERS.find((parameter) => parameter.key === key)?.label ?? "Value";
+    if (Array.from(text).length > READING_VALUE_LENGTH) {
+      return { kind: "length", message: `Value must be at most ${READING_VALUE_LENGTH} characters.` };
+    }
+    const match = READING_VALUE.exec(text);
+    if (!match) {
+      return {
+        kind: "format",
+        message: "Enter a number with digits 0-9 only: an optional sign, the digits and an optional " +
+          "decimal part. No exponent, units or symbols.",
+      };
+    }
+    const [, sign, whole, fraction = ""] = match;
+    const significant = whole.replace(/^0+/, "");
+    if (significant.length > READING_INTEGER_DIGITS) {
+      return { kind: "too_large", message: "Value is too large to store." };
+    }
+    if (fraction.replace(/0+$/, "").length > READING_DECIMAL_PLACES) {
+      return {
+        kind: "decimal_places",
+        message: `Value has more than ${READING_DECIMAL_PLACES} decimal places and would be rounded. ` +
+          "Enter a value that can be stored exactly.",
+      };
+    }
+    if (sign === "-" && NON_NEGATIVE_READINGS.includes(key) && (significant || /[1-9]/.test(fraction))) {
+      return { kind: "negative", message: `${label} cannot be negative.` };
+    }
+    return null;
+  }
+
+  // What typed text becomes: "none" (nothing entered), a refusal kind, or "saved" (kept as prepared).
+  function readingValueOutcome(typed, key) {
+    if (!entered(typed, RAW_LIMITS.value)) {
+      return "none";
+    }
+    if (tooLongRaw(typed, RAW_LIMITS.value)) {
+      return "format";
+    }
+    return readingValueProblem(prepared(typed), key)?.kind ?? "saved";
+  }
+
+  // For the parity test: window.vrFieldReadings.valueOutcome(typed, parameterKey).
+  window.vrFieldReadings = { valueOutcome: readingValueOutcome, prepared, rawLimits: RAW_LIMITS };
+
+  function requiredFieldDataTime(name, fields) {
+    const parameter = FIELD_DATA_PARAMETERS.find(({ key }) => name === `reading_${key}_measured_at`);
+    if (parameter) {
+      return ["value", "instrument"].some((part) => prepared(fields[`reading_${parameter.key}_${part}`])) ?
+        "Enter the time measured." : "";
+    }
+    return name === "preservation_added_at" && prepared(fields.preservation_added) ?
+      "Enter the time the preservative was added." : "";
+  }
+
+  // Checks the typed readings the way Django will, so a saved copy is not refused on delivery.
+  function fieldDataChecks(form) {
+    const setters = new Map();
+    const control = (name) => {
+      const found = form.elements.namedItem(name);
+      return found && !found.length ? found : undefined;
+    };
+    return {
+      clear() {
+        setters.forEach((setError) => setError(""));
+      },
+      validate(fields, complete) {
+        let first;
+        const flag = (name, message) => {
+          const target = control(name);
+          if (!target) {
+            return;
+          }
+          if (!setters.has(target)) {
+            setters.set(target, localSaveError(target));
+          }
+          setters.get(target)(message);
+          first ||= target;
+        };
+        // The raw text is read from the control: the saved fields hold the prepared text.
+        const typed = (name) => control(name)?.value ?? fields[name] ?? "";
+        for (const { key } of FIELD_DATA_PARAMETERS) {
+          const text = (part) => prepared(fields[`reading_${key}_${part}`]);
+          const rawValue = typed(`reading_${key}_value`);
+          const rawInstrument = typed(`reading_${key}_instrument`);
+          if (!entered(rawValue, RAW_LIMITS.value) && !text("measured_at") &&
+              !entered(rawInstrument, RAW_LIMITS.instrument)) {
+            continue;
+          }
+          const value = prepared(rawValue);
+          const problem = tooLongRaw(rawValue, RAW_LIMITS.value) ? rawMessage(RAW_LIMITS.value) :
+            value ? readingValueProblem(value, key)?.message : "";
+          if (problem) {
+            flag(`reading_${key}_value`, problem);
+          } else if (complete && !value) {
+            flag(`reading_${key}_value`, "Enter the value.");
+          }
+          const instrument = prepared(rawInstrument);
+          if (tooLongRaw(rawInstrument, RAW_LIMITS.instrument)) {
+            flag(`reading_${key}_instrument`, rawMessage(RAW_LIMITS.instrument));
+          } else if (Array.from(instrument).length > INSTRUMENT_LENGTH) {
+            flag(`reading_${key}_instrument`, `Instrument must be at most ${INSTRUMENT_LENGTH} characters.`);
+          }
+          if (complete && !text("unit")) {
+            flag(`reading_${key}_unit`, "Choose a unit.");
+          }
+        }
+        const rawPreservative = typed("preservation_added");
+        const preservative = prepared(rawPreservative);
+        if (tooLongRaw(rawPreservative, RAW_LIMITS.preservative)) {
+          flag("preservation_added", rawMessage(RAW_LIMITS.preservative));
+        } else if (Array.from(preservative).length > PRESERVATIVE_LENGTH) {
+          flag("preservation_added", `Preservative must be at most ${PRESERVATIVE_LENGTH} characters.`);
+        } else if (complete && prepared(fields.preservation_added_at) && !preservative) {
+          flag("preservation_added", "Enter what was added.");
+        }
+        return first;
+      },
+    };
+  }
+
+  // A reading or step is in use when the sampler entered more than the default unit.
+  function fieldDataEntries(fields) {
+    const text = (name) => prepared(fields[name]);
+    const when = (name) => text(name) ? [
+      text(name).replace(/^(\d{4}-\d{2}-\d{2})T(?=\d)/, "$1 "),
+      fields[name + "_occurrence"] ? occurrenceOffset(fields, name) : "",
+    ].filter(Boolean).join(" ") : "";
+    const readings = FIELD_DATA_PARAMETERS.flatMap(({ key, label }) => {
+      const name = (part) => `reading_${key}_${part}`;
+      if (!text(name("value")) && !text(name("measured_at")) && !text(name("instrument"))) {
+        return [];
+      }
+      return [{
+        key, label, value: text(name("value")), unit: text(name("unit")),
+        time: when(name("measured_at")), instrument: text(name("instrument")),
+      }];
+    });
+    const preservation = {
+      filtered: when("preservation_filtered_at"),
+      added: when("preservation_added_at"),
+      preservative: text("preservation_added"),
+    };
+    return {
+      readings,
+      preservation: preservation.filtered || preservation.added || preservation.preservative ? preservation : undefined,
+    };
+  }
+
+  function openFieldData(form) {
+    const details = form.querySelector("details[data-field-data]");
+    if (details && !details.open && FIELD_DATA_FIELDS.some((name) => {
+      const control = form.elements.namedItem(name);
+      return control && !(control.length) && control.type !== "radio" && control.value &&
+        !(control.tagName === "SELECT" && control.options.length === 2);
+    })) {
+      details.open = true;
+    }
+  }
+
+  function fieldDataWarning(item, composite, instant, end) {
+    if (instant === undefined || end === undefined || (item.hasAttribute("data-grab-only") && composite) ||
+        instant - end <= FIFTEEN_MINUTES) {
+      return "";
+    }
+    const seconds = Number((instant - end) / 1000000n);
+    const duration = `${Math.floor(seconds / 60)} min` + (seconds % 60 ? ` ${seconds % 60} s` : "");
+    return `${item.dataset.label} was recorded ${duration} after ${composite ? "the end of collection" : "collection"}. ` +
+      (composite ? item.dataset.ruleComposite : item.dataset.rule);
+  }
+
+  // The instant a saved local time stands for, once any repeated time has its occurrence chosen.
+  function savedInstant(fields, name) {
+    const choices = localOccurrences(fields.time_zone, fields[name] || "");
+    const chosen = fields[name + "_occurrence"];
+    return (chosen ? choices?.find(({ iso }) => chosen === fields.time_zone + " " + iso) :
+      choices?.length === 1 ? choices[0] : undefined)?.epochMicroseconds;
+  }
+
+  function printFieldData(sheet, fields) {
+    const section = sheet.querySelector("[data-field-print-field-data]");
+    const { readings, preservation } = fieldDataEntries(fields);
+    if (!section || (!readings.length && !preservation)) {
+      return;
+    }
+    const table = section.querySelector("[data-field-print-readings]");
+    for (const reading of readings) {
+      const row = table.tBodies[0].insertRow();
+      row.insertCell().textContent = reading.label;
+      for (const value of [reading.value, reading.unit, reading.time, reading.instrument]) {
+        row.insertCell().textContent = value || "Not stated";
+      }
+    }
+    table.hidden = !readings.length;
+    const facts = section.querySelector("[data-field-print-preservation]");
+    facts.hidden = !preservation;
+    for (const target of facts.querySelectorAll("[data-field-print-field-data-value]")) {
+      target.textContent = preservation?.[target.dataset.fieldPrintFieldDataValue] || "Not recorded";
+    }
+    const composite = Boolean(fields.collection_started_at);
+    const end = savedInstant(fields, "collected_at");
+    const warnings = section.querySelector("[data-field-print-field-data-warnings]");
+    for (const item of section.querySelectorAll("[data-field-print-rules] > li")) {
+      const used = item.dataset.name.startsWith("reading_") ?
+        readings.some(({ key }) => item.dataset.name === `reading_${key}_measured_at`) :
+        Boolean(fields[item.dataset.name]?.trim());
+      const message = used ? fieldDataWarning(item, composite, savedInstant(fields, item.dataset.name), end) : "";
+      if (message) {
+        warnings.append(Object.assign(document.createElement("li"), { textContent: message }));
+      }
+    }
+    warnings.hidden = !warnings.children.length;
+    section.hidden = false;
+  }
+
   function collectionClocks(root, form) {
     const zone = form.elements.namedItem("time_zone");
     const template = root.querySelector("[data-field-clock-options]");
@@ -1708,12 +2025,31 @@
       };
     });
 
+    function showWarnings() {
+      const spans = form.querySelectorAll("[data-field-time-warning-for]");
+      if (!spans.length) {
+        return;
+      }
+      const fields = values(form);
+      const times = Object.fromEntries(clocks.map((clock) => [clock.fieldName, clock.resolve(fields)]));
+      const end = times.collected_at?.instant;
+      for (const span of spans) {
+        const message = fieldDataWarning(span, root.hasAttribute("data-field-composite"),
+          times[span.dataset.fieldTimeWarningFor]?.instant, end);
+        if (span.textContent !== message) {
+          span.textContent = message;
+        }
+        span.closest(".alert").hidden = !message;
+      }
+    }
+
     function refresh() {
       if (zone && zone.value !== previousZone) {
         previousZone = zone.value;
         zone.name = zoneFieldName;
       }
       clocks.forEach((clock) => clock.refresh());
+      showWarnings();
     }
 
     form.addEventListener("input", refresh);
@@ -1746,13 +2082,16 @@
           const occurrenceMessage = complete && repeated && instant === undefined ?
             "Choose an occurrence for the time shown." : "";
           const occurrence = clock.setOccurrenceError(occurrenceMessage);
-          let message = skipped ? "The clock change skipped this local time. Enter the actual collection time." :
+          let message = skipped ? "The clock change skipped this local time. Enter the actual " +
+            (FIELD_DATA_TIMES[clock.fieldName] ? "time." : "collection time.") :
             instant !== undefined && instant > now ?
             "This time cannot be in the future according to this device’s clock." :
             reversed && clock.fieldName === "collection_started_at" ? "Start must not be after the end time." : "";
           if (complete && !message && !dateError) {
-            if (!value && (composite || clock.fieldName === "collected_at")) {
+            if (!value && (clock.fieldName === "collected_at" || composite && clock.fieldName === "collection_started_at")) {
               message = "Enter the collection date and time.";
+            } else if (!value && requiredFieldDataTime(clock.fieldName, fields)) {
+              message = requiredFieldDataTime(clock.fieldName, fields);
             } else if (value && !wallTime(value)) {
               message = "Enter a valid local date and time.";
             } else if (value && fields.time_zone && instant === undefined) {
@@ -1772,6 +2111,7 @@
           zone?.removeAttribute("name"); // Older saves used the server's implicit site zone.
         }
         clocks.forEach((clock) => clock.refresh(fields[clock.name], true));
+        showWarnings();
       },
       readyFields() {
         const fields = values(form);
@@ -1980,6 +2320,7 @@
       target.textContent = value?.trim() ? value : "Not saved";
     });
     showDevicePosition(sheet.querySelector("[data-field-position-reading]"), readDevicePosition(fields.device_position));
+    printFieldData(sheet, fields);
     printSavedShipment(sheet, plan?.shipment);
     printSavedPlan(sheet, plan, row.expected_revision);
     printSheet(sheet, restoreFocus);
@@ -2043,9 +2384,25 @@
     });
   }
 
+  // A send from the open form posts the prepared text too, as a saved copy does. This listens on the
+  // window in the capture phase so it runs before the dialog script reads the form's data.
+  window.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || !form.closest("[data-field-collection]")) {
+      return;
+    }
+    for (const name of PREPARED_FIELDS) {
+      const control = form.elements.namedItem(name);
+      if (control && !control.length && control.value !== prepared(control.value)) {
+        control.value = prepared(control.value);
+      }
+    }
+  }, true);
+
   function collection(root, offlineForm) {
     const form = root.querySelector("form");
     const clocks = collectionClocks(root, form);
+    const fieldData = fieldDataChecks(form);
     const save = root.querySelector("[data-field-save]");
     // Prepared forms may contain markup saved before this action was available.
     const markReady = window.vrUi.button("Mark ready to send", "secondary");
@@ -2385,6 +2742,7 @@
 
     function clearSaveErrors() {
       clocks.clearSaveErrors();
+      fieldData.clear();
       requiredDetails.forEach(({ setSaveError }) => setSaveError(""));
       if ([REVIEW_COLLECTION_TIMES, REVIEW_COLLECTION_FIELDS, QUEUE_REVIEW_FIELDS].includes(message)) {
         message = "";
@@ -2394,7 +2752,8 @@
 
     function noteEdit(event) {
       edits += 1;
-      if (clocks.isTimeControl(event.target) || message === REVIEW_COLLECTION_FIELDS || message === QUEUE_REVIEW_FIELDS) {
+      if (clocks.isTimeControl(event.target) || FIELD_DATA_FIELDS.includes(event.target.name) ||
+          message === REVIEW_COLLECTION_FIELDS || message === QUEUE_REVIEW_FIELDS) {
         clearSaveErrors();
       }
       if (isReadyToSend(current)) update();
@@ -2482,7 +2841,7 @@
         update();
         return;
       }
-      const invalidTime = clocks.validateSave(fields, asReady);
+      const invalidTime = clocks.validateSave(fields, asReady) || fieldData.validate(fields, asReady);
       let invalidDetail;
       if (asReady) {
         for (const { name, control, required, setSaveError } of requiredDetails) {
@@ -2498,6 +2857,7 @@
       if (invalid) {
         message = asQueue ? QUEUE_REVIEW_FIELDS : asReady ? REVIEW_COLLECTION_FIELDS : REVIEW_COLLECTION_TIMES;
         update();
+        invalid.closest("details[data-field-data]")?.setAttribute("open", "");
         (invalid.tomselect?.focus_node || invalid).focus();
         return;
       }
@@ -2692,6 +3052,7 @@
           conflicting = true;
         } else {
           restore(form, saved.fields);
+          openFieldData(form);
           clocks.restore(saved.fields);
           try {
             attachClockCheck(saved.clockCheck);
@@ -3048,6 +3409,25 @@
         fact.append(term, description);
         facts.append(fact);
       }
+      const { readings, preservation } = fieldDataEntries(entry.fields);
+      const fieldFacts = [
+        ...readings.map(({ label, value, unit, time, instrument }) =>
+          [label, [`${value || "No value"} ${unit}`.trim(), time, instrument].filter(Boolean).join(" · ")]),
+        ...(preservation ? [
+          ["Time filtered", preservation.filtered || "Not recorded"],
+          ["Preservative added", [preservation.preservative, preservation.added].filter(Boolean).join(" · ") || "Not recorded"],
+        ] : []),
+      ];
+      for (const [label, value] of fieldFacts) {
+        const fact = document.createElement("div");
+        fact.className = "vr-fact";
+        const term = document.createElement("dt");
+        const description = document.createElement("dd");
+        term.textContent = label;
+        description.textContent = value;
+        fact.append(term, description);
+        facts.append(fact);
+      }
       details.append(summary, facts);
       const position = readDevicePosition(entry.fields.device_position);
       if (position && positionTemplate) {
@@ -3215,8 +3595,8 @@
           !targets.has([entry.submission_id, entry.sample_id, entry.expected_revision].join("/")));
         const requests = entries.concat(metadata);
         const visible = [];
-        for (let start = 0; start < (requests.length || 1); start += 50) {
-          const batch = requests.slice(start, start + 50);
+        for (const [start, end] of statusBatches(requests)) {
+          const batch = requests.slice(start, end);
           const declarations = batch.filter((entry) => entry.sample_id === "");
           const payload = batch.filter((entry) => entry.sample_id !== "").map((entry) =>
             entry.attempted && !directSendPending(entry) ? recoveryPayload(entry) : collectionMetadata(entry));
@@ -3226,7 +3606,7 @@
           if (states === REVOKED || states === UNVERIFIED || denied || !navigator.onLine) {
             return;
           }
-          const localBatch = entries.slice(start, start + 50);
+          const localBatch = entries.slice(start, end);
           const receiptChecks = localBatch.filter((entry) => {
             // A claim can survive a tab closing before it dispatches. For these
             // rows send only metadata until the server sees an owned receipt.

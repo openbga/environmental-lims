@@ -5,6 +5,7 @@ in lab intake; it never records receipt. Samples are received by `receive_expect
 runs the normal receipt service with values entered by the receiving user."""
 
 from datetime import UTC, datetime
+from functools import partial
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
@@ -17,7 +18,7 @@ from core.models import AuditEvent
 from receipt import services as receipt
 from receipt.models import Order, Project, Sample
 
-from . import field_collection_clock
+from . import field_collection_clock, field_readings
 from .labels import planned_bottle_groups
 from .models import (
     Submission,
@@ -350,23 +351,33 @@ def _field_collection_zone(sample, details):
     return ZoneInfo(zone_key)
 
 
+def declared_time(value, site_zone):
+    """A time as a declaration shows it: ISO text and a display in the site zone or the lab's."""
+    if value is None:
+        return None
+    local = value.astimezone(site_zone or timezone.get_current_timezone())
+    iso = local.isoformat()
+    if site_zone is None:
+        display = local.strftime("%Y-%m-%d %H:%M %Z")
+    else:
+        wall_time = local.replace(tzinfo=None)
+        timespec = "auto" if wall_time.second or wall_time.microsecond else "minutes"
+        offset = iso.removeprefix(wall_time.isoformat())
+        display = f"{wall_time.isoformat(sep=' ', timespec=timespec)} UTC{offset}"
+    return {"iso": iso, "display": display}
+
+
+def _event_zone(details):
+    """The site zone a collection event recorded, whether or not the sample still matches it."""
+    from .field_devices import collection_time_zones, historical_zone_key
+
+    key = historical_zone_key(details.get("time_zone"))
+    return ZoneInfo(key) if key in collection_time_zones() else None
+
+
 def declaration_data(submission):
     """Read the shipment and its sample declarations while the caller holds its row lock."""
-    lab_zone = timezone.get_current_timezone()
-
-    def when(value, site_zone):
-        if value is None:
-            return None
-        local = value.astimezone(site_zone or lab_zone)
-        iso = local.isoformat()
-        if site_zone is None:
-            display = local.strftime("%Y-%m-%d %H:%M %Z")
-        else:
-            wall_time = local.replace(tzinfo=None)
-            timespec = "auto" if wall_time.second or wall_time.microsecond else "minutes"
-            offset = iso.removeprefix(wall_time.isoformat())
-            display = f"{wall_time.isoformat(sep=' ', timespec=timespec)} UTC{offset}"
-        return {"iso": iso, "display": display}
+    when = declared_time
 
     samples = []
     declared_samples = list(
@@ -383,6 +394,22 @@ def declaration_data(submission):
         position = None
         if site_zone and field_collection.get("collection_location") == sample.collection_location:
             position = field_collection.get("device_position")
+        # The sampler's readings stay with the version even when the collection time was
+        # corrected afterwards. Then they carry the time they were recorded against.
+        field_data = None
+        if field_collection.get("field_data"):
+            event_zone = _event_zone(field_collection)
+            field_data = field_readings.declaration(
+                field_collection["field_data"],
+                partial(when, site_zone=site_zone or event_zone),
+                corrected=None
+                if site_zone
+                else {
+                    "original_collected_at": when(
+                        _collection_instant(field_collection.get("collected_at")), event_zone
+                    )
+                },
+            )
         samples.append(
             {
                 "id": sample.pk,
@@ -399,6 +426,7 @@ def declaration_data(submission):
                 "collected_at": when(sample.collected_at, site_zone),
                 **({"collection_time_zone": site_zone.key} if site_zone else {}),
                 **({"device_position": position} if position else {}),
+                **({"field_data": field_data} if field_data else {}),
                 "planned_collection_on": sample.planned_collection_on.isoformat()
                 if sample.planned_collection_on
                 else "",
@@ -765,6 +793,7 @@ def receipt_declaration_context(*, actor, submission, expected):
         "declared_seal_numbers": data.get("declared_seal_numbers") or "",
         "draft_revision": data.get("draft_revision"),
         "containers": containers,
+        "field_data": declaration.get("field_data") if declaration else None,
         "planned_bottle_codes": _planned_bottle_codes(containers),
         "collection_time_confirmation": (
             _receipt_clock_confirmation(submission, accepted, declaration) if declaration else None
