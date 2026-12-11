@@ -16,7 +16,7 @@ from django.urls import reverse
 
 from commercial.models import Submission
 from core import dashboards
-from core.dashboard_figures import Part, queue
+from core.dashboard_figures import Part, list_link, queue
 
 from . import portal_views as portal
 
@@ -54,7 +54,7 @@ def returned_and_drafts(ctx):
 def samples_in_progress(ctx):
     """Samples received and not yet reported, the part past the order's delivery date, and the five
     orders with the nearest delivery dates (each row opens its samples by chain of custody)."""
-    rows = portal.client_samples(ctx.user).filter(status__in=portal.OPEN_STATUSES)
+    rows = portal.client_sample_rows(ctx.user).filter(portal.open_samples_q(ctx.user))
     found = queue(
         "Samples in progress",
         rows,
@@ -89,9 +89,10 @@ def samples_in_progress(ctx):
                 "due_at": row["order__due_at"],
                 "samples": row["samples"],
                 "overdue": bool(row["order__due_at"] and row["order__due_at"] < ctx.now),
-                # Each row opens its own samples: a list with the same count.
-                "url": f"{reverse(SAMPLES)}?status=open&coc={reference}",
-                "list_params": {"status": "open", "coc": reference},
+                # Each row opens its own order's samples (by the order's id, which the list
+                # validates against the client's own orders): a list with the same count.
+                "url": list_link(SAMPLES, {"status": "open", "order": row["order_id"]}),
+                "list_params": {"status": "open", "order": str(row["order_id"])},
                 "count": row["samples"],
             }
         )

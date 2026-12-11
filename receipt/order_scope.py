@@ -27,6 +27,40 @@ def without_target(orders):
     return orders.filter(due_at__isnull=True, cancelled_at__isnull=True, sample_count__gt=0)
 
 
+def invoicing_backlog(orders):
+    """The fully reported orders without an invoice among `orders`, read once with what the draft
+    invoice action looks at: [(order id, project id, client id, definition ids of every requested
+    test, created_at)], one row per order."""
+    found = {}
+    for pk, project, client, created, definition in delivery.reported_uninvoiced(
+        orders
+    ).values_list(
+        "pk",
+        "project_id",
+        "project__client_id",
+        "created_at",
+        "samples__requested_tests__definition_id",
+    ):
+        row = found.setdefault(pk, (pk, project, client, [], created))
+        if definition is not None:
+            row[3].append(definition)
+    return list(found.values())
+
+
+def blocked_orders(backlog):
+    """{order id: reason} for the orders of `invoicing_backlog` that no draft invoice can be
+    created for now (`commercial.invoices.drafting_blockers`: no active price list prices every
+    test and no accepted quote matches them, or the order has no or too many tests)."""
+    from commercial.invoices import drafting_blockers
+
+    return drafting_blockers(row[:4] for row in backlog)
+
+
+def cannot_be_invoiced(orders):
+    """The orders of the backlog among `orders` for which no draft invoice can be created."""
+    return orders.filter(pk__in=list(blocked_orders(invoicing_backlog(orders))))
+
+
 def refine_orders(queryset, cleaned, *, user, now):
     """Apply the filters of the Chains of custody list that need more than one lookup."""
     queryset = apply_manager(queryset, cleaned.get("manager", ""), user)
@@ -34,6 +68,8 @@ def refine_orders(queryset, cleaned, *, user, now):
         queryset = with_outstanding_tests(queryset)
     if cleaned.get("billing") == "uninvoiced":
         queryset = delivery.reported_uninvoiced(queryset)
+    elif cleaned.get("billing") == "unbillable":
+        queryset = cannot_be_invoiced(queryset)
     if cleaned.get("deadline") == "unscheduled":
         queryset = without_target(queryset)
     if period := cleaned.get("delivered"):

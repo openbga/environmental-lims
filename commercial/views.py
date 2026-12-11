@@ -337,6 +337,10 @@ def submission_list(request):
         qs = apply_manager(qs, cleaned.get("manager"), request.user)
         if cleaned.get("status"):
             qs = qs.filter(status=cleaned["status"])
+        if cleaned.get("acceptance") == "ready":
+            qs = submissions.awaiting_acceptance(qs)
+        elif cleaned.get("acceptance") == "blocked":
+            qs = submissions.blocked_from_acceptance(qs)
         return expected_shipments(qs, cleaned.get("arrival", ""), timezone.localdate())
 
     return grid_response(

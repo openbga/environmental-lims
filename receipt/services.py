@@ -2,6 +2,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
 from django.db import connection, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from accounts.roles import RECEIPT_ROLES, require_role
@@ -103,6 +104,13 @@ def create_project(*, actor, reason="", **data):
             reason=(reason or "").strip(),
         )
         return obj
+
+
+def active_project_q(prefix="project"):
+    """The rows whose project and client are both active: what `create_order` (through
+    `_active_project`, below) requires before it opens an order. The queue of submissions that
+    could be accepted reads this predicate; the service still rechecks under its locks."""
+    return Q(**{f"{prefix}__is_active": True, f"{prefix}__client__is_active": True})
 
 
 def _active_project_client(client):

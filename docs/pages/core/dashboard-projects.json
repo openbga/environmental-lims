@@ -44,7 +44,7 @@
     "A delivery target is the date agreed with the client. Orders with no target cannot be counted as on time, so they are counted apart.",
     "On-time delivery shows its numerator and denominator and opens the orders behind it. It never states that the laboratory meets a requirement.",
     "Counts are live and count tests, orders, submissions, quotes or reports. Do not add them across figures.",
-    "Holding times and samples on hold are on Bench, Receipt and Laboratory. They are not on this page."
+    "Holding time at risk or expired is on this page and opens the Worklist. Samples on hold at receipt are not counted here: open Samples and set Disposition to On hold."
   ],
   "sections": [
     {
@@ -89,7 +89,7 @@
       "items": [
         {
           "label": "Client submissions to accept",
-          "description": "Client submissions waiting for the laboratory to accept them (status Submitted), for your scope. Oldest is the earliest submission time. Opens Client submissions filtered to Submitted, and to My projects when the switch is on."
+          "description": "Client submissions the laboratory could accept now: status Submitted, on an active project of an active client, with a submitted version to review (what the Accept action requires). Oldest is the earliest submission time. When some submitted ones are blocked because their project or client is inactive, a note counts them; they stay in Client submissions with status Submitted (filter Acceptance to Blocked), and reactivating the project or client makes them acceptable again. Opens Client submissions filtered to Submitted and Ready to accept, and to My projects when the switch is on."
         },
         {
           "label": "Draft quotes",
@@ -105,7 +105,7 @@
         },
         {
           "label": "Reported orders without an invoice",
-          "description": "Chains of custody not cancelled whose every requested test on a sample not rejected at receipt is cited by an issued report version, and that have no invoice draft other than a cancelled one. Oldest is the earliest creation time. Opens Chains of custody filtered to Fully reported, no invoice."
+          "description": "The billing backlog: chains of custody not cancelled whose every requested test on a sample not rejected at receipt is cited by an issued report version, and that have no invoice draft other than a cancelled one. Oldest is the earliest creation time. The part cannot be invoiced yet counts those for which no draft invoice can be created now: no active price list prices every test of the order and no accepted quote matches its tests (or the order has no tests or more than a draft holds); price the tests or accept a matching quote, then create the draft invoice. It uses the same checks as the Draft invoices action. Opens Chains of custody filtered to Fully reported, no invoice, and the part to the same with cannot be invoiced yet."
         },
         {
           "label": "Tests past their delivery target",
@@ -124,6 +124,10 @@
           "description": "Chains of custody not cancelled with at least one sample received and no delivery target, delivered or not. They cannot be counted as on time. Counts orders, not tests. Opens Chains of custody filtered to Delivery target None set."
         },
         {
+          "label": "Holding time at risk or expired",
+          "description": "Tests whose holding time is at risk or has expired, with the expired part. It counts every test in the laboratory, not only those of your projects, because the Worklist it opens has no project manager scope; the Worklist is open to every staff role. Opens the Worklist filtered to holding time at risk or expired (and expired for the part)."
+        },
+        {
           "label": "Orders closest to or furthest past their delivery target",
           "description": "A table of the five orders with outstanding work, earliest target first (the furthest past, then the closest), then orders with no target: chain of custody, client and project, target, tests outstanding and Overdue, Due today or No target. It is the first rows of Chains of custody filtered to Tests not yet reported, sorted by Delivery target. All orders with work outstanding opens that list."
         },
@@ -137,7 +141,7 @@
       "title": "Access and records",
       "paragraphs": [
         "Only project managers (and administrators through their implied operational roles) open this page. A client account is sent to its own portal and is refused a staff page. A figure counts the same records its list opens for you, so every count equals the list's count at the moment the page loaded; the exception is the table, whose rows are the first rows of its list. Nothing here ranks or compares people.",
-        "What happened to the queues this page had before: Samples on hold at receipt moved to Receipt and Laboratory, Holding time at risk or expired to Bench, Receipt and Laboratory, and Tests past their delivery target stays here with its due-today and next-seven-days companions."
+        "Queues this page had before: Tests past their delivery target and Holding time at risk or expired stay here, with the due-today and next-seven-days companions. Samples on hold at receipt are not counted here; the Samples list with Disposition set to On hold shows them."
       ]
     }
   ],

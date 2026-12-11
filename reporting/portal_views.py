@@ -4,6 +4,7 @@ client is indistinguishable from a missing one (404). Staff accounts are refused
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from functools import wraps
+from uuid import UUID
 
 from django import forms
 from django.contrib import messages
@@ -32,7 +33,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
 from core.grids import GridRequest, active_filters
-from receipt.models import Project, RequestedTest, Sample
+from receipt.models import Order, Project, RequestedTest, Sample
 
 from .content import synthetic_notice
 from .daily_load import calculate_daily_load, daily_load_input, daily_load_supported
@@ -45,7 +46,9 @@ from .monthly_concentrations import monthly_concentrations as issued_monthly_con
 from .packages import export_report_package
 from .queries import (
     approved_tests,
+    cited_tests_q,
     count_subquery,
+    report_number,
     reported_tests,
     reported_versions,
     started_tests,
@@ -114,6 +117,14 @@ OPEN_STATUSES = ("received", "in_analysis", "reporting")  # received, not yet re
 ATTENTION_STATUSES = ("on_hold", "rejected")  # needs the client's attention
 
 
+def _is_uuid(text):
+    try:
+        UUID(text)
+    except ValueError:
+        return False
+    return True
+
+
 class PortalSampleFilterForm(PortalFilterForm):
     status = forms.ChoiceField(
         required=False,
@@ -130,12 +141,31 @@ class PortalSampleFilterForm(PortalFilterForm):
         choices=[("", "Any"), ("overdue", "Past its delivery date")],
     )
     coc = forms.CharField(required=False, max_length=120, label="Chain of custody")
+    order = forms.ModelChoiceField(Order.objects.none(), required=False, label="Order")
     collected_from = forms.DateField(
         required=False, label="Collected from", widget=forms.DateInput(attrs={"type": "date"})
     )
     collected_to = forms.DateField(
         required=False, label="Collected to", widget=forms.DateInput(attrs={"type": "date"})
     )
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, user=user, **kwargs)
+        # One of this client's own orders by its id; any other id is a validation error.
+        orders = self.fields["order"]
+        orders.queryset = Order.objects.filter(project__client_id=user.client_id).select_related(
+            "project"
+        )
+        orders.label_from_instance = lambda order: f"{order.coc_reference} ({order.project.name})"
+        # The list offers no orders to pick from (a client reaches this filter from a row of the
+        # home page); it shows the chosen one so it can be cleared.
+        chosen = self.data.get("order") if self.is_bound else None
+        choices = [("", "Any order")]
+        if chosen and (
+            order := orders.queryset.filter(pk=chosen).first() if _is_uuid(chosen) else None
+        ):
+            choices.append((str(order.pk), orders.label_from_instance(order)))
+        orders.widget.choices = choices
 
 
 class PortalReportFilterForm(PortalFilterForm):
@@ -197,6 +227,27 @@ def client_reports(user):
 
 def client_versions(user):
     return ReportVersion.objects.filter(report__project__client_id=user.client_id)
+
+
+def client_sample_rows(user):
+    """The client's samples, with nothing computed per sample."""
+    return Sample.objects.filter(order__project__client_id=user.client_id)
+
+
+def open_samples_q(user):
+    """A Q on the client's samples: received and not yet reported, so not rejected or on hold, with
+    no tests or a test whose current result no issued report of theirs cites (the statuses
+    Received, In analysis and Report in preparation of `client_samples`). The tests with and
+    without a citation are read once as sets of sample ids; the home page figure, its table of
+    nearest delivery dates and the Samples list with status In progress all use this."""
+    client_id = user.client_id
+    tests = RequestedTest.objects.filter(sample__order__project__client_id=client_id)
+    uncited = tests.exclude(cited_tests_q(client_id)).values("sample_id")
+    return (
+        Q(order__project__client_id=client_id)
+        & ~Q(disposition__in=("reject", "hold"))
+        & (~Q(pk__in=tests.values("sample_id")) | Q(pk__in=uncited))
+    )
 
 
 def client_samples(user):
@@ -297,7 +348,7 @@ def sample_list(request):
         if data["project"]:
             queryset = queryset.filter(order__project=data["project"])
         if data["status"] == "open":
-            queryset = queryset.filter(status__in=OPEN_STATUSES)
+            queryset = queryset.filter(open_samples_q(request.user))
         elif data["status"] == "attention":
             queryset = queryset.filter(status__in=ATTENTION_STATUSES)
         elif data["status"]:
@@ -306,6 +357,8 @@ def sample_list(request):
             queryset = queryset.filter(order__due_at__lt=timezone.now())
         if data["coc"]:
             queryset = queryset.filter(order__coc_reference=data["coc"])
+        if data["order"]:
+            queryset = queryset.filter(order=data["order"])
         if data["collected_from"]:
             queryset = queryset.filter(collected_at__date__gte=data["collected_from"])
         if data["collected_to"]:
@@ -324,7 +377,7 @@ def sample_list(request):
         noun="samples",
         decorate=_with_status,
         inline=("project", "status"),
-        more=("deadline", "coc", "collected_from", "collected_to"),
+        more=("deadline", "coc", "order", "collected_from", "collected_to"),
         extra={"statuses": SAMPLE_STATUSES},
     )
 
@@ -336,9 +389,8 @@ def report_list(request):
     def apply(queryset, data):
         if data["q"]:
             match = Q(title__icontains=data["q"]) | Q(project__name__icontains=data["q"])
-            digits = data["q"].upper().removeprefix("RPT-").lstrip("0")
-            if digits.isdigit():
-                match |= Q(pk=int(digits))
+            if number := report_number(data["q"]):
+                match |= Q(pk=number)
             queryset = queryset.filter(match)
         if data["project"]:
             queryset = queryset.filter(project=data["project"])

@@ -103,6 +103,10 @@
           "description": "Keeps samples received under one chain of custody reference, exactly as written. Only your own samples can ever match."
         },
         {
+          "label": "Order",
+          "description": "Keeps the samples of one of your own orders, chosen by name and project. The Nearest delivery dates rows on the home page open this filter, so two orders that share a reference stay apart. An order that is not yours is a validation error with no rows."
+        },
+        {
           "label": "Collected from / Collected to",
           "description": "Inclusive local collection-date bounds; collection end is used for composite samples. Invalid dates/status/project choices show errors and no rows, never a wider client search."
         }

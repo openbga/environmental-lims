@@ -16,7 +16,7 @@ The same list is shown in the application under What's new.
 
 - **Added:** See deliveries, paperwork and on-time delivery on the Clients and projects page (2026-12-10, Dashboard)
 
-  Project managers get a Clients and projects page that opens on their own projects, with a switch to all projects. It shows submissions to accept, draft quotes, reports to finish, fully reported orders without an invoice, tests overdue, due today and due within seven days with the five most urgent orders, orders with no delivery target, and on-time delivery for the last 30 days against the 30 days before. On-time delivery shows how many orders were delivered by the target in effect when they were delivered, out of those that had one, and opens the orders behind it. Chains of custody, the delivery schedule, reports, quotes and client submissions can be filtered by project manager, and chains of custody by work outstanding, invoice, missing target and delivery period.
+  Project managers get a Clients and projects page that opens on their own projects, with a switch to all projects. It shows submissions the laboratory could accept now, draft quotes, reports to finish, fully reported orders without an invoice (and how many of them cannot be invoiced yet), holding times at risk, tests overdue, due today and due within seven days with the five most urgent orders, orders with no delivery target, and on-time delivery for the last 30 days against the 30 days before. On-time delivery shows how many orders were delivered by the target in effect when they were delivered, out of those that had one, and opens the orders behind it. Chains of custody, the delivery schedule, reports, quotes and client submissions can be filtered by project manager, and chains of custody by work outstanding, invoice, missing target and delivery period.
 
 - **Added:** See what arrives and what needs a decision on the Receipt page (2026-12-10, Dashboard)
 
@@ -409,6 +409,10 @@ The same list is shown in the application under What's new.
   Technical notes:
 
   > `seed_demo` (and therefore `reset_demo`, which calls it) ends with `ANALYZE` on the application's tables. It runs inside the command's own transaction, takes seconds on the demonstration data and needs no setting.
+
+- **Fixed:** Searching reports for digit-like text no longer fails (2026-12-11, Reports)
+
+  Searching the report lists for text such as a superscript number no longer ends in an error page. A report number in the search box is plain digits (up to nine) or an RPT number; any other text searches titles and projects only, in both the staff and the client portal lists.
 
 - **Fixed:** Flag collection times skipped by a clock change (2026-12-04, Field work)
 

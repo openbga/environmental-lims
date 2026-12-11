@@ -1184,7 +1184,7 @@ the moment of reading (not calendar months). Nothing needed beyond what the prod
 reschedule events carry the target before and after each change. The portal's "Work in progress by
 delivery date" counts samples (received, not yet reported, not held or rejected), because it opens
 the samples list, with the part whose order's delivery date has passed and a table of the five
-orders with the nearest dates, each row opening its own samples by chain of custody; samples whose
+orders with the nearest dates, each row opening its own order's samples by the order's id (two orders can share a reference); samples whose
 order has no date yet are said in words.
 
 ### Rules for every dashboard
@@ -1332,11 +1332,12 @@ quotes, submissions and orders where they lack one.
 
 | Figure | Definition | Opens |
 | --- | --- | --- |
-| Client submissions to accept | As on Receipt, in scope | Submissions |
+| Client submissions to accept | Submitted submissions the Accept action would accept now: an active project of an active client and a submitted version to review. A note counts the Submitted ones blocked by an inactive project or client; they stay in the Submitted list | Submissions, `status=submitted&acceptance=ready`; `acceptance=blocked` lists the blocked |
 | Draft quotes | As built, in scope | Quotes, `status=draft` |
 | Reports to finish | Draft reports, and issued reports with changed results, in scope | Reports, `status=draft`; `attention=changed` |
-| Reported orders without an invoice | Orders, not cancelled, whose requested tests on non-rejected samples are all in an issued report version and that have no invoice draft other than a cancelled one | Chains of custody, `billing=uninvoiced` |
+| Reported orders without an invoice | The billing backlog: orders, not cancelled, whose requested tests on non-rejected samples are all in an issued report version and that have no invoice draft other than a cancelled one. The part *cannot be invoiced yet* counts those no draft invoice can be created for now, by the checks of the draft invoice action (received tests, at most one draft's lines, and an active price list that prices every test or an accepted quote that matches them) | Chains of custody, `billing=uninvoiced`; `billing=unbillable` |
 | Work due | Requested tests not yet reported on non-rejected samples, overdue, due today and due within seven days, plus the five orders closest to or furthest past their target (chain of custody, client, target, tests outstanding) | Delivery schedule, `deadline=overdue`, `today`, `week`; the five orders: Chains of custody, `work=outstanding`, sorted by target |
+| Holding time at risk or expired | The Bench figure, every test in the laboratory (the Worklist has no project manager scope); the page keeps it because a project manager's menu has no Bench or Worklist | Worklist, `holding=at_risk` |
 | No delivery target | Orders in scope with received samples and no delivery target; they cannot be counted as on time | Chains of custody, `deadline=unscheduled` (the schedule lists tests, this counts orders) |
 | On-time delivery | The Laboratory performance figure for the scope, last 30 days against the 30 days before, as numerator and denominator with the part late and the part delivered with no target | Chains of custody, `delivered=last30` with `outcome=on_time`, `late`, `no_target` (and `prior30`); Laboratory performance when it is built |
 
@@ -1349,7 +1350,7 @@ Decisions: what the laboratory needs from the client, when results will arrive, 
 | Submissions returned for changes | The client's submissions with status returned | Portal submissions, `status=returned` |
 | Draft submissions | Not yet sent; oldest by creation | Portal submissions, `status=draft` |
 | Samples on hold or rejected | As built, as counts with the five newest | Portal samples, `status=on_hold`; `status=rejected`; the five: `status=attention` |
-| Work in progress by delivery date | The client's samples received and not yet reported (held and rejected excluded): count, the part whose order's delivery date has passed, and the five orders with the nearest dates (chain of custody, project, samples, date) | Portal samples, `status=open`, `deadline=overdue`; a row: `coc=<reference>` |
+| Work in progress by delivery date | The client's samples received and not yet reported (held and rejected excluded): count, the part whose order's delivery date has passed, and the five orders with the nearest dates (chain of custody, project, samples, date) | Portal samples, `status=open`, `deadline=overdue`; a row: `order=<order id>`, which must be one of the client's own orders |
 | Latest reports | As built; amended versions marked | Portal reports |
 | Amended in the last 30 days | Reports whose newest version is an amendment released in the last 30 days | Portal reports, `amended=recent` |
 

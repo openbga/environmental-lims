@@ -318,7 +318,8 @@ def project_list(request):
 
 def _create(request, form_class, service, thing, list_name, destination):
     require_role(request.user, "project_manager")
-    initial = {"client": request.GET["client"]} if request.GET.get("client", "").isdigit() else {}
+    client_id = request.GET.get("client", "")
+    initial = {"client": client_id} if client_id.isascii() and client_id.isdigit() else {}
     form = form_class(
         request.POST or None, initial=initial if "client" in form_class.base_fields else {}
     )

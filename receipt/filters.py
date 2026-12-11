@@ -86,7 +86,11 @@ class OrderFilter(SearchFilter):
     billing = forms.ChoiceField(
         required=False,
         label="Invoice",
-        choices=[("", "Any"), ("uninvoiced", "Fully reported, no invoice")],
+        choices=[
+            ("", "Any"),
+            ("uninvoiced", "Fully reported, no invoice"),
+            ("unbillable", "Fully reported, no invoice, and cannot be invoiced yet"),
+        ],
     )
     deadline = forms.ChoiceField(
         required=False,

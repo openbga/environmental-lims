@@ -387,7 +387,7 @@ def _sample_initial(source):
 
 def _like_source(submission, raw):
     """The sample on this submission named by ?like= to copy from; anything else is ignored."""
-    if not raw.isdigit() or len(raw) > 18:  # fits a bigint primary key
+    if not (raw.isascii() and raw.isdigit()) or len(raw) > 18:  # fits a bigint primary key
         return None
     return submission.samples.filter(pk=int(raw)).first()
 

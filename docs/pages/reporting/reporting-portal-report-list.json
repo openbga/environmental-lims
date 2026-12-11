@@ -75,7 +75,7 @@
       "items": [
         {
           "label": "Search",
-          "description": "Case-insensitive current report title or project name. A numeric ID or RPT-prefixed zero-padded ID also matches report number. Does not search analytes or result values."
+          "description": "Case-insensitive current report title or project name. Plain digits (up to nine) or an RPT-prefixed zero-padded number also match the report number; any other text, including other kinds of digits, is only searched in the title and project. Does not search analytes or result values."
         },
         {
           "label": "Project",

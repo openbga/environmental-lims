@@ -74,6 +74,10 @@
           "description": "My projects keeps only rows of projects whose laboratory project manager is you. Any project (the default) shows everything. The Clients and projects dashboard opens this list with My projects when its switch is on My projects."
         },
         {
+          "label": "Acceptance",
+          "description": "Any (the default); Ready to accept keeps Submitted submissions the Accept action would accept now (an active project of an active client, with a submitted version to review); Blocked keeps Submitted submissions it would refuse because the project or client is inactive. A blocked submission stays in the Submitted list: reactivate its project or client, then accept it. The Clients and projects page's Client submissions to accept figure counts the ready ones."
+        },
+        {
           "label": "Apply",
           "description": "Apply search and filters and return to page 1. Current sorting and page size are kept."
         },

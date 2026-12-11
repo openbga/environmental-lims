@@ -293,6 +293,9 @@ class Order(models.Model):
             )
         ]
 
+    def __str__(self):
+        return self.coc_reference
+
     @property
     def is_cancelled(self):
         return self.cancelled_at is not None

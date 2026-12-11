@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from core.audit import record_event, snapshot
@@ -583,6 +584,30 @@ def return_submission(*, actor, submission_id, snapshot_number, reason):
         reason=snap.decision_note,
     )
     return submission
+
+
+def acceptable_q():
+    """A Q on submissions: what `accept_submission` would accept now. Submitted, with a snapshot to
+    review, on an active project of an active client (`receipt.services.active_project_q`, the
+    facts `create_order` requires). The Accept action rechecks all of it under its locks."""
+    return (
+        Q(status=Submission.Status.SUBMITTED)
+        & receipt.active_project_q()
+        & Q(pk__in=SubmissionSnapshot.objects.values("submission_id"))
+    )
+
+
+def awaiting_acceptance(submissions=None):
+    """The submissions Accept would accept now."""
+    submissions = Submission.objects.all() if submissions is None else submissions
+    return submissions.filter(acceptable_q())
+
+
+def blocked_from_acceptance(submissions=None):
+    """Submitted submissions that Accept would refuse because their project or client is
+    inactive. They stay in the ordinary Submitted list."""
+    submissions = Submission.objects.all() if submissions is None else submissions
+    return submissions.filter(status=Submission.Status.SUBMITTED).exclude(acceptable_q())
 
 
 def _reviewable(submission, snap, snapshot_number):

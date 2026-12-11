@@ -380,6 +380,15 @@ class SubmissionFilter(FilterForm):
         ],
     )
     manager = forms.ChoiceField(required=False, label="Project manager", choices=MANAGER_CHOICES)
+    acceptance = forms.ChoiceField(
+        required=False,
+        label="Acceptance",
+        choices=[
+            ("", "Any"),
+            ("ready", "Ready to accept"),
+            ("blocked", "Submitted, blocked by an inactive project or client"),
+        ],
+    )
 
 
 class PortalSubmissionFilter(FilterForm):

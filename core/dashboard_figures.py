@@ -23,6 +23,7 @@ from analytical import selectors as analytical
 from analytical.models import ResultRevision
 from commercial.models import Quote, Submission
 from commercial.selectors import expected_shipments, quotes_with_latest, submissions_with_counts
+from commercial.submissions import acceptable_q
 from core.project_scope import apply_manager
 from laboratory import training as training_service
 from laboratory.models import TrainingRecord
@@ -33,7 +34,13 @@ from laboratory.selectors import (
     nonconformances_with_state,
 )
 from receipt.models import Order, Sample
-from receipt.order_scope import order_rows, with_outstanding_tests, without_target
+from receipt.order_scope import (
+    blocked_orders,
+    invoicing_backlog,
+    order_rows,
+    with_outstanding_tests,
+    without_target,
+)
 from receipt.scheduling import (
     deadline_condition,
     never_issued,
@@ -69,7 +76,7 @@ class Part:
     params: dict
 
 
-def _link(url, params):
+def list_link(url, params):
     return f"{reverse(url)}?{urlencode(params)}" if params else reverse(url)
 
 
@@ -77,7 +84,7 @@ def _figure(label, count, url, params, *, oldest=None, tone="info", note="", sta
     return {
         "label": label,
         "count": count,
-        "url": _link(url, params),
+        "url": list_link(url, params),
         "oldest_at": oldest,
         "tone": tone,
         "note": note,
@@ -129,7 +136,7 @@ def queue(
             {
                 "label": part.label,
                 "count": found[f"part{index}"],
-                "url": _link(url, {**params, **part.params}),
+                "url": list_link(url, {**params, **part.params}),
             }
             for index, part in enumerate(parts)
         ],
@@ -216,7 +223,7 @@ def _holding_rows(ctx, status=""):
     return analytical.worklist_queryset(status=status, holding="at_risk")
 
 
-def holding_at_risk(ctx, status="", label="Holding time at risk or expired"):
+def holding_at_risk(ctx, status="", label="Holding time at risk or expired", explain_empty=True):
     """Holding time at risk or expired, with the expired part (the list's own `expired` filter).
     `status="not_batched"` limits it to tests not yet in a batch (Receipt)."""
     scope = {"status": status} if status else {}
@@ -230,7 +237,7 @@ def holding_at_risk(ctx, status="", label="Holding time at risk or expired"):
         parts=[Part("expired", Q(hold_deadline__lt=ctx.now), {"holding": "expired"})],
     )
     # A figure whose inputs the laboratory has not configured says so, rather than showing 0.
-    if not found["count"]:
+    if explain_empty and not found["count"]:
         running = analytical.worklist_queryset(status=status).filter(
             work_status__in=[status] if status else HOLDING_STATES
         )
@@ -273,7 +280,7 @@ def holding_time(ctx, status="", label="Holding time at risk or expired"):
     table = {
         "kind": "holding",
         "title": "Nearest holding deadlines",
-        "url": _link(WORKLIST, {**scope, "holding": "at_risk", "sort": "deadline"}),
+        "url": list_link(WORKLIST, {**scope, "holding": "at_risk", "sort": "deadline"}),
         "link_label": "All at risk or expired",
         "empty_title": "No holding time is at risk",
         "empty_body": "Tests whose holding time is at risk or has expired appear here, nearest "
@@ -627,32 +634,66 @@ THIRTY_DAYS = timedelta(days=30)
 
 
 def reported_uninvoiced(ctx):
-    """Orders whose every test on a non-rejected sample is in an issued report version and that
-    have no invoice draft other than a cancelled one: the chains of custody list's `billing`."""
-    return queue(
+    """The billing backlog: orders whose every test on a non-rejected sample is in an issued report
+    version and that have no invoice draft other than a cancelled one (the chains of custody
+    list's `billing`). The part says which of them no draft invoice can be created for yet
+    (`commercial.invoices.drafting_blockers`, the checks of the draft invoice action). The
+    backlog is read once and both counts come from that read."""
+    rows = invoicing_backlog(_managed(ctx, Order.objects.all()))
+    blocked = blocked_orders(rows)
+    part = {
+        "label": "cannot be invoiced yet",
+        "count": len(blocked),
+        "url": list_link(ORDER_LIST, {"billing": "unbillable", **_scope(ctx)}),
+    }
+    return _figure(
         "Reported orders without an invoice",
-        delivery.reported_uninvoiced(_managed(ctx, Order.objects.all())),
+        len(rows),
         ORDER_LIST,
         {"billing": "uninvoiced", **_scope(ctx)},
-        oldest="created_at",
+        oldest=min((row[4] for row in rows), default=None),
         tone="warning",
         status="Not invoiced",
+        parts=[part],
+        note=(
+            "Cannot be invoiced yet: no active price list prices every test of the order and "
+            "no accepted quote matches its tests, so a draft invoice cannot be created."
+            if blocked
+            else ""
+        ),
     )
 
 
-def _due_tests(ctx, value, *, label, tone, status, oldest=None):
-    rows = _managed(ctx, outstanding_tests(), "sample__order__project").filter(
-        deadline_condition(value, ctx.now)
-    )
-    return queue(
-        label,
-        rows,
-        "receipt:schedule",
-        {"deadline": value, **_scope(ctx)},
-        oldest=oldest,
-        tone=tone,
-        status=status,
-    )
+DUE_FIGURES = (
+    ("overdue", "Tests past their delivery target", "danger", "Overdue", True),
+    ("today", "Tests due today", "warning", "Due today", False),
+    ("week", "Tests due within the next seven days", "info", "Due soon", False),
+)
+
+
+def _due_tests(ctx):
+    """The three due-test figures from one query over the outstanding tests: each is the schedule
+    list's own filter (`deadline`), the oldest of the overdue one being the earliest target."""
+    rows = _managed(ctx, outstanding_tests(), "sample__order__project")
+    totals = {}
+    for value, *_ in DUE_FIGURES:
+        condition = deadline_condition(value, ctx.now)
+        totals[value] = Count("pk", filter=condition, distinct=True)
+        if value == "overdue":
+            totals["oldest"] = Min("sample__order__due_at", filter=condition)
+    found = rows.aggregate(**totals)
+    return [
+        _figure(
+            label,
+            found[value],
+            "receipt:schedule",
+            {"deadline": value, **_scope(ctx)},
+            oldest=found["oldest"] if oldest else None,
+            tone=tone,
+            status=status,
+        )
+        for value, label, tone, status, oldest in DUE_FIGURES
+    ]
 
 
 def _urgent_orders(ctx):
@@ -691,7 +732,7 @@ def _urgent_orders(ctx):
     return {
         "kind": "orders",
         "title": "Orders closest to or furthest past their delivery target",
-        "url": _link(ORDER_LIST, {"work": "outstanding", "sort": "due_at", **_scope(ctx)}),
+        "url": list_link(ORDER_LIST, {"work": "outstanding", "sort": "due_at", **_scope(ctx)}),
         "link_label": "All orders with work outstanding",
         "empty_title": "No work is outstanding",
         "empty_body": "Orders with tests not yet reported appear here, the furthest past their "
@@ -714,26 +755,13 @@ def work_due(ctx):
         status="No target",
         note="With samples received; they cannot be counted as on time.",
     )
+    # The Worklist, the list this opens, has no project-manager scope: every test in the laboratory.
+    holding = holding_at_risk(ctx, explain_empty=False)
+    holding["note"] = " ".join(
+        filter(None, [holding.get("note", ""), "Every test in the laboratory, not only yours."])
+    )
     return {
-        "queues": [
-            _due_tests(
-                ctx,
-                "overdue",
-                label="Tests past their delivery target",
-                tone="danger",
-                status="Overdue",
-                oldest="sample__order__due_at",
-            ),
-            _due_tests(ctx, "today", label="Tests due today", tone="warning", status="Due today"),
-            _due_tests(
-                ctx,
-                "week",
-                label="Tests due within the next seven days",
-                tone="info",
-                status="Due soon",
-            ),
-            untargeted,
-        ],
+        "queues": [*_due_tests(ctx), untargeted, holding],
         "table": _urgent_orders(ctx),
     }
 
@@ -755,7 +783,7 @@ def on_time_delivery(ctx):
 
     def part(label, count, period, outcome):
         params = {"delivered": period, "outcome": outcome, **scope}
-        return {"label": label, "count": count, "url": _link(ORDER_LIST, params)}
+        return {"label": label, "count": count, "url": list_link(ORDER_LIST, params)}
 
     figure = _figure(
         "On-time delivery, last 30 days",
@@ -810,13 +838,24 @@ def _managed(ctx, rows, prefix="project"):
 
 
 def submissions_to_accept(ctx):
-    return queue(
+    """Submissions Accept would accept now (`commercial.submissions.acceptable_q`), and a note on
+    the Submitted ones it would refuse: they stay in the ordinary Submitted list. One query."""
+    ready = acceptable_q()
+    found = queue(
         "Client submissions to accept",
         _managed(ctx, Submission.objects.filter(status=Submission.Status.SUBMITTED)),
         "commercial:submission-list",
-        {"status": Submission.Status.SUBMITTED, **_scope(ctx)},
+        {"status": Submission.Status.SUBMITTED, "acceptance": "ready", **_scope(ctx)},
         oldest="submitted_at",
+        where=ready,
+        counts={"blocked": ~ready},
     )
+    if blocked := found["counts"]["blocked"]:
+        found["note"] = (
+            f"{blocked} more submitted but blocked: their project or client is inactive. "
+            "They stay in Client submissions with status Submitted."
+        )
+    return found
 
 
 def draft_quotes(ctx):

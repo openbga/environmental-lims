@@ -82,6 +82,25 @@ def reported_tests(tests, *, client_id):
     )
 
 
+def cited_tests_q(client_id):
+    """A Q on a requested test: its current approved or accepted revision appears in an issued
+    report version of this client (the meaning of `reported_tests`, read as sets of test ids that
+    are computed once instead of a subquery for every test)."""
+    active = Subcontract.objects.filter(cancelled_at__isnull=True).values("requested_test_id")
+    internal = _LINKS.objects.filter(
+        resultrevision__result__status=Result.Status.APPROVED,
+        resultrevision__number=F("resultrevision__result__latest_number"),
+        reportversion__report__project__client_id=client_id,
+    ).values("resultrevision__result__requested_test_id")
+    external = _EXTERNAL_LINKS.objects.filter(
+        subcontractresult__subcontract__cancelled_at__isnull=True,
+        subcontractresult__review_decision=SubcontractResult.Decision.ACCEPTED,
+        subcontractresult__number=F("subcontractresult__subcontract__latest_number"),
+        reportversion__report__project__client_id=client_id,
+    ).values("subcontractresult__subcontract__requested_test_id")
+    return (~Q(pk__in=active) & Q(pk__in=internal)) | (Q(pk__in=active) & Q(pk__in=external))
+
+
 def started_tests(tests):
     """Requested tests with an entered internal result or an active subcontract."""
     return tests.filter(Q(result__latest_number__gt=0) | active_subcontract())
@@ -245,6 +264,15 @@ class ReportFilterForm(forms.Form):
         return data
 
 
+def report_number(text):
+    """The report number a search text names ("17", "RPT-000017"), or None when the text is
+    anything else (it is then only title and project text): ASCII digits only and at most nine of
+    them, so characters such as a superscript two, which `str.isdigit()` accepts and `int()`
+    rejects, never reach `int()`."""
+    digits = text.strip().upper().removeprefix("RPT-").lstrip("0")
+    return int(digits) if digits.isascii() and digits.isdigit() and len(digits) <= 9 else None
+
+
 def ready_reports(reports):
     """Draft reports never issued whose tests are all approved or accepted from an external
     source (and that have at least one test). Shared by the report list's `ready` attention and
@@ -328,9 +356,8 @@ def staff_reports(params, actor=None, can_release=None):
             | Q(project__name__icontains=data["q"])
             | Q(project__client__name__icontains=data["q"])
         )
-        digits = data["q"].upper().removeprefix("RPT-").lstrip("0")
-        if digits.isdigit():
-            match |= Q(pk=int(digits))
+        if number := report_number(data["q"]):
+            match |= Q(pk=number)
         reports = reports.filter(match)
     status = data["status"]
     if status == "draft":

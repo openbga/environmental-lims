@@ -64,7 +64,7 @@
         },
         {
           "label": "Invoice",
-          "description": "Fully reported, no invoice keeps chains of custody that are not cancelled, have at least one requested test on a sample not rejected at receipt, whose every such test is cited by an issued report version, and that have no invoice draft other than a cancelled one."
+          "description": "Fully reported, no invoice keeps chains of custody that are not cancelled, have at least one requested test on a sample not rejected at receipt, whose every such test is cited by an issued report version, and that have no invoice draft other than a cancelled one. Cannot be invoiced yet keeps those of them for which no draft invoice can be created now: no active price list prices every test of the order and no accepted quote matches its tests, or the order has no tests or more than a draft holds (the checks of the Draft invoices action). The Clients and projects page counts both."
         },
         {
           "label": "Delivery target",

@@ -55,15 +55,21 @@ BILLING_FIELDS = (
 )
 
 
+def _accepted_issued_versions():
+    """Quote versions a draft invoice can be built from: the accepted, issued version of an
+    accepted quote."""
+    return QuoteVersion.objects.filter(
+        quote__status=Quote.Status.ACCEPTED,
+        quote__decision_version=F("number"),
+        issued_at__isnull=False,
+    )
+
+
 def eligible_quote_versions(order):
     """Accepted issued sources for this order; complete scope matching occurs on creation."""
     return (
-        QuoteVersion.objects.filter(
-            quote__client_id=order.project.client_id,
-            quote__status=Quote.Status.ACCEPTED,
-            quote__decision_version=F("number"),
-            issued_at__isnull=False,
-        )
+        _accepted_issued_versions()
+        .filter(quote__client_id=order.project.client_id)
         .filter(Q(quote__project_id=order.project_id) | Q(quote__project__isnull=True))
         .select_related("quote")
     )
@@ -73,25 +79,11 @@ def quote_version_label(version):
     return f"{version.quote.number} · version {version.number} · {version.presented_title}"
 
 
-def _quote_source(order, quote_version_id, tests):
-    error = {
-        "quote_version": "Choose an accepted issued quote version for this client and project."
-    }
-    try:
-        # Quote services lock the parent before checking/changing its decision or versions.
-        quote_id = QuoteVersion.objects.values_list("quote_id", flat=True).get(pk=quote_version_id)
-        quote = (
-            Quote.objects.select_for_update(of=("self",))
-            .select_related("decided_by")
-            .get(pk=quote_id)
-        )
-        version = (
-            eligible_quote_versions(order).select_for_update(of=("self",)).get(pk=quote_version_id)
-        )
-    except Quote.DoesNotExist, QuoteVersion.DoesNotExist, ValueError, TypeError, ValidationError:
-        raise ValidationError(error) from None
-    version.quote = quote
-    lines = list(version.lines.select_for_update()[: MAX_LINES + 1])
+def checked_quote_lines(lines, tests):
+    """The test lines and the fee, discount and tax lines of a quote version's `lines` (at most
+    MAX_LINES + 1 read), when the whole quote matches the received `tests` (anything with a
+    `definition_id`) exactly; a ValidationError says what does not. Nothing here locks or reads
+    the database, so the draft action and the billing backlog apply the same checks."""
     if len(lines) > MAX_LINES:
         raise ValidationError(
             {"quote_version": f"A draft invoice may have at most {MAX_LINES} lines."}
@@ -150,6 +142,29 @@ def _quote_source(order, quote_version_id, tests):
                 "including fees and discounts."
             }
         )
+    return by_test, adjustments
+
+
+def _quote_source(order, quote_version_id, tests):
+    error = {
+        "quote_version": "Choose an accepted issued quote version for this client and project."
+    }
+    try:
+        # Quote services lock the parent before checking/changing its decision or versions.
+        quote_id = QuoteVersion.objects.values_list("quote_id", flat=True).get(pk=quote_version_id)
+        quote = (
+            Quote.objects.select_for_update(of=("self",))
+            .select_related("decided_by")
+            .get(pk=quote_id)
+        )
+        version = (
+            eligible_quote_versions(order).select_for_update(of=("self",)).get(pk=quote_version_id)
+        )
+    except Quote.DoesNotExist, QuoteVersion.DoesNotExist, ValueError, TypeError, ValidationError:
+        raise ValidationError(error) from None
+    version.quote = quote
+    lines = list(version.lines.select_for_update()[: MAX_LINES + 1])
+    by_test, adjustments = checked_quote_lines(lines, tests)
     return version, by_test, adjustments
 
 
@@ -162,6 +177,65 @@ def source_tests(order, *, lock=False):
     if lock:
         qs = qs.select_for_update(of=("self",))
     return list(qs[: MAX_LINES + 1])
+
+
+def drafting_blockers(orders):
+    """For `orders`, rows of (order id, project id, client id, definition ids of every requested
+    test of the order), {order id: what stops a draft invoice} for those that
+    `create_invoice_draft` would refuse whichever pricing source is chosen. The same facts as the
+    action: the order has received tests, at most MAX_LINES of them, and an active price list that
+    prices every test definition or an accepted issued quote version that matches them exactly
+    (`checked_quote_lines`). Read for all the orders at once, in a fixed number of queries."""
+    from types import SimpleNamespace
+
+    from .models import PriceListItem
+
+    orders = list(orders)
+    priced = {}
+    if orders:
+        for list_id, definition_id in PriceListItem.objects.filter(
+            price_list__is_active=True
+        ).values_list("price_list_id", "test_id"):
+            priced.setdefault(list_id, set()).add(definition_id)
+    versions = None
+    blocked = {}
+    for order_id, project_id, client_id, definitions in orders:
+        found = [SimpleNamespace(definition_id=definition) for definition in definitions]
+        if not found:
+            blocked[order_id] = "No tests have been received for this order."
+            continue
+        if len(found) > MAX_LINES:
+            blocked[order_id] = (
+                f"The order has more than {MAX_LINES} tests; a draft holds at most that."
+            )
+            continue
+        needed = set(definitions)
+        if any(needed <= covered for covered in priced.values()):
+            continue
+        if versions is None:
+            versions = list(
+                _accepted_issued_versions()
+                .filter(quote__client_id__in={row[2] for row in orders})
+                .select_related("quote")
+                .prefetch_related("lines")
+            )
+        for version in versions:
+            if version.quote.client_id != client_id or version.quote.project_id not in (
+                project_id,
+                None,
+            ):
+                continue
+            try:
+                checked_quote_lines(list(version.lines.all())[: MAX_LINES + 1], found)
+            except ValidationError:
+                continue
+            break
+        else:
+            blocked[order_id] = (
+                "No active price list prices every test of the order and no accepted quote "
+                "matches its tests."
+            )
+    return blocked
 
 
 def source_state(order, tests=None):

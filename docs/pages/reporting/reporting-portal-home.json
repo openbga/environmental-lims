@@ -98,7 +98,7 @@
         },
         {
           "label": "Nearest delivery dates",
-          "description": "Up to five chains of custody with samples in progress, the earliest delivery date first and those without a date last: chain of custody, project, delivery date (marked Past when it has passed, or Not agreed yet) and samples in progress. Each row opens those samples. All samples in progress opens the list."
+          "description": "Up to five chains of custody with samples in progress, the earliest delivery date first and those without a date last: chain of custody, project, delivery date (marked Past when it has passed, or Not agreed yet) and samples in progress. Each row opens the samples of that one order, even when another of your orders has the same chain of custody reference. All samples in progress opens the list."
         },
         {
           "label": "Samples on hold",
