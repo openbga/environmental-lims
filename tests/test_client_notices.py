@@ -30,6 +30,7 @@ from receipt.services import change_disposition, receive_order_sample, receive_s
 
 Kind = ClientNotice.Kind
 Status = ClientNotice.Status
+DIALOG = {"X-VR-Form": "1"}
 
 
 @pytest.fixture
@@ -518,7 +519,9 @@ def test_settings_page_is_for_the_admin_role_and_is_audited(client, people, lab,
         lab.notify_report_amended,
     ) == (True, False, True, False)
     event = AuditEvent.objects.get(action="lab.notices_changed")
-    assert "admin1" in client.get(url).content.decode()  # the change is listed on the page
+    # The change is listed on the notice list, not on the form (the dialog shows no history).
+    assert "admin1" in client.get(reverse("client-notice-list")).content.decode()
+    assert "admin1" not in client.get(url, headers=DIALOG).content.decode()
     assert event.actor == people["admin"]
     assert event.before["notify_receipt_decision"] is True
     assert event.after["notify_receipt_decision"] is False
@@ -544,16 +547,30 @@ def test_settings_page_says_when_email_is_not_configured(client, people, lab, se
 
 
 def test_client_users_choose_their_own_notices(client, people, lab, mailer, receipt_data):
-    url = reverse("account_notices")
+    state, url = reverse("account_notices"), reverse("account_notices_edit")
     client.force_login(people["pm"])
+    assert client.get(state).status_code == 403
     assert client.get(url).status_code == 403
+    assert client.post(url, {"send": ["report_issued"]}).status_code == 403
     client.force_login(people["ann"])
-    page = client.get(url)
-    assert page.status_code == 200
-    assert len(page.context["form"].fields["send"].choices) == 4
+    page = client.get(state)
+    assert page.status_code == 200 and len(page.context["notices"]) == 4
+    assert all(row["on"] for row in page.context["notices"])
+    assert f'href="{url}"' in page.content.decode()  # Change choices opens the dialog
+    opened = client.get(url, headers=DIALOG)
+    assert opened.status_code == 200 and b"<!doctype html>" not in opened.content
+    assert f'href="{state}">Cancel'.encode() in opened.content
+    assert len(opened.context["form"].fields["send"].choices) == 4
     response = client.post(url, {"send": ["report_issued", "report_amended"]})
-    assert response.status_code == 302
+    assert response.status_code == 302 and response.url == state
     assert notices.opted_out_kinds(people["ann"]) == {"samples_received", "receipt_decision"}
+    shown = {row["label"]: row["on"] for row in client.get(state).context["notices"]}
+    assert shown == {
+        "Samples received": False,
+        "Receipt problem needs a decision": False,
+        "Report issued": True,
+        "Report amended": True,
+    }
     assert not UserPreference.objects.filter(user=people["bob"]).exists()
     # The laboratory switching a notice off for now keeps the user's own choice for it.
     Lab.objects.filter(pk=1).update(notify_samples_received=False)
@@ -565,7 +582,8 @@ def test_client_users_choose_their_own_notices(client, people, lab, mailer, rece
         url, {"send": ["samples_received", "report_issued", "report_amended", "receipt_decision"]}
     )
     assert not UserPreference.objects.filter(user=people["ann"], key=notices.OPT_OUT_KEY).exists()
-    assert client.post(url, {"send": ["bogus"]}).status_code == 200  # invalid choice, kept
+    invalid = client.post(url, {"send": ["bogus"]}, headers=DIALOG)  # invalid choice, kept
+    assert invalid.status_code == 200 and invalid.context["form"].errors
     assert not UserPreference.objects.filter(user=people["ann"], key=notices.OPT_OUT_KEY).exists()
 
 
@@ -1468,7 +1486,7 @@ def test_an_opt_out_saved_from_a_stale_session_still_reaches_storage_and_deliver
     lab, mailer, people, receipt_data, no_inline
 ):
     receive(people, receipt_data)  # ann and bob each have a samples-received notice waiting
-    url = reverse("account_notices")
+    url = reverse("account_notices_edit")
     everything = ["samples_received", "receipt_decision", "report_issued", "report_amended"]
     without_samples = [k for k in everything if k != "samples_received"]
     session_a, session_b = TestClient(), TestClient()

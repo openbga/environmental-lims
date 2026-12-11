@@ -3,7 +3,7 @@
 {% comment %}
 Switches for the email notices to client users (admin role). Context: page_title, form (the four
 switches and the original-state token), lab (or None), delivery_problem (why email cannot be sent,
-or None), history (the newest 20 AuditEvents of changes, newest first).
+or None). Saving returns to the notice list, which shows the history of changes.
 {% endcomment %}
 {% block breadcrumbs %}{% url 'client-notice-list' as list_url %}{% breadcrumbs section="Client notices" section_url=list_url %}{% endblock %}
 {% block page_intro %}<p class="vr-page-intro">Choose which emails the laboratory sends to its client users. All are off until you turn them on.</p>{% endblock %}
@@ -13,6 +13,8 @@ or None), history (the newest 20 AuditEvents of changes, newest first).
 {% endif %}
 {% if not lab %}
 {% notice tone="warning" label="Not set up" %}The laboratory is not set up yet, so there is nothing to change.{% endnotice %}
+{% url 'client-notice-list' as cancel_url %}
+{% form_actions cancel_url=cancel_url no_submit=True %}{% endform_actions %}
 {% else %}
 {% url 'client-notice-list' as cancel_url %}
 {% form_page form=form cancel_url=cancel_url submit_label="Save settings" no_required_note=True class="vr-narrow" %}
@@ -24,5 +26,4 @@ or None), history (the newest 20 AuditEvents of changes, newest first).
   {% fill note %}Emails go to each client's active portal users who have an address and have not switched that notice off for themselves. They carry no results.{% endfill %}
 {% endform_page %}
 {% endif %}
-{% if history %}{% history_panel events=history newest_first=True class="mt-3 vr-narrow" %}{% endhistory_panel %}{% endif %}
 {% endblock %}

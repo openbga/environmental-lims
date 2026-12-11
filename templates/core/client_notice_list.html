@@ -6,7 +6,7 @@ manager and admin roles). Context: page_obj of ClientNotice rows decorated with 
 subject_label, subject_url (route name and argument), error_short (the last error cut to one line; the full text is in the title and for screen readers), can_resend and token (the stale-state token
 the resend posts); filter_form, inline, sort, active_filters, filtered; delivery_problem (why
 email cannot be sent, or None); kinds (label and on for each notice kind), any_on;
-can_change_settings. Sending a failed notice again is the one row action.
+can_change_settings; history (admin role: the newest changes to the switches, newest first). Sending a failed notice again is the one row action.
 {% endcomment %}
 {% block page_intro %}<p class="vr-page-intro">Emails to client users about samples received, receipt problems that need a decision, and reports issued or amended.</p>{% endblock %}
 {% block page_actions %}{% if can_change_settings %}<a class="btn btn-outline-secondary" href="{% url 'client-notice-settings' %}">{% icon name="sliders" %}Settings</a>{% endif %}{% endblock %}
@@ -53,4 +53,5 @@ can_change_settings. Sending a failed notice again is the one row action.
   </div>
   {% endlist_results %}
 {% endpanel %}
+{% if can_change_settings %}{% history_panel events=history newest_first=True heading_id="settings-history-heading" title="Settings history" class="mt-3" empty_title="No changes recorded" empty_body="Changes to which notices are sent are listed here." %}{% endhistory_panel %}{% endif %}
 {% endblock %}

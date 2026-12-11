@@ -69,6 +69,17 @@ def _decorate(page_obj, can_resend):
     return page_obj
 
 
+def _settings_history(user):
+    """The newest changes to the switches, for the role that may change them."""
+    if not service.can_change_settings(user):
+        return []
+    return (
+        AuditEvent.objects.filter(action="lab.notices_changed")
+        .select_related("actor")
+        .order_by("-occurred_at")[:20]
+    )
+
+
 @login_required
 def client_notice_list(request):
     require_role(request.user, *service.NOTICE_ROLES)
@@ -128,6 +139,7 @@ def client_notice_list(request):
             "kinds": [{"label": kind.label, "on": switches[kind]} for kind in ClientNotice.Kind],
             "any_on": any(switches.values()),
             "can_change_settings": service.can_change_settings(request.user),
+            "history": _settings_history(request.user),
         },
     )
 
@@ -178,11 +190,6 @@ def client_notice_settings(request):
             else:
                 messages.info(request, "No changes to save.")
             return redirect("client-notice-list")
-    history = (
-        AuditEvent.objects.filter(action="lab.notices_changed")
-        .select_related("actor")
-        .order_by("-occurred_at")[:20]
-    )
     return render(
         request,
         "core/client_notice_settings.html",
@@ -191,21 +198,49 @@ def client_notice_settings(request):
             "form": form,
             "lab": lab,
             "delivery_problem": service.delivery_problem(),
-            "history": history,
         },
     )
 
 
-@login_required
-def account_notices(request):
-    """A client user's own choice. Staff are never emailed, so the page is for client accounts."""
+def _own_notice_state(request):
+    """The signed-in client user, the notices the laboratory sends, and which they have off."""
     user = request.user
     if user.client_id is None or not user.is_active:
         raise PermissionDenied("Email notices are for client portal accounts.")
     lab = _lab()
     switches = service.lab_switches(lab)
     kinds = [kind for kind in ClientNotice.Kind if switches[kind]]
-    off = service.opted_out_kinds(user)
+    return lab, kinds, service.opted_out_kinds(user)
+
+
+@login_required
+def account_notices(request):
+    """A client user's own notices as they stand. Staff are never emailed, so the page is for
+    client accounts. The change opens in the dialog (account_notices_edit)."""
+    lab, kinds, off = _own_notice_state(request)
+    return render(
+        request,
+        "core/account_notices.html",
+        {
+            "page_title": "Email notices",
+            "lab": lab,
+            "has_email": bool(request.user.email),
+            "notices": [
+                {
+                    "label": kind.label,
+                    "description": service.KIND_DESCRIPTIONS[kind],
+                    "on": kind.value not in off,
+                }
+                for kind in kinds
+            ],
+        },
+    )
+
+
+@login_required
+def account_notices_edit(request):
+    """Change which of the laboratory's notices the client user receives."""
+    lab, kinds, off = _own_notice_state(request)
     form = NoticePreferenceForm(
         request.POST or None,
         kinds=kinds,
@@ -221,12 +256,12 @@ def account_notices(request):
         return redirect("account_notices")
     return render(
         request,
-        "core/account_notices.html",
+        "core/account_notices_form.html",
         {
-            "page_title": "Email notices",
+            "page_title": "Change email notices",
             "form": form,
             "kinds": kinds,
             "lab": lab,
-            "has_email": bool(user.email),
+            "has_email": bool(request.user.email),
         },
     )

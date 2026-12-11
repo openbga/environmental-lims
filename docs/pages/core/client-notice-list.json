@@ -24,8 +24,8 @@
     {
       "title": "Turn notices on or off",
       "steps": [
-        "Select [[Settings]] (admin role only).",
-        "Tick the notices to send and save."
+        "Select [[Settings]] (admin role only); it opens in a dialog over this list.",
+        "Tick the notices to send and save. You return here, and the change is listed under [[Settings history]]."
       ]
     },
     {
@@ -55,11 +55,15 @@
       "items": [
         {
           "label": "Settings",
-          "description": "Opens the switches for each kind of notice. Shown to the admin role only."
+          "description": "Opens the switches for each kind of notice in a dialog over this list. Shown to the admin role only."
         },
         {
           "label": "Send again",
           "description": "Sends a Failed notice once more. The notice is claimed first: the recipient, the kind and, for a receipt decision, the hold are checked again and the address is copied, then the mail goes out. The attempt is audited with who made it. Refused when the notice changed since the list loaded, while another sender holds it, or while email is not configured. Other statuses have no button."
+        },
+        {
+          "label": "Settings history",
+          "description": "Below the table, for the admin role: the newest changes to the switches, with who made each and when. A saved change returns here."
         }
       ]
     },

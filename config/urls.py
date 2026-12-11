@@ -90,6 +90,7 @@ urlpatterns = [
     path("preferences/", preferences.preference, name="preference"),
     path("accounts/password/", account_views.password, name="account_password"),
     path("accounts/notices/", notice_views.account_notices, name="account_notices"),
+    path("accounts/notices/edit/", notice_views.account_notices_edit, name="account_notices_edit"),
     path("accounts/", include("allauth.urls")),
     path("admin/", admin.site.urls),
     path("", include("receipt.urls")),
