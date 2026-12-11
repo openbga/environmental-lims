@@ -100,7 +100,8 @@ class Lab:
         test = test or sample.requested_tests.get()
         definition = test.definition
         self.at(when - timedelta(minutes=5))
-        batch = svc.create_batch(actor=self.analyst, method=definition.method, matrix="water")
+        matrix = Sample.objects.values_list("matrix", flat=True).get(pk=test.sample_id)
+        batch = svc.create_batch(actor=self.analyst, method=definition.method, matrix=matrix)
         svc.add_tests_to_batch(actor=self.analyst, batch_id=batch.pk, requested_test_ids=[test.pk])
         revision = svc.enter_result(
             actor=self.analyst,
@@ -116,15 +117,40 @@ class Lab:
         svc.approve_result(actor=self.reviewer, revision_id=revision.pk, note="Synthetic.")
         return ResultRevision.objects.get(pk=revision.pk), batch
 
-    def definition(self, name):
-        """Another water test of the same method, with the preservation rule approval needs."""
+    def add_sample(self, sample, received, ident, **options):
+        """Receive another sample on `sample`'s order, at `received`."""
+        order = Order.objects.get(pk=sample.order_id)
+        data = {
+            key: value
+            for key, value in self.data.items()
+            if key
+            not in ("project", "coc_reference", "container_description", "container_condition")
+        }
+        self.at(received + timedelta(minutes=1))
+        return receipt.receive_order_sample(
+            actor=self.custodian,
+            order_id=order.pk,
+            expected_revision=order.revision,
+            containers=[{"description": "Bottle", "condition": "Intact"}],
+            **{
+                **data,
+                "client_sample_id": ident,
+                "received_at": received,
+                "collected_at": received - timedelta(hours=1),
+                **options,
+            },
+        )
+
+    def definition(self, name, matrix="water"):
+        """Another test of the same method (water unless told), with the preservation rule that
+        approval needs."""
         from catalog.models import Analyte, TestDefinition
 
         first = self.data["tests"][0]
         extra = TestDefinition.objects.create(
             method=first.method,
             analyte=Analyte.objects.create(name=name),
-            matrix="water",
+            matrix=matrix,
             unit="mg/L",
         )
         PreservationRule.objects.create(
@@ -144,6 +170,21 @@ class Lab:
             expected_revision=sample.revision,
             reason="Synthetic change.",
             **changes,
+        )
+
+    def correct_matrix(self, sample, when, matrix, tests):
+        """Correct a sample's matrix, replacing its requested tests, at `when`."""
+        from receipt.corrections import correct_sample_matrix
+
+        self.at(when)
+        sample.refresh_from_db()
+        return correct_sample_matrix(
+            actor=self.custodian,
+            sample_id=sample.pk,
+            expected_revision=sample.revision,
+            matrix=matrix,
+            tests=tests,
+            reason="Synthetic matrix correction.",
         )
 
     def release_revisions(self, version, revisions, when, reason="Synthetic."):
@@ -1005,3 +1046,138 @@ def test_a_receipt_event_counts_whatever_its_payload_and_any_discrepancy_on_it_c
     cell_ = performance.receipt_months([MONTH])[MONTH.key]
     assert (cell_.numerator, cell_.denominator) == (1, 2)
     assert cell_.extra["not_recorded"] == 1 and cell_.extra["discrepancy"] == 1
+
+
+def test_a_sample_received_on_the_order_later_is_new_work_that_does_not_reopen_it(lab, client):
+    """An order delivered in May stays in May, with the same target in effect and turnaround, when
+    a second sample is received on it in June and issued later; June does not count the order."""
+    first, v1 = lab.deliver(local(2026, 5, 4, 8), local(2026, 5, 6, 8), due=local(2026, 5, 7, 8))
+    lab.sign_in(client)
+
+    def may_state():
+        records = performance.delivery_records(MONTH.start, MONTH.end)
+        assert len(records) == 1
+        (record,) = records
+        return (
+            record.order_id,
+            record.delivered_at,
+            record.target,
+            record.on_time,
+            record.turnaround_microseconds,
+        )
+
+    before = may_state()
+    assert before[1] == local(2026, 5, 6, 8) and before[3] is True
+    assert before[4] == 2 * 86_400_000_000 - 0  # first receipt to delivery: two days
+    second = lab.add_sample(first, local(2026, 6, 2, 9), "PF-LATER")
+    for _ in range(2):  # after receiving it, and again after it has been approved and issued
+        assert may_state() == before
+        cells = performance.delivery_months([MONTH, NEXT])
+        assert (cells[MONTH.key].numerator, cells[MONTH.key].denominator) == (1, 1)
+        assert cells[NEXT.key].extra["delivered"] == 0
+        assert may_orders(client, delivery="on_time") == 1
+        assert may_orders(client, "2026-06") == 0
+        if _ == 0:
+            revision, _batch = lab.approve(second, local(2026, 6, 8, 8))
+            lab.release_revisions(v1, [revision], local(2026, 6, 10, 8))
+    assert first.order_id == second.order_id
+
+
+def test_a_sample_received_before_the_first_is_fully_issued_holds_the_order_open(lab):
+    first = lab.sample(local(2026, 5, 4, 8), due=local(2026, 5, 30, 8))
+    second = lab.add_sample(first, local(2026, 5, 5, 8), "PF-EARLY")
+    one, _ = lab.approve(first, local(2026, 5, 9, 8))
+    two, _ = lab.approve(second, local(2026, 5, 19, 8))
+    version = lab.release([first], local(2026, 5, 10, 8))
+    assert delivered(MONTH) == {}  # the second sample, received on 5 May, is still outstanding
+    lab.release_revisions(version, [two], local(2026, 5, 20, 8))
+    assert delivered(MONTH) == {first.order_id: local(2026, 5, 20, 8)}
+    assert one and delivered(NEXT) == {}
+
+
+# ----------------------------------------------------- matrix corrections replace, not request
+
+
+def test_a_replacement_test_after_a_matrix_correction_keeps_the_date_of_the_work_it_replaces(
+    lab, client
+):
+    """Two samples received in May, the first issued; in June the second sample's never-started
+    test is withdrawn and a replacement added, and the replacement's matrix is corrected. The
+    order stays delivered in May at every step."""
+    first, v1 = lab.deliver(local(2026, 5, 4, 8), local(2026, 5, 10, 8), due=local(2026, 5, 30, 8))
+    second = lab.add_sample(first, local(2026, 5, 4, 9), "PF-SECOND")
+    # The first sample is issued while the second one's test is outstanding: not yet delivered.
+    assert delivered(MONTH) == {}
+    waiting = second.requested_tests.get()
+    lab.sign_in(client)
+    replacement = lab.definition("Replacement analyte")
+    lab.change_tests(second, local(2026, 6, 2, 9), add=[replacement], remove=[waiting])
+    lab.sign_in(client)
+    # The withdrawal completes the order at its last release; the replacement is June work.
+    assert delivered(MONTH) == {first.order_id: local(2026, 5, 10, 8)}
+    assert may_orders(client) == 1
+    corrected = lab.definition("Corrected analyte", matrix="wastewater")
+    lab.correct_matrix(second, local(2026, 6, 20, 9), "wastewater", [corrected])
+    lab.sign_in(client)  # the clock moved on: sign in again so the session has not idled out
+    assert delivered(MONTH) == {first.order_id: local(2026, 5, 10, 8)}  # still May
+    assert may_orders(client) == 1 and may_orders(client, "2026-06") == 0
+    assert delivered(NEXT) == {} and v1
+
+
+def test_correcting_the_matrix_of_original_work_keeps_it_owed_since_receipt(lab, client):
+    """Original, never-started work replaced by a matrix correction after the other sample was
+    issued: the order is not delivered until the corrected work is, and counts once, then."""
+    first, v1 = lab.deliver(local(2026, 5, 4, 8), local(2026, 5, 10, 8), due=local(2026, 5, 30, 8))
+    second = lab.add_sample(first, local(2026, 5, 4, 9), "PF-OWED")
+    corrected = lab.definition("Owed analyte", matrix="wastewater")
+    lab.correct_matrix(second, local(2026, 6, 2, 9), "wastewater", [corrected])
+    lab.sign_in(client)
+    assert delivered(MONTH) == {} and delivered(NEXT) == {}
+    revision, _ = lab.approve(second, local(2026, 6, 14, 8), test=second.requested_tests.get())
+    lab.release_revisions(v1, [revision], local(2026, 6, 15, 8))
+    assert delivered(MONTH) == {}
+    assert delivered(NEXT) == {first.order_id: local(2026, 6, 15, 8)}
+    assert may_orders(client) == 0 and may_orders(client, "2026-06") == 1
+
+
+def test_a_matrix_correction_before_any_issue_does_not_change_the_outcome(lab):
+    sample = lab.sample(local(2026, 5, 4, 8), due=local(2026, 5, 30, 8))
+    corrected = lab.definition("Early correction", matrix="wastewater")
+    lab.correct_matrix(sample, local(2026, 5, 5, 9), "wastewater", [corrected])
+    lab.approve(sample, local(2026, 5, 9, 8), test=sample.requested_tests.get())
+    lab.release([sample], local(2026, 5, 10, 8))
+    assert delivered(MONTH) == {sample.order_id: local(2026, 5, 10, 8)}
+
+
+def test_only_the_known_writers_create_requested_tests():
+    """Delivery dates a test from the recorded changes to a sample's requested tests
+    (`core.performance._request_times`: receipt, `sample.tests_changed`, `sample.matrix_corrected`).
+    A new place that creates requested tests must record such an event and be read there, and
+    `docs/product.md` (Delivered) must say how, or delivery would date its tests wrongly."""
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    pattern = re.compile(
+        r"RequestedTest\(|RequestedTest\.objects\.(bulk_create|create|get_or_create|update_or_create)"
+    )
+    known = {"receipt/services.py": 1, "receipt/corrections.py": 2}
+    found = {}
+    for path in root.rglob("*.py"):
+        parts = set(path.relative_to(root).parts)
+        if parts & {".venv", ".local", "staticfiles", "migrations", "tests", "e2e", "node_modules"}:
+            continue
+        if path.name.startswith("test_") or path.name == "conftest.py":
+            continue
+        count = sum(
+            1
+            for line in path.read_text().splitlines()
+            if pattern.search(line) and not line.lstrip().startswith(("class ", "#"))
+        )
+        if count:
+            found[str(path.relative_to(root))] = count
+    assert found == known, (
+        f"RequestedTest rows are created in {found}, expected {known}. Delivery reads a test's "
+        "request time from the recorded changes (core/performance.py::_request_times and the "
+        "Delivered bullet of docs/product.md): teach it the new writer before adding it."
+    )
