@@ -1097,16 +1097,14 @@ the eight increments in order. This section holds the rules and the definition o
 
 What exists today: `/` (`core.views.dashboard`) opens a role page (`core/dashboards.py` registers
 each page once: key and URL `/dashboard/<key>/`, who holds it, and its sections), the last one
-chosen or the first the account holds. Bench is built to this section. The pages for Receipt,
-Review, Release, Clients and projects and Laboratory carry over the queues their roles had on the
-single page that preceded them (the union of the account's effective roles, grouped as lines),
-each count the count of the list it links to, until their own increment replaces the sections of
-one page. "Assigned to you" (nonconformances and training) and the time of calculation are on every
+chosen or the first the account holds. Bench, Receipt, Review and Release are built to this
+section. The pages for Clients and projects and Laboratory carry over the queues their roles had
+on the single page that preceded them, each count the count of the list it links to, until their
+own increment replaces the sections of one page. "Assigned to you" (nonconformances and training) and the time of calculation are on every
 page, and a section that fails shows that it could not be calculated while the rest renders.
 `tests/test_dashboard.py` proves every figure equals its list (the `figures_match_lists`
 fixture) and bounds each page at 30 queries, not counting the two savepoint statements that
-isolate each section. The approver group sees draft reports and issued reports with changed
-results but no list of reports ready to release. `laboratory:overview` (Lab overview) counts
+isolate each section. `laboratory:overview` (Lab overview) counts
 expiring lots, equipment due, open nonconformances and training. The client portal home
 (`reporting.portal_views.home`) shows the latest five reports, samples by status and held or
 rejected samples. Registered field samplers start from Field work.
@@ -1126,6 +1124,37 @@ current measurement the batch's evaluator marks failed (`analytical.qc`), and "n
 action recorded for that target" means no action of any disposition under the key that binds a
 disposition to the measurement and its limits; shortfalls and missing measurements are not
 counted here.
+
+Choices made building Receipt, Review and Release (2026-12-10): "Expected shipments" are accepted
+submissions with planned samples not yet received (`Submission.pending_count`) and an expected
+arrival today or earlier in the laboratory time zone; accepted submissions with planned samples
+and no expected arrival are counted in words, not in the figure. Retention elapsed reads the sample
+storage list's own definition (not disposed, no disposal hold, not on hold at receipt). On Review
+the count is of batches, as the list shows batches: "Awaiting review and due today or overdue" is
+the batches this reviewer may review with a submitted result whose order's target has passed or
+falls today, and "held by QC or holding time" is a QC failure with no disposition or a submitted
+result whose holding time was exceeded or could not be evaluated; the batch page also holds
+approval for QC shortfalls and missing measurements, which need that batch's own evaluation and
+are not read here. "Laboratory records" is the equipment figure and a link to Lab overview: the
+expired-lots queue the page had before is on Lab overview and Laboratory, not on Review. On
+Release, "ready" is a draft never issued with at least one test and every test approved or accepted
+from an external source; a draft's delivery target is the earliest among the orders of its samples;
+"approved awaiting a report" counts approved tests in no issued version, so tests in a draft report
+are in it. A figure whose dates are missing (no delivery target, no expected arrival) says so in
+words.
+
+A figure about acting uses the gate of the service that performs the action, shared in one place:
+what a reviewer may review is `analytical.independence` (not the person's own entry, submission or
+calibration evidence, tested on the same current results for the batch count, the deadline parts
+and the held part), `mdl_services.reviewable_study_ids` (the MDL review: not the calculator or an
+input contributor, newest calculation, unchanged data) and `receipt.subcontracts.reviewable_by`;
+what a person may release is `reporting.queries.releasable_reports` (explicit release permission,
+including a direct grant; no sample held or rejected at receipt; not their own results or external
+entries; no test with a QC failure that has no disposition; the preview also rechecks QC shortfalls
+and preservation). "Approved awaiting a report" reads history, not the current revision: a test
+never linked to an issued version, on a sample that can be reported. The Release page needs the
+explicit release permission, as the release POST does; an account whose roles give it no page of its
+own sees "Your work", its assigned records.
 
 ### Rules for every dashboard
 

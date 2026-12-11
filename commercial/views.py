@@ -39,6 +39,7 @@ from .lists import grid_response
 from .models import PriceList, Quote, Submission, SubmissionSample, SubmissionSnapshot
 from .permissions import INTAKE_ROLES, PRICING_ROLES, QUOTE_ROLES, staff_role_required
 from .selectors import (
+    expected_shipments,
     history,
     load_dispatch_photo_metadata,
     price_lists_with_counts,
@@ -333,7 +334,7 @@ def submission_list(request):
     def refine(qs, cleaned):
         if cleaned.get("status"):
             qs = qs.filter(status=cleaned["status"])
-        return qs
+        return expected_shipments(qs, cleaned.get("arrival", ""), timezone.localdate())
 
     return grid_response(
         request,

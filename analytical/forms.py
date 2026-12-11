@@ -284,6 +284,22 @@ class ReviewListFilterForm(GridFilterForm):
         required=False,
         choices=[("", "All awaiting review"), ("you", "Batches you may review")],
     )
+    state = forms.ChoiceField(
+        label="Held",
+        required=False,
+        choices=[("", "Any"), ("held", "Held by QC or holding time")],
+    )
+    deadline = forms.ChoiceField(
+        label="Delivery target",
+        required=False,
+        choices=[
+            ("", "Any"),
+            ("due", "Due today or overdue"),
+            ("overdue", "Overdue"),
+            ("today", "Due today"),
+            ("unscheduled", "No delivery target"),
+        ],
+    )
 
 
 class ReviewBatchFilterForm(GridFilterForm):
@@ -1455,6 +1471,11 @@ class MDLFilterForm(GridFilterForm):
         label="Recalculation",
         required=False,
         choices=[("", "Any"), ("overdue", "Past 13 months since calculation")],
+    )
+    actionable = forms.ChoiceField(
+        label="Review",
+        required=False,
+        choices=[("", "Any"), ("you", "Awaiting your review")],
     )
     status = forms.ChoiceField(
         label="Study status",

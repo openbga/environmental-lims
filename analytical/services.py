@@ -20,6 +20,7 @@ from core.concurrency import check_original_state
 from receipt.models import RequestedTest, Sample, SampleStorage, Subcontract
 
 from . import calibration, holding, worksheets
+from .independence import revision_conflict
 from .models import (
     Batch,
     PreparedTest,
@@ -1266,9 +1267,10 @@ def _review_context(actor, revision_id):
         pk=revision_id
     )
     revision.result = result
-    if actor.pk in (revision.entered_by_id, revision.submitted_by_id):
+    conflict = revision_conflict(actor.pk, revision)
+    if conflict == "entered":
         raise PermissionDenied("You entered or submitted this result, so you cannot review it.")
-    if actor.pk in calibration.calibration_contributors(revision):
+    if conflict == "calibration":
         raise PermissionDenied(
             "You recorded calibration evidence for this result, so you cannot review it."
         )

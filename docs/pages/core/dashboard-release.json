@@ -8,13 +8,13 @@
     "page": "release"
   },
   "title": "Release",
-  "purpose": "See draft reports and issued reports whose results changed.",
-  "summary": "Draft reports and issued reports with changed results, for accounts that prepare reports or hold release authority.",
+  "purpose": "See which draft reports are ready to release, which issued reports changed, which drafts wait on approvals and which approved tests are in no report.",
+  "summary": "Draft reports whose tests are all approved, issued reports with changed results, approved tests awaiting a report and drafts still waiting on approvals.",
   "tasks": [
     {
-      "title": "Prepare the next report",
+      "title": "Release the next report",
       "steps": [
-        "Select [[Draft reports]], oldest first.",
+        "Select [[Draft reports ready to release]]; the overdue part comes from the earliest delivery target.",
         "Open a report to preview it and, with release authority, release it."
       ]
     },
@@ -24,13 +24,21 @@
         "Select [[Issued reports with changed results]].",
         "Open the report and start an amended version; the released version stays unchanged."
       ]
+    },
+    {
+      "title": "Put approved tests in a report",
+      "steps": [
+        "Select [[Approved tests awaiting a report]] to open the delivery schedule at Approved.",
+        "Open Reports and create or edit a report that includes the sample."
+      ]
     }
   ],
   "good_to_know": [
-    "Releasing needs the explicit release permission. Seeing this page is not that permission.",
-    "A change after issue needs an amended version. The version already released never changes.",
-    "Every figure links to a list with the same count.",
-    "This page keeps the queues your role had on the single dashboard page that came before role pages. Nothing your role had is missing."
+    "Ready means a draft never issued whose tests are all approved or accepted from an external source. A draft with no tests is not ready.",
+    "A note counts ready drafts for clients with an account hold notice. The notice does not block release.",
+    "This page needs the explicit release permission, the same one releasing a report checks. A role alone does not give it.",
+    "A report's delivery target is the earliest target among the orders of its samples.",
+    "Every figure links to a list with the same count."
   ],
   "sections": [
     {
@@ -67,15 +75,28 @@
       ]
     },
     {
-      "title": "Figures",
+      "title": "Reports",
       "items": [
         {
-          "label": "Draft reports",
-          "description": "Reports in Draft status, for staff who prepare reports or hold release authority."
+          "label": "Draft reports ready to release",
+          "description": "Draft reports you could release now: never issued, with at least one test, every test approved or accepted from an external source, and passing the release checks that can be read in bulk (the explicit release permission, no sample held or rejected at receipt, no result or external source you entered or supported, no QC failure without a disposition for a test). The preview also rechecks QC shortfalls and preservation. Oldest is the earliest creation time. The overdue, due today and with no delivery target parts use the earliest delivery target among the orders of the report's samples (an earlier time today that has passed is in both overdue and due today). A note counts those for clients with an account hold notice. Opens Reports filtered to Draft with every test approved and Draft reports you could release; the parts add Earliest delivery target."
         },
         {
           "label": "Issued reports with changed results",
-          "description": "Issued reports whose results have since changed. A change after issue needs an amended version; the released version stays unchanged."
+          "description": "Issued reports whose results or samples have changed since issue; a change after issue needs an amended version and the released version stays unchanged. Opens Reports filtered to Results or samples changed since issue."
+        },
+        {
+          "label": "Approved tests awaiting a report",
+          "description": "Requested tests whose result is approved and that no issued report version has ever linked, on samples not held or rejected at receipt, so tests in a draft report count and a corrected test that was issued does not. Oldest is the earliest approval. The parts use the order's delivery target, as the worklist and delivery schedule read it. Opens the delivery schedule at Approved, awaiting report, with Report history set to Never in an issued report version and the Delivery target filter for each part."
+        }
+      ]
+    },
+    {
+      "title": "Not ready",
+      "items": [
+        {
+          "label": "Draft reports with unapproved tests",
+          "description": "Draft reports never issued with at least one test not yet approved or accepted. Opens Reports filtered to Draft with unapproved tests."
         }
       ]
     },
@@ -99,6 +120,9 @@
     "templates/includes/announcements.html",
     "tests/test_announcements.py",
     "core/templatetags/navigation.py",
-    "tests/test_navigation.py"
+    "tests/test_navigation.py",
+    "reporting/queries.py",
+    "reporting/views.py",
+    "receipt/scheduling.py"
   ]
 }

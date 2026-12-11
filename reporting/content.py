@@ -17,8 +17,8 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.utils import timezone
 
-from analytical.calibration import calibration_contributors
 from analytical.eligibility import reportable_results
+from analytical.independence import revision_conflict
 from analytical.models import Result, ResultRevision
 from analytical.preparation import preparation_snapshot
 from analytical.preservation_services import preservation_blockers, preservation_snapshot
@@ -306,11 +306,12 @@ def assemble(report, *, actor=None):
                 continue
             revision = revisions[item.revision.pk]
             problems = []
-            if actor is not None and actor.pk in (revision.entered_by_id, revision.submitted_by_id):
+            conflict = revision_conflict(actor.pk, revision) if actor is not None else ""
+            if conflict == "entered":
                 problems.append(
                     f"{label}: you entered or submitted this result, so you cannot release it."
                 )
-            elif actor is not None and actor.pk in calibration_contributors(revision):
+            elif conflict == "calibration":
                 problems.append(
                     f"{label}: you recorded selected calibration evidence for this result, "
                     "so you cannot release it."

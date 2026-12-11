@@ -84,6 +84,10 @@
         {
           "label": "Recalculation",
           "description": "More filters: Any or Past 13 months since calculation. Only studies with an accepted calculation basis and a passed due time qualify. Due date uses thirteen calendar months in laboratory local time, clamped at month end; review does not restart it."
+        },
+        {
+          "label": "Review",
+          "description": "Under More filters. Awaiting your review keeps the studies whose newest calculation you may review now: you hold the reviewer role, it is calculated and not yet decided, no observation was entered or excluded after it ran, and you did not run it, enter an input it used or exclude an input from it. It is what the Review dashboard page counts; State set to Awaiting review lists every pending study."
         }
       ]
     },
@@ -147,6 +151,7 @@
     "analytical/tests/test_mdl_views.py",
     "analytical/tests/test_mdl_workflow.py",
     "analytical/tests/test_mdl_pure.py",
-    "core/grids.py"
+    "core/grids.py",
+    "core/dashboard_figures.py"
   ]
 }

@@ -56,22 +56,24 @@ DEADLINES = [
 ]
 
 
-def deadline_condition(deadline, now):
-    """The Q on a requested test's order delivery target for a `deadline` filter value, or None
-    for no filter. Shared by the delivery schedule and the worklist so both read a value the same
-    way: today is the laboratory-time calendar day (TIME_ZONE), and an earlier target that day
-    that has already passed is both overdue and due today."""
+def deadline_condition(deadline, now, field="sample__order__due_at"):
+    """The Q on a delivery target (`field`, by default a requested test's order) for a `deadline`
+    filter value, or None for no filter. Shared by the delivery schedule, the worklist and the
+    review list so all read a value the same way: today is the laboratory-time calendar day
+    (TIME_ZONE), and an earlier target that day that has passed is both overdue and due today.
+    `due` (used by the review list) is overdue or due today."""
     today = timezone.localdate(now)
-    due = "sample__order__due_at"
     match deadline:
         case "overdue":
-            return Q(**{f"{due}__lt": now})
+            return Q(**{f"{field}__lt": now})
         case "today":
-            return Q(**{f"{due}__date": today})
+            return Q(**{f"{field}__date": today})
+        case "due":
+            return Q(**{f"{field}__lt": now}) | Q(**{f"{field}__date": today})
         case "week":
-            return Q(**{f"{due}__gte": now, f"{due}__lte": now + timedelta(days=7)})
+            return Q(**{f"{field}__gte": now, f"{field}__lte": now + timedelta(days=7)})
         case "unscheduled":
-            return Q(**{f"{due}__isnull": True})
+            return Q(**{f"{field}__isnull": True})
     return None
 
 
@@ -93,6 +95,11 @@ class ScheduleFilter(SearchFilter):
     )
     stage = forms.ChoiceField(required=False, choices=STAGES)
     deadline = forms.ChoiceField(required=False, choices=DEADLINES)
+    issued = forms.ChoiceField(
+        label="Report history",
+        required=False,
+        choices=[("", "Any"), ("never", "Never in an issued report version")],
+    )
 
 
 class RescheduleForm(StyledForm, forms.Form):
@@ -106,6 +113,27 @@ class RescheduleForm(StyledForm, forms.Form):
         widget=forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
     )
     reason = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}))
+
+
+def never_issued(tests):
+    """Tests whose results no issued report version has ever linked, on samples that can be
+    reported. The schedule's `stage` reads the current revision (a corrected test that was issued
+    shows as approved again); this reads history, so an issued test whose correction awaits an
+    amendment is not "awaiting a report". The Approved stage plus this is the Release dashboard's
+    "approved tests awaiting a report"."""
+    from reporting.content import UNREPORTABLE_DISPOSITIONS
+
+    linked = ResultRevision.objects.filter(
+        result__requested_test_id=OuterRef("pk"), report_versions__isnull=False
+    )
+    linked_external = SubcontractResult.objects.filter(
+        subcontract__requested_test_id=OuterRef("pk"), report_versions__isnull=False
+    )
+    return (
+        tests.exclude(sample__disposition__in=UNREPORTABLE_DISPOSITIONS)
+        .exclude(Exists(linked))
+        .exclude(Exists(linked_external))
+    )
 
 
 def scheduled_tests():
@@ -182,6 +210,8 @@ def schedule_response(request):
                 queryset = queryset.exclude(sample__disposition="reject")
         elif stage != "all":
             queryset = queryset.filter(stage=stage)
+        if filters["issued"] == "never":
+            queryset = never_issued(queryset)
         if condition := deadline_condition(filters["deadline"], now):
             queryset = queryset.filter(condition)
     else:
@@ -207,7 +237,7 @@ def schedule_response(request):
                 form,
                 chips,
                 inline=("stage", "deadline", "client"),
-                more=("method", "matrix", "disposition"),
+                more=("method", "matrix", "disposition", "issued"),
                 placeholder="Lab ID, client sample ID, chain of custody, client, analyte or method",
             ),
             "now": now,

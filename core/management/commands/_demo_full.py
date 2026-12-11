@@ -9,6 +9,7 @@ Idempotent: the work is created once, recognised by its chain-of-custody prefix,
 afterwards. The caller runs it inside one transaction, so a failure leaves nothing behind.
 """
 
+import uuid
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 from itertools import cycle
@@ -25,9 +26,13 @@ from analytical import services as bench
 from analytical.models import PreparationRequirement, Result, ResultRevision
 from analytical.synthetic_dataset import BOD_BOTTLES
 from catalog.models import Method, TestDefinition
+from commercial import submissions
+from commercial.models import Submission
 from laboratory.models import Equipment
 from receipt import services as receipt
-from receipt.models import Client, Order, Project, RequestedTest
+from receipt import storage
+from receipt.models import Client, Order, Project, RequestedTest, Sample
+from receipt.subcontracts import dispatch_subcontract, enter_external_result
 from reporting.content import assemble
 from reporting.models import Report
 from reporting.pdf import ReportRenderError
@@ -123,6 +128,7 @@ def seed_full_demo(*, stdout, verbosity=1):
         if pending:
             week.run()
         seed_bench_attention(week)  # its own marker: also added to a demonstration seeded before it
+        seed_role_page_attention(week)  # likewise, with its own marker
     except (ValidationError, PermissionDenied, ReportRenderError) as exc:
         raise _fail(exc) from exc
     return pending
@@ -1223,5 +1229,265 @@ def seed_bench_attention(week):
         run=run,
         labels=("PMB-2", "PLCS-2"),
         lcs={"Copper": "70.0"},
+    )
+    return True
+
+
+# ------------------------------------------------------- receipt, review and release attention
+# Work that gives the Receipt, Review and Release dashboard pages something in every section:
+# accepted shipments expected late, today and without a date, a retained sample past its date,
+# batches awaiting review whose orders are overdue and due today, an external result awaiting
+# review, an MDL adopted more than thirteen months ago, and reports (ready with an overdue, a due
+# today and an undated target for a client on account hold, changed after issue, and with an
+# unapproved test). Its own function, marker and block, independent of the working week.
+
+ROLE_PREFIX = "SYN-ROLE-"  # marks this work; present means already seeded
+ROLE_NAMESPACE = uuid.UUID("0c1d6b0e-7a3f-4c53-9f4e-2d3a5b6c7d81")
+METALS_WORKS = "Example Metals Works"
+METALS_OUTFALL = "Metals Works Outfall"
+
+
+class _Clock:
+    """The application clock set back, so a calculation made and reviewed long ago carries its
+    own old times. Demonstration seeding only."""
+
+    def __init__(self, at):
+        self.at = at
+
+    def __enter__(self):
+        self.real = timezone.now
+        timezone.now = lambda: self.at
+        return self
+
+    def __exit__(self, *exc):
+        timezone.now = self.real
+
+
+def seed_role_page_attention(week):
+    """Add the Receipt, Review and Release attention work once (its own chain-of-custody prefix)."""
+    if Order.objects.filter(coc_reference__startswith=ROLE_PREFIX).exists():
+        return False
+    number = 0
+
+    def order(project, due_at):
+        nonlocal number
+        number += 1
+        return receipt.create_order(
+            actor=week.custodian,
+            project=project,
+            coc_reference=f"{ROLE_PREFIX}{number:02d}",
+            due_at=due_at,
+            priority="standard",
+            delivery_method="lab_courier",
+            cooler_count=1,
+            instructions="Synthetic shipment for the demonstration laboratory.",
+        )
+
+    water = week.tests("DEMO-METALS-AQ", "water")
+    works = Client.objects.filter(name=METALS_WORKS).first() or receipt.create_client(
+        actor=week.manager,
+        name=METALS_WORKS,
+        account_number="EXMW",
+        contact_name="Synthetic Contact",
+        email="office@example.invalid",
+        phone="555-0150",
+        account_hold=True,
+        account_hold_note="Synthetic hold note: invoice paperwork pending.",
+        notes="Synthetic demonstration client on account hold.",
+    )
+    project = week.project(
+        works,
+        METALS_OUTFALL,
+        number="EX-MW1",
+        regulatory_program="none",
+        program="Synthetic training only",
+        site_address="Synthetic Metals Works outfall",
+        site_state="NY",
+    )
+
+    def samples(idents, due_ats, *, hours_ago=5):
+        found = []
+        for ident, due_at in zip(idents, due_ats, strict=True):
+            found.append(
+                week.receive(
+                    order(project, due_at),
+                    ident,
+                    water,
+                    source="surface_water",
+                    received_at=week.ago(hours=hours_ago),
+                    collector="Example Collector",
+                    location="Synthetic Metals Works outfall",
+                )
+            )
+            week.store(found[-1])
+        return found
+
+    # Release: four approved samples (due yesterday, due tonight, no target, a later target), one
+    # sample still waiting for its result. The first three are in ready drafts, the fourth in a
+    # report that is released and then corrected, the last in a draft with an unapproved test.
+    overdue, tonight, undated, later = samples(
+        ["MW-001", "MW-002", "MW-003", "MW-004"],
+        [week.at(1, 17), week.at(0, 23, 59), None, week.at(-9, 17)],
+    )
+    (waiting,) = samples(["MW-005"], [week.at(-9, 17)], hours_ago=4)
+    week.batch(
+        [overdue, tonight, undated, later],
+        "DEMO-METALS-AQ",
+        "water",
+        prepared_at=week.ago(hours=4),
+        analysed_at=week.ago(hours=3),
+        stage="approved",
+    )
+    for sample in (overdue, tonight, undated):
+        week.report(project, f"Metals Works {sample.client_sample_id}, draft", [sample])
+    changed = week.report(project, "Metals Works MW-004, issued", [later])
+    week.release(changed)
+    week.correct(later, "Lead", "3.7")
+    week.report(project, "Metals Works MW-005, in progress", [waiting])
+
+    # Review: two submitted batches whose orders are overdue and due today.
+    late_review, today_review = samples(
+        ["MW-006", "MW-007"], [week.at(1, 16), week.at(0, 23, 58)], hours_ago=6
+    )
+    week.batch(
+        [late_review, today_review],
+        "DEMO-METALS-AQ",
+        "water",
+        prepared_at=week.ago(hours=5),
+        analysed_at=week.ago(hours=4),
+        stage="submitted",
+    )
+
+    # Review: an external laboratory's result waiting for a reviewer other than who entered it.
+    (sent,) = samples(["MW-008"], [week.at(-9, 17)], hours_ago=30)
+    sent.refresh_from_db()
+    dispatched = dispatch_subcontract(
+        actor=week.custodian,
+        requested_test_id=sent.requested_tests.first().pk,
+        expected_sample_revision=sent.revision,
+        container_ids=list(sent.containers.values_list("pk", flat=True)),
+        external_lab="Synthetic External Laboratory",
+        external_reference="SYN-EXT-ROLE-01",
+        external_sample_id="SYN-EXT-S-01",
+        dispatched_at=week.ago(hours=24),
+        handed_to="Synthetic courier",
+        reason="Laboratory selected external testing",
+    )
+    enter_external_result(
+        actor=week.analyst,
+        subcontract_id=dispatched.pk,
+        expected_revision=dispatched.revision,
+        observed_text="0.0123400",
+        reporting_limit="0.001000",
+        dilution="1.000",
+        unit=sent.requested_tests.first().definition.unit,
+        external_method="SYNTHETIC-METHOD version 2",
+        external_analyst="Synthetic external chemist",
+        analyzed_at=week.ago(hours=2),
+        qualifier_text="",
+        external_report_reference="SYN-EXT-REPORT-01",
+        source_pdf=b"%PDF-1.7\nSynthetic external report\n%%EOF\n",
+        reason="",
+    )
+
+    # Review: copper MDL adopted fourteen months ago, so past thirteen months.
+    copper = next(d for d in water if d.analyte.name == "Copper")
+    then = week.now - timedelta(days=425)
+    with _Clock(then):
+        study = mdl_services.create_study(
+            actor=week.analyst,
+            definition=copper,
+            kind="initial",
+            spiking_level="2.00",
+            instrument_note="DEMO-ICP-01 (synthetic)",
+            notes="Synthetic demonstration study. Values are invented.",
+        )
+        for n, (days, label, text) in enumerate(MDL_SPIKES, 1):
+            at = then - timedelta(days=days)
+            mdl_services.add_observation(
+                actor=week.analyst,
+                study_id=study.pk,
+                kind="spike",
+                supplied_text=text,
+                prepared_at=at - timedelta(hours=4),
+                analyzed_at=at,
+                batch_label=label,
+                preparation_label=f"{label}-S{n}",
+                spike_level="2.00",
+                qualitative_ok=True,
+            )
+        for n in range(1, 8):
+            at = then - timedelta(days=n * 3)
+            mdl_services.add_observation(
+                actor=week.analyst,
+                study_id=study.pk,
+                kind="blank",
+                supplied_text="ND" if n % 2 else "0.04",
+                prepared_at=at - timedelta(hours=4),
+                analyzed_at=at,
+                batch_label=f"MDL-BL-{n}",
+                preparation_label=f"MDL-BL-{n}-B",
+            )
+        calculation = mdl_services.calculate(actor=week.analyst, study_id=study.pk)
+        if calculation.status == "calculated":
+            mdl_services.review_calculation(
+                actor=week.reviewer,
+                calculation_id=calculation.pk,
+                decision="adopted",
+                note="Synthetic review.",
+            )
+
+    # Receipt: accepted shipments expected late, today and without a date; one sample past its
+    # retention date.
+    client_user = User.objects.get(username="demo_client")
+    project_client = Project.objects.get(client=client_user.client, name=OUTFALL)
+    for name, arrival in (
+        ("late", week.today - timedelta(days=2)),
+        ("today", week.today),
+        ("undated", None),
+    ):
+        submitted = submissions.create_submission(
+            actor=client_user,
+            token=uuid.uuid5(ROLE_NAMESPACE, name),
+            project=project_client,
+            coc_reference=f"{ROLE_PREFIX}SHIP-{name.upper()}",
+            expected_arrival=arrival,
+            carrier="Synthetic courier",
+            cooler_count=1,
+            contact_name="Synthetic Contact",
+            contact_phone="555-0100",
+            special_instructions="Synthetic demonstration shipment.",
+        )
+        submissions.save_sample(
+            actor=client_user,
+            submission_id=submitted.pk,
+            expected_revision=Submission.objects.get(pk=submitted.pk).revision,
+            tests=water[:2],
+            containers=[
+                {"description": "250 mL HDPE", "preservation": "HNO3 to pH < 2", "quantity": 1}
+            ],
+            client_sample_id=f"SHIP-{name.upper()}-1",
+            matrix="water",
+            collection_type="grab",
+            collection_started_at=None,
+            collected_at=week.ago(hours=20),
+            collector_name="Synthetic Sampler",
+            collection_location="Test Creek Outfall 001",
+            field_notes="",
+        )
+        submitted.refresh_from_db()
+        submissions.submit_submission(
+            actor=client_user, submission_id=submitted.pk, expected_revision=submitted.revision
+        )
+        submissions.accept_submission(
+            actor=week.custodian, submission_id=submitted.pk, snapshot_number=1
+        )
+    kept = Sample.objects.get(client_sample_id="RW2-001")
+    storage.set_retention(
+        actor=week.custodian,
+        sample_id=kept.pk,
+        expected_revision=kept.revision,
+        retention_until=week.today - timedelta(days=1),
+        reason="Synthetic: retention period ended for the demonstration.",
     )
     return True

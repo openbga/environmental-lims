@@ -1,12 +1,14 @@
 """`seed_demo --full`: a synthetic working week made through the domain services, once."""
 
 from collections import Counter
+from datetime import timedelta
 from decimal import Decimal
 
 import pytest
 from django.apps import apps
 from django.core.management import call_command
 from django.core.management.base import CommandError
+from django.utils import timezone
 
 from accounts.models import User
 from analytical import charts, worksheets
@@ -58,10 +60,12 @@ def lead_water():
 def test_full_seed_builds_a_working_week_once(password, monkeypatch):
     call_command("seed_demo", full=True, verbosity=0)
 
-    # Two clients, a few dozen samples over three matrices, with hold and reject at receipt.
+    # Three clients (the third is on account hold, for the Release page), a few dozen samples
+    # over three matrices, with hold and reject at receipt.
     assert set(Client.objects.values_list("name", flat=True)) == {
         "Example Utilities",
         "Example County Sewer District",
+        "Example Metals Works",
     }
     assert Sample.objects.count() >= 40
     assert set(Sample.objects.values_list("matrix", flat=True)) == {"water", "wastewater", "soil"}
@@ -146,10 +150,14 @@ def test_full_seed_builds_a_working_week_once(password, monkeypatch):
     assert series.counts["outside_configured"] == 1
 
     # An MDL study with its spikes and imported routine blanks, calculated, awaiting review.
-    assert MDLObservation.objects.filter(kind="spike").count() == 7
-    assert MDLObservation.objects.filter(kind="blank").count() >= 7
-    calculation = MDLCalculation.objects.get()
+    lead_study = {"study__definition__analyte__name": "Lead"}
+    assert MDLObservation.objects.filter(kind="spike", **lead_study).count() == 7
+    assert MDLObservation.objects.filter(kind="blank", **lead_study).count() >= 7
+    calculation = MDLCalculation.objects.get(**lead_study)
     assert calculation.status == "calculated" and not calculation.decision
+    # The copper study, adopted fourteen months ago, is the one past its thirteen months.
+    old = MDLCalculation.objects.get(study__definition__analyte__name="Copper")
+    assert old.decision == "adopted" and old.calculated_at < timezone.now() - timedelta(days=396)
 
     # Reports: drafts, a released first version and an amendment, visible to the portal client.
     versions = Counter(Report.objects.values_list("latest_version", flat=True))
@@ -164,7 +172,8 @@ def test_full_seed_builds_a_working_week_once(password, monkeypatch):
     assert ReportVersion.objects.filter(report__project__client=client).count() == 3
 
     # The commercial and laboratory demo records come along.
-    assert Quote.objects.count() == 3 and Submission.objects.count() == 3
+    assert Quote.objects.count() == 3
+    assert Submission.objects.exclude(coc_reference__startswith="SYN-ROLE-").count() == 3
     assert Material.objects.filter(name__startswith="Demo ").exists()
     assert Nonconformance.objects.exists()
 
@@ -247,3 +256,89 @@ def test_the_demo_analysts_bench_has_work_in_the_holding_time_qc_and_delivery_qu
         listing = client.get(figure["url"])
         assert listing.context["page_obj"].paginator.count == figure["count"], figure["label"]
     assert dashboards.pages_for(dashboards.Context(analyst))[0].key == "bench"
+
+
+def test_role_pages_show_work_in_every_section_within_the_query_ceiling(password, client):
+    """Each demo account lands on a page with something in every section, once, and every page
+    of every real demo role account stays within the 30-query ceiling (savepoint statements,
+    which read nothing, are not counted)."""
+    from commercial.models import Submission
+    from core import dashboards
+    from receipt.models import Order
+
+    call_command("seed_demo", full=True, verbosity=0)
+    orders = Order.objects.filter(coc_reference__startswith="SYN-ROLE-").count()
+    assert orders >= 8
+    shipments = Submission.objects.filter(coc_reference__startswith="SYN-ROLE-SHIP-").count()
+    assert shipments == 3
+    call_command("seed_demo", full=True, verbosity=0)  # idempotent: nothing more
+    assert Order.objects.filter(coc_reference__startswith="SYN-ROLE-").count() == orders
+    assert (
+        Submission.objects.filter(coc_reference__startswith="SYN-ROLE-SHIP-").count() == shipments
+    )
+
+    for username, page in (
+        ("demo_custodian", "receipt"),
+        ("demo_reviewer", "review"),
+        ("demo_approver", "release"),
+    ):
+        user = User.objects.get(username=username)
+        client.force_login(user)
+        response = client.get(f"/dashboard/{page}/")
+        assert response.status_code == 200, page
+        sections = response.context["sections"]
+        assert all(not section["error"] for section in sections), page
+        for section in sections:
+            if section["key"] in ("assigned", "recent"):
+                continue
+            queues = section["queues"]
+            assert any(queue["count"] for queue in queues), (page, section["key"])
+        for figure in response.context["figures"]:
+            listing = client.get(figure["url"])
+            assert listing.context["page_obj"].paginator.count == figure["count"], (
+                page,
+                figure["label"],
+            )
+        assert dashboards.pages_for(dashboards.Context(user))[0].key == page
+    # The undated and the account-hold cases are said in words.
+    client.force_login(User.objects.get(username="demo_custodian"))
+    receipt_page = client.get("/dashboard/receipt/")
+    shipments_note = next(
+        q["note"]
+        for q in receipt_page.context["sections"][0]["queues"]
+        if q["label"] == "Expected shipments"
+    )
+    assert "no expected arrival" in shipments_note
+    client.force_login(User.objects.get(username="demo_approver"))
+    ready = next(
+        q
+        for s in client.get("/dashboard/release/").context["sections"]
+        for q in s["queues"]
+        if q["label"] == "Draft reports ready to release"
+    )
+    assert "account hold notice" in ready["note"]
+
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    for username in (
+        "demo_analyst",
+        "demo_custodian",
+        "demo_reviewer",
+        "demo_approver",
+        "demo_project_manager",
+        "demo_admin",
+    ):
+        user = User.objects.get(username=username)
+        client.force_login(user)
+        pages = dashboards.pages_for(dashboards.Context(user))
+        assert pages and pages[0].key != "you", username
+        for page in pages:
+            client.get(page.url)  # warm content-type and permission caches
+            with CaptureQueriesContext(connection) as captured:
+                response = client.get(page.url)
+            assert response.status_code == 200, (username, page.key)
+            reads = [
+                q["sql"] for q in captured if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))
+            ]
+            assert len(reads) <= 30, (username, page.key, len(reads))

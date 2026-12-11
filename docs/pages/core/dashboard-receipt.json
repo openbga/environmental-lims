@@ -8,21 +8,28 @@
     "page": "receipt"
   },
   "title": "Receipt",
-  "purpose": "See samples on hold, client submissions waiting to be accepted and what was received most recently.",
-  "summary": "Samples on hold at receipt, client submissions to accept, deliveries past their target, holding times running out, and the ten newest received samples.",
+  "purpose": "See what arrives, which samples need a decision, which holding times have started and which retained samples are due for disposal.",
+  "summary": "Client submissions to accept, shipments expected today or late, samples on hold, holding times running out for tests not yet in a batch, samples past retention, and the ten newest receipts.",
   "tasks": [
     {
       "title": "Decide a sample on hold",
       "steps": [
-        "Select [[Samples on hold at receipt]] to open the held samples, oldest first.",
+        "Select [[Samples on hold at receipt]] to open the held samples.",
         "Open a sample and record its disposition decision."
       ]
     },
     {
       "title": "Accept a client submission",
       "steps": [
-        "Select [[Client submissions to accept]] to open the submissions waiting.",
+        "Select [[Client submissions to accept]], oldest first.",
         "Open one to review and accept it."
+      ]
+    },
+    {
+      "title": "Prepare for what arrives today",
+      "steps": [
+        "Select [[Expected shipments]]; the late part links to those expected before today.",
+        "Open a submission to see its planned samples and the shipment details."
       ]
     },
     {
@@ -39,11 +46,11 @@
     }
   ],
   "good_to_know": [
-    "Counts are live and count different things: samples, tests or submissions. Do not add them across figures.",
-    "A delivery target is the date agreed with the client. It is separate from a method holding time.",
-    "Recently received appears only on this page and shows the ten newest received samples across the laboratory.",
-    "Every figure links to a list with the same count.",
-    "This page keeps the queues your role had on the single dashboard page that came before role pages. Nothing your role had is missing."
+    "Counts are live and count different things: submissions, samples or tests. Do not add them across figures.",
+    "Expected shipments are accepted submissions with planned samples not yet received; a note says how many have no expected arrival.",
+    "Holding time here covers tests not yet in a batch; once a test is in a batch it is on the Bench page.",
+    "Samples on hold, and samples with a disposal hold, are never counted as past retention.",
+    "Every figure links to a list with the same count."
   ],
   "sections": [
     {
@@ -80,23 +87,41 @@
       ]
     },
     {
-      "title": "Figures",
+      "title": "Intake",
       "items": [
-        {
-          "label": "Samples on hold at receipt",
-          "description": "Samples whose receipt disposition is Hold. Each needs a disposition decision. Opens the sample list filtered to Hold; Oldest is the earliest receipt among them."
-        },
         {
           "label": "Client submissions to accept",
           "description": "Client submissions in Submitted status. Oldest is the earliest submission time. Opens the submission list filtered to Submitted."
         },
         {
-          "label": "Tests past their delivery target",
-          "description": "Requested tests not yet reported, on samples that are not rejected, whose order’s delivery target has passed. Oldest is the earliest target. A delivery target is the date agreed with the client and is separate from a method holding time. Opens the delivery schedule filtered to Overdue."
+          "label": "Expected shipments",
+          "description": "Accepted submissions with planned samples not yet received and an expected arrival today or earlier, in the laboratory time zone. Oldest is the earliest expected arrival. The late part counts those expected before today. A note counts accepted submissions with planned samples not yet received that have no expected arrival; they cannot be placed in time and are in neither count. Opens the submission list with Expected arrival set to Due today or earlier, or Late."
         },
         {
-          "label": "Holding time at risk or expired",
-          "description": "Tests not yet in a batch, awaiting entry or returned whose collection-based holding deadline has passed or is inside the rule’s own warning window. A note counts those already expired. Opens the worklist filtered to at risk or expired."
+          "label": "Samples on hold at receipt",
+          "description": "Samples whose receipt disposition is Hold. Each needs a disposition decision. Oldest is the earliest receipt among them. Opens the sample list filtered to Hold."
+        }
+      ]
+    },
+    {
+      "title": "Holding time",
+      "items": [
+        {
+          "label": "Holding time at risk or expired, not yet in a batch",
+          "description": "Tests in no batch (rejected samples and tests sent to an external laboratory left out) whose holding deadline, collection time plus the shortest applicable rule, has passed or is inside that rule's own warning window. The expired part counts those already past the deadline. Where no test not in a batch has a holding-time rule the figure says so in words instead of showing 0. Opens the worklist filtered to Not in a batch and At risk or expired, or Expired."
+        },
+        {
+          "label": "Nearest holding deadlines",
+          "description": "The five tests from that list with the nearest deadline, in the worklist's deadline order: Lab ID (opens the sample), method, analyte, matrix, the deadline and the time left (At risk) or past (Expired). All at risk or expired opens the same list."
+        }
+      ]
+    },
+    {
+      "title": "Sample storage",
+      "items": [
+        {
+          "label": "Samples past their retention date awaiting disposal",
+          "description": "Stored samples not yet disposed whose retention date has passed, leaving out samples with a disposal hold and samples on hold at receipt. Oldest is the earliest retention date. Opens Sample storage filtered to Retention elapsed. Disposal itself is recorded on each sample."
         }
       ]
     },
@@ -109,7 +134,7 @@
         },
         {
           "label": "Lab ID / Client sample ID / Client / project / Matrix / Received / Disposition / Location",
-          "description": "The laboratory accession and the client’s sample identity, the client and project through the sample’s order, the material category, the recorded receipt time, the receipt disposition (proceed, qualify, hold or reject) and the current recorded custody or storage location."
+          "description": "The laboratory accession and the client's sample identity, the client and project through the sample's order, the material category, the recorded receipt time, the receipt disposition (proceed, qualify, hold or reject) and the current recorded custody or storage location."
         }
       ]
     },
@@ -133,6 +158,11 @@
     "templates/includes/announcements.html",
     "tests/test_announcements.py",
     "core/templatetags/navigation.py",
-    "tests/test_navigation.py"
+    "tests/test_navigation.py",
+    "receipt/storage.py",
+    "receipt/storage_views.py",
+    "commercial/selectors.py",
+    "commercial/views.py",
+    "analytical/selectors.py"
   ]
 }
