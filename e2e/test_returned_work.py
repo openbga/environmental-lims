@@ -194,7 +194,8 @@ def test_portal_home_shows_the_clients_work_and_each_figure_opens_its_list(page:
         "Samples on hold",
         "Samples rejected at receipt",
     ):
-        expect(main.get_by_text(label, exact=True)).to_be_visible()
+        # A figure with nothing to count is plain text; a table header may repeat the words.
+        expect(main.get_by_text(label, exact=True).first).to_be_visible()
     expect(main.get_by_role("heading", level=2, name="Latest reports")).to_be_visible()
     expect(main.get_by_text(re.compile("Delivery dates are the dates agreed"))).to_be_visible()
     progress = main.get_by_role("link", name="Samples in progress", exact=True)

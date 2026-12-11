@@ -403,3 +403,55 @@ def test_projects_and_portal_pages_show_work_in_every_section_within_the_query_c
     figures = {f["label"]: f["count"] for f in response.context["figures"]}
     assert figures["Samples on hold"] == 1 and figures["Samples rejected at receipt"] == 1
     assert figures["Samples in progress: past their delivery date"] > 0
+
+
+def open_every_link(client, url):
+    """Open a dashboard page, then every figure's list and every part's list; (figures, parts)."""
+    response = client.get(url)
+    assert response.status_code == 200, url
+    assert all(not section["error"] for section in response.context["sections"]), url
+    figures = parts = 0
+    for section in response.context["sections"]:
+        for queue in section["queues"]:
+            assert client.get(queue["url"]).status_code == 200, (url, queue["label"])
+            figures += 1
+            for part in queue["parts"]:
+                assert client.get(part["url"]).status_code == 200, (url, part["label"])
+                parts += 1
+    return figures, parts
+
+
+def test_seeded_demo_has_planner_statistics_and_its_role_pages_answer_within_a_timeout(
+    password, client
+):
+    """`seed_demo` leaves statistics for the planner (a database just reset or filled has none, or
+    those of its empty tables, and plans for a handful of rows). Every figure of Receipt, Review,
+    Release, Clients and projects and the client portal home, each of its parts and the list each
+    opens must then answer within seconds (20 s leaves room on a busy machine). A query count is
+    not a bound on time."""
+    from django.db import connection
+    from django.urls import reverse
+
+    call_command("seed_demo", full=True, verbosity=0)
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT reltuples FROM pg_class WHERE relname = %s", [RequestedTest._meta.db_table]
+        )
+        assert cursor.fetchone()[0] > 0
+        cursor.execute("SET LOCAL statement_timeout = '20s'")
+    opened = {}
+    for username, urls in (
+        ("demo_custodian", ["/dashboard/receipt/"]),
+        ("demo_reviewer", ["/dashboard/review/"]),
+        ("demo_approver", ["/dashboard/release/"]),
+        (
+            "demo_project_manager",
+            ["/dashboard/projects/?scope=mine", "/dashboard/projects/?scope=all"],
+        ),
+        ("demo_client", [reverse("portal:home")]),
+    ):
+        client.force_login(User.objects.get(username=username))
+        for url in urls:
+            opened[url] = open_every_link(client, url)
+    assert all(figures > 3 and parts > 0 for figures, parts in opened.values()), opened
+    assert sum(figures for figures, _ in opened.values()) > 30, opened
