@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% load ui %}
+{% comment %}Review after a failed calibration. Context: review, equipment, items (with latest_decision, decision_count, revision_count, report_versions), state, undecided, closure, can_decide, history.{% endcomment %}
+{% block breadcrumbs %}{% url 'laboratory:equipment-list' as list_url %}{% url 'laboratory:equipment-detail' equipment.pk as detail_url %}{% breadcrumbs section="Equipment" section_url=list_url record=equipment.asset_id record_url=detail_url current="Failure review" %}{% endblock %}
+{% block page_heading %}Failure review <span class="vr-id">{{ equipment.asset_id }}</span>{% endblock %}
+{% block page_meta %}{% page_meta %}<li>{% if state == "closed" %}{% status label="Closed" tone="success" %}{% else %}{% status label="Open" tone="warning" %}{% endif %}</li><li>{{ equipment.name }}</li><li>Failed calibration of {{ review.failed_event.performed_on|date:"Y-m-d" }}</li>{% endpage_meta %}{% endblock %}
+{% block page_actions %}{% if can_decide and state == "open" %}<a class="btn btn-primary" href="{% url 'laboratory:failure-review-close' review.pk %}">Close review</a>{% endif %}{% endblock %}
+{% block content %}
+{% if state == "open" %}{% notice tone="warning" label="Open" %}{% if undecided %}{{ undecided }} batch{{ undecided|pluralize:",es" }} still need{{ undecided|pluralize:"s," }} a decision. {% endif %}The equipment cannot return to service until this review is closed and a later passing calibration is accepted.{% endnotice %}{% endif %}
+{% panel title="Window" heading_id="review-window" class="mb-3" %}
+  <dl class="vr-facts">
+    {% fact label="Failed calibration" %}{{ review.failed_event.performed_on|date:"Y-m-d" }} <span class="vr-muted">recorded by {{ review.failed_event.recorded_by.get_username }}</span>{% endfact %}
+    {% fact label="Last accepted passing calibration" %}{% if review.last_accepted_event %}{{ review.last_accepted_event.performed_on|date:"Y-m-d" }}{% else %}<span class="vr-muted">None recorded before the failure</span>{% endif %}{% endfact %}
+    {% fact label="Batches used between" %}{% if review.window_start %}{{ review.window_start|date:"Y-m-d" }}{% else %}the beginning{% endif %} and {{ review.window_end|date:"Y-m-d" }}, both days included{% endfact %}
+    {% fact label="Opened" %}<time datetime="{{ review.opened_at|date:'c' }}">{{ review.opened_at|date:"Y-m-d H:i" }}</time> by {{ review.opened_by.get_username }}{% endfact %}
+    {% if closure %}{% fact label="Closed" %}<time datetime="{{ closure.closed_at|date:'c' }}">{{ closure.closed_at|date:"Y-m-d H:i" }}</time> by {{ closure.closed_by.get_username }}{% if closure.note %}<div class="vr-muted small">{{ closure.note }}</div>{% endif %}{% endfact %}{% endif %}
+  </dl>
+  <p class="vr-form-note">Each batch names one piece of equipment, so a batch that used this equipment alongside another is listed only if this is the one recorded on it. Where use checks were on, the check evidence says when each batch chose the equipment; otherwise the equipment recorded on the batch is used. The list is fixed when the review opens.</p>
+{% endpanel %}
+{% panel title="Batches that used the equipment" heading_id="review-items" count=items|length table=True flush=True class="mb-3" %}
+  {% list_results items=items noun="batches" empty_title="No batches used this equipment in the window" empty_body="Nothing needs a decision. Close the review to record that." %}
+  <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="review-items">
+    <thead><tr><th scope="col">Batch</th><th scope="col">Source</th><th scope="col">Used</th><th scope="col">Result revisions</th><th scope="col">Issued reports</th><th scope="col">Decision</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+    <tbody>{% for item in items %}<tr>
+      <th scope="row" class="vr-nowrap"><a class="vr-row-link vr-id" href="{% if item.batch.kind == 'preparation' %}{% url 'analytical:prep-detail' item.batch_id %}{% else %}{% url 'analytical:batch-detail' item.batch_id %}{% endif %}">{{ item.batch.number }}</a><div class="vr-muted small">{{ item.batch.method.code }}</div></th>
+      <td>{% if item.source == "uncertain_label" %}{% status label="Uncertain" tone="warning" plain=True %} {% endif %}{{ item.get_source_display }}</td>
+      <td class="vr-nowrap"><time datetime="{{ item.used_at|date:'c' }}">{{ item.used_at|date:"Y-m-d H:i" }}</time></td>
+      <td>{{ item.revision_count }}</td>
+      <td>{% for version in item.report_versions %}<a href="{% url 'reporting:report-detail' version.report_id %}">{{ version.label }}</a>{% if not forloop.last %}, {% endif %}{% empty %}<span class="vr-muted">None issued</span>{% endfor %}</td>
+      <td>{% if item.latest_decision %}{% if item.latest_decision.decision == "affected" %}{% status label=item.latest_decision.get_decision_display tone="danger" plain=True %}{% else %}{% status label=item.latest_decision.get_decision_display tone="success" plain=True %}{% endif %}<div class="vr-muted small">{{ item.latest_decision.decided_by.get_username }}, {{ item.latest_decision.decided_at|date:"Y-m-d" }}{% if item.decision_count > 1 %} ({{ item.decision_count }} decisions){% endif %}</div><div class="small">{{ item.latest_decision.reason }}</div>{% else %}{% status label="Needs a decision" tone="warning" plain=True %}{% endif %}</td>
+      <td class="text-end">{% if can_decide and state == "open" %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'laboratory:failure-review-decide' review.pk item.pk %}">{% if item.latest_decision %}Decide again{% else %}Decide{% endif %}<span class="visually-hidden"> {{ item.batch.number }}</span></a>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% endlist_results %}
+{% endpanel %}
+{% history_panel events=history newest_first=True class="mt-3" %}{% endhistory_panel %}
+{% endblock %}

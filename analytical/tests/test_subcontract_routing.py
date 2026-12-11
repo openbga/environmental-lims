@@ -86,7 +86,7 @@ def test_locks_are_taken_batch_then_requested_tests_then_results_then_sample(con
         )
     tables = []
     for q in queries:
-        if "FOR UPDATE" not in q["sql"]:
+        if "FOR UPDATE" not in q["sql"] and "FOR NO KEY UPDATE" not in q["sql"]:
             continue
         for table in (
             "analytical_batch",

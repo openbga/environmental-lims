@@ -3,26 +3,38 @@
 from datetime import date
 
 from django.contrib import messages
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
+from accounts.roles import has_role
 from core.due import due_state
 
+from . import calibration
 from . import equipment as service
 from .forms import (
+    AcceptCalibrationForm,
+    CloseReviewForm,
     EquipmentEventForm,
     EquipmentFilter,
     EquipmentForm,
+    ReviewDecisionForm,
     StatusForm,
     UseCheckSettingForm,
     apply_errors,
 )
 from .lists import grid_response
-from .models import Equipment, EquipmentEvent, EquipmentSetting
+from .models import (
+    Equipment,
+    EquipmentEvent,
+    EquipmentSetting,
+    FailureReview,
+    FailureReviewItem,
+)
 from .permissions import (
+    ACCEPTANCE_ROLES,
     EQUIPMENT_MANAGER_ROLES,
     EQUIPMENT_ROLES,
     SETTING_ROLES,
@@ -59,7 +71,9 @@ def equipment_list(request):
         if cleaned.get("location"):
             queryset = queryset.filter(location__icontains=cleaned["location"])
         if cleaned.get("due"):
-            queryset = equipment_due(queryset, cleaned["due"], today, cleaned.get("days") or 30)
+            queryset = equipment_due(
+                queryset, cleaned["due"], today, cleaned.get("days") or 30, request.user
+            )
         return queryset
 
     return grid_response(
@@ -84,6 +98,10 @@ def equipment_list(request):
         extra={
             "today": today,
             "use_checks_on": EquipmentSetting.current().use_checks,
+            "accept_count": calibration.acceptable_by(request.user)
+            .values("equipment_id")
+            .distinct()
+            .count(),
             **role_flags(request.user),
         },
     )
@@ -110,9 +128,9 @@ def most_urgent_event(equipment):
 def equipment_detail(request, pk):
     equipment = get_object_or_404(equipment_with_due(), pk=pk)
     events = list(
-        equipment.events.select_related("performed_by", "recorded_by", "corrects", "corrected_by")[
-            :200
-        ]
+        equipment.events.select_related(
+            "performed_by", "recorded_by", "corrects", "corrected_by", "acceptance"
+        )[:200]
     )
     checks = equipment.batch_use_checks.select_related("batch", "checked_by")
     return render(
@@ -121,6 +139,20 @@ def equipment_detail(request, pk):
         {
             "page_title": equipment.asset_id,
             "equipment": equipment,
+            "acceptable_ids": set(
+                calibration.acceptable_by(request.user)
+                .filter(equipment=equipment)
+                .values_list("pk", flat=True)
+            ),
+            "reviews": [
+                (review, *calibration.review_state(review))
+                for review in equipment.failure_reviews.select_related("failed_event")[:50]
+            ],
+            "return_blockers": (
+                calibration.return_blockers(equipment)
+                if equipment.status != Equipment.Status.IN_SERVICE
+                else []
+            ),
             "use_checks": list(checks[:USE_CHECKS_SHOWN]),
             "use_check_count": checks.count(),
             "use_checks_on": EquipmentSetting.current().use_checks,
@@ -203,7 +235,18 @@ def equipment_status(request, pk):
             ),
             ("Change status", None),
         ),
-        notes=["Status history is kept. Retired equipment takes no new events."],
+        notes=[
+            "Status history is kept. Retired equipment takes no new events.",
+            *(
+                [
+                    "Returning this equipment to service is not possible yet. "
+                    + " ".join(calibration.return_blockers(equipment))
+                ]
+                if equipment.status != Equipment.Status.IN_SERVICE
+                and calibration.return_blockers(equipment)
+                else []
+            ),
+        ],
         status=422 if request.method == "POST" and form.errors else 200,
     )
 
@@ -304,6 +347,161 @@ def use_check_setting(request):
             f"Use checks are {'on' if setting.use_checks else 'off'} now. They are off until "
             "an admin turns them on. Turning them on or off does not change batches that already "
             "have equipment or the evidence already kept.",
+        ],
+        status=422 if request.method == "POST" and form.errors else 200,
+    )
+
+
+def _detail_url(equipment):
+    return reverse("laboratory:equipment-detail", kwargs={"pk": equipment.pk})
+
+
+@staff_role_required(*ACCEPTANCE_ROLES)
+@require_http_methods(["GET", "POST"])
+def event_accept(request, pk, event_pk):
+    """Accept a passing calibration as someone other than who recorded or performed it."""
+    equipment = get_object_or_404(Equipment, pk=pk)
+    event = get_object_or_404(EquipmentEvent, pk=event_pk, equipment=equipment)
+    detail = _detail_url(equipment)
+    refusal = calibration.acceptance_refusal(event, request.user)
+    if refusal and request.method == "GET":
+        messages.error(request, refusal.message)
+        return redirect(detail)
+    form = AcceptCalibrationForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        try:
+            calibration.accept_calibration(
+                actor=request.user,
+                equipment_id=equipment.pk,
+                event_id=event.pk,
+                note=form.cleaned_data["note"],
+            )
+        except (ValidationError, PermissionDenied) as exc:
+            messages.error(request, " ".join(getattr(exc, "messages", None) or [str(exc)]))
+            return redirect(detail)
+        messages.success(request, "Calibration accepted. It now counts for the use check.")
+        return redirect(detail)
+    return form_page(
+        request,
+        form,
+        title="Accept calibration",
+        cancel_url=detail,
+        submit="Accept calibration",
+        crumbs=_crumbs(
+            (equipment.asset_id, detail),
+            (f"Accept calibration of {event.performed_on:%Y-%m-%d}", None),
+        ),
+        notes=[
+            f"You are accepting the calibration performed on {event.performed_on:%Y-%m-%d} "
+            f"({event.get_outcome_display().lower()}). It counts for the use check only after "
+            "someone other than who recorded or performed it accepts it."
+        ],
+        status=422 if request.method == "POST" and form.errors else 200,
+    )
+
+
+@staff_role_required(*STAFF_ROLES)
+def failure_review(request, pk):
+    review = get_object_or_404(
+        FailureReview.objects.select_related("equipment", "failed_event", "last_accepted_event"),
+        pk=pk,
+    )
+    state, undecided = calibration.review_state(review)
+    rows = calibration.review_rows(review)
+    closure = getattr(review, "closure", None)
+    return render(
+        request,
+        "laboratory/failure_review.html",
+        {
+            "page_title": f"Failure review {review.equipment.asset_id}",
+            "review": review,
+            "equipment": review.equipment,
+            "items": rows,
+            "state": state,
+            "undecided": undecided,
+            "closure": closure,
+            "can_decide": has_role(request.user, *ACCEPTANCE_ROLES),
+            "history": history(review.equipment)[:50],
+        },
+    )
+
+
+@staff_role_required(*ACCEPTANCE_ROLES)
+@require_http_methods(["GET", "POST"])
+def review_decide(request, pk, item_pk):
+    review = get_object_or_404(FailureReview.objects.select_related("equipment"), pk=pk)
+    item = get_object_or_404(
+        FailureReviewItem.objects.select_related("batch"), pk=item_pk, review=review
+    )
+    page = reverse("laboratory:failure-review", kwargs={"pk": review.pk})
+    form = ReviewDecisionForm(
+        request.POST or None, initial={"expected_state": calibration.item_state(item)}
+    )
+    if request.method == "POST" and form.is_valid():
+        try:
+            calibration.decide_item(
+                actor=request.user, review_id=review.pk, item_id=item.pk, **form.cleaned_data
+            )
+        except ValidationError as exc:
+            apply_errors(form, exc)
+        except PermissionDenied as exc:
+            messages.error(request, str(exc))
+            return redirect(page)
+        else:
+            messages.success(request, f"Decision recorded for {item.batch.number}.")
+            return redirect(page)
+    return form_page(
+        request,
+        form,
+        title=f"Decide {item.batch.number}",
+        cancel_url=page,
+        submit="Record decision",
+        crumbs=_crumbs(
+            (review.equipment.asset_id, _detail_url(review.equipment)),
+            ("Failure review", page),
+            (f"Decide {item.batch.number}", None),
+        ),
+        notes=[
+            "A decision is added to the history and cannot be edited. Until the review is "
+            "closed you can record another decision for this batch; the latest stands."
+        ],
+        status=422 if request.method == "POST" and form.errors else 200,
+    )
+
+
+@staff_role_required(*ACCEPTANCE_ROLES)
+@require_http_methods(["GET", "POST"])
+def review_close(request, pk):
+    review = get_object_or_404(FailureReview.objects.select_related("equipment"), pk=pk)
+    page = reverse("laboratory:failure-review", kwargs={"pk": review.pk})
+    form = CloseReviewForm(
+        request.POST or None, initial={"expected_decisions": calibration.decisions_token(review)}
+    )
+    if request.method == "POST" and form.is_valid():
+        try:
+            calibration.close_review(actor=request.user, review_id=review.pk, **form.cleaned_data)
+        except ValidationError as exc:
+            apply_errors(form, exc)
+        except PermissionDenied as exc:
+            messages.error(request, str(exc))
+            return redirect(page)
+        else:
+            messages.success(request, "Review closed.")
+            return redirect(page)
+    return form_page(
+        request,
+        form,
+        title="Close failure review",
+        cancel_url=page,
+        submit="Close review",
+        crumbs=_crumbs(
+            (review.equipment.asset_id, _detail_url(review.equipment)),
+            ("Failure review", page),
+            ("Close", None),
+        ),
+        notes=[
+            "A review closes when every batch has a decision. Closing ends decisions; the "
+            "equipment can return to service once a later passing calibration is accepted."
         ],
         status=422 if request.method == "POST" and form.errors else 200,
     )

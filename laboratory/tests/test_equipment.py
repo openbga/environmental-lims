@@ -5,6 +5,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 
 from core.models import AuditEvent
+from laboratory import calibration
 from laboratory import equipment as service
 from laboratory.evidence import read_evidence
 from laboratory.models import EquipmentEvent
@@ -14,7 +15,7 @@ from .conftest import today
 
 
 def record(people, asset, kind="calibration", on=None, due=None, outcome=None, **extra):
-    return service.record_equipment_event(
+    event = service.record_equipment_event(
         actor=people["analyst"],
         equipment_id=asset.pk,
         kind=kind,
@@ -24,6 +25,11 @@ def record(people, asset, kind="calibration", on=None, due=None, outcome=None, *
         next_due_on=due,
         **extra,
     )
+    if kind == "calibration" and event.outcome == "acceptable":
+        calibration.accept_calibration(
+            actor=people["admin"], equipment_id=asset.pk, event_id=event.pk
+        )
+    return event
 
 
 @pytest.mark.parametrize(
@@ -76,6 +82,7 @@ def test_correction_supersedes_without_editing(people, asset):
         corrects_id=wrong.pk,
         correction_reason="Typed the wrong year",
     )
+    calibration.accept_calibration(actor=people["admin"], equipment_id=asset.pk, event_id=fixed.pk)
     wrong.refresh_from_db()
     assert wrong.next_due_on == today() + timedelta(days=400)  # untouched
     assert wrong.corrected_by == fixed

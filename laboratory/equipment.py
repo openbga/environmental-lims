@@ -12,6 +12,14 @@ from django.db import IntegrityError, transaction
 
 from core.audit import record_event
 
+from .calibration import (
+    failure_tail,
+    latest_counted_calibration,
+    open_failure_review,
+    pending_calibration,
+    return_blockers,
+    unresolved_failures,
+)
 from .common import active_staff, check_revision, need_reason, not_future, state
 from .evidence import evidence_fields
 from .models import Equipment, EquipmentEvent, EquipmentSetting
@@ -66,6 +74,8 @@ def save_equipment(*, actor, equipment_id=None, expected_revision=None, reason="
     else:
         obj = Equipment.objects.select_for_update().get(pk=equipment_id)
         check_revision(obj, expected_revision, "equipment record")
+        if data.get("status", obj.status) != obj.status:
+            raise ValidationError({"status": "Change the status with Change status."})
         reason = need_reason(reason)
         before = state(obj, EQUIPMENT_FIELDS)
         for key, value in data.items():
@@ -98,6 +108,10 @@ def set_status(*, actor, equipment_id, expected_revision, status, reason):
         raise ValidationError({"status": "Choose a valid status."})
     if status == obj.status:
         raise ValidationError({"status": "The equipment already has this status."})
+    if status == Equipment.Status.IN_SERVICE:
+        blockers = return_blockers(obj)
+        if blockers:
+            raise ValidationError({"status": " ".join(blockers)})
     before = state(obj, EQUIPMENT_FIELDS)
     obj.status = status
     obj.revision += 1
@@ -184,7 +198,30 @@ def record_equipment_event(
         after={"event": event.pk, **state(event, EVENT_FIELDS)},
         reason=correction_reason if corrected else "",
     )
+    if kind == EquipmentEvent.Kind.CALIBRATION and outcome == EquipmentEvent.Outcome.NOT_ACCEPTABLE:
+        _failed_calibration(actor, equipment, event)
     return event
+
+
+def _failed_calibration(actor, equipment, event):
+    """A failed calibration takes effect at once, in the transaction that records it: the
+    equipment goes out of service and the review of the batches that used it opens."""
+    if equipment.status == Equipment.Status.IN_SERVICE:
+        before = state(equipment, EQUIPMENT_FIELDS)
+        equipment.status = Equipment.Status.OUT_OF_SERVICE
+        equipment.revision += 1
+        equipment.save(update_fields=["status", "revision"])
+        record_event(
+            actor=actor,
+            action="equipment.status_changed",
+            obj=equipment,
+            before=before,
+            after=state(equipment, EQUIPMENT_FIELDS),
+            reason=f"The calibration performed on {event.performed_on:%Y-%m-%d} failed. The "
+            "equipment is out of use until its review is closed and a later passing "
+            "calibration is accepted.",
+        )
+    open_failure_review(actor=actor, equipment=equipment, failed_event=event)
 
 
 # ------------------------------------------------------------------ use checks
@@ -196,15 +233,10 @@ def record_equipment_event(
 
 def latest_calibration(equipment):
     """The calibration event the use check relies on: the latest uncorrected one by date
-    performed. A passing calibration will count here only once a second person accepted it, so
-    this is the one place that rule is added (the use-check evidence names the event it used)."""
-    return (
-        EquipmentEvent.objects.filter(
-            equipment=equipment, kind=EquipmentEvent.Kind.CALIBRATION, corrected_by__isnull=True
-        )
-        .order_by("-performed_on", "-pk")
-        .first()
-    )
+    performed among those that count, a failure at once and a passing one once a second person
+    accepted it (`laboratory.calibration`). The use-check evidence names the event and its
+    acceptance."""
+    return latest_counted_calibration(equipment)
 
 
 @dataclass(frozen=True)
@@ -212,6 +244,11 @@ class UseCheck:
     equipment: Equipment
     calibration: EquipmentEvent | None
     reasons: tuple[str, ...]
+
+    @property
+    def acceptance(self):
+        """The acceptance of the calibration used, when it was a passing one."""
+        return getattr(self.calibration, "acceptance", None) if self.calibration else None
 
     @property
     def passed(self):
@@ -231,7 +268,15 @@ def check_use(equipment, *, today):
     elif equipment.status == Equipment.Status.RETIRED:
         reasons.append(f"{asset} is retired.")
     calibration = latest_calibration(equipment)
-    if calibration is None:
+    pending = pending_calibration(equipment)
+    awaiting = (
+        f" The calibration performed on {pending.performed_on:%Y-%m-%d} awaits acceptance."
+        if pending and (calibration is None or pending.performed_on >= calibration.performed_on)
+        else ""
+    )
+    if calibration is None and pending:
+        reasons.append(f"{asset} has no accepted calibration.{awaiting}")
+    elif calibration is None:
         reasons.append(f"{asset} has no calibration recorded.")
     elif calibration.outcome != EquipmentEvent.Outcome.ACCEPTABLE:
         reasons.append(
@@ -241,7 +286,14 @@ def check_use(equipment, *, today):
     elif calibration.next_due_on and calibration.next_due_on < today:
         reasons.append(
             f"The calibration of {asset} was due on {calibration.next_due_on:%Y-%m-%d} and is "
-            "past due."
+            f"past due.{awaiting}"
+        )
+    for failed in unresolved_failures(equipment):
+        if calibration is not None and failure_tail(failed).pk == calibration.pk:
+            continue  # the failure itself is the calibration that decides, said above
+        reasons.append(
+            f"The calibration of {asset} that failed on {failed.performed_on:%Y-%m-%d} has not "
+            "been followed by a passing calibration accepted by someone else."
         )
     return UseCheck(equipment, calibration, tuple(reasons))
 

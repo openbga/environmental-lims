@@ -25,6 +25,15 @@ _SUMMARY_SQL = """
     UNION ALL SELECT 'equipment_events', count(*), max(id)::text FROM laboratory_equipmentevent
     UNION ALL SELECT 'batch_equipment_checks', count(*), max(id)::text
         FROM analytical_batchequipmentcheck
+    UNION ALL SELECT 'calibration_acceptances', count(*), max(id)::text
+        FROM laboratory_calibrationacceptance
+    UNION ALL SELECT 'failure_reviews', count(*), max(id)::text FROM laboratory_failurereview
+    UNION ALL SELECT 'failure_review_items', count(*), max(id)::text
+        FROM laboratory_failurereviewitem
+    UNION ALL SELECT 'failure_review_decisions', count(*), max(id)::text
+        FROM laboratory_failurereviewdecision
+    UNION ALL SELECT 'failure_review_closures', count(*), max(id)::text
+        FROM laboratory_failurereviewclosure
 """
 _UUID_GROUPS = {"audit", "custody"}
 # Known generations of the version 1 summary, oldest first. A saved summary holds exactly the
@@ -36,8 +45,18 @@ _GENERATIONS = (
 )
 _GENERATIONS += (_GENERATIONS[-1] + ("kits", "kit_lines", "kit_bottles"),)
 _GENERATIONS += (_GENERATIONS[-1] + ("equipment_events", "batch_equipment_checks"),)
+_GENERATIONS += (
+    _GENERATIONS[-1]
+    + (
+        "calibration_acceptances",
+        "failure_reviews",
+        "failure_review_items",
+        "failure_review_decisions",
+        "failure_review_closures",
+    ),
+)
 _GROUPS = set(_GENERATIONS[-1])
-_NUMBER_WORDS = {6: "six", 9: "nine", 11: "eleven"}
+_NUMBER_WORDS = {6: "six", 9: "nine", 11: "eleven", 16: "sixteen"}
 _UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 _MAX_BIGINT = 2**63 - 1
 

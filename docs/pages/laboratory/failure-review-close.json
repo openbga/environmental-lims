@@ -1,0 +1,101 @@
+{
+  "id": "laboratory-failure-review-close",
+  "routes": [
+    "laboratory:failure-review-close"
+  ],
+  "title": "Close failure review",
+  "purpose": "Close a failure review once every batch has a decision.",
+  "summary": "Close the review of a failed calibration when every batch has a decision. Closing is final. Only the reviewer and admin roles can close.",
+  "tasks": [
+    {
+      "title": "Close the review",
+      "steps": [
+        "Add a [[Note]] if you want one kept.",
+        "Select [[Close review]]."
+      ]
+    },
+    {
+      "title": "Find out why it will not close",
+      "steps": [
+        "Read the message under the form: it says how many batches still need a decision.",
+        "Go back to the review and decide them, then close it."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "The review closes only when every batch has a decision, and only on the decisions you saw. If a decision changed after you opened the form, it says so and keeps your note.",
+    "Closing ends decisions and cannot be undone.",
+    "The equipment still needs a later passing calibration that someone else accepts before it returns to service."
+  ],
+  "sections": [
+    {
+      "title": "Fields and action",
+      "items": [
+        {
+          "label": "Note",
+          "description": "Optional text kept in the history with the closing."
+        },
+        {
+          "label": "Close review",
+          "description": "Rechecks under lock that every batch has a decision and the review is still open, then saves the closing and an audit event together."
+        },
+        {
+          "label": "Hidden state",
+          "description": "The form carries the latest decision of every batch as it was when the form opened. The server checks it under lock and refuses to close on a different set of decisions."
+        }
+      ]
+    },
+    {
+      "title": "Access",
+      "paragraphs": [
+        "Only the reviewer and admin roles."
+      ]
+    },
+    {
+      "title": "Saving and errors",
+      "paragraphs": [
+        "An asterisk marks required fields. Cancel returns to the parent record or list without saving. Success opens the saved record with a confirmation. Validation errors appear above the form and beside affected fields; correct them and submit again. Text input remains after validation errors; select an evidence file again if necessary. Dates use year-month-day; date and time fields use the deployment time zone."
+      ]
+    },
+    {
+      "title": "Form dialog controls",
+      "paragraphs": [
+        "With enhancement enabled, the form opens in a dialog, including when its URL is opened directly. Without enhancement it remains a normal page. While loading or saving, controls are disabled to avoid duplicate submissions; focus moves to the first invalid field or first editable field when ready. Saving successfully navigates to the resulting record."
+      ],
+      "items": [
+        {
+          "label": "Maximize / Restore size",
+          "description": "Expand the dialog to full screen or restore its normal size. Small screens use a full-screen layout."
+        },
+        {
+          "label": "Cancel / Close form / Escape",
+          "description": "Close an unchanged form. When opened over another page, return focus to its opening control; when opened directly, return to the Cancel destination. Clicking outside the dialog does not close it."
+        },
+        {
+          "label": "Keep editing / Discard changes",
+          "description": "After an input change, attempting to leave asks Discard your unsaved changes? Keep editing retains the form; Discard changes closes or follows the requested destination without saving. Escape during that prompt keeps editing."
+        },
+        {
+          "label": "Try again",
+          "description": "Shown after a failed initial load. Retry loading the form. Save/connection errors keep the current input and show an error so you can retry the submission. Validation errors replace the form with its submitted values and field messages; files may need selecting again."
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "laboratory/urls.py",
+    "laboratory/forms.py",
+    "laboratory/models.py",
+    "laboratory/permissions.py",
+    "laboratory/equipment_views.py",
+    "laboratory/calibration.py",
+    "laboratory/templates/laboratory/form.html",
+    "laboratory/tests/test_calibration.py",
+    "laboratory/tests/test_calibration_history.py",
+    "core/form_surfaces.py",
+    "core/form_dialog.py",
+    "templates/includes/form_dialog.html",
+    "static/js/form-dialog.js",
+    "tests/test_form_dialog.py"
+  ]
+}

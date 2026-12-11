@@ -16,7 +16,7 @@ from django.utils import timezone
 from accounts.models import User
 from catalog.models import Method
 from core.models import Lab
-from laboratory import equipment, inventory, training
+from laboratory import calibration, equipment, inventory, training
 from laboratory import nonconformance as nc
 from laboratory.models import Material
 
@@ -118,7 +118,7 @@ class Command(BaseCommand):
             (balance, "maintenance", "completed", 200, -5),
             (icp, "calibration", "acceptable", 60, None),
         ]:
-            equipment.record_equipment_event(
+            event = equipment.record_equipment_event(
                 actor=analyst,
                 equipment_id=asset.pk,
                 kind=kind,
@@ -128,6 +128,9 @@ class Command(BaseCommand):
                 reference=f"DEMO-{kind[:3].upper()}-{ago}",
                 next_due_on=day(due) if due is not None else None,
             )
+            if asset is balance and kind == "calibration":
+                # One calibration accepted, one left awaiting acceptance, so both states show.
+                calibration.accept_calibration(actor=lead, equipment_id=asset.pk, event_id=event.pk)
 
         method = Method.objects.filter(is_active=True).first()
         if method:
