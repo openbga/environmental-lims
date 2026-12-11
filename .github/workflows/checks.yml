@@ -10,8 +10,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   application:
-    # Allow time for the populated upgrade and its report after the PDF-heavy test suite.
-    timeout-minutes: 45
+    # Allow time for the populated upgrade and its report after the PDF-heavy test suite, which
+    # alone takes about 40 minutes.
+    timeout-minutes: 75
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -142,7 +143,8 @@ jobs:
 
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # The journeys take 35 to 40 minutes on one worker.
+    timeout-minutes: 70
     services:
       postgres:
         image: postgres:17
