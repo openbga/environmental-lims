@@ -1426,8 +1426,9 @@ Laboratory performance reads only stored times and recorded events:
   first release time T at which every test requested at or before T on its non-rejected samples has
   been delivered at or before T, with at least one such test: going through the order's first
   release times in ascending order, the first that satisfies this. A test requested after T is new
-  work: it neither reopens nor moves the delivery, is not counted again in a later month, and is not
-  part of the order's turnaround. A test requested before T that is not yet delivered holds the order
+  work, whether it was added to a received sample or comes with a sample received on the order later:
+  it neither reopens nor moves the delivery, is not counted again in a later month, and is not part
+  of the order's turnaround. A test requested before T that is not yet delivered holds the order
   open. Cancelled orders are left out. The month is the laboratory-time month of T (a delivery at
   00:00:00 on the first belongs to that month).
 - *Target in effect.* The `order.rescheduled` events give it: the last change at or before delivery,

@@ -136,14 +136,15 @@ def delivery_records(start, end):
     """The orders delivered in [start, end), with the target in effect at delivery.
 
     A requested test is delivered when the first report version citing its result (or its accepted
-    external result) is released. A test is requested when the order's sample was received, or,
-    for one added later, at the `sample.tests_changed` event that added it. An order is delivered
-    at the first release time T at which every test requested at or before T on its non-rejected
-    samples has been delivered at or before T, with at least one such test (see `_delivery_time`):
-    work requested after T is new work that neither reopens nor moves the delivery. Cancelled
-    orders are excluded. The target in effect is read from the order's `order.rescheduled` audit
-    events: the last change at or before delivery, else the target the first change replaced,
-    else (never rescheduled) the order's target. A change after delivery does not count.
+    external result) is released. A test is requested when its sample was received, or, for one
+    added to a received sample later, at the `sample.tests_changed` event that added it. An order
+    is delivered at the first release time T at which every test requested at or before T on its
+    non-rejected samples has been delivered at or before T, with at least one such test (see
+    `_delivery_time`): work requested after T, including a sample received on the order after T,
+    is new work that neither reopens nor moves the delivery. Cancelled orders are excluded. The
+    target in effect is read from the order's `order.rescheduled` audit events: the last change at
+    or before delivery, else the target the first change replaced, else (never rescheduled) the
+    order's target. A change after delivery does not count.
 
     Set-based, so its cost is linear in the records whatever the planner knows: the orders cited
     by versions released in the window (an uncorrelated set, from the frozen citations only, never
@@ -165,6 +166,7 @@ def delivery_records(start, end):
         .values(
             "pk",
             "sample_id",
+            "sample__received_at",
             "definition_id",
             "sample__order_id",
             "sample__order__priority",
@@ -192,6 +194,7 @@ def delivery_records(start, end):
         order["tests"].append(
             {
                 "sample": str(row["sample_id"]),
+                "received": row["sample__received_at"],
                 "definition": row["definition_id"],
                 "first": min(moments) if moments else None,
             }
@@ -221,7 +224,9 @@ def delivery_records(start, end):
     delivered = {}
     for order_id, order in orders.items():
         for test in order["tests"]:
-            test["requested"] = _requested_at(added.get(test["sample"], []), test["definition"])
+            test["requested"] = _requested_at(
+                added.get(test["sample"], []), test["definition"], test["received"]
+            )
         moment = _delivery_time(order["tests"])
         if moment is not None and start <= moment < end:
             delivered[order_id] = moment
@@ -250,10 +255,11 @@ def delivery_records(start, end):
     return found
 
 
-def _requested_at(events, definition):
+def _requested_at(events, definition, received_at):
     """When a requested test was asked for: the time of the last `sample.tests_changed` event that
-    added its definition to the sample, or None (requested from the start) when none did."""
-    moment = None
+    added its definition to an already received sample; otherwise (an initial test) the time its
+    sample was received. A sample received later on the same order is therefore later work."""
+    moment = received_at
     for event in events:  # oldest first
         before = (event["before"] or {}).get("definition_ids") or []
         after = (event["after"] or {}).get("definition_ids") or []
@@ -268,7 +274,7 @@ def _delivery_time(tests):
     neither reopens the delivery nor moves it. A withdrawn test has no row, so it is out of scope
     at every time."""
     for moment in sorted({test["first"] for test in tests if test["first"] is not None}):
-        scope = [test for test in tests if test["requested"] is None or test["requested"] <= moment]
+        scope = [test for test in tests if test["requested"] <= moment]
         if scope and all(test["first"] is not None and test["first"] <= moment for test in scope):
             return moment
     return None
