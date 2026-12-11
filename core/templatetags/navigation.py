@@ -50,7 +50,7 @@ class TabSet:
 
 
 STAFF_NAV = (
-    NavItem("dashboard", "Dashboard", "dashboard", "house"),
+    NavItem("dashboard", "Dashboard", "dashboard", "house", ("dashboard-page",)),
     # Sales
     NavItem(
         "quotes",

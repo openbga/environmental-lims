@@ -30,6 +30,7 @@ admin.site.login = admin_login
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
+    path("dashboard/<slug:page>/", views.dashboard_page, name="dashboard-page"),
     path("health/", views.health, name="health"),
     path("whats-new/", views.whats_new, name="whats-new"),
     path("lab/record-retention/", views.record_retention, name="record-retention"),

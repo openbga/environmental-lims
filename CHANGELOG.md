@@ -10,14 +10,6 @@ The same list is shown in the application under What's new.
 
 ### High impact
 
-- **Added:** Check equipment when it is chosen for a batch (2026-12-10, Equipment)
-
-  An admin can turn on use checks from Equipment, under Use checks. Choosing equipment for a batch is then refused, with the reason, when it is out of service or retired, has no calibration recorded, failed its latest calibration or is past its calibration due date. A calibration without a due date passes. Each passing choice keeps its evidence on the batch under Equipment use checks and on the equipment record under Use in batches, and that evidence cannot be changed. Checks are off until an admin turns them on, and equipment on a batch stays informational while they are off.
-
-  Technical notes:
-
-  > Migrations `laboratory.0002` (the equipment setting, one row created off by default and recreated on demand if a reset removes it, plus the event trigger) and `analytical.0016` (`BatchEquipmentCheck` with the trigger `batch_equipment_check_immutable`, depending on `laboratory.0002`). Both refuse to reverse, before anything is dropped, once there is something to lose: while any evidence exists or once the setting was turned on or changed (`analytical.0016` checks both, because it is reversed first). A reversal takes its locks in the same order as the application (setting, then evidence) and gives up after 5 seconds with "Stop the application or wait for work in progress, then retry." when staff are working. Supported rollback: roll back the application release and keep the schema; the earlier release ignores the new tables and the trigger keeps protecting events. Reverse the migrations only on a database where checks were never turned on, or restore a backup taken before the upgrade. No setting or environment variable to configure.
-
 - **Added:** Define kit templates and pack bottle kits for client projects (2026-12-10, Bottle kits)
 
   Project managers can define a kit template for a client project: which bottle types, how many of each and which tests each is for. Custodians and project managers pack a kit from a template, with an optional order number typed as a reference. Each kit keeps its own number and a copy of its bottles and tests, and prints planned bottle labels with unique barcodes.
@@ -35,6 +27,14 @@ The same list is shown in the application under What's new.
   Technical notes:
 
   > Catalog migration 0003 adds the bottle type table and the table of tests each type serves, and protects bottle type records from deletion. Reversing the migration works on an empty database and refuses once a bottle type exists.
+
+- **Changed:** Open a dashboard page for each of your roles (2026-12-10, Dashboard)
+
+  The dashboard now has one page for each role you hold: Bench, Receipt, Review, Release, Clients and projects and Laboratory. Links at the top switch between your pages, the page you chose last opens next time, and each page shows when its figures were calculated. Administrators start on Laboratory. If one section cannot be counted, the rest of the page still shows. Recently received moved to Receipt, and the queues your role had before stay on its page.
+
+- **Added:** See your bench work, holding times and QC failures on the Bench page (2026-12-10, Dashboard)
+
+  Analysts get a Bench page with the tests not yet in a batch (with the part overdue, due today or without a delivery target), tests awaiting entry, results entered but not submitted and results returned for correction. It also shows the five nearest holding deadlines, open batches with a QC failure that has no disposition, and overdue equipment and expired lots. Every figure opens the list it counts.
 
 - **Added:** Confirm a sampler’s direct handover at laboratory intake (2026-12-09, Client submissions)
 
@@ -106,13 +106,9 @@ The same list is shown in the application under What's new.
 
 ### Medium impact
 
-- **Changed:** Equipment calibration and maintenance history can no longer be changed (2026-12-10, Equipment)
+- **Added:** Filter the worklist by delivery target, batches by QC failures and review lists by what you may review (2026-12-10, Worklist)
 
-  Calibration and maintenance events on an equipment record, with their attached certificates, can no longer be edited or deleted, even outside the application. To fix a mistake, use Correct on the event, which records a new event that names the one it replaces.
-
-  Technical notes:
-
-  > Migration `laboratory.0002` (reversing it drops the trigger; no history rows are removed) adds the PostgreSQL trigger `equipment_event_immutable` to `laboratory_equipmentevent` and applies to a populated database without rewriting rows, audit events or stored certificates. `verify_history_triggers`, and therefore `verify_paired_restore` and the backup inventory, list the trigger, so a restore that lacks it is reported as missing. `verify_backup_records` adds the groups `equipment_events` and `batch_equipment_checks`; a record summary saved by an earlier version lacks them and reads as "not recorded" rather than as a difference. Tooling that edits or deletes equipment events directly (including test or repair scripts) must disable the trigger deliberately first.
+  The worklist has a Delivery target filter (overdue, due today, next seven days, no delivery target), read the same way as on the delivery schedule. Batches & QC and Preparation have a QC filter for open or closed batches with a failing QC measurement that has no recorded disposition. Technical review has a Show filter for the batches you may review, and Subcontracted tests an Review filter for the source results awaiting your review. The worklist's Not in a batch view now leaves out tests on rejected samples.
 
 - **Added:** Print a saved direct handover to laboratory intake (2026-12-10, Submissions)
 

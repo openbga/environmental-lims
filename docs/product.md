@@ -1139,15 +1139,37 @@ Added 2026-12-09 at the owner's request: a dashboard for each role, built from r
 product already keeps. The [roadmap](../website/about/roadmap/index.html#role-dashboards) lists
 the eight increments in order. This section holds the rules and the definition of every figure.
 
-What exists today: `/` (`core.views.dashboard`) shows staff one page of work queues, grouped as
-lines by laboratory area, for the union of the account's effective roles, followed by the ten
-newest received samples. An `admin` therefore sees every queue. Each queue's count is the count
-of the list it links to, and `tests/test_dashboard.py` checks that and bounds the page at 70
-queries. The approver group sees draft reports and issued reports with changed results but no
-list of reports ready to release. `laboratory:overview` (Lab overview) counts expiring lots,
-equipment due, open nonconformances and training. The client portal home
+What exists today: `/` (`core.views.dashboard`) opens a role page (`core/dashboards.py` registers
+each page once: key and URL `/dashboard/<key>/`, who holds it, and its sections), the last one
+chosen or the first the account holds. Bench is built to this section. The pages for Receipt,
+Review, Release, Clients and projects and Laboratory carry over the queues their roles had on the
+single page that preceded them (the union of the account's effective roles, grouped as lines),
+each count the count of the list it links to, until their own increment replaces the sections of
+one page. "Assigned to you" (nonconformances and training) and the time of calculation are on every
+page, and a section that fails shows that it could not be calculated while the rest renders.
+`tests/test_dashboard.py` proves every figure equals its list (the `figures_match_lists`
+fixture) and bounds each page at 30 queries, not counting the two savepoint statements that
+isolate each section. The approver group sees draft reports and issued reports with changed
+results but no list of reports ready to release. `laboratory:overview` (Lab overview) counts
+expiring lots, equipment due, open nonconformances and training. The client portal home
 (`reporting.portal_views.home`) shows the latest five reports, samples by status and held or
 rejected samples. Registered field samplers start from Field work.
+
+A figure that counts what a person may act on opens a list with that same filter: Review's
+technical-review and external-result figures leave out the reviewer's own work and open Technical
+review and Subcontracted tests with an `actionable` filter, while those lists, unfiltered, still
+show everything. A figure that could not be evaluated because limits are not configured (QC
+failures) is not counted as a failure and says so in a note.
+
+Choices made building the Bench page (2026-12-10): "due today" is a delivery target on today's
+date in the laboratory time zone, the delivery schedule's own reading, so a target earlier today
+that has passed is in both the overdue and the due-today part. The worklist's Not in a batch view
+leaves out rejected samples, so its count is the figure. "Open batches" are batches with status
+Open, analytical and preparation each with its own list and its own figure. A QC failure is a
+current measurement the batch's evaluator marks failed (`analytical.qc`), and "no corrective
+action recorded for that target" means no action of any disposition under the key that binds a
+disposition to the measurement and its limits; shortfalls and missing measurements are not
+counted here.
 
 ### Rules for every dashboard
 
@@ -1162,8 +1184,12 @@ rejected samples. Registered field samplers start from Field work.
   give it every page, but Laboratory opens first.
 - **Order on the page.** Work first (queues the role acts on), then risk (what is about to go
   wrong), then performance, which only Clients and projects and Laboratory performance have.
-  At most seven items per page; a line of related queues counts as one item. Announcements stay
-  above the queues as today. "Recently received" moves to Receipt only.
+  At most seven items per page as rendered; a line of related queues counts as one item, and
+  every panel the page renders for itself is an item: each section, each table panel a section
+  renders on its own (the nearest holding deadlines) and the "Assigned to you" line every staff
+  page carries, so a page declares at most six sections and table panels (checked when the page
+  is registered). Announcements stay above the queues as today. "Recently received" moves to
+  Receipt only.
 - **A queue is a link to a list.** Every figure opens an existing list with the filter that
   produces it, and the list's count equals the figure at the moment of reading. Where a list
   lacks the filter, the increment adds it to that list (and to its page help) rather than

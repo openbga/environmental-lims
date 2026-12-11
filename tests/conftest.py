@@ -102,3 +102,50 @@ def custody_sheet(staff, receipt_data):
     return CustodySheetFile.objects.create(
         snapshot=snapshot, content=content, sha256=sha256(content).hexdigest()
     )
+
+
+@pytest.fixture
+def figures_match_lists():
+    """Prove a dashboard page: every figure, and every part of a figure, equals the count of the
+    list it opens for the same signed-in user, and a table of the nearest items is the first rows
+    of its list in the linked order. Call it with the logged-in client and the page's response.
+
+    The page must be whole: every section its registration declares (and Assigned to you) is
+    present, none failed, and each queue section shows at least one figure, so a section that
+    dropped out cannot pass on the figures that survived. `expected` is required: the set of
+    figure labels this page must show for this account, so an omitted figure fails here and no
+    default silently accepts whatever is present. `allow_errors` is for the one test that breaks
+    a section on purpose.
+    """
+
+    def check(client, response, expected, *, allow_errors=False):
+        sections = response.context["sections"]
+        page = response.context["dashboard"]
+        declared = {section.key for section in page.sections} | {"assigned"}
+        assert {section["key"] for section in sections} == declared, "a section is missing"
+        if not allow_errors:
+            failed = [section["key"] for section in sections if section["error"]]
+            assert not failed, f"sections that could not be calculated: {failed}"
+            empty = [s["key"] for s in sections if s["tier"] != "recent" and not s["queues"]]
+            assert not empty, f"sections without a figure: {empty}"
+        figures = response.context["figures"]
+        assert figures, "the page has no figures"
+        assert expected, "name the figures this page must show"
+        missing = set(expected) - {figure["label"] for figure in figures}
+        assert not missing, f"figures missing from the page: {sorted(missing)}"
+        for figure in figures:
+            listing = client.get(figure["url"])
+            assert listing.status_code == 200, figure["url"]
+            assert listing.context["page_obj"].paginator.count == figure["count"], (
+                figure["label"],
+                figure["url"],
+            )
+        for section in sections:
+            table = section["table"]
+            if table:
+                listing = client.get(table["url"])
+                first = [item.pk for item in listing.context["page_obj"]][: len(table["rows"])]
+                assert first == [row["pk"] for row in table["rows"]], table["url"]
+        return figures
+
+    return check

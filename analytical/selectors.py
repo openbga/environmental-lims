@@ -1,6 +1,7 @@
 """Read queries for the worklist, batch pages and review queue (pages only; no writes)."""
 
 import re
+from dataclasses import dataclass
 
 from django.db.models import (
     Case,
@@ -22,8 +23,10 @@ from django.db.models import (
 from django.db.models.functions import Cast
 from django.utils import timezone
 
+from accounts.roles import has_role
 from core.models import AuditEvent
 from receipt.models import RequestedTest, Subcontract
+from receipt.scheduling import deadline_condition
 
 from .holding import for_analyte
 from .models import (
@@ -33,12 +36,21 @@ from .models import (
     ImportProfile,
     MDLCalculation,
     MDLStudy,
+    QCCorrectiveAction,
+    QCLimit,
     QCMeasure,
     QCMeasurement,
     Result,
     ResultRevision,
 )
-from .qc import FAIL, NOT_EVALUATED, PASS
+from .qc import (
+    APPLICABLE_MEASURES,
+    FAIL,
+    NOT_EVALUATED,
+    PASS,
+    evaluate_stored,
+    measurement_issue_key,
+)
 
 EQUIPMENT_CHECKS_SHOWN = 50
 
@@ -147,12 +159,17 @@ def worklist_queryset(
     matrix="",
     status="",
     holding="",
+    deadline="",
     client=None,
     batch_id=None,
     received_from=None,
     received_to=None,
 ):
     """Requested tests with derived work status and the collection-based holding deadline.
+
+    `deadline` is a delivery-schedule value (overdue, today, week, unscheduled) read against the
+    order's delivery target. Tests not in a batch leave out rejected samples: nothing can be
+    done with them at the bench.
 
     Preparation-based clocks are evaluated once a batch records preparation."""
     now = timezone.now()
@@ -199,8 +216,12 @@ def worklist_queryset(
         qs = qs.filter(definition__matrix=matrix)
     if status in WORK_STATUS_LABELS:
         qs = qs.filter(work_status=status)
+        if status == "not_batched":
+            qs = qs.exclude(sample__disposition="reject")
     elif status != "all":
         qs = qs.exclude(work_status="approved")
+    if condition := deadline_condition(deadline, now):
+        qs = qs.filter(condition)
     if holding in ("expired", "at_risk"):
         running = qs.filter(
             work_status__in=["not_batched", "awaiting", "returned"], hold_deadline__isnull=False
@@ -386,6 +407,63 @@ def batch_results(batch):
     return attach_latest(batch_results_queryset(batch))
 
 
+@dataclass(frozen=True)
+class QCFindings:
+    """Open QC findings of batches, each {batch id: (kind, created_at)}: `failing` has a current
+    measurement outside its configured limits with no corrective action recorded for that
+    finding; `unconfigured` has a current measurement that could not be evaluated because an
+    applicable measure has no active limit (and no failing one). The two can share a batch."""
+
+    failing: dict
+    unconfigured: dict
+
+
+def qc_findings(kind=None, *, status=None):
+    """The QC findings for batches of one kind (or both) and, when given, one batch status.
+
+    Evaluated with the evaluator the batch page and review use (analytical.qc), in three queries
+    however many batches there are: the current measurements, the active limits they use and
+    the recorded dispositions. A shortfall or a missing measurement is neither.
+    """
+    measurements = QCMeasurement.objects.filter(is_current=True).select_related("qc_sample__batch")
+    if kind:
+        measurements = measurements.filter(qc_sample__batch__kind=kind)
+    if status:
+        measurements = measurements.filter(qc_sample__batch__status=status)
+    measurements = list(measurements)
+    definitions = {m.definition_id for m in measurements}
+    limits = {}
+    for limit in QCLimit.objects.filter(definition_id__in=definitions, is_active=True).order_by():
+        key = (limit.definition_id, limit.qc_type, limit.phase)
+        limits.setdefault(key, {})[limit.measure] = (limit.lower, limit.upper)
+    for m in measurements:  # a combination with no limits is known to have none: no query
+        phase = "preparation" if m.qc_sample.batch.kind == "preparation" else "analysis"
+        limits.setdefault((m.definition_id, m.qc_sample.qc_type, phase), {})
+    recorded = set(
+        QCCorrectiveAction.objects.filter(
+            batch__in={m.qc_sample.batch_id for m in measurements}
+        ).values_list("batch_id", "target_key")
+    )
+    failing, unconfigured = {}, {}
+    for m in measurements:
+        batch = m.qc_sample.batch
+        evaluation = evaluate_stored(m, limits)
+        if evaluation.status == FAIL:
+            if (batch.pk, measurement_issue_key(m, evaluation)) not in recorded:
+                failing[batch.pk] = (batch.kind, batch.created_at)
+        elif evaluation.status == NOT_EVALUATED:
+            phase = "preparation" if batch.kind == "preparation" else "analysis"
+            configured = limits[(m.definition_id, m.qc_sample.qc_type, phase)]
+            if set(APPLICABLE_MEASURES[m.qc_sample.qc_type]) - set(configured):
+                unconfigured[batch.pk] = (batch.kind, batch.created_at)
+    return QCFindings(failing, unconfigured)
+
+
+def qc_failure_batches(kind=None, *, status=None):
+    """{batch id: (kind, created_at)} of the batches the QC filter of the batch lists keeps."""
+    return qc_findings(kind, status=status).failing
+
+
 BAD_HOLDING = ("exceeded", "not_evaluable")
 
 
@@ -413,9 +491,11 @@ def batch_decision_summaries(batches, statuses=("draft", "submitted")):
     return batches
 
 
-def review_queue_queryset(user, *, method=None, matrix=""):
+def review_queue_queryset(user, *, method=None, matrix="", actionable=False):
     """Batches with submitted results: awaiting count, how many the user may review, and the
-    oldest submission. All of it is computed in SQL, so every column can sort."""
+    oldest submission. All of it is computed in SQL, so every column can sort. `actionable`
+    keeps the batches with at least one result this user may review (not their own work); a user
+    without the reviewer role has none."""
     submitted = Q(revisions__status="submitted")
     mine = submitted & (
         Q(revisions__entered_by=user)
@@ -437,6 +517,9 @@ def review_queue_queryset(user, *, method=None, matrix=""):
         qs = qs.filter(method=method)
     if matrix:
         qs = qs.filter(matrix=matrix)
+    if actionable:
+        # Only a reviewer may act on a batch (the review page and decisions refuse other roles).
+        qs = qs.filter(reviewable__gt=0) if has_role(user, "reviewer") else qs.none()
     return qs
 
 
