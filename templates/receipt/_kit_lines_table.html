@@ -1,0 +1,39 @@
+{% load catalog_extras ui %}{% comment %}
+Bottle lines of a kit or kit template as a table. Parameters: lines (KitLine rows, or KitTemplateLine rows with
+prefetched tests), packed (true for KitLine: its own copied specification and test snapshot; the template line
+reads the live catalog), caption.
+{% endcomment %}
+<div class="vr-table-wrap">
+  <table class="table vr-table">
+    <caption class="visually-hidden">{{ caption }}</caption>
+    <thead>
+      <tr>
+        <th scope="col">Bottle type</th><th scope="col">Container</th><th scope="col">Preservative</th>
+        <th scope="col" class="text-end">Nominal volume</th><th scope="col" class="text-end">Quantity</th><th scope="col">Tests</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for line in lines %}
+      {% if packed %}
+      <tr>
+        <th scope="row"><span class="vr-id">{{ line.bottle_code }}</span><div class="small vr-muted">{{ line.bottle_name }}</div></th>
+        <td>{{ line.container_type }}</td>
+        <td>{{ line.preservative }}</td>
+        <td class="text-end vr-nowrap">{{ line.nominal_volume|plain_decimal }} {{ line.volume_unit }}</td>
+        <td class="text-end">{{ line.quantity }}</td>
+        <td class="vr-nowrap">{% for test in line.tests %}<div>{{ test.label }}</div>{% endfor %}</td>
+      </tr>
+      {% else %}
+      <tr>
+        <th scope="row"><span class="vr-id">{{ line.bottle_type.code }}</span>{% if not line.bottle_type.is_active %} {% status label="Retired" tone="warning" plain=True title="A kit cannot be packed while this bottle type is retired" %}{% endif %}<div class="small vr-muted">{{ line.bottle_type.name }}</div></th>
+        <td>{{ line.bottle_type.container_type }}</td>
+        <td>{{ line.bottle_type.preservative }}</td>
+        <td class="text-end vr-nowrap">{{ line.bottle_type.nominal_volume|plain_decimal }} {{ line.bottle_type.volume_unit }}</td>
+        <td class="text-end">{{ line.quantity }}</td>
+        <td class="vr-nowrap">{% for test in line.tests.all %}<div>{{ test }}{% if not test.is_active %} {% status label="Inactive" tone="warning" plain=True title="A kit cannot be packed while this test is inactive" %}{% endif %}</div>{% endfor %}</td>
+      </tr>
+      {% endif %}
+      {% endfor %}
+    </tbody>
+  </table>
+</div>

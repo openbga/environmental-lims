@@ -1,0 +1,117 @@
+{
+  "id": "receipt-kit-template-form",
+  "routes": [
+    "receipt:kit-template-create",
+    "receipt:kit-template-edit"
+  ],
+  "title": "Kit template",
+  "purpose": "Define or change what a kit for one client project contains.",
+  "summary": "Choose the project, name the template, and list each bottle type with its quantity and the tests it is for. Project managers define templates. Every change is kept in the history.",
+  "tasks": [
+    {
+      "title": "Create a kit template",
+      "steps": [
+        "Choose the [[Project]] and enter a [[Name]].",
+        "For each bottle choose the [[Bottle type]], a [[Quantity]] and its [[Tests]]. Use [[Add bottle]] for more.",
+        "Select [[Create kit template]]."
+      ]
+    },
+    {
+      "title": "Change a template",
+      "steps": [
+        "Change the name, notes or bottles.",
+        "Explain the change in [[Reason for change]].",
+        "Select [[Save changes]]."
+      ]
+    },
+    {
+      "title": "Retire or reactivate a template",
+      "steps": [
+        "Clear or select [[Active]].",
+        "Enter a [[Reason for change]] and select [[Save changes]]."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "Each bottle type appears once. Raise its quantity instead of adding it twice. A kit holds at most 200 bottles, one print job of labels.",
+    "A bottle can only be assigned to tests the catalog says it serves. An administrator records them on the bottle type.",
+    "Kits already packed keep what they were packed from. Changing a template affects only kits packed afterwards.",
+    "If someone saves first, your input stays on screen. Reload the template and compare it with your change."
+  ],
+  "sections": [
+    {
+      "title": "Kit template",
+      "items": [
+        {
+          "label": "Project",
+          "description": "Required when creating. Active projects of active clients only. It cannot be changed afterwards."
+        },
+        {
+          "label": "Name",
+          "description": "Required, up to 120 characters. Unique within the project, ignoring case and extra spaces."
+        },
+        {
+          "label": "Notes",
+          "description": "Optional packing instructions. Not printed on labels."
+        },
+        {
+          "label": "Active",
+          "description": "Shown when editing. Clear to retire the template so no new kits are packed from it. Select it again to reactivate."
+        },
+        {
+          "label": "Reason for change",
+          "description": "Shown when editing. Required if anything changes. Kept with the change in the history."
+        }
+      ]
+    },
+    {
+      "title": "Bottles in each kit",
+      "items": [
+        {
+          "label": "Bottle type",
+          "description": "Required. Active catalog bottle types, with the capacity and preservative. A retired type already on the template stays listed so it can be replaced."
+        },
+        {
+          "label": "Quantity",
+          "description": "Required whole number from 1 to 50: how many bottles of this type go in each kit."
+        },
+        {
+          "label": "Tests",
+          "description": "Required, at least one. The tests this bottle is for, chosen from the catalog's active tests that the bottle type serves."
+        },
+        {
+          "label": "Remove this bottle",
+          "description": "Tick to drop the line when you save."
+        },
+        {
+          "label": "Add bottle",
+          "description": "Adds another line. Blank lines are ignored."
+        }
+      ]
+    },
+    {
+      "title": "Saving",
+      "items": [
+        {
+          "label": "Create kit template or Save changes",
+          "description": "Saves the template and its audit event together. An unchanged form saves nothing and adds no history. Only project managers and admin can submit it."
+        },
+        {
+          "label": "Cancel",
+          "description": "Close the form without saving."
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "receipt/urls.py",
+    "receipt/kit_views.py",
+    "receipt/kit_forms.py",
+    "receipt/kit_models.py",
+    "receipt/kits.py",
+    "receipt/tests/test_kits.py",
+    "templates/receipt/kit_template_form.html",
+    "templates/receipt/_kit_line_row.html",
+    "core/form_surfaces.py"
+  ]
+}

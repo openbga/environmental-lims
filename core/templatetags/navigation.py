@@ -116,6 +116,20 @@ STAFF_NAV = (
         ("receipt:project-create", "receipt:project-edit"),
     ),
     NavItem(
+        "kits",
+        "Bottle kits",
+        "receipt:kit-list",
+        "box-seam",
+        (
+            "receipt:kit-create",
+            "receipt:kit-detail",
+            "receipt:kit-template-list",
+            "receipt:kit-template-create",
+            "receipt:kit-template-detail",
+            "receipt:kit-template-edit",
+        ),
+    ),
+    NavItem(
         "orders",
         "Chains of custody",
         "receipt:order-list",
@@ -337,6 +351,9 @@ STAFF_NAV = (
             "catalog:analyte-list",
             "catalog:analyte-create",
             "catalog:analyte-edit",
+            "catalog:bottle-type-list",
+            "catalog:bottle-type-create",
+            "catalog:bottle-type-edit",
         ),
     ),
     NavItem(
@@ -438,7 +455,7 @@ PORTAL_NAV = (
 STAFF_SECTIONS = (
     ("home", "", ("dashboard",)),
     ("sales", "Sales", ("quotes", "price-lists", "invoice-drafts", "client-submissions")),
-    ("intake", "Intake", ("clients", "projects", "orders", "samples", "storage")),
+    ("intake", "Intake", ("clients", "projects", "kits", "orders", "samples", "storage")),
     (
         "bench",
         "Bench",
@@ -473,6 +490,7 @@ STAFF_MENU_ROLES = {
     "client-submissions": RECEIPT_ROLES,
     "clients": ("project_manager",),
     "projects": ("project_manager",),
+    "kits": RECEIPT_ROLES,
     "orders": RECEIPT_ROLES,
     "samples": (*RECEIPT_ROLES, "reviewer"),  # reviewers assess preservation
     "storage": RECEIPT_ROLES,
@@ -552,12 +570,17 @@ ACCOUNT_ROUTES = frozenset(
 # Section tabs: one sidebar item whose content is two to six sibling lists (standard section 3,
 # rule 2). Every list in a set marks the same sidebar item.
 SECTION_TABS = {
+    "kits": TabSet(
+        "Bottle kit sections",
+        (Tab("Packed kits", "receipt:kit-list"), Tab("Kit templates", "receipt:kit-template-list")),
+    ),
     "catalog": TabSet(
         "Catalog sections",
         (
             Tab("Tests", "catalog:test-list"),
             Tab("Methods", "catalog:method-list"),
             Tab("Analytes", "catalog:analyte-list"),
+            Tab("Bottle types", "catalog:bottle-type-list"),
         ),
     ),
     "inventory": TabSet(

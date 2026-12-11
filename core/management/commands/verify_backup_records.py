@@ -19,21 +19,25 @@ _SUMMARY_SQL = """
     UNION ALL SELECT 'report_versions', count(*), max(id)::text FROM reporting_reportversion
     UNION ALL SELECT 'report_files', count(*), NULL FROM reporting_reportfile
     UNION ALL SELECT 'issued_invoices', count(*), max(id)::text FROM commercial_issuedinvoice
+    UNION ALL SELECT 'kits', count(*), max(id)::text FROM receipt_kit
+    UNION ALL SELECT 'kit_lines', count(*), max(id)::text FROM receipt_kitline
+    UNION ALL SELECT 'kit_bottles', count(*), max(id)::text FROM receipt_kitbottle
     UNION ALL SELECT 'equipment_events', count(*), max(id)::text FROM laboratory_equipmentevent
     UNION ALL SELECT 'batch_equipment_checks', count(*), max(id)::text
         FROM analytical_batchequipmentcheck
 """
 _UUID_GROUPS = {"audit", "custody"}
-# Groups every saved summary has had since it was introduced, and groups added later. A summary
-# saved by an older version lacks the later ones: they read as "not recorded", not as a mismatch.
-_ORIGINAL_GROUPS = _UUID_GROUPS | {
-    "result_revisions",
-    "report_versions",
-    "report_files",
-    "issued_invoices",
-}
-_LATER_GROUPS = {"equipment_events", "batch_equipment_checks"}
-_GROUPS = _ORIGINAL_GROUPS | _LATER_GROUPS
+# Known generations of the version 1 summary, oldest first. A saved summary holds exactly the
+# groups of one generation; anything else, including a current summary missing a group, is
+# incomplete. Groups of later generations are "not recorded" by an earlier version's summary.
+# Adding a generation is one entry: the previous groups plus the new ones (and their SQL above).
+_GENERATIONS = (
+    ("audit", "custody", "result_revisions", "report_versions", "report_files", "issued_invoices"),
+)
+_GENERATIONS += (_GENERATIONS[-1] + ("kits", "kit_lines", "kit_bottles"),)
+_GENERATIONS += (_GENERATIONS[-1] + ("equipment_events", "batch_equipment_checks"),)
+_GROUPS = set(_GENERATIONS[-1])
+_NUMBER_WORDS = {6: "six", 9: "nine", 11: "eleven"}
 _UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 _MAX_BIGINT = 2**63 - 1
 
@@ -72,9 +76,12 @@ def _load_counts(path):
         or type(summary["version"]) is not int
         or summary["version"] != 1
         or not isinstance(summary["records"], dict)
-        or not _ORIGINAL_GROUPS <= summary["records"].keys() <= _GROUPS
+        or summary["records"].keys() not in [set(groups) for groups in _GENERATIONS]
     ):
-        raise CommandError("Expected a version 1 record summary with every original record group.")
+        raise CommandError(
+            "Expected a version 1 record summary with every record group of one known "
+            "generation of this summary."
+        )
     for group, fields in summary["records"].items():
         if (
             not isinstance(fields, dict)
@@ -109,16 +116,18 @@ class Command(BaseCommand):
 
         if expected is None:
             return json.dumps({"version": 1, "records": records}, sort_keys=True, indent=2)
-        recorded = [group for group in records if group in expected]
-        not_recorded = [group for group in records if group not in expected]
-        differences = [group for group in recorded if expected[group] != records[group]]
+        differences = [
+            group for group in records if group in expected and expected[group] != records[group]
+        ]
         if differences:
             raise CommandError(
                 "Recovery record summary differs for " + ", ".join(differences) + "."
             )
+        not_recorded = [group for group in records if group not in expected]
+        words = _NUMBER_WORDS.get(len(expected), str(len(expected)))
         if not_recorded:
             return (
-                f"All {len(recorded)} recorded recovery record groups match the saved summary. "
-                "Not recorded in the saved summary: " + ", ".join(not_recorded) + "."
+                f"All {words} recovery record groups match the saved summary. Not recorded in "
+                "it (an earlier version saved it): " + ", ".join(not_recorded) + "."
             )
-        return f"All {len(recorded)} recovery record groups match the saved summary."
+        return f"All {words} recovery record groups match the saved summary."

@@ -454,3 +454,107 @@ def test_backup_leaves_no_output_when_inventory_verification_fails(staff, tmp_pa
     assert list(tmp_path.iterdir()) == [output]
     assert list(output.iterdir()) == []
     assert connection.get_autocommit()
+
+
+def _packed_kit(staff):
+    from decimal import Decimal
+
+    from catalog.models import Analyte, BottleType, BottleTypeTest, Method, TestDefinition
+    from receipt.kits import pack_kit, save_kit_template
+    from receipt.models import Client, Project
+
+    project = Project.objects.create(client=Client.objects.create(name="Restore"), name="P")
+    test = TestDefinition.objects.create(
+        method=Method.objects.create(code="RST", version="1", title="t"),
+        analyte=Analyte.objects.create(name="Restore analyte"),
+        matrix="water",
+        unit="mg/L",
+    )
+    bottle = BottleType.objects.create(
+        code="RST-1",
+        name="b",
+        container_type="c",
+        preservative="None",
+        nominal_volume=Decimal("500.125"),
+        volume_unit="mL",
+    )
+    BottleTypeTest.objects.create(bottle_type=bottle, test=test)
+    manager = staff("restore-kit-pm", "project_manager")
+    template, _ = save_kit_template(
+        actor=manager,
+        project=project,
+        name="T",
+        lines=[{"bottle_type": bottle, "quantity": 3, "tests": [test]}],
+    )
+    return pack_kit(actor=manager, template=template)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("jobs", [[], ["--jobs", "2"]], ids=["default-serial", "parallel"])
+def test_a_backup_with_packed_kits_restores_into_an_empty_database_and_verifies(
+    staff, tmp_path, pg_restore, jobs
+):
+    """The documented path: backup_with_inventory, restore into an empty database (the loaded
+    kits are sealed, their children load before the guards exist), then verify_paired_restore."""
+    import psycopg
+
+    kit = _packed_kit(staff)
+    output = tmp_path / "backup"
+    call_command("backup_with_inventory", "--output", str(output), *jobs)
+
+    source = connection.settings_dict
+    restored = f"{source['NAME']}_restore"
+    endpoint = {"host": source["HOST"], "port": source["PORT"], "user": source["USER"]}
+    with psycopg.connect(
+        dbname="postgres", password=source["PASSWORD"], autocommit=True, **endpoint
+    ) as admin:
+        admin.execute(f'DROP DATABASE IF EXISTS "{restored}"')
+        admin.execute(f'CREATE DATABASE "{restored}"')
+        try:
+            subprocess.run(
+                [
+                    pg_restore,
+                    "--no-owner",
+                    "--exit-on-error",
+                    f"--host={endpoint['host']}",
+                    f"--port={endpoint['port']}",
+                    f"--username={endpoint['user']}",
+                    f"--dbname={restored}",
+                    *jobs,
+                    str(output / "database.dump"),
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=240,
+                env={**os.environ, "PGPASSWORD": source["PASSWORD"]},
+            )
+            original = source["NAME"]
+            connection.close()
+            source["NAME"] = restored
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT count(*), bool_and(sealed) FROM receipt_kit")
+                    assert cursor.fetchone() == (1, True)
+                    cursor.execute("SELECT count(*) FROM receipt_kitline")
+                    assert cursor.fetchone() == (1,)
+                    cursor.execute("SELECT count(*) FROM receipt_kitbottle")
+                    assert cursor.fetchone() == (3,)
+                stdout = StringIO()
+                call_command("verify_paired_restore", "--inventory-dir", str(output), stdout=stdout)
+                assert "All eleven recovery record groups match" in stdout.getvalue()
+                assert "History trigger inventory matches." in stdout.getvalue()
+                # The restored database still seals the kit and refuses an unsealed commit.
+                with pytest.raises(Exception, match="before it is sealed"):
+                    with transaction.atomic(), connection.cursor() as cursor:
+                        cursor.execute(
+                            "INSERT INTO receipt_kitbottle (kit_id, line_id, sequence, code) "
+                            "SELECT kit_id, line_id, 99, 'KIT-RESTORED-099' FROM receipt_kitbottle "
+                            "LIMIT 1"
+                        )
+            finally:
+                connection.close()
+                source["NAME"] = original
+        finally:
+            admin.execute(f'DROP DATABASE IF EXISTS "{restored}" WITH (FORCE)')
+    assert kit.pk

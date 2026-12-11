@@ -1,0 +1,70 @@
+{
+  "id": "receipt-kit-form",
+  "routes": [
+    "receipt:kit-create"
+  ],
+  "title": "Pack a kit",
+  "purpose": "Pack one kit for a client project from its kit template.",
+  "summary": "Choose a kit template and, if you have it, the order number. Packing copies the template's bottles and tests into a new kit with its own number and planned bottle labels.",
+  "tasks": [
+    {
+      "title": "Pack a kit",
+      "steps": [
+        "Choose the [[Kit template]]. The bottles it contains are shown below.",
+        "Type the [[Order number]] if the client gave one.",
+        "Select [[Pack kit]]."
+      ]
+    },
+    {
+      "title": "Fix a refusal",
+      "steps": [
+        "Read which template, project, bottle type or test is named in the message.",
+        "Edit the template or ask an administrator to reactivate the item, then pack again."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "The kit gets its own number, for example KIT-000012, and one planned label code for every bottle.",
+    "Packing is refused when the template, project or client is inactive, a bottle type is retired or a test is inactive. The message says which.",
+    "If the template was edited after you opened this page, packing stops so you can check the new contents.",
+    "The order number is only typed text. Nothing is looked up or sent to another system."
+  ],
+  "sections": [
+    {
+      "title": "Kit",
+      "items": [
+        {
+          "label": "Kit template",
+          "description": "Required. Active templates of active projects. The kit is for the template's project."
+        },
+        {
+          "label": "Order number",
+          "description": "Optional, up to 120 characters. The client's supply order or request number, kept as typed."
+        },
+        {
+          "label": "Pack kit",
+          "description": "Creates the kit, its copied lines and its planned bottle codes and records who packed it, in one step. Custodians, project managers and admin can pack."
+        },
+        {
+          "label": "What this kit contains",
+          "description": "The template's bottles and tests as they are now. The kit stores a copy when you pack."
+        },
+        {
+          "label": "Cancel",
+          "description": "Close the form without packing."
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "receipt/urls.py",
+    "receipt/kit_views.py",
+    "receipt/kit_forms.py",
+    "receipt/kits.py",
+    "receipt/tests/test_kits.py",
+    "templates/receipt/kit_form.html",
+    "templates/receipt/_kit_lines_table.html",
+    "core/form_surfaces.py",
+    "core/lookups.py"
+  ]
+}

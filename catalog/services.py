@@ -21,13 +21,13 @@ import re
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 
 from accounts.roles import has_role, require_role
 from core.audit import record_event, snapshot
 from core.concurrency import check_original_state
 
-from .models import Analyte, Method, TestDefinition
+from .models import Analyte, BottleType, BottleTypeTest, Method, TestDefinition
 
 CATALOG_ROLES = ("admin",)
 # Policy tables that may reference a method or test without making it "used work".
@@ -205,18 +205,25 @@ def _lock(model, pk):
     return row
 
 
-def _audit_save(actor, instance, old, reason, noun):
-    before = snapshot(old) if old else {}
+def _audit_save(
+    actor, instance, old, reason, noun, *, update_action="updated", before_extra=None, sync=None
+):
+    """Save and audit. before_extra/sync carry values kept outside the row (a related set):
+    sync() writes the new value and returns it for the audit's after snapshot."""
+    extra = before_extra or {}
+    before = (snapshot(old) if old else {}) | extra
     instance.full_clean()
-    if old and snapshot(instance) == before:
+    unchanged_set = sync is None or sync(dry_run=True) == extra
+    if old and snapshot(instance) | extra == before and unchanged_set:
         return instance, False
     instance.save()
+    after_extra = sync() if sync else {}
     record_event(
         actor=actor,
-        action=f"catalog.{noun}.{'updated' if old else 'created'}",
+        action=f"catalog.{noun}.{update_action if old else 'created'}",
         obj=instance,
         before=before,
-        after=snapshot(instance),
+        after=snapshot(instance) | after_extra,
         reason=reason,
     )
     return instance, True
@@ -395,3 +402,99 @@ def save_test_definition(*, actor, instance, reason="", expected_state=None):
         raise ValidationError(errors)
     reason = _authorize_change(instance, reason, old, reasons, DEFINITION_IDENTITY)
     return _audit_save(actor, instance, old, reason, "testdefinition")
+
+
+def served_test_ids(bottle):
+    """Sorted ids of the tests this bottle type is recorded as serving."""
+    return sorted(
+        BottleTypeTest.objects.filter(bottle_type=bottle).values_list("test_id", flat=True)
+    )
+
+
+def serving_token(ids):
+    """The stale-edit token of a bottle's served-test set, carried by the edit form."""
+    return ",".join(str(pk) for pk in ids)
+
+
+def _wanted_tests(tests, current):
+    """Validate the requested test set under lock: new tests must exist and be active."""
+    if tests is None:
+        return current
+    wanted = sorted({test.pk for test in tests})
+    rows = {t.pk: t for t in TestDefinition.objects.select_for_update().filter(pk__in=wanted)}
+    errors = []
+    for pk in wanted:
+        row = rows.get(pk)
+        if row is None:
+            errors.append("A selected test no longer exists.")
+        elif not row.is_active and pk not in current:
+            errors.append(f"{row} is inactive and cannot be added to a bottle type.")
+    if errors:
+        raise ValidationError({"tests": errors})
+    return wanted
+
+
+@transaction.atomic
+def save_bottle_type(
+    *, actor, instance, reason="", expected_state=None, tests=None, expected_tests=None
+):
+    """Create or change a bottle type; `tests` (TestDefinition rows) replaces the set of tests
+    it serves, and omitting it keeps the set. Returns (bottle type, changed)."""
+    require_role(actor, *CATALOG_ROLES)
+    old = None
+    update_action = "updated"
+    current = []
+    if instance.pk:
+        old = _lock(BottleType, instance.pk)
+        check_original_state(old, expected_state)
+        current = served_test_ids(old)
+        if expected_tests is not None and serving_token(current) != expected_tests:
+            raise ValidationError(
+                "This record changed after you opened it. Your input has been kept; "
+                "reload and compare the current values before saving again."
+            )
+        if instance.is_active != old.is_active:
+            update_action = "reactivated" if instance.is_active else "retired"
+    wanted = _wanted_tests(tests, current)
+    _clean_text(instance, "code", "name", "container_type", "preservative", "volume_unit", "notes")
+    # Validate precision before matching the stored scale for snapshots and no-op edits.
+    volume_field = BottleType._meta.get_field("nominal_volume")
+    if isinstance(instance.nominal_volume, float):
+        raise ValidationError({"nominal_volume": "Enter the volume as an exact decimal."})
+    try:
+        volume = volume_field.clean(instance.nominal_volume, instance)
+    except ValidationError as exc:
+        raise ValidationError({"nominal_volume": exc}) from exc
+    instance.nominal_volume = volume.quantize(Decimal(1).scaleb(-volume_field.decimal_places))
+    reason = _authorize_change(instance, reason, old, (), ())
+    if old is not None and wanted != current and not reason:
+        raise ValidationError({"reason": "Give the reason for this change."})
+
+    def sync(dry_run=False):
+        if not dry_run and wanted != current:
+            BottleTypeTest.objects.filter(bottle_type=instance).exclude(test_id__in=wanted).delete()
+            BottleTypeTest.objects.bulk_create(
+                [
+                    BottleTypeTest(bottle_type=instance, test_id=pk)
+                    for pk in wanted
+                    if pk not in current
+                ]
+            )
+        return {"tests": wanted}
+
+    try:
+        return _audit_save(
+            actor,
+            instance,
+            old,
+            reason,
+            "bottle_type",
+            update_action=update_action,
+            before_extra={"tests": current} if old else None,
+            sync=sync,
+        )
+    except IntegrityError as exc:
+        # Two writers can pass unique validation before either commits.
+        if exc.__cause__.diag.constraint_name == "bottle_type_code_unique":
+            raise ValidationError({"code": "A bottle type with this code already exists."}) from exc
+        raise
