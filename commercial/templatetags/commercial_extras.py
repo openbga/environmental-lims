@@ -3,6 +3,8 @@ from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
 
 from django import template
 
+from commercial import labels
+
 register = template.Library()
 
 
@@ -13,6 +15,13 @@ def handover_device_time(observation):
     local = instant.astimezone(timezone(timedelta(minutes=observation["offset_minutes"])))
     wall_time = local.replace(tzinfo=None).isoformat(" ", timespec="milliseconds")
     return f"{wall_time} {local.tzname()}"
+
+
+@register.filter
+def container_display(container):
+    """A declared container (a dict of the submitted version or plan) as it reads on a page or
+    sheet: the packed volume and unit, when it came from a kit, then the full container type."""
+    return labels.container_display(container.get("description", ""), container.get("bottle"))
 
 
 @register.filter

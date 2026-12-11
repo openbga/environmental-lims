@@ -19,6 +19,11 @@ MAX_KIT_BOTTLES = 200  # the most labels one print job takes (receipt.labels.MAX
 KIT_CODE_PREFIX = "KIT-"
 
 
+def kit_number(pk):
+    """The kit number printed on labels and pages, from the kit's primary key."""
+    return f"{KIT_CODE_PREFIX}{pk:06d}"
+
+
 class KitTemplate(models.Model):
     project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name="kit_templates")
     name = models.CharField(max_length=120)
@@ -93,7 +98,7 @@ class Kit(models.Model):
 
     @property
     def number(self):
-        return f"{KIT_CODE_PREFIX}{self.pk:06d}"
+        return kit_number(self.pk)
 
     def __str__(self):
         return self.number

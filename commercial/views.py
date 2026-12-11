@@ -368,7 +368,9 @@ def submission_list(request):
 
 def _staff_submission(pk):
     return get_object_or_404(
-        Submission.objects.select_related("client", "project", "quote", "order", "created_by"),
+        Submission.objects.select_related(
+            "client", "project", "quote", "order", "created_by", "kit_link"
+        ),
         pk=pk,
     )
 
@@ -545,6 +547,8 @@ def submission_detail(request, pk):
             )
             if zone := event.after.get("time_zone"):
                 event.detail = f"{event.after['client_sample_id']} · Collection time zone · {zone}"
+        elif event.action == "submission.kit_started":
+            event.detail = f"Started from kit {event.after['kit']}"
         elif event.action == "submission.submitted" and event.after.get("field_device_name"):
             event.detail = (
                 f"Version {event.after['snapshot']} submitted from field device "
@@ -582,6 +586,7 @@ def submission_detail(request, pk):
         {
             "page_title": submission.number,
             "submission": submission,
+            "kit_link": getattr(submission, "kit_link", None),
             "snapshots": snaps,
             "snap": snap,
             "data": snap.data,

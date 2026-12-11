@@ -101,6 +101,10 @@
           "description": "Optional quote number linked by the client. Linking does not prove that every intended test or sample count is covered."
         },
         {
+          "label": "Started from kit",
+          "description": "Appears when the client started this record from a packed kit. It opens the kit. The history lists who started it and when."
+        },
+        {
           "label": "Chain of custody",
           "description": "Appears after acceptance; opens the linked intake order. Acceptance opens an order with no samples received and records no physical receipt; the declared carrier, coolers / packages and special instructions, and the accepted quote’s purchase order or reference, are carried onto it (see Accept into intake)."
         },
@@ -135,7 +139,7 @@
         },
         {
           "label": "Containers",
-          "description": "Declared quantity × description and optional preservation; not a verified condition or preservation check."
+          "description": "Declared quantity × description and optional preservation; not a verified condition or preservation check. Containers that came from a kit name the kit."
         }
       ]
     },

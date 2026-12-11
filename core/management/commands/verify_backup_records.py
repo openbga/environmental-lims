@@ -34,6 +34,9 @@ _SUMMARY_SQL = """
         FROM laboratory_failurereviewdecision
     UNION ALL SELECT 'failure_review_closures', count(*), max(id)::text
         FROM laboratory_failurereviewclosure
+    UNION ALL SELECT 'kit_custody_links', count(*), max(id)::text FROM commercial_submissionkit
+    UNION ALL SELECT 'kit_custody_bottles', count(*), max(id)::text
+      FROM commercial_submissionbottle
 """
 _UUID_GROUPS = {"audit", "custody"}
 # Known generations of the version 1 summary, oldest first. A saved summary holds exactly the
@@ -55,8 +58,11 @@ _GENERATIONS += (
         "failure_review_closures",
     ),
 )
+# The custody records started from kits: which kit each draft came from and the kit bottles
+# assigned to its samples.
+_GENERATIONS += (_GENERATIONS[-1] + ("kit_custody_links", "kit_custody_bottles"),)
 _GROUPS = set(_GENERATIONS[-1])
-_NUMBER_WORDS = {6: "six", 9: "nine", 11: "eleven", 16: "sixteen"}
+_NUMBER_WORDS = {6: "six", 9: "nine", 11: "eleven", 16: "sixteen", 18: "eighteen"}
 _UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 _MAX_BIGINT = 2**63 - 1
 

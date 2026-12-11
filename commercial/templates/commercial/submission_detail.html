@@ -40,6 +40,7 @@ Accepting opens an order in intake only. Physical receipt is recorded per sample
       {% fact label="Declared custody seal numbers" wide=True class="vr-preserve-space" value=data.declared_seal_numbers|default:"Not stated" %}
       {% fact label="Client contact" wide=True %}{{ data.contact_name|default:"—" }}{% if data.contact_phone %} · {{ data.contact_phone }}{% endif %}{% endfact %}
       {% if data.quote %}{% fact label="Accepted quote" value=data.quote %}{% endif %}
+      {% if kit_link %}{% fact label="Started from kit" %}<a class="vr-id" href="{% url 'receipt:kit-detail' kit_link.kit_id %}">{{ kit_link.kit.number }}</a>{% endfact %}{% endif %}
       {% if submission.order_id %}{% fact label="Chain of custody" %}<a class="vr-id" href="{% url 'receipt:order-detail' submission.order_id %}">{{ submission.order.coc_reference }}</a>{% endfact %}{% endif %}
       {% fact label="Instructions" wide=True value=data.special_instructions|default:""|linebreaksbr %}
     </dl>

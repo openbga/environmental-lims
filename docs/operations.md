@@ -464,6 +464,16 @@ void history and the immutability trigger in restore checks.
 
 BOD bottle worksheets add the nullable `bottle_data` column in `analytical.0012`. Keep that column during a code rollback: reversing the migration refuses once any bottle snapshot exists. Older code cannot show or reproduce those bottle observations and cannot accept entries for a BOD calculation rule; deactivate that rule before using older code for new entries, and return to a compatible release to inspect retained worksheets. A normal deploy does not reseed; the synthetic BOD example appears at the demonstration’s next scheduled reset.
 
+Custody records started from kits add two tables in `commercial.0018`: which kit each record
+came from and which kit bottles each planned sample holds. Keep them during a code rollback.
+Stop the application before reversing a migration; on a running system the reversal may stop
+with a lock timeout or a deadlock error, or a request in flight may fail, and no recorded data
+is lost. Reversing `commercial.0018` refuses while either table holds a row, and drops nothing.
+Older code can run with the additive schema but cannot read the link: a started draft would
+print generated `PLN-` codes instead of its kit's codes, and its kit would read as unused. Do not
+print labels or hand over bottles from such drafts on older code. To release a kit, delete the
+draft started from it (before it is submitted); once a record is submitted the kit stays linked.
+
 Run calibration evidence adds `analytical.0013`: an immutable calibration table and nullable
 result-provenance fields. Keep these objects during a code rollback; reversing refuses once a
 calibration record exists. Older code can run with this additive schema but cannot display the

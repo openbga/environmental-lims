@@ -1,4 +1,4 @@
-{% load l10n %}<!doctype html>
+{% load l10n commercial_extras %}<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -100,7 +100,7 @@
           {% else %}
             <ul class="containers">
               {% for container in sample.containers %}
-                <li>{{ container.quantity }} × {{ container.description }} · {{ container.preservation|default:"Preservative not stated" }}
+                <li>{{ container.quantity }} × {{ container|container_display }} · {{ container.preservation|default:"Preservative not stated" }}
                   {% if container.bottle_codes %}
                     · Planned bottle codes: {% for code in container.bottle_codes %}<span class="bottle-code">{{ code }}</span>{% if not forloop.last %}, {% endif %}{% endfor %}
                   {% endif %}

@@ -19,10 +19,18 @@ from receipt import services as receipt
 from receipt.models import Order, Project, Sample
 
 from . import field_collection_clock, field_readings
-from .labels import planned_bottle_groups
+from .labels import (
+    KIT_PREFETCH,
+    kit_links,
+    planned_bottle_groups,
+    sample_bottle_facts,
+    sample_kit_number,
+)
 from .models import (
     Submission,
+    SubmissionBottle,
     SubmissionContainer,
+    SubmissionKit,
     SubmissionSample,
     SubmissionSnapshot,
 )
@@ -128,6 +136,14 @@ def update_submission(*, actor, submission_id, expected_revision, project, quote
     _editable(submission)
     _check_project(actor.client_id, project)
     _check_quote(actor, quote)
+    link = SubmissionKit.objects.select_related("kit").filter(submission=submission).first()
+    if link is not None and link.kit.project_id != project.pk:
+        raise ValidationError(
+            {
+                "project": f"This record was started from kit {link.kit.number}, "
+                "so it stays with that kit's project."
+            }
+        )
     before = _state(submission)
     for name, value in header.items():
         if name in HEADER_FIELDS:
@@ -149,7 +165,9 @@ def _sample_state(sample):
     def when(value):
         return value.isoformat() if value else None
 
+    kit_codes = [link.kit_bottle.code for link in kit_links(sample)]
     return {
+        **({"kit_bottle_codes": kit_codes} if kit_codes else {}),
         "client_sample_id": sample.client_sample_id,
         "matrix": sample.matrix,
         "source_type": sample.source_type,
@@ -199,6 +217,19 @@ def save_sample(
     _editable(submission)
     check_revision(submission, expected_revision)
     tests = list(tests)
+    # Bottles taken from a packed kit keep the containers and codes the kit gave them. Their
+    # details are edited as usual, but whatever containers arrive with the form are ignored.
+    kit_bound = (
+        bool(sample_id)
+        and SubmissionBottle.objects.filter(
+            sample_id=sample_id, sample__submission=submission
+        ).exists()
+    )
+    if kit_bound:
+        containers = [
+            {"description": c.description, "preservation": c.preservation, "quantity": c.quantity}
+            for c in SubmissionContainer.objects.filter(sample_id=sample_id).order_by("pk")
+        ]
     containers = [c for c in containers if c.get("description")]
     if not tests:
         raise ValidationError({"tests": "Choose at least one test."})
@@ -237,7 +268,8 @@ def save_sample(
         for name, value in data.items():
             setattr(sample, name, value)
         sample.save()
-        sample.containers.all().delete()
+        if not kit_bound:
+            sample.containers.all().delete()
     else:
         if submission.samples.count() >= MAX_SAMPLES:
             raise ValidationError(f"A submission may have at most {MAX_SAMPLES} samples.")
@@ -246,9 +278,10 @@ def save_sample(
             submission=submission, position=submission.samples.count() + 1, **data
         )
     sample.tests.set(tests)
-    SubmissionContainer.objects.bulk_create(
-        SubmissionContainer(sample=sample, **c) for c in containers
-    )
+    if not kit_bound:
+        SubmissionContainer.objects.bulk_create(
+            SubmissionContainer(sample=sample, **c) for c in containers
+        )
     _bump(submission)
     record_event(
         actor=actor,
@@ -291,6 +324,20 @@ def discard_draft(*, actor, submission_id):
     record_event(
         actor=actor, action="submission.discarded", obj=submission, before=_state(submission)
     )
+    link = (
+        SubmissionKit.objects.select_for_update()
+        .select_related("kit")
+        .filter(submission=submission)
+        .first()
+    )
+    if link is not None:
+        # The draft goes, so the kit can start a new record: say so in the kit's history.
+        record_event(
+            actor=actor,
+            action="receipt.kit.custody_released",
+            obj=link.kit,
+            after={"submission": submission.number, "submission_id": submission.pk},
+        )
     for sample in submission.samples.all():
         sample.delete()
     submission.delete()
@@ -382,7 +429,7 @@ def declaration_data(submission):
     samples = []
     declared_samples = list(
         submission.samples.prefetch_related(
-            "containers", "tests__method", "tests__analyte"
+            "containers", KIT_PREFETCH, "tests__method", "tests__analyte"
         ).order_by("position", "pk")
     )
     field_collections = _latest_field_collections(submission, declared_samples)
@@ -410,6 +457,8 @@ def declaration_data(submission):
                     )
                 },
             )
+        kit = sample_kit_number(sample)
+        bottle = sample_bottle_facts(sample)
         samples.append(
             {
                 "id": sample.pk,
@@ -443,6 +492,7 @@ def declaration_data(submission):
                         "preservation": container.preservation,
                         "quantity": container.quantity,
                         "bottle_codes": [code for _, code in bottles],
+                        **({"kit": kit, "bottle": bottle} if kit else {}),
                     }
                     for container, bottles in planned_bottle_groups(sample)
                 ],

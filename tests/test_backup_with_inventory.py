@@ -500,7 +500,16 @@ def test_a_backup_with_packed_kits_restores_into_an_empty_database_and_verifies(
     kits are sealed, their children load before the guards exist), then verify_paired_restore."""
     import psycopg
 
+    from accounts.models import User
+    from commercial import kit_custody
+
     kit = _packed_kit(staff)
+    # A client starts a custody record from the kit: the link and the assigned bottles are data
+    # a restore must bring back.
+    sampler = User.objects.create_user(
+        "restore-sampler", "restore-sampler@example.invalid", "x" * 14, client=kit.project.client
+    )
+    submission = kit_custody.start_custody_record(actor=sampler, reference=kit.number)
     output = tmp_path / "backup"
     call_command("backup_with_inventory", "--output", str(output), *jobs)
 
@@ -542,9 +551,17 @@ def test_a_backup_with_packed_kits_restores_into_an_empty_database_and_verifies(
                     assert cursor.fetchone() == (1,)
                     cursor.execute("SELECT count(*) FROM receipt_kitbottle")
                     assert cursor.fetchone() == (3,)
+                    cursor.execute("SELECT submission_id, kit_id FROM commercial_submissionkit")
+                    assert cursor.fetchall() == [(submission.pk, kit.pk)]
+                    cursor.execute(
+                        "SELECT array_agg(b.code ORDER BY b.code) "
+                        "FROM commercial_submissionbottle a "
+                        "JOIN receipt_kitbottle b ON b.id = a.kit_bottle_id"
+                    )
+                    assert cursor.fetchone()[0] == sorted(b.code for b in kit.bottles.all())
                 stdout = StringIO()
                 call_command("verify_paired_restore", "--inventory-dir", str(output), stdout=stdout)
-                assert "All sixteen recovery record groups match" in stdout.getvalue()
+                assert "All eighteen recovery record groups match" in stdout.getvalue()
                 assert "History trigger inventory matches." in stdout.getvalue()
                 # The restored database still seals the kit and refuses an unsealed commit.
                 with pytest.raises(Exception, match="before it is sealed"):
@@ -636,7 +653,7 @@ def test_a_backup_with_calibration_reviews_restores_and_keeps_its_guards(
                         assert cursor.fetchone() == (expected,), table
                 stdout = StringIO()
                 call_command("verify_paired_restore", "--inventory-dir", str(output), stdout=stdout)
-                assert "All sixteen recovery record groups match" in stdout.getvalue()
+                assert "All eighteen recovery record groups match" in stdout.getvalue()
                 assert "History trigger inventory matches." in stdout.getvalue()
                 with pytest.raises(Exception, match="Legacy acceptances were created"):
                     with transaction.atomic(), connection.cursor() as cursor:

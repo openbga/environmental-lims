@@ -2,7 +2,8 @@
 {% load ui %}
 {% comment %}
 One packed kit. Context: kit (project and client, template, packed_by), lines (KitLine, bottles prefetched),
-bottle_total, events (AuditEvent, oldest first), can_pack. Everything shown is the kit's own snapshot; the
+bottle_total, custody_link (the client's custody record started from this kit, if any), events
+(AuditEvent, oldest first), can_pack. Everything shown is the kit's own snapshot; the
 template and the catalog may have changed since.
 {% endcomment %}
 {% block title %}{{ kit.number }} · Bottle kits · OpenBGA Environmental LIMS{% endblock %}
@@ -25,6 +26,7 @@ template and the catalog may have changed since.
     {% fact label="Project number" value=kit.project.number class="vr-id" %}
     {% fact label="Packed from" %}<a href="{% url 'receipt:kit-template-detail' kit.template_id %}">{{ kit.template_name }}</a> <span class="vr-muted small">revision {{ kit.template_revision }}</span>{% endfact %}
     {% fact label="Order number" value=kit.order_reference class="vr-id" %}
+    {% if custody_link %}{% fact label="Custody record" %}{% if custody_link.submission.status == "draft" %}<span class="vr-id">{{ custody_link.submission.number }}</span> <span class="vr-muted small">(draft)</span>{% else %}<a class="vr-id" href="{% url 'commercial:submission-detail' custody_link.submission_id %}">{{ custody_link.submission.number }}</a>{% endif %}<div class="vr-muted small">Started <time class="vr-nowrap" datetime="{{ custody_link.started_at|date:'c' }}">{{ custody_link.started_at|date:"Y-m-d H:i" }}</time> by {{ custody_link.started_by.get_full_name|default:custody_link.started_by.get_username }}</div>{% endfact %}{% endif %}
   </dl>
   <p class="vr-muted small mb-0">The bottles and tests below are copied from the template when the kit is packed. Later changes to the template or the bottle catalog do not change this kit.</p>
 {% endpanel %}

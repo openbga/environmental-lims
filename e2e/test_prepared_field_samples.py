@@ -707,7 +707,7 @@ def test_reopened_bottle_lookup_opens_a_prepared_plan_and_recovers_from_misses(
     ):
         bottle.clear()
         open_prepared.click()
-        expect(status).to_contain_text("Enter the full PLN code printed on the bottle label.")
+        expect(status).to_contain_text("Enter the full code printed on the bottle label.")
         expect(bottle).to_be_focused()
         bottle.fill(unknown)
         bottle.press("Enter")
@@ -1350,7 +1350,7 @@ def test_shipment_bottle_lookup_opens_only_prepared_forms_and_returns_to_scan(
     disconnect(page)
     bottle.clear()
     open_prepared.click()
-    expect(status).to_have_text("Enter the full PLN code printed on the bottle label.")
+    expect(status).to_have_text("Enter the full code printed on the bottle label.")
     for value in rejected:
         bottle.fill(value)
         bottle.press("Enter")
@@ -1577,7 +1577,7 @@ def test_lookup_opens_only_a_prepared_sample_with_the_full_bottle_code(
 
     page.on("request", record_request)
     open_prepared.click()
-    expect(page.get_by_text("Enter the full PLN code printed on the bottle label.")).to_be_visible()
+    expect(page.get_by_text("Enter the full code printed on the bottle label.")).to_be_visible()
     no_match = page.get_by_text(
         "No prepared sample matches this bottle code. Check the label or reconnect "
         "to search all planned samples.",

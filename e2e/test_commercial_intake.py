@@ -111,7 +111,7 @@ def test_planned_quote_and_coc_become_an_actual_receipt_schedule_and_labels(
 
     # ---- client: a shipment declared before sampling; required fields explained inline
     page.get_by_role("navigation", name="Portal").get_by_role("link", name="Submissions").click()
-    page.get_by_role("link", name=re.compile("^(New|Start|Create)")).first.click()
+    page.get_by_role("link", name="New submission").first.click()
     page.get_by_role("button", name="Create submission").click()
     expect(page.locator("#id_coc_reference")).to_have_attribute("aria-invalid", "true")
     pick(field(page, "Project"), index=1)

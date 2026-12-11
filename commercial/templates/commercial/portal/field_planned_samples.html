@@ -1,6 +1,7 @@
 {% extends "layouts/portal.html" %}
 {% load l10n ui %}
 {% block page_actions %}
+<a class="btn btn-outline-secondary" href="{% url 'client_commercial:submission-from-kit' %}">{% icon name="box-seam" %}Start from a kit</a>
 <a class="btn btn-outline-secondary" href="{% url 'field:device' %}">Field device</a>
 {% endblock %}
 {% block content %}
