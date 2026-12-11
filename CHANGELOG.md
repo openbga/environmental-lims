@@ -476,6 +476,14 @@ The same list is shown in the application under What's new.
 
 ### Low impact
 
+- **Changed:** Demonstration data is ready for fast pages as soon as it is loaded (2026-12-11, Dashboard)
+
+  Seeding or resetting the demonstration now refreshes the database's planner statistics when it finishes, so the dashboard pages and their lists open at once on freshly loaded demonstration data.
+
+  Technical notes:
+
+  > `seed_demo` (and therefore `reset_demo`, which calls it) ends with `ANALYZE` on the application's tables. It runs inside the command's own transaction, takes seconds on the demonstration data and needs no setting.
+
 - **Fixed:** Flag collection times skipped by a clock change (2026-12-04, Field work)
 
   When the site clock jumps forward, Save on this device flags a collection time in the skipped interval, even offline. Samplers can correct the time or leave it blank to save the rest of their observations. An earlier saved copy stays available.
