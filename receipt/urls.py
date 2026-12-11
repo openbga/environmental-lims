@@ -1,6 +1,13 @@
 from django.urls import path
 
-from . import client_views, correction_views, storage_views, subcontract_views, views
+from . import (
+    client_views,
+    correction_views,
+    kit_views,
+    storage_views,
+    subcontract_views,
+    views,
+)
 
 app_name = "receipt"
 urlpatterns = [
@@ -14,6 +21,14 @@ urlpatterns = [
         correction_views.order_correct_reference,
         name="order-correct-reference",
     ),
+    path("kits/", kit_views.kit_list, name="kit-list"),
+    path("kits/new/", kit_views.kit_create, name="kit-create"),
+    path("kits/<int:pk>/", kit_views.kit_detail, name="kit-detail"),
+    path("kits/<int:pk>/labels/", kit_views.kit_labels_pdf, name="kit-labels"),
+    path("kit-templates/", kit_views.kit_template_list, name="kit-template-list"),
+    path("kit-templates/new/", kit_views.kit_template_create, name="kit-template-create"),
+    path("kit-templates/<int:pk>/", kit_views.kit_template_detail, name="kit-template-detail"),
+    path("kit-templates/<int:pk>/edit/", kit_views.kit_template_edit, name="kit-template-edit"),
     path("subcontracts/", subcontract_views.subcontract_list, name="subcontract-list"),
     path(
         "requested-tests/<int:pk>/subcontract/",

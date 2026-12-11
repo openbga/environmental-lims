@@ -35,10 +35,17 @@ def test_inventory_matches_and_includes_auto_created_through_table(reference):
     assert inventory["version"] == 1
     triggers = {(row["table"], row["trigger"]): row for row in inventory["triggers"]}
     for table, name in (
+        ("catalog_bottletype", "bottle_type_delete_immutable"),
         ("commercial_custodysheetfile", "custody_sheet_file_immutable"),
         ("commercial_dispatchphoto", "dispatch_photo_immutable"),
         ("core_auditevent", "audit_immutable"),
         ("receipt_custodyevent", "custody_immutable"),
+        ("receipt_kit", "kit_immutable"),
+        ("receipt_kitbottle", "kit_bottle_immutable"),
+        ("receipt_kitbottle", "kit_bottle_insert_immutable"),
+        ("receipt_kitline", "kit_line_immutable"),
+        ("receipt_kitline", "kit_line_insert_immutable"),
+        ("receipt_kit", "kit_sealed_immutable"),
         ("reporting_reportversion_result_revisions", "issued_record_immutable"),
     ):
         row = triggers[(table, name)]

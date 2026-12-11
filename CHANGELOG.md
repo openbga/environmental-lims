@@ -10,6 +10,24 @@ The same list is shown in the application under What's new.
 
 ### High impact
 
+- **Added:** Define kit templates and pack bottle kits for client projects (2026-12-10, Bottle kits)
+
+  Project managers can define a kit template for a client project: which bottle types, how many of each and which tests each is for. Custodians and project managers pack a kit from a template, with an optional order number typed as a reference. Each kit keeps its own number and a copy of its bottles and tests, and prints planned bottle labels with unique barcodes.
+
+  Technical notes:
+
+  > Receipt migration 0015 adds kit templates, packed kits and their planned bottle codes. Packed kits, their lines and their codes are protected from changes and deletion in PostgreSQL, and a kit is sealed in the transaction that packs it: PostgreSQL refuses new lines or codes for a kit that is not open in the current transaction, refuses to commit a kit that was left unsealed, and allows no update to a kit except sealing it. Reversing the migration works on an empty database and refuses once a template or kit exists, before anything is dropped. No setting is added and nothing calls another system.
+
+  > `verify_backup_records` now also records packed kits, kit lines and kit bottles. A summary saved by an earlier version still compares: the groups it lacks are reported as not recorded, not as a difference. The history trigger inventory now lists the packed kit protections and the bottle catalog delete guard (`bottle_type_delete_immutable`).
+
+- **Added:** Maintain the bottle types the laboratory supplies (2026-12-10, Catalog)
+
+  Staff can find a bottle by code, container type or preservative and check its nominal volume and the tests it serves on the Bottle types tab in Catalog. Administrators can add, edit, retire and reactivate bottle types, and choose the tests each bottle serves, with a history of each change.
+
+  Technical notes:
+
+  > Catalog migration 0003 adds the bottle type table and the table of tests each type serves, and protects bottle type records from deletion. Reversing the migration works on an empty database and refuses once a bottle type exists.
+
 - **Added:** Confirm a sampler’s direct handover at laboratory intake (2026-12-09, Client submissions)
 
   A registered sampler delivering a sample in person can record its bottle codes, condition and seals on the accepted shipment. At receipt, the custodian can match those bottles to laboratory labels and confirm the handover under their own sign-in. The client and intake staff can see what each person observed.

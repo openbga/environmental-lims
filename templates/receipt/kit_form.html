@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% load ui %}
+{% comment %}
+Pack a kit from a template. Context: page_title, form (PackKitForm), template (the chosen KitTemplate or None),
+preview (its KitTemplateLine rows or None), cancel_url. Opened from a template or a kit with ?template=<id>.
+{% endcomment %}
+{% block breadcrumbs %}{% url 'receipt:kit-list' as list_url %}{% breadcrumbs section="Bottle kits" section_url=list_url current="Pack a kit" %}{% endblock %}
+{% block page_meta %}{% if template %}{% page_meta %}
+  <li>{{ template.project.client }} / {{ template.project.name }}</li>
+  <li>Template <a href="{% url 'receipt:kit-template-detail' template.pk %}">{{ template.name }}</a>, revision {{ template.revision }}</li>
+{% endpage_meta %}{% endif %}{% endblock %}
+{% block content %}
+{% form_page form=form cancel_url=cancel_url submit_label="Pack kit" note="The kit copies the template's bottles and tests now and gets its own number and planned bottle labels." %}
+  <fieldset class="vr-form-section">
+    <legend>Kit</legend>
+    <div class="row g-3">
+      <div class="col-12">{{ form.template.as_field_group }}</div>
+      <div class="col-md-6">{{ form.order_reference.as_field_group }}</div>
+    </div>
+  </fieldset>
+  {% if preview %}
+  <fieldset class="vr-form-section">
+    <legend>What this kit contains</legend>
+    {% include "receipt/_kit_lines_table.html" with lines=preview packed=False caption="What this kit contains" %}
+  </fieldset>
+  {% endif %}
+  {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+{% endform_page %}
+
+{% endblock %}

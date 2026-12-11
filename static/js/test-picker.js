@@ -181,7 +181,7 @@
       picker.refreshOptions(false);
       var wrong = selectedTests().filter(mismatched);
       var scope = matrixValue() ? plural(addableCount(), matrixLabel() + " test") + " available" :
-        "Choose the sample matrix to limit the list to its tests";
+        (matrix ? "Choose the sample matrix to limit the list to its tests" : "Search to add tests");
       summary.textContent = plural(picker.items.length, "test") + " selected · " + scope + ".";
       renderNotice(wrong);
       return wrong;

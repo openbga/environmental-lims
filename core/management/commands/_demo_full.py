@@ -119,11 +119,59 @@ def seed_full_demo(*, stdout, verbosity=1):
     try:
         week = Week()
         week.clients()
+        seed_kits(week)
         if pending:
             week.run()
     except (ValidationError, PermissionDenied, ReportRenderError) as exc:
         raise _fail(exc) from exc
     return pending
+
+
+def seed_kits(week):
+    """Two bottle types, a kit template for the outfall project and one packed kit, once."""
+    from catalog.models import BottleType
+    from catalog.services import save_bottle_type
+    from receipt.kit_models import KitTemplate
+    from receipt.kits import pack_kit, save_kit_template
+
+    if KitTemplate.objects.filter(project=week.outfall).exists():
+        return
+    admin = User.objects.get(username="demo_admin")
+    metals = week.tests("DEMO-METALS-AQ", "water")
+    bottles = []
+    for code, name, container, preservative, volume, unit, served in (
+        (
+            "DEMO-HDPE-500-HNO3",
+            "500 mL HDPE, nitric acid",
+            "Plastic (HDPE)",
+            "Nitric acid (HNO3) to pH < 2",
+            "500",
+            "mL",
+            metals,
+        ),
+        ("DEMO-HDPE-1L", "1 L HDPE, unpreserved", "Plastic (HDPE)", "None", "1", "L", metals[:1]),
+    ):
+        bottle = BottleType.objects.filter(code=code).first() or BottleType(
+            code=code,
+            name=name,
+            container_type=container,
+            preservative=preservative,
+            nominal_volume=Decimal(volume),
+            volume_unit=unit,
+        )
+        save_bottle_type(actor=admin, instance=bottle, tests=served, reason="Demo catalog")
+        bottles.append(bottle)
+    template, _ = save_kit_template(
+        actor=week.manager,
+        project=week.outfall,
+        name="Quarterly metals",
+        notes="Synthetic: pack on ice.",
+        lines=[
+            {"bottle_type": bottles[0], "quantity": 2, "tests": metals},
+            {"bottle_type": bottles[1], "quantity": 1, "tests": metals[:1]},
+        ],
+    )
+    pack_kit(actor=week.custodian, template=template, order_reference="DEMO-ORDER-1")
 
 
 class Week:

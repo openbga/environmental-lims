@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% load static ui %}
+{% comment %}
+Create or edit a kit template. Context: page_title, submit_label, form (KitTemplateForm, grouped()),
+formset (KitLineFormSet, prefix "form"), template (None when creating), cancel_url. "Add bottle" clones the
+formset's empty form (static/js/app.js); without JavaScript the rows the formset renders still work.
+{% endcomment %}
+{% block breadcrumbs %}{% url 'receipt:kit-template-list' as list_url %}{% if template %}{% url 'receipt:kit-template-detail' template.pk as record_url %}{% breadcrumbs section="Bottle kits" tab="Kit templates" tab_url=list_url record=template.name record_url=record_url current="Edit" %}{% else %}{% breadcrumbs section="Bottle kits" tab="Kit templates" tab_url=list_url current="New kit template" %}{% endif %}{% endblock %}
+{% block page_meta %}{% if template %}{% page_meta %}<li>{{ template.project.client }} / {{ template.project.name }} <span class="small">(fixed for an existing template)</span></li><li>Revision {{ template.revision }}</li>{% endpage_meta %}{% endif %}{% endblock %}
+{% block content %}
+{% with prefix=formset.prefix %}
+{% form_page form=form formset=formset formset_label="bottles" cancel_url=cancel_url submit_label=submit_label note="Changes are audited with the template before and after. Kits already packed keep what they were packed from." %}
+  {% for legend, fields in form.grouped %}
+  <fieldset class="vr-form-section">
+    <legend>{{ legend }}</legend>
+    <div class="row g-3">
+      {% for field, css in fields %}<div class="{{ css }}">{{ field.as_field_group }}</div>{% endfor %}
+    </div>
+  </fieldset>
+  {% endfor %}
+  <fieldset class="vr-form-section" id="bottles">
+    <legend>Bottles in each kit</legend>
+    {{ formset.management_form }}
+    {% if formset.non_form_errors %}<ul class="vr-field-errors mb-2">{% for error in formset.non_form_errors %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}
+    <div class="vr-container-rows" id="{{ prefix }}-rows">
+      {% for lform in formset %}{% include "receipt/_kit_line_row.html" with number=forloop.counter %}{% endfor %}
+    </div>
+    <template id="{{ prefix }}-empty">{% include "receipt/_kit_line_row.html" with lform=formset.empty_form number="__num__" %}</template>
+    <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+      <button class="btn btn-outline-secondary btn-sm" type="button" data-formset-add="{{ prefix }}" hidden>{% icon name="plus-lg" %}Add bottle</button>
+      <span class="form-text" id="{{ prefix }}-limit">Each bottle type once, with the tests it is for. A kit holds at most 200 bottles. Blank rows are ignored.</span>
+    </div>
+  </fieldset>
+  {% if form.reason %}
+  <fieldset class="vr-form-section">
+    <legend>Change record</legend>
+    {{ form.reason.as_field_group }}
+  </fieldset>
+  {% endif %}
+  {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+{% endform_page %}
+{% endwith %}
+{% endblock %}
+{% block extra_js %}
+<script src="{% static 'js/test-picker.js' %}" defer></script>
+{% endblock %}

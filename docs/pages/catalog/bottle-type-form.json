@@ -1,0 +1,125 @@
+{
+  "id": "catalog-bottle-type-form",
+  "routes": [
+    "catalog:bottle-type-create",
+    "catalog:bottle-type-edit"
+  ],
+  "title": "Bottle type",
+  "purpose": "Add or update the specification and availability of a bottle the laboratory supplies.",
+  "summary": "Administrators record a bottle type’s code, container, preservative, nominal capacity and the tests it serves. Open an existing type to correct it, retire it or return it to use.",
+  "tasks": [
+    {
+      "title": "Add a bottle type",
+      "steps": [
+        "Enter its [[Code]] and [[Name]].",
+        "Choose the container and preservative, using [[Other…]] for a custom value.",
+        "Enter the nominal volume and its unit, and the [[Tests this bottle serves]].",
+        "Select [[Create bottle type]]."
+      ]
+    },
+    {
+      "title": "Correct a specification",
+      "steps": [
+        "Change the affected fields.",
+        "Explain the correction in [[Reason for change]].",
+        "Select [[Save changes]]."
+      ]
+    },
+    {
+      "title": "Retire or reactivate a bottle type",
+      "steps": [
+        "Clear [[Active]] to retire the type, or select it to make it available again.",
+        "Enter a [[Reason for change]] and select [[Save changes]]."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "Retiring a bottle reserves its code and preserves its history.",
+    "Choose None when a bottle has no preservative. A blank preservative is incomplete.",
+    "If another administrator saves first, your input stays on screen. Reload the current record and compare it with your intended change."
+  ],
+  "sections": [
+    {
+      "title": "Bottle specification",
+      "items": [
+        {
+          "label": "Code",
+          "description": "Required lab identifier, up to 60 characters. Codes must be unique across active and retired types, ignoring case and surrounding spaces."
+        },
+        {
+          "label": "Name",
+          "description": "Required laboratory name for the bottle type, up to 160 characters."
+        },
+        {
+          "label": "Container type",
+          "description": "Required description, up to 160 characters. Select a starter value or choose Other… and enter a description."
+        },
+        {
+          "label": "Preservative",
+          "description": "Required, up to 200 characters. Select a suggested preservative, None, or Other… with a description."
+        },
+        {
+          "label": "Nominal volume",
+          "description": "Required positive capacity, up to 12 whole digits and 8 fractional digits. Excess precision is rejected."
+        },
+        {
+          "label": "Volume unit",
+          "description": "Required, up to 40 characters. Choose a suggestion or enter the lab’s volume unit. Capacity is kept in this unit."
+        },
+        {
+          "label": "Tests this bottle serves",
+          "description": "Optional. Active tests from the tests catalog. Kit templates can only assign the bottle to these tests. An inactive test already listed stays visible so it can be removed. Changing the list needs a reason."
+        },
+        {
+          "label": "Notes",
+          "description": "Optional details that staff can read in the list."
+        },
+        {
+          "label": "Active",
+          "description": "Selected on a new form. Clear to mark the type retired. Select it again to return a retired type to use."
+        }
+      ]
+    },
+    {
+      "title": "Saving and history",
+      "items": [
+        {
+          "label": "Create bottle type",
+          "description": "Adds a record and records who created it. Only the admin role can open or submit this form."
+        },
+        {
+          "label": "Reason for change",
+          "description": "On an existing record explain any edit, including retirement or reactivation. The reason is kept with the change."
+        },
+        {
+          "label": "Save changes",
+          "description": "Records changed values and the administrator together. An unchanged submission returns to the list without a new event. If someone saved since you opened the form, reload and compare before saving again."
+        },
+        {
+          "label": "Cancel",
+          "description": "Close the dialog or return to Bottle types without saving. A successful save returns to the list."
+        },
+        {
+          "label": "History",
+          "description": "On the full edit page the latest 20 events are shown oldest first, with who acted, when and the reason supplied."
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "catalog/urls.py",
+    "catalog/views.py",
+    "catalog/forms.py",
+    "catalog/models.py",
+    "catalog/services.py",
+    "catalog/tests/test_bottle_types.py",
+    "catalog/templates/catalog/form.html",
+    "templates/includes/history_panel.html",
+    "core/widgets.py",
+    "receipt/vocabulary.py",
+    "core/concurrency.py",
+    "core/form_surfaces.py",
+    "receipt/kits.py",
+    "receipt/widgets.py"
+  ]
+}
