@@ -610,7 +610,8 @@ def test_kit_labels_are_planned_and_print_as_one_page_each(client, world, templa
     labels = kit_labels(kit)
     assert [label.code for label in labels] == [b.code for b in kit.bottles.all()]
     assert labels[0].heading == f"PLANNED · {kit.number} · bottle 1 of 3"
-    assert "Not received, not a lab ID" in labels[0].detail and "500.125 mL" in labels[0].detail
+    assert "Not received, not a lab ID" in labels[0].detail
+    assert labels[0].volume == "500.125 mL"  # the packed volume and unit, on a line of its own
     assert labels[0].extra.startswith("Tests: Copper (synthetic), Lead (synthetic)")
     document = HTML(
         string=render_to_string(

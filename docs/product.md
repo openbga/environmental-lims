@@ -1146,8 +1146,10 @@ Built (usable without Lab Ops):
     packed volume and unit, bottle type, container type and preservative are carried whole in
     the submitted version (the "bottle" facts) and every display puts the volume and unit before
     the full type: the collection plan, the draft worksheet, the custody sheet, the submitted
-    version and receipt. Only a label, which has a fixed size, shortens the type, and it keeps the
-    volume.
+    version and receipt. When packed bottle facts exist, the text is always built from them and
+    never from the stored description. Only a label, which has a fixed size, shortens the type;
+    it prints the volume and unit whole on a line of their own that wraps within the label (the
+    label's text is a little smaller to make room).
   - The sample's containers and codes belong to the kit: the client can edit the other details and
     delete the sample (its bottles then are not on the shipment) but cannot change or reassign its
     containers. The draft's project stays the kit's project. Samples added by hand beside them

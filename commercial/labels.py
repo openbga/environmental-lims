@@ -61,12 +61,14 @@ def sample_kit_number(sample):
 
 
 def container_display(description, bottle):
-    """How a declared container reads on any page, sheet or plan: the packed volume and unit
-    in front of the full container type when the container came from a kit (the structured bottle
-    facts), otherwise the description as declared. Never shortened; only a label shortens."""
+    """How a declared container reads on any page, sheet or plan. When the container came from a
+    kit the whole text is built from the packed bottle facts (volume, unit and container type) and
+    never from the stored description, so a description that already starts with the volume
+    cannot show it twice. Any other container reads as declared. Never shortened; only a label
+    shortens."""
     if not bottle:
         return description
-    return f"{bottle['nominal_volume']} {bottle['volume_unit']} {description}"
+    return f"{bottle['nominal_volume']} {bottle['volume_unit']} {bottle['container_type']}"
 
 
 def planned_bottle_groups(sample):
@@ -105,11 +107,10 @@ def planned_labels(submission, *, draft_revision=None):
         kit = sample_kit_number(sample)
         facts = sample_bottle_facts(sample)
         for container, bottles in planned_bottle_groups(sample):
-            # A label has a fixed size: only the type is shortened, the packed volume and unit
-            # stay whole in front of it.
-            detail = _short(container.description, 40)
-            if facts:
-                detail = f"{facts['nominal_volume']} {facts['volume_unit']} {detail}"
+            # A label has a fixed size. A kit container's type comes from the packed bottle facts
+            # and is the only thing shortened; the packed volume and unit stay whole on a line of
+            # their own that wraps within the label.
+            detail = _short(facts["container_type"] if facts else container.description, 40)
             if container.preservation:
                 detail += f" · {_short(container.preservation, 40)}"
             for number, code in bottles:
@@ -122,6 +123,7 @@ def planned_labels(submission, *, draft_revision=None):
                         collected=_collected(sample),
                         draft_revision=draft_revision,
                         extra=f"From kit {kit}" if kit else "",
+                        volume=f"{facts['nominal_volume']} {facts['volume_unit']}" if facts else "",
                     )
                 )
     if not labels:

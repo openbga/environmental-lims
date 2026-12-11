@@ -1108,8 +1108,9 @@ def test_the_label_keeps_the_volume_and_shortens_only_the_type(lab, kits):
     submission = start(lab, _long_type_kit(lab))
     labels = planned_labels(submission)
     [label] = labels
-    assert label.detail.startswith("Not received, not a lab ID · 500.125 mL ")
+    assert label.volume == "500.125 mL"  # the packed volume and unit, whole, on its own line
     assert "…" in label.detail and "POLYMERX" not in label.detail  # only the type is cut
+    assert "500.125" not in label.detail
     pdf = render_label_pdf(labels)
     text = subprocess.run(
         [pdftotext, "-layout", "-", "-"], input=pdf, capture_output=True, check=True
@@ -1117,10 +1118,106 @@ def test_the_label_keeps_the_volume_and_shortens_only_the_type(lab, kits):
     assert "500.125 mL" in text
 
 
+def _label_text(labels):
+    import shutil
+    import subprocess
+
+    from receipt.labels import render_label_pdf
+
+    pdftotext = shutil.which("pdftotext")
+    if not pdftotext:
+        pytest.skip("pdftotext is not installed")
+    pdf = render_label_pdf(labels)  # raises if any label would need a second page
+    return subprocess.run(
+        [pdftotext, "-layout", "-", "-"], input=pdf, capture_output=True, check=True
+    ).stdout.decode()
+
+
+def test_a_label_prints_the_longest_allowed_volume_and_unit_without_clipping(lab, kits):
+    """K2-R1, round 3: 21 digits of volume and a 40-character unbroken unit fit the label width."""
+    unit = "W" * 40
+    wide = bottle(lab, "WIDE-UNIT", [lab["tests"]["lead"]], volume="123456789012.12345678")
+    BottleType.objects.filter(pk=wide.pk).update(volume_unit=unit)
+    wide.refresh_from_db()
+    kit = pack(
+        lab,
+        "a",
+        [{"bottle_type": wide, "quantity": 1, "tests": [lab["tests"]["lead"]]}],
+        name="Wide unit",
+    )
+    submission = start(lab, kit)
+    labels = planned_labels(submission)
+    assert labels[0].volume == f"123456789012.12345678 {unit}"
+    text = _squash(_label_text(labels))
+    assert "123456789012.12345678" in text
+    assert unit in text  # all 40 characters reach the page; none is clipped at the edge
+    # The packed kit's own labels carry the same volume line.
+    from receipt.kit_labels import kit_labels
+
+    assert kit_labels(kit)[0].volume == f"123456789012.12345678 {unit}"
+    assert unit in _squash(_label_text(kit_labels(kit)))
+
+
+def test_the_widest_label_content_still_fits_one_page(lab, kits):
+    unit = "W" * 40
+    wide = bottle(lab, "WIDE-2", [lab["tests"]["lead"]], volume="123456789012.12345678")
+    BottleType.objects.filter(pk=wide.pk).update(
+        volume_unit=unit, container_type="C" * 160, preservative="P" * 200
+    )
+    wide.refresh_from_db()
+    kit = pack(
+        lab,
+        "a",
+        [{"bottle_type": wide, "quantity": 1, "tests": [lab["tests"]["lead"]]}],
+        name="Widest",
+    )
+    submission = start(lab, kit)
+    submission.samples.update(client_sample_id="S" * 60)
+    text = _squash(_label_text(planned_labels(submission, draft_revision=9)))
+    assert unit in text
+
+
+def test_a_draft_description_that_already_starts_with_the_volume_shows_it_once(lab, kits):
+    """K2-R1, round 3: with packed facts the text is built from them, not the stored description."""
+    from commercial import field_device_views
+    from commercial.labels import container_display
+
+    submission = start(lab, kits["a"])
+    sample = submission.samples.order_by("position").first()
+    # A draft as an earlier state of this work saved it: the volume inside the description.
+    sample.containers.update(description="500.125 mL Amber glass")
+    declared = submissions.declaration_data(submission)["samples"][0]["containers"][0]
+    assert declared["description"] == "500.125 mL Amber glass"  # frozen/stored text is untouched
+    assert (
+        container_display(declared["description"], declared["bottle"]) == "500.125 mL Amber glass"
+    )
+    _, _, plan = field_device_views._read_collection_plan(
+        lab["a"]["user"], submission.pk, sample.pk
+    )
+    assert plan["containers"][0]["description"] == "500.125 mL Amber glass"
+    [label, *_] = planned_labels(submission)
+    assert label.volume == "500.125 mL" and "500.125" not in label.detail
+    assert label.detail.count("Amber glass") == 1
+    # The draft sample dialog and a container that did not come from a kit.
+    assert container_display("250 mL HDPE", None) == "250 mL HDPE"
+
+
+def test_the_sample_dialog_builds_the_container_from_the_packed_facts(client, lab, kits):
+    submission = start(lab, kits["a"])
+    sample = submission.samples.order_by("position").first()
+    sample.containers.update(description="500.125 mL Amber glass")
+    client.force_login(lab["a"]["user"])
+    page = client.get(
+        reverse("client_commercial:sample-edit", args=[submission.pk, sample.pk])
+    ).content.decode()
+    assert "500.125 mL Amber glass" in page
+    assert "500.125 mL 500.125 mL" not in page
+
+
 def test_the_normal_kit_container_still_reads_volume_then_type_everywhere(lab, kits):
     submission = start(lab, kits["a"])
     [label, *_] = planned_labels(submission)
-    assert "500.125 mL Amber glass" in label.detail
+    assert label.volume == "500.125 mL" and "Amber glass" in label.detail
     declared = submissions.declaration_data(submission)["samples"][0]["containers"][0]
     from commercial.labels import container_display
 

@@ -28,7 +28,7 @@ def kit_labels(kit):
     for bottle in bottles:
         line = bottle.line
         detail = (
-            f"Not received, not a lab ID · {_short(line.bottle_name, 36)} · {_volume(line)}"
+            f"Not received, not a lab ID · {_short(line.bottle_name, 36)}"
             f" · {_short(line.preservative, 36)}"
         )
         tests = ", ".join(test["analyte"] for test in line.tests)
@@ -40,6 +40,7 @@ def kit_labels(kit):
                 detail=detail,
                 collected="",
                 extra=f"Tests: {_short(tests, 90)}",
+                volume=_volume(line),
             )
         )
     return labels
