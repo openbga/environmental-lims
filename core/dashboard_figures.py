@@ -541,13 +541,15 @@ def _report_parts(ctx):
 
 def ready_reports(ctx):
     """Draft reports this person could release now: ready (never issued, every test approved or
-    accepted from an external source) and passing the release gates that can be read in bulk
+    accepted from an external source) and passing the release service's own gate
     (reporting.queries.releasable_reports, shared with the report list's `actionable` filter).
     The parts split overdue, due today and no target by the earliest delivery target among the
     report's orders, and a note counts those for clients with an account-hold notice."""
     found = queue(
         "Draft reports ready to release",
-        staff_reports(QueryDict("attention=ready&actionable=you"), actor=ctx.user)[2],
+        staff_reports(
+            QueryDict("attention=ready&actionable=you"), actor=ctx.user, can_release=ctx.can_release
+        )[2],
         "reporting:report-list",
         {"attention": "ready", "actionable": "you"},
         oldest="created_at",

@@ -36,7 +36,7 @@
   "good_to_know": [
     "Ready means a draft never issued whose tests are all approved or accepted from an external source. A draft with no tests is not ready.",
     "A note counts ready drafts for clients with an account hold notice. The notice does not block release.",
-    "This page needs the explicit release permission, the same one releasing a report checks. A role alone does not give it.",
+    "Release is for staff with the explicit release permission, by role or direct grant. A role alone does not give it, and an account with no staff role has no dashboard page.",
     "A report's delivery target is the earliest target among the orders of its samples.",
     "Every figure links to a list with the same count."
   ],
@@ -79,7 +79,7 @@
       "items": [
         {
           "label": "Draft reports ready to release",
-          "description": "Draft reports you could release now: never issued, with at least one test, every test approved or accepted from an external source, and passing the release checks that can be read in bulk (the explicit release permission, no sample held or rejected at receipt, no result or external source you entered or supported, no QC failure without a disposition for a test). The preview also rechecks QC shortfalls and preservation. Oldest is the earliest creation time. The overdue, due today and with no delivery target parts use the earliest delivery target among the orders of the report's samples (an earlier time today that has passed is in both overdue and due today). A note counts those for clients with an account hold notice. Opens Reports filtered to Draft with every test approved and Draft reports you could release; the parts add Earliest delivery target."
+          "description": "Draft reports you could release now: never issued, with at least one test, every test approved or accepted from an external source, and passing exactly the checks the release service makes for you: the explicit release permission; no sample held or rejected at receipt; no test held by the release checks (approval, a correction in progress, QC findings and shortfalls, holding time, preservation, calibration evidence, preparation, an external source with problems); no result or external source you entered or supported. Oldest is the earliest creation time. The overdue, due today and with no delivery target parts use the earliest delivery target among the orders of the report's samples (an earlier time today that has passed is in both overdue and due today). A note counts those for clients with an account hold notice. Opens Reports filtered to Draft with every test approved and Draft reports you could release; the parts add Earliest delivery target."
         },
         {
           "label": "Issued reports with changed results",

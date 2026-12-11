@@ -31,6 +31,26 @@ from reporting.models import Report, ReportVersion
 pytestmark = pytest.mark.django_db
 
 
+@pytest.fixture(autouse=True)
+def no_planner_statistics(db):
+    """Put every table in the state of a database that was just restored or reset: no planner
+    statistics (`reltuples = -1`, as before any ANALYZE). Autovacuum analyzes the tables between
+    tests while they are empty, because each test's rows are rolled back; the planner then
+    believes every table holds one row and chooses plans (nested loops over whole tables) that
+    make these tests take minutes to hours, in an order-dependent way. The catalog update needs a
+    superuser and is rolled back with the test; without one the tests run on whatever the planner
+    knows."""
+    from django.db import connection
+
+    with connection.cursor() as cursor:
+        cursor.execute("SELECT rolsuper FROM pg_roles WHERE rolname = current_user")
+        if cursor.fetchone()[0]:
+            cursor.execute(
+                "UPDATE pg_class SET reltuples = -1 WHERE relkind = 'r' "
+                "AND relnamespace = 'public'::regnamespace"
+            )
+
+
 @pytest.fixture
 def password(monkeypatch):
     monkeypatch.setenv("DEMO_PASSWORD", "synthetic-test-password-only")
@@ -342,3 +362,32 @@ def test_role_pages_show_work_in_every_section_within_the_query_ceiling(password
                 q["sql"] for q in captured if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))
             ]
             assert len(reads) <= 30, (username, page.key, len(reads))
+
+
+def test_receipt_review_and_release_render_without_planner_statistics_within_a_timeout(
+    password, client
+):
+    """A freshly seeded database has no planner statistics (see `no_planner_statistics`). Every
+    figure of Receipt, Review and Release, its parts and the list each opens must still answer
+    within seconds (20 s leaves room on a busy machine; the failure guarded against takes minutes
+    to hours). A query count is not a bound on time."""
+    from django.db import connection
+
+    call_command("seed_demo", full=True, verbosity=0)
+    with connection.cursor() as cursor:
+        cursor.execute("SET LOCAL statement_timeout = '20s'")
+    opened = 0
+    for username, page in (
+        ("demo_custodian", "receipt"),
+        ("demo_reviewer", "review"),
+        ("demo_approver", "release"),
+    ):
+        client.force_login(User.objects.get(username=username))
+        response = client.get(f"/dashboard/{page}/")
+        assert response.status_code == 200, page
+        assert all(not section["error"] for section in response.context["sections"]), page
+        for figure in response.context["figures"]:
+            listing = client.get(figure["url"])
+            assert listing.status_code == 200, (page, figure["label"])
+            opened += 1
+    assert opened > 30

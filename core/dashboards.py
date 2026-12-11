@@ -168,8 +168,10 @@ def _is_review(ctx):
 
 
 def _is_release(ctx):
-    # Explicit release authority, exactly as the release POST checks it (a direct permission
-    # grant counts, a role bundle without the permission does not): accounts.roles.
+    # Staff (the page needs a laboratory role, as every dashboard page does) that hold explicit
+    # release authority, exactly as the release POST checks it: a direct permission grant counts,
+    # a role bundle without the permission does not (accounts.roles). An account with no staff
+    # role is refused before this is asked.
     return ctx.can_release
 
 

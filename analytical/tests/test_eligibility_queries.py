@@ -74,10 +74,15 @@ def test_eligibility_queries_do_not_grow_with_the_batch(config, analyst, reviewe
     approved_batch(config, analyst, reviewer, small)
     approved_batch(config, analyst, reviewer, large)
     loads = []
-    real_load = BatchQC.load.__func__
-    monkeypatch.setattr(
-        BatchQC, "load", classmethod(lambda cls, b: loads.append(b.pk) or real_load(cls, b))
-    )
+    # `BatchQC.load` is the one-batch case of `load_many`, the single place QC state is read.
+    real_load_many = BatchQC.load_many.__func__
+
+    def spy(cls, batches):
+        batches = list(batches)
+        loads.extend(b.pk for b in batches)
+        return real_load_many(cls, batches)
+
+    monkeypatch.setattr(BatchQC, "load_many", classmethod(spy))
     small_count, small_items = counted(small)
     large_count, large_items = counted(large)
     assert len(loads) == len(set(loads)) == 2  # once per batch, shared by approved and pending

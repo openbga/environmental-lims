@@ -3,7 +3,16 @@
 from datetime import timedelta
 
 from django import forms
-from django.db.models import Case, CharField, Exists, F, OuterRef, Q, Subquery, Value, When
+from django.db.models import (
+    BooleanField,
+    Case,
+    CharField,
+    ExpressionWrapper,
+    F,
+    Q,
+    Value,
+    When,
+)
 from django.http import HttpResponseBadRequest
 from django.shortcuts import render
 from django.utils import timezone
@@ -120,58 +129,138 @@ def never_issued(tests):
     reported. The schedule's `stage` reads the current revision (a corrected test that was issued
     shows as approved again); this reads history, so an issued test whose correction awaits an
     amendment is not "awaiting a report". The Approved stage plus this is the Release dashboard's
-    "approved tests awaiting a report"."""
+    "approved tests awaiting a report".
+
+    The linked tests are computed once as id sets and filtered by membership (no correlated
+    subquery per row), so the cost does not depend on the planner's statistics."""
     from reporting.content import UNREPORTABLE_DISPOSITIONS
 
-    linked = ResultRevision.objects.filter(
-        result__requested_test_id=OuterRef("pk"), report_versions__isnull=False
+    linked = ResultRevision.objects.filter(report_versions__isnull=False).values(
+        "result__requested_test_id"
     )
-    linked_external = SubcontractResult.objects.filter(
-        subcontract__requested_test_id=OuterRef("pk"), report_versions__isnull=False
+    linked_external = SubcontractResult.objects.filter(report_versions__isnull=False).values(
+        "subcontract__requested_test_id"
     )
     return (
         tests.exclude(sample__disposition__in=UNREPORTABLE_DISPOSITIONS)
-        .exclude(Exists(linked))
-        .exclude(Exists(linked_external))
+        .exclude(pk__in=linked)
+        .exclude(pk__in=linked_external)
     )
 
 
-def scheduled_tests():
-    issued_latest = ResultRevision.objects.filter(
-        result__requested_test_id=OuterRef("pk"),
-        number=F("result__latest_number"),
-        report_versions__isnull=False,
+def _external_latest():
+    """The current result of every test's active external subcontract (one active subcontract
+    per test, by constraint)."""
+    return SubcontractResult.objects.filter(
+        subcontract__cancelled_at__isnull=True, number=F("subcontract__latest_number")
     )
-    active_external = Subcontract.objects.filter(
-        requested_test_id=OuterRef("pk"), cancelled_at__isnull=True
+
+
+def _stage_columns(ids=None):
+    """`stage` and `latest_reported`, as expressions. Every fact they read is a set of test ids
+    computed once and tested by membership, never a subquery correlated to each row. With `ids`
+    each set is narrowed to those tests, for the few rows a page shows.
+
+    PostgreSQL hashes such a set only in a WHERE clause, not in a selected column, where it reads
+    the whole set again for every row. So lists, counts and filters use these as `alias`es
+    (`scheduled_tests`) and only the rows shown are given the columns (`with_stage`)."""
+
+    def narrowed(queryset, field):
+        queryset = queryset.values(field)
+        return queryset.filter(**{f"{field.removesuffix('_id')}__in": ids}) if ids else queryset
+
+    issued_latest = narrowed(
+        ResultRevision.objects.filter(
+            number=F("result__latest_number"), report_versions__isnull=False
+        ),
+        "result__requested_test_id",
     )
-    external_latest = SubcontractResult.objects.filter(
-        subcontract__requested_test_id=OuterRef("pk"),
-        subcontract__cancelled_at__isnull=True,
-        number=F("subcontract__latest_number"),
+    external_latest = _external_latest()
+    external_reported = narrowed(
+        external_latest.filter(report_versions__isnull=False), "subcontract__requested_test_id"
     )
-    return RequestedTest.objects.select_related(
-        "sample__order__project__client",
-        "definition__method",
-        "definition__analyte",
-        "result__batch",
-    ).annotate(
-        latest_reported=Exists(issued_latest)
-        | Exists(external_latest.filter(report_versions__isnull=False)),
-        has_external=Exists(active_external),
-        external_subcontract_id=Subquery(active_external.values("pk")[:1]),
-        external_decision=Subquery(external_latest.values("review_decision")[:1]),
-        stage=Case(
-            When(latest_reported=True, then=Value("reported")),
-            When(has_external=True, external_decision="accepted", then=Value("external_accepted")),
-            When(has_external=True, external_decision="rejected", then=Value("external_rejected")),
-            When(has_external=True, external_decision="", then=Value("external_entered")),
-            When(has_external=True, then=Value("external_sent")),
+
+    def decided(**filters):
+        return Q(
+            pk__in=narrowed(external_latest.filter(**filters), "subcontract__requested_test_id")
+        )
+
+    active_external = Q(
+        pk__in=narrowed(Subcontract.objects.filter(cancelled_at__isnull=True), "requested_test_id")
+    )
+    reported = Q(pk__in=issued_latest) | Q(pk__in=external_reported)
+    return {
+        "latest_reported": ExpressionWrapper(reported, output_field=BooleanField()),
+        "stage": Case(
+            When(reported, then=Value("reported")),
+            When(
+                active_external & decided(review_decision="accepted"),
+                then=Value("external_accepted"),
+            ),
+            When(
+                active_external & decided(review_decision="rejected"),
+                then=Value("external_rejected"),
+            ),
+            When(active_external & decided(review_decision=""), then=Value("external_entered")),
+            When(active_external, then=Value("external_sent")),
             When(result__batch__isnull=True, then=Value("unbatched")),
             default=F("result__status"),
             output_field=CharField(),
         ),
-    )
+    }
+
+
+def scheduled_tests():
+    """Requested tests that can be filtered, counted and sorted by their delivery `stage` and
+    `latest_reported`, which are not selected columns (see `_stage_columns`); `with_stage` reads
+    them for the rows shown. Nothing is joined for display: the schedule loads what its rows show
+    for the page only (`SHOWN`), so the query the planner sees joins only what filters and
+    sorting use."""
+    return RequestedTest.objects.alias(**_stage_columns())
+
+
+SHOWN = (
+    "sample__order__project__client",
+    "definition__method",
+    "definition__analyte",
+    "result__batch",
+)
+
+
+def shown(tests):
+    """The rows of a page, in their order, loaded for display in one query that joins what they
+    show and reads their `stage` and `latest_reported` for those tests only."""
+    tests = list(tests)
+    ids = [test.pk for test in tests]
+    found = {
+        row.pk: row
+        for row in RequestedTest.objects.filter(pk__in=ids)
+        .select_related(*SHOWN)
+        .annotate(**_stage_columns(ids))
+    }
+    return [found[pk] for pk in ids]
+
+
+def with_stage(tests):
+    """Set `stage` and `latest_reported` on each of `tests` (instances), in one query that reads
+    only those tests."""
+    tests = list(tests)
+    if tests:
+        found = {
+            row["pk"]: row
+            for row in RequestedTest.objects.filter(pk__in=[t.pk for t in tests])
+            .annotate(**_stage_columns([t.pk for t in tests]))
+            .values("pk", "stage", "latest_reported")
+        }
+        for test in tests:
+            test.stage = found[test.pk]["stage"]
+            test.latest_reported = found[test.pk]["latest_reported"]
+    return tests
+
+
+def stage_of(test):
+    """The delivery stage of one requested test."""
+    return with_stage([RequestedTest.objects.get(pk=getattr(test, "pk", test))])[0].stage
 
 
 def schedule_response(request):
@@ -219,7 +308,14 @@ def schedule_response(request):
     page = grid.page(queryset, COLUMNS)
     chips = active_filters(request, form)
     labels = dict(STAGES)
+    page.object_list = shown(page)
+    external = dict(
+        Subcontract.objects.filter(
+            cancelled_at__isnull=True, requested_test_id__in=[item.pk for item in page]
+        ).values_list("requested_test_id", "pk")
+    )
     for item in page:
+        item.external_subcontract_id = external.get(item.pk)
         item.stage_label = labels[item.stage]
         item.overdue = bool(item.sample.order.due_at and item.sample.order.due_at < now)
     return render(

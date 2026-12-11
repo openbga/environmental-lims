@@ -1149,11 +1149,15 @@ calibration evidence, tested on the same current results for the batch count, th
 and the held part), `mdl_services.reviewable_study_ids` (the MDL review: not the calculator or an
 input contributor, newest calculation, unchanged data) and `receipt.subcontracts.reviewable_by`;
 what a person may release is `reporting.queries.releasable_reports` (explicit release permission,
-including a direct grant; no sample held or rejected at receipt; not their own results or external
-entries; no test with a QC failure that has no disposition; the preview also rechecks QC shortfalls
-and preservation). "Approved awaiting a report" reads history, not the current revision: a test
-never linked to an issued version, on a sample that can be reported. The Release page needs the
-explicit release permission, as the release POST does; an account whose roles give it no page of its
+including a direct grant; not their own results or external entries; and every other check the
+release service makes, which `reporting.content.gate_blocked_reports` runs over all candidate drafts
+at once through `analytical.eligibility.reportable_results`: receipt dispositions, approval, QC
+findings and shortfalls, holding time, preservation, calibration evidence, preparation, external
+sources and the size limits). "Approved awaiting a report" reads history, not the current revision: a test
+never linked to an issued version, on a sample that can be reported. The Release page is for staff
+accounts (an account with a laboratory role) that hold the explicit release permission, by role
+bundle or by a direct grant, as the release POST checks it; an account with no staff role is not
+staff anywhere in the application and gets no dashboard page, with or without a grant; an account whose roles give it no page of its
 own sees "Your work", its assigned records.
 
 ### Rules for every dashboard
