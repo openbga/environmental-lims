@@ -40,7 +40,7 @@ def _verify(inventories, stdout, stderr):
 def _assert_success(stdout, stderr):
     output = stdout.getvalue()
     assert "Stored file inventory matches." in output
-    assert "All six recovery record groups match" in output
+    assert "All nine recovery record groups match" in output
     assert "History trigger inventory matches." in output
     assert stderr.getvalue() == ""
     assert connection.get_autocommit()

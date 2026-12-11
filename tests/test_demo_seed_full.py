@@ -172,6 +172,9 @@ def test_full_seed_builds_a_working_week_once(password, monkeypatch):
     actions = set(AuditEvent.objects.values_list("action", flat=True))
     assert {"sample.received", "result.approved", "report.released", "report.amended"} <= actions
     assert not User.objects.exclude(email__endswith="@example.invalid").exists()
+    from receipt.kit_models import Kit, KitTemplate
+
+    assert KitTemplate.objects.count() == 1 and Kit.objects.count() == 1
 
     # A second run, even with another password, adds and changes nothing.
     before, hashes = row_counts(), passwords()

@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% load ui %}
+{% comment %}
+One packed kit. Context: kit (project and client, template, packed_by), lines (KitLine, bottles prefetched),
+bottle_total, events (AuditEvent, oldest first), can_pack. Everything shown is the kit's own snapshot; the
+template and the catalog may have changed since.
+{% endcomment %}
+{% block title %}{{ kit.number }} · Bottle kits · OpenBGA Environmental LIMS{% endblock %}
+{% block breadcrumbs %}{% url 'receipt:kit-list' as list_url %}{% breadcrumbs section="Bottle kits" section_url=list_url current=kit.number %}{% endblock %}
+{% block page_heading %}<span class="vr-id">{{ kit.number }}</span>{% endblock %}
+{% block page_meta %}{% page_meta %}
+  <li>{{ kit.project.client }} / {{ kit.project.name }}</li>
+  <li>{{ bottle_total }} bottle{{ bottle_total|pluralize }}</li>
+  <li>Packed <time datetime="{{ kit.packed_at|date:'c' }}">{{ kit.packed_at|date:"Y-m-d H:i T" }}</time> by {{ kit.packed_by.get_full_name|default:kit.packed_by.get_username }}</li>
+{% endpage_meta %}{% endblock %}
+{% block page_actions %}
+<a class="btn btn-outline-secondary" href="{% url 'receipt:kit-labels' kit.pk %}" target="_blank" rel="noopener">{% icon name="printer" %}Print labels</a>
+{% if can_pack %}<a class="btn btn-primary" href="{% url 'receipt:kit-create' %}?template={{ kit.template_id }}">{% icon name="plus-lg" %}Pack another</a>{% endif %}
+{% endblock %}
+{% block content %}
+{% panel title="Kit details" heading_id="kit-details-heading" class="mb-3" %}
+  <dl class="vr-facts">
+    {% fact label="Client" %}<a href="{% url 'receipt:client-detail' kit.project.client_id %}">{{ kit.project.client }}</a>{% endfact %}
+    {% fact label="Project" value=kit.project.name %}
+    {% fact label="Project number" value=kit.project.number class="vr-id" %}
+    {% fact label="Packed from" %}<a href="{% url 'receipt:kit-template-detail' kit.template_id %}">{{ kit.template_name }}</a> <span class="vr-muted small">revision {{ kit.template_revision }}</span>{% endfact %}
+    {% fact label="Order number" value=kit.order_reference class="vr-id" %}
+  </dl>
+  <p class="vr-muted small mb-0">The bottles and tests below are copied from the template when the kit is packed. Later changes to the template or the bottle catalog do not change this kit.</p>
+{% endpanel %}
+{% panel title="Bottles in this kit" heading_id="kit-lines-heading" count=lines|length table=True class="mb-3" %}
+  {% include "receipt/_kit_lines_table.html" with lines=lines packed=True caption="Bottles in this kit" %}
+{% endpanel %}
+{% panel title="Planned bottle labels" heading_id="kit-bottles-heading" count=bottle_total table=True class="mb-3" %}
+  <div class="vr-table-wrap">
+    <table class="table vr-table">
+      <caption class="visually-hidden">Planned bottle labels of this kit</caption>
+      <thead><tr><th scope="col">Label code</th><th scope="col">Bottle type</th><th scope="col">Preservative</th></tr></thead>
+      <tbody>
+        {% for line in lines %}{% for bottle in line.bottles.all %}
+        <tr><th scope="row" class="vr-id">{{ bottle.code }}</th><td>{{ line.bottle_code }}</td><td>{{ line.preservative }}</td></tr>
+        {% endfor %}{% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endpanel %}
+{% history_panel events=events class="mt-3" %}{% for event in events %}{% history_item title=event.title at=event.occurred_at actor=event.actor reason=event.reason %}{% endfor %}{% endhistory_panel %}
+{% endblock %}
+{% block record_foot %}{% record_foot identifier=kit.number %}{% endblock %}

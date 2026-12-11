@@ -111,6 +111,7 @@ NON_PAGE_ROUTES = {
     "portal:report-results-csv",
     "portal:report-results-xlsx",
     "portal:csv-template-example",
+    "receipt:kit-labels",
     "receipt:order-labels",
     "receipt:sample-labels",
     "receipt:subcontract-source-download",
@@ -252,7 +253,7 @@ def test_every_staff_destination_has_an_explicit_menu_rule_and_one_section():
 COMMON_MENU = {"dashboard", "training", "nonconformances"}
 ROLE_MENUS = {
     "custodian": COMMON_MENU
-    | {"client-submissions", "orders", "samples", "storage", "schedule", "subcontracts"},
+    | {"client-submissions", "kits", "orders", "samples", "storage", "schedule", "subcontracts"},
     "analyst": COMMON_MENU
     | {
         "worklist",
@@ -288,6 +289,7 @@ ROLE_MENUS = {
         "client-submissions",
         "clients",
         "projects",
+        "kits",
         "orders",
         "samples",
         "storage",
