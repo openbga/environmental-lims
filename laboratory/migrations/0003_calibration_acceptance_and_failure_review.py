@@ -85,39 +85,70 @@ def refuse_reversal_with_history(apps, schema_editor):
 
 
 TRIGGERS = """
-CREATE FUNCTION check_calibration_acceptance() RETURNS trigger AS $$
+-- Independence of an acceptance: nobody who recorded, or is named as performing, the event or
+-- any event it corrects (back through the whole correction chain) accepts it. The correction link
+-- is a deferred foreign key, so a chain can be incomplete when an acceptance is inserted: that is
+-- refused at insert, and the same rule runs again at commit in a deferred constraint trigger,
+-- when every event of the transaction exists.
+CREATE FUNCTION calibration_acceptance_chain_problem(event_id bigint, person_id bigint)
+RETURNS text AS $$
+DECLARE
+  problem text;
 BEGIN
-  IF NEW.basis = 'legacy' THEN
-    RAISE EXCEPTION 'Legacy acceptances were created by the migration for calibrations recorded before it; nothing recorded since can have one'
-      USING ERRCODE = 'check_violation';
+  WITH RECURSIVE chain(id, recorded_by_id, performed_by_id, corrects_id) AS (
+    SELECT e.id, e.recorded_by_id, e.performed_by_id, e.corrects_id
+    FROM laboratory_equipmentevent e WHERE e.id = event_id
+    UNION ALL
+    SELECT p.id, p.recorded_by_id, p.performed_by_id, p.corrects_id
+    FROM laboratory_equipmentevent p JOIN chain c ON p.id = c.corrects_id
+  )
+  SELECT CASE
+    WHEN EXISTS (
+      SELECT 1 FROM chain c
+      WHERE c.corrects_id IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM laboratory_equipmentevent p WHERE p.id = c.corrects_id)
+    ) THEN 'incomplete'
+    WHEN EXISTS (
+      SELECT 1 FROM chain c WHERE c.recorded_by_id = person_id OR c.performed_by_id = person_id
+    ) THEN 'not independent'
+  END INTO problem;
+  RETURN problem;
+END;
+$$ LANGUAGE plpgsql STABLE;
+CREATE FUNCTION check_calibration_acceptance() RETURNS trigger AS $$
+DECLARE
+  problem text;
+BEGIN
+  IF TG_OP = 'INSERT' AND TG_WHEN = 'BEFORE' THEN
+    IF NEW.basis = 'legacy' THEN
+      RAISE EXCEPTION 'Legacy acceptances were created by the migration for calibrations recorded before it; nothing recorded since can have one'
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM laboratory_equipmentevent e
+      WHERE e.id = NEW.event_id AND e.kind = 'calibration' AND e.outcome = 'acceptable'
+    ) THEN
+      RAISE EXCEPTION 'Only a passing calibration is accepted' USING ERRCODE = 'check_violation';
+    END IF;
   END IF;
-  IF NOT EXISTS (
-    SELECT 1 FROM laboratory_equipmentevent e
-    WHERE e.id = NEW.event_id AND e.kind = 'calibration' AND e.outcome = 'acceptable'
-  ) THEN
-    RAISE EXCEPTION 'Only a passing calibration is accepted' USING ERRCODE = 'check_violation';
-  END IF;
-  -- Nobody who recorded, or is named as performing, the event or any event it corrects (back
-  -- through the whole correction chain) accepts it.
-  IF EXISTS (
-    WITH RECURSIVE chain(id, recorded_by_id, performed_by_id, corrects_id) AS (
-      SELECT e.id, e.recorded_by_id, e.performed_by_id, e.corrects_id
-      FROM laboratory_equipmentevent e WHERE e.id = NEW.event_id
-      UNION ALL
-      SELECT p.id, p.recorded_by_id, p.performed_by_id, p.corrects_id
-      FROM laboratory_equipmentevent p JOIN chain c ON p.id = c.corrects_id
-    )
-    SELECT 1 FROM chain
-    WHERE recorded_by_id = NEW.accepted_by_id OR performed_by_id = NEW.accepted_by_id
-  ) THEN
-    RAISE EXCEPTION 'A calibration is accepted by someone other than who recorded or performed it or an event it corrects'
-      USING ERRCODE = 'check_violation';
+  IF NEW.basis = 'independent' THEN
+    problem := calibration_acceptance_chain_problem(NEW.event_id, NEW.accepted_by_id);
+    IF problem = 'incomplete' AND TG_WHEN = 'BEFORE' THEN
+      RAISE EXCEPTION 'A calibration is accepted only once the calibration it corrects exists'
+        USING ERRCODE = 'check_violation';
+    ELSIF problem = 'not independent' OR problem = 'incomplete' THEN
+      RAISE EXCEPTION 'A calibration is accepted by someone other than who recorded or performed it or an event it corrects'
+        USING ERRCODE = 'check_violation';
+    END IF;
   END IF;
   RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;
 CREATE TRIGGER calibration_acceptance_insert_immutable BEFORE INSERT
 ON laboratory_calibrationacceptance FOR EACH ROW EXECUTE FUNCTION check_calibration_acceptance();
+CREATE CONSTRAINT TRIGGER calibration_acceptance_chain_immutable AFTER INSERT
+ON laboratory_calibrationacceptance DEFERRABLE INITIALLY DEFERRED
+FOR EACH ROW EXECUTE FUNCTION check_calibration_acceptance();
 CREATE TRIGGER calibration_acceptance_immutable BEFORE UPDATE OR DELETE
 ON laboratory_calibrationacceptance FOR EACH ROW EXECUTE FUNCTION prevent_record_mutation();
 
@@ -235,8 +266,10 @@ DROP FUNCTION require_sealed_failure_review();
 DROP TRIGGER failure_review_immutable ON laboratory_failurereview;
 DROP FUNCTION protect_failure_review();
 DROP TRIGGER calibration_acceptance_immutable ON laboratory_calibrationacceptance;
+DROP TRIGGER calibration_acceptance_chain_immutable ON laboratory_calibrationacceptance;
 DROP TRIGGER calibration_acceptance_insert_immutable ON laboratory_calibrationacceptance;
 DROP FUNCTION check_calibration_acceptance();
+DROP FUNCTION calibration_acceptance_chain_problem(bigint, bigint);
 """
 
 

@@ -288,13 +288,12 @@ def check_use(equipment, *, today):
             f"The calibration of {asset} was due on {calibration.next_due_on:%Y-%m-%d} and is "
             f"past due.{awaiting}"
         )
-    for review in unresolved_failures(equipment):
-        if calibration is not None and failure_tail(review.failed_event).pk == calibration.pk:
+    for failed in unresolved_failures(equipment):
+        if calibration is not None and failure_tail(failed).pk == calibration.pk:
             continue  # the failure itself is the calibration that decides, said above
         reasons.append(
-            f"The calibration of {asset} that failed on "
-            f"{review.failed_event.performed_on:%Y-%m-%d} has not been followed by a passing "
-            "calibration accepted by someone else."
+            f"The calibration of {asset} that failed on {failed.performed_on:%Y-%m-%d} has not "
+            "been followed by a passing calibration accepted by someone else."
         )
     return UseCheck(equipment, calibration, tuple(reasons))
 

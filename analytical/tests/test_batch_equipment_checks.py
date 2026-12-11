@@ -114,7 +114,7 @@ def test_with_the_setting_off_nothing_changes_and_no_evidence_is_kept(config, an
     svc.set_batch_equipment(actor=analyst, batch_id=batch.pk, equipment=other)
     assert not BatchEquipmentCheck.objects.exists()
     event = AuditEvent.objects.get(action="batch.equipment_set")
-    assert event.after == {"equipment": "ICP-2"}
+    assert event.after == {"equipment": "ICP-2", "equipment_id": other.pk}
     with pytest.raises(ValidationError, match="retired"):
         choose(analyst, config, asset(analyst, "OLD-1", status="retired"))
 

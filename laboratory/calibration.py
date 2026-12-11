@@ -223,19 +223,57 @@ def last_accepted_before(equipment, failed_event):
     )
 
 
-def _asset_ids(equipment):
-    """The asset IDs the equipment has carried: audit events name the asset ID as it was when
-    each batch assignment was made, and an asset can be renamed."""
-    names = {equipment.asset_id}
-    for event in AuditEvent.objects.filter(
+def _label_timeline():
+    """label -> [(start, end or None, equipment id)]: when each asset ID belonged to which
+    equipment, from the audit trail of registrations and renames. An asset ID can be reused
+    after its equipment was renamed, by a different instrument."""
+    from collections import defaultdict
+
+    current = {}  # equipment id -> (label, since)
+    spans = defaultdict(list)
+    events = AuditEvent.objects.filter(
         object_type="laboratory.equipment",
-        object_id=str(equipment.pk),
-        action="equipment.updated",
-    ):
-        for side in (event.before or {}, event.after or {}):
-            if side.get("asset_id"):
-                names.add(side["asset_id"])
-    return names
+        action__in=("equipment.registered", "equipment.updated"),
+    ).order_by("occurred_at", "id")
+    for event in events:
+        label = (event.after or {}).get("asset_id")
+        if not label:
+            continue
+        equipment_id = int(event.object_id)
+        held = current.get(equipment_id)
+        if held and held[0] == label:
+            continue
+        if held:
+            spans[held[0]].append((held[1], event.occurred_at, equipment_id))
+        current[equipment_id] = (label, event.occurred_at)
+    for equipment_id, (label, since) in current.items():
+        spans[label].append((since, None, equipment_id))
+    return spans
+
+
+def assigned_equipment_id(event, spans, owners):
+    """The one equipment an assignment audit event recorded on a batch, or None. Newer events
+    carry the equipment id. An older one carries only the asset ID the equipment had then: it
+    belongs to the equipment that held that label at the time of the event (`spans`), and where
+    the audit trail has no history for the label, to the one equipment that carries it now
+    (`owners`), when there is exactly one. Never to two."""
+    after = event.after or {}
+    if after.get("equipment_id") is not None:
+        return after["equipment_id"]
+    label = after.get("equipment")
+    if not label:
+        return None
+    held = [
+        equipment_id
+        for start, end, equipment_id in spans.get(label, ())
+        if start <= event.occurred_at and (end is None or event.occurred_at < end)
+    ]
+    if held:
+        return held[0] if len(set(held)) == 1 else None
+    if label in spans:
+        return None  # the label has a history and none of it covers this moment
+    pks = owners.get(label, ())
+    return pks[0] if len(pks) == 1 else None
 
 
 def use_candidates(equipment, start, end):
@@ -260,12 +298,22 @@ def use_candidates(equipment, start, end):
         evidenced.add(batch_id)
         if inside(checked_at):
             found.setdefault(batch_id, (FailureReviewItem.Source.USE_EVIDENCE, checked_at))
-    names = _asset_ids(equipment)
+    spans = _label_timeline()
+    names = {label for label, held in spans.items() if any(eid == equipment.pk for *_, eid in held)}
+    names.add(equipment.asset_id)
+    owners = {}
+    for pk, label in Equipment.objects.values_list("pk", "asset_id"):
+        owners.setdefault(label, []).append(pk)
     assigned = set()
     assignments = AuditEvent.objects.filter(
         object_type="analytical.batch", action__in=("batch.created", "batch.equipment_set")
     ).order_by("occurred_at", "id")
-    for event in assignments.filter(after__equipment__in=names):
+    for event in assignments.filter(
+        Q(after__equipment_id=equipment.pk)
+        | (Q(after__equipment_id__isnull=True) & Q(after__equipment__in=names))
+    ):
+        if assigned_equipment_id(event, spans, owners) != equipment.pk:
+            continue
         batch_id = int(event.object_id)
         assigned.add(batch_id)
         if "equipment_check" in (event.after or {}):
@@ -456,13 +504,13 @@ def failure_tail(event):
         event = correction
 
 
-def failure_resolved(review):
+def failure_resolved(failed):
     """Whether a failed calibration has been followed by an accepted passing calibration, judged
     against the failure and its whole correction chain. The current version of the failure, if a
     correction made it a pass, counts once it is accepted itself; otherwise an accepted passing
     calibration performed after both the failure and its last correction is needed. An
-    acceptance from before the failure never stands in."""
-    failed = review.failed_event
+    acceptance from before the failure never stands in. It is judged on the failed calibration
+    itself, so a failure recorded before reviews existed, which has none, is held to it too."""
     tail = failure_tail(failed)
     if (
         tail.pk != failed.pk
@@ -471,7 +519,7 @@ def failure_resolved(review):
     ):
         return True
     later = EquipmentEvent.objects.filter(
-        equipment=review.equipment_id,
+        equipment=failed.equipment_id,
         kind=CALIBRATION,
         outcome=PASSING,
         corrected_by__isnull=True,
@@ -485,15 +533,21 @@ def failure_resolved(review):
 
 
 def unresolved_failures(equipment):
-    """The failure reviews of the equipment whose failure no accepted passing calibration has
-    answered (`failure_resolved`), whether the review is open or closed."""
-    return [
-        review
-        for review in FailureReview.objects.filter(equipment=equipment).select_related(
-            "failed_event", "equipment"
-        )
-        if not failure_resolved(review)
-    ]
+    """The failed calibrations of the equipment that no accepted passing calibration has
+    answered (`failure_resolved`), whether or not a review exists and whether or not a
+    correction replaced them. One per chain: a failure corrected by another failure is judged
+    as that last one."""
+    unresolved = []
+    failures = EquipmentEvent.objects.filter(
+        equipment=equipment, kind=CALIBRATION, outcome=FAILING
+    ).order_by("performed_on", "pk")
+    for failed in failures:
+        tail = failure_tail(failed)
+        if tail.pk != failed.pk and tail.outcome == FAILING:
+            continue
+        if not failure_resolved(failed):
+            unresolved.append(failed)
+    return unresolved
 
 
 def return_blockers(equipment):
@@ -512,11 +566,11 @@ def return_blockers(equipment):
             )
         )
     covered = set()
-    for review in unresolved_failures(equipment):
-        covered.add(failure_tail(review.failed_event).pk)
+    for failed in unresolved_failures(equipment):
+        covered.add(failure_tail(failed).pk)
         blockers.append(
-            f"The calibration that failed on {review.failed_event.performed_on:%Y-%m-%d} has not "
-            "been followed by a passing calibration accepted by someone else."
+            f"The calibration that failed on {failed.performed_on:%Y-%m-%d} has not been "
+            "followed by a passing calibration accepted by someone else."
         )
     latest = latest_counted_calibration(equipment)
     if latest is not None and latest.outcome == FAILING and latest.pk not in covered:

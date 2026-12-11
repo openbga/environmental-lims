@@ -16,7 +16,7 @@ The same list is shown in the application under What's new.
 
   Technical notes:
 
-  > Migrations `laboratory.0003` (acceptances, with database checks that the accepting person recorded and performed nothing in the correction chain and that no new legacy acceptance is made) and `analytical.0017` (the evidence names its acceptance). `laboratory.0003` gives every earlier passing calibration a legacy acceptance and an audit entry `equipment.calibration_accepted_legacy`, attributed to its recorder. `verify_backup_records` adds the groups `calibration_acceptances`, `failure_reviews`, `failure_review_items`, `failure_review_decisions` and `failure_review_closures` (summary generation 4; an earlier summary reads as not recorded). Stop the application before reversing a migration: `analytical.0017` reverses first and refuses, before anything is dropped, while use-check evidence, any acceptance (those counted as accepted at the upgrade included) or a failure review exists, or once the setting was acted on. Roll back the release and keep the schema.
+  > Migrations `laboratory.0003` (acceptances, with database checks, at insert and again at commit, that the accepting person recorded and performed nothing in the correction chain, and that no new legacy acceptance is made) and `analytical.0017` (the evidence names its acceptance). `laboratory.0003` gives every earlier passing calibration a legacy acceptance and an audit entry `equipment.calibration_accepted_legacy`, attributed to its recorder. `verify_backup_records` adds the groups `calibration_acceptances`, `failure_reviews`, `failure_review_items`, `failure_review_decisions` and `failure_review_closures` (summary generation 4; an earlier summary reads as not recorded). Stop the application before reversing a migration: `analytical.0017` reverses first and refuses, before anything is dropped, while use-check evidence, any acceptance (those counted as accepted at the upgrade included) or a failure review exists, or once the setting was acted on. Roll back the release and keep the schema.
 
 - **Added:** Review the batches that used equipment before it failed a calibration (2026-12-11, Equipment)
 
@@ -24,7 +24,7 @@ The same list is shown in the application under What's new.
 
   Technical notes:
 
-  > Migration `laboratory.0003` adds the review tables, which PostgreSQL protects as history: a review is sealed when its batches are written (items cannot be added later, and a review left unsealed cannot commit), decisions and the closing are append-only, a decision cannot follow a closing and a closing needs every item decided. Reviews are not opened retroactively for failures recorded before this release. Reversal guidance as for the calibration acceptance entry.
+  > Migration `laboratory.0003` adds the review tables, which PostgreSQL protects as history: a review is sealed when its batches are written (items cannot be added later, and a review left unsealed cannot commit), decisions and the closing are append-only, a decision cannot follow a closing and a closing needs every item decided. Reviews are not opened retroactively for failures recorded before this release, but return to service and the use check still require an accepted passing calibration after such a failure. New batch assignment audit events carry the equipment id. Reversal guidance as for the calibration acceptance entry.
 
 - **Added:** Check equipment when it is chosen for a batch (2026-12-10, Equipment)
 

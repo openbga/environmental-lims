@@ -67,7 +67,7 @@
       "items": [
         {
           "label": "Source",
-          "description": "Use check evidence: the evidence says when the batch chose the equipment. Equipment recorded on the batch: the choice was made while checks were off, so the time the equipment was recorded on the batch is used. Each choice is judged on its own, so a later unchecked choice inside the window is listed even when older evidence for the same batch lies outside it."
+          "description": "Use check evidence: the evidence says when the batch chose the equipment. Equipment recorded on the batch: the choice was made while checks were off, so the time the equipment was recorded on the batch is used. Each choice is judged on its own, so a later unchecked choice inside the window is listed even when older evidence for the same batch lies outside it. A batch is attributed to the equipment through the equipment id the assignment recorded; older records that carry only an asset ID are attributed to the equipment that held that ID when it was recorded, so a different instrument registered later under an old ID is not included."
         },
         {
           "label": "Used",

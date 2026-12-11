@@ -257,6 +257,7 @@ def create_batch(
         "matrix": matrix,
         "prepared_at": prepared_at.isoformat() if prepared_at else None,
         "equipment": equipment.asset_id if equipment else None,
+        "equipment_id": equipment.pk if equipment else None,
     }
     if use_check:
         after["equipment_check"] = _record_equipment_check(
@@ -284,7 +285,10 @@ def set_batch_equipment(*, actor, batch_id, equipment):
     before = batch.equipment.asset_id if batch.equipment_id else None
     batch.equipment = equipment
     batch.save(update_fields=["equipment"])
-    after = {"equipment": equipment.asset_id if equipment else None}
+    after = {
+        "equipment": equipment.asset_id if equipment else None,
+        "equipment_id": equipment.pk if equipment else None,
+    }
     check = None
     if use_check:
         check = _record_equipment_check(

@@ -817,7 +817,7 @@ def test_a_later_accepted_calibration_also_answers_a_failure(people, asset):
     accepted(people, asset, on=today() - timedelta(days=10))
     failed = record(people, asset, on=today() - timedelta(days=2), outcome="not_acceptable")
     close_review(actor=people["reviewer"], review_id=failed.failure_review.pk)
-    assert calibration.unresolved_failures(asset) == [failed.failure_review]
+    assert calibration.unresolved_failures(asset) == [failed]
     accepted(people, asset, on=today(), by="analyst")
     assert calibration.unresolved_failures(asset) == []
 
@@ -1006,3 +1006,123 @@ def test_a_stale_form_keeps_what_was_typed_and_a_missing_token_is_refused(
         {"note": "Fine.", "expected_decisions": calibration.decisions_token(review)},
     )
     assert fresh.status_code == 302 and FailureReviewClosure_exists(review)
+
+
+# ------------------------------------------------------------------ labels are not identities
+
+
+def raw_assignment(batch, label, at_time, equipment_id=None):
+    """An assignment audit event as older releases wrote it: the asset ID only, at a given time."""
+    import json
+    import uuid
+
+    from django.db import connection
+
+    after = {"equipment": label}
+    if equipment_id is not None:
+        after["equipment_id"] = equipment_id
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO core_auditevent (id, occurred_at, actor_id, action, object_type, "
+            "object_id, before, after, reason) VALUES (%s, %s, %s, 'batch.equipment_set', "
+            "'analytical.batch', %s, '{}', %s, '')",
+            [str(uuid.uuid4()), at_time, batch.created_by_id, str(batch.pk), json.dumps(after)],
+        )
+
+
+def audit_time(action, equipment, nth=0):
+    from core.models import AuditEvent
+
+    return (
+        AuditEvent.objects.filter(
+            action=action, object_type="laboratory.equipment", object_id=str(equipment.pk)
+        )
+        .order_by("occurred_at", "id")[nth]
+        .occurred_at
+    )
+
+
+def two_instruments(people, asset):
+    """The reviewer's case: rename the first, register another under its old label."""
+    service.save_equipment(
+        actor=people["admin"],
+        equipment_id=asset.pk,
+        expected_revision=asset.revision,
+        reason="Relabelled.",
+        asset_id="BAL-01-OLD",
+        name=asset.name,
+        location=asset.location,
+    )
+    asset.refresh_from_db()
+    second = service.save_equipment(
+        actor=people["admin"],
+        asset_id="BAL-01",
+        name="Another balance",
+        equipment_type="balance",
+        location="Weigh room",
+    )
+    return asset, second
+
+
+def test_a_second_instrument_under_the_first_ones_old_label_is_not_in_its_review(
+    people, lab_records, asset
+):
+    from analytical import services as analytical
+
+    first_batch = analytical.create_batch(
+        actor=people["analyst"], method=lab_records["method"], matrix="water", equipment=asset
+    )
+    asset, second = two_instruments(people, asset)
+    second_batch = analytical.create_batch(
+        actor=people["analyst"], method=lab_records["method"], matrix="water", equipment=second
+    )
+    accepted(people, asset, on=today() - timedelta(days=5))
+    failed = record(people, asset, on=today(), outcome="not_acceptable")
+    assert [item.batch for item in failed.failure_review.items.all()] == [first_batch]
+    other = record(people, second, on=today(), outcome="not_acceptable")
+    assert [item.batch for item in other.failure_review.items.all()] == [second_batch]
+
+
+def test_older_audit_rows_that_carry_only_a_label_are_matched_within_the_labels_interval(
+    people, lab_records, asset
+):
+    from analytical import services as analytical
+
+    asset, second = two_instruments(people, asset)
+    first_registered = audit_time("equipment.registered", asset)
+    renamed_at = audit_time("equipment.updated", asset)
+    registered_at = audit_time("equipment.registered", second)
+    long_ago = first_registered + (renamed_at - first_registered) / 2  # first held the label
+    long_after = registered_at + timedelta(seconds=1)  # the second holds it
+    # the label BAL-01 belonged to the first instrument until it was renamed, then to the second
+    before_rename = analytical.create_batch(
+        actor=people["analyst"], method=lab_records["method"], matrix="water"
+    )
+    after_register = analytical.create_batch(
+        actor=people["analyst"], method=lab_records["method"], matrix="water"
+    )
+    raw_assignment(before_rename, "BAL-01", long_ago)
+    raw_assignment(after_register, "BAL-01", long_after)
+    window = (today() - timedelta(days=1), today() + timedelta(days=1))
+    assert [pk for pk, _, _ in calibration.use_candidates(asset, *window)] == [before_rename.pk]
+    assert [pk for pk, _, _ in calibration.use_candidates(second, *window)] == [after_register.pk]
+    # an assignment that carries the equipment id is attributed by it, whatever the label says
+    by_id = analytical.create_batch(
+        actor=people["analyst"], method=lab_records["method"], matrix="water"
+    )
+    raw_assignment(by_id, "BAL-01-OLD", long_after, equipment_id=second.pk)
+    assert by_id.pk in [pk for pk, _, _ in calibration.use_candidates(second, *window)]
+    assert by_id.pk not in [pk for pk, _, _ in calibration.use_candidates(asset, *window)]
+
+
+def test_a_label_with_no_audit_history_goes_to_its_one_current_owner(people, lab_records):
+    from analytical import services as analytical
+
+    plain = Equipment.objects.create(
+        asset_id="OLD-LAB", name="Old", location="Shelf", created_by=people["admin"]
+    )
+    batch = analytical.create_batch(
+        actor=people["analyst"], method=lab_records["method"], matrix="water", equipment=plain
+    )
+    found = calibration.use_candidates(plain, today(), today())
+    assert [pk for pk, _, _ in found] == [batch.pk]

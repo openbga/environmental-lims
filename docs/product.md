@@ -1120,7 +1120,7 @@ Assumptions of this build, for the owner to confirm:
   calibration and for the staff member named as having performed it (an outside provider cannot
   log in), and for the same people across the whole correction chain: nobody who recorded or
   performed any event a calibration corrects may accept the correction. One predicate serves the
-  queue scope, the service (under lock) and PostgreSQL.
+  queue scope, the service (under lock) and PostgreSQL, which checks it at insert (refusing a chain whose parent is not there yet) and again at commit, when the whole chain exists.
 - **What counts.** The latest uncorrected calibration among failures and accepted passing ones, by
   date performed, then order recorded. A newer passing calibration still awaiting acceptance does not
   displace an older accepted one; the use check says it awaits acceptance. The calibration due date,
@@ -1132,13 +1132,16 @@ Assumptions of this build, for the owner to confirm:
   the records. The batch list is fixed when the review opens. Source, per assignment of the equipment
   to a batch: the use-check evidence where a checked choice was made, otherwise the audit event that
   recorded the equipment on the batch while checks were off, so a later unchecked choice inside the
-  window is found beside older evidence.
+  window is found beside older evidence. An assignment is attributed to the equipment id its audit
+  event carries; an older event that carries only an asset ID belongs to the equipment that held that
+  ID at that time (from the registration and rename audit trail), never to two.
 - **Decisions.** Two choices, results not affected or affected (follow-up needed), each with a reason;
   several may be recorded before closing and the latest stands; closing needs every item decided and
   ends decisions. Amending a report or repeating an analysis stays in the existing workflows.
 - **Return to service.** Refused while any review is open, while the latest counted calibration is a
-  failure, or while a failure has not been followed by an accepted passing calibration, judged against
-  the failure and its whole correction chain (an acceptance from before the failure never substitutes,
+  failure, or while a failure has not been followed by an accepted passing calibration, judged on the failed
+  calibration chains themselves, with or without a review (failures from before reviews existed are
+  held to it, without creating a review), against the failure and its whole correction chain (an acceptance from before the failure never substitutes,
   and the use check agrees). Equipment that never
   failed returns as before. A status cannot be changed through the equipment edit.
 - **Before acceptance existed.** Migration `laboratory.0003` gave each earlier passing calibration a

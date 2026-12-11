@@ -389,3 +389,81 @@ def test_independence_through_the_correction_chain_is_checked_by_the_database(pe
         people["pm"].pk,
     )
     assert CalibrationAcceptance.objects.get().accepted_by == people["pm"]
+
+
+def _parent_after_the_correction(people, asset, parent_pk):
+    """The reviewer's schedule: a correction naming a parent that does not exist yet."""
+    from laboratory.models import EquipmentEvent
+
+    return EquipmentEvent.objects.create(
+        equipment=asset,
+        kind="calibration",
+        performed_on=today(),
+        performed_by=people["analyst2"],
+        outcome="acceptable",
+        recorded_by=people["analyst2"],
+        corrects_id=parent_pk,
+        correction_reason="Wrong date.",
+    )
+
+
+def _supply_parent(people, asset, parent_pk):
+    from laboratory.models import EquipmentEvent
+
+    return EquipmentEvent.objects.create(
+        pk=parent_pk,
+        equipment=asset,
+        kind="calibration",
+        performed_on=today(),
+        performed_by=people["reviewer"],
+        outcome="acceptable",
+        recorded_by=people["reviewer"],
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_an_acceptance_of_a_correction_whose_parent_is_missing_is_refused_at_once(people, asset):
+    parent_pk = 900_001
+    with pytest.raises(DatabaseError, match="only once the calibration it corrects exists"):
+        with transaction.atomic():
+            correction = _parent_after_the_correction(people, asset, parent_pk)
+            sql(
+                "INSERT INTO laboratory_calibrationacceptance "
+                "(event_id, basis, accepted_by_id, accepted_at, note) "
+                "VALUES (%s, 'independent', %s, now(), '')",
+                correction.pk,
+                people["reviewer"].pk,
+            )
+            _supply_parent(people, asset, parent_pk)
+    assert not CalibrationAcceptance.objects.exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_independence_is_checked_again_at_commit_when_the_whole_chain_exists(people, asset):
+    """With the insert-time guard out of the way, the deferred trigger still refuses the schedule:
+    correction, acceptance by the parent's recorder, then the parent, then commit."""
+    parent_pk = 900_002
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "ALTER TABLE laboratory_calibrationacceptance "
+            "DISABLE TRIGGER calibration_acceptance_insert_immutable"
+        )
+    try:
+        with pytest.raises(DatabaseError, match="someone other than who recorded or performed"):
+            with transaction.atomic():
+                correction = _parent_after_the_correction(people, asset, parent_pk)
+                sql(
+                    "INSERT INTO laboratory_calibrationacceptance "
+                    "(event_id, basis, accepted_by_id, accepted_at, note) "
+                    "VALUES (%s, 'independent', %s, now(), '')",
+                    correction.pk,
+                    people["reviewer"].pk,
+                )
+                _supply_parent(people, asset, parent_pk)
+    finally:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "ALTER TABLE laboratory_calibrationacceptance "
+                "ENABLE TRIGGER calibration_acceptance_insert_immutable"
+            )
+    assert not CalibrationAcceptance.objects.exists()
