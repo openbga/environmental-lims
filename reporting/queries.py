@@ -280,10 +280,11 @@ def releasable_reports(reports, actor, authorized=None):
         .exclude(Exists(current.filter(own_work_q(actor))))
         .exclude(Exists(own_external))
     )
+    # The candidates are read once and the gate runs over exactly those, so a draft committed
+    # after that read is not listed unchecked: the queue is the accepted ids, nothing else.
     candidates = dict(reports.values_list("pk", "project_id"))
-    if blocked := gate_blocked_reports(candidates) if candidates else set():
-        reports = reports.exclude(pk__in=blocked)
-    return reports
+    blocked = gate_blocked_reports(candidates) if candidates else set()
+    return reports.filter(pk__in=[pk for pk in candidates if pk not in blocked])
 
 
 def report_deadline_condition(deadline, now):

@@ -6,7 +6,7 @@ What was added or changed in OpenBGA Environmental LIMS, newest first. Changes a
 grouped by the calendar month they were merged in and ranked from high to low impact.
 The same list is shown in the application under What's new.
 
-## December 2026 (2026-12-01 to 2026-12-10)
+## December 2026 (2026-12-01 to 2026-12-11)
 
 ### High impact
 
@@ -393,6 +393,14 @@ The same list is shown in the application under What's new.
   When a sample arrives with collection details that differ from the client’s declaration, intake staff record the reason. The submission history shows the declared and received values, the accepted version and who received the sample.
 
 ### Low impact
+
+- **Changed:** Demonstration data is ready for fast pages as soon as it is loaded (2026-12-11, Dashboard)
+
+  Seeding or resetting the demonstration now refreshes the database's planner statistics when it finishes, so the dashboard pages and their lists open at once on freshly loaded demonstration data.
+
+  Technical notes:
+
+  > `seed_demo` (and therefore `reset_demo`, which calls it) ends with `ANALYZE` on the application's tables. It runs inside the command's own transaction, takes seconds on the demonstration data and needs no setting.
 
 - **Fixed:** Flag collection times skipped by a clock change (2026-12-04, Field work)
 

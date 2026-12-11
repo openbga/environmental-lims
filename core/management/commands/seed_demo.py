@@ -7,7 +7,7 @@ from django.contrib.auth.models import Group, Permission
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management.base import BaseCommand, CommandError
-from django.db import transaction
+from django.db import connection, transaction
 from django.utils import timezone
 
 from accounts.models import User
@@ -193,9 +193,20 @@ class Command(BaseCommand):
                 if created
                 else "Synthetic working week already present; nothing added."
             )
+        self._analyze()
         self.stdout.write(
             self.style.SUCCESS("Synthetic demo ready; existing records/passwords retained.")
         )
+
+    def _analyze(self):
+        """Refresh the planner's statistics for the application's tables. A database that was just
+        reset, restored or filled has none (or statistics from when its tables were empty), and
+        until autovacuum next analyzes them, the planner chooses plans for a handful of rows. Safe
+        inside a transaction; it sees this command's own uncommitted rows."""
+        tables = connection.introspection.django_table_names(only_existing=True)
+        quoted = ", ".join(connection.ops.quote_name(table) for table in sorted(tables))
+        with connection.cursor() as cursor:
+            cursor.execute(f"ANALYZE {quoted}")
 
     def _seed_profile(self):
         """Give the demonstration laboratory an invented identity for its reports, once.

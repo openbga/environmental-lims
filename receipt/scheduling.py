@@ -229,7 +229,8 @@ SHOWN = (
 
 def shown(tests):
     """The rows of a page, in their order, loaded for display in one query that joins what they
-    show and reads their `stage` and `latest_reported` for those tests only."""
+    show and reads their `stage` and `latest_reported` for those tests only. A test withdrawn
+    since the page was selected is left out."""
     tests = list(tests)
     ids = [test.pk for test in tests]
     found = {
@@ -238,7 +239,7 @@ def shown(tests):
         .select_related(*SHOWN)
         .annotate(**_stage_columns(ids))
     }
-    return [found[pk] for pk in ids]
+    return [found[pk] for pk in ids if pk in found]
 
 
 def with_stage(tests):
@@ -308,7 +309,13 @@ def schedule_response(request):
     page = grid.page(queryset, COLUMNS)
     chips = active_filters(request, form)
     labels = dict(STAGES)
-    page.object_list = shown(page)
+    rows = shown(page)
+    if page and not rows:
+        # Every test on the page was withdrawn between the two reads: select the page again so
+        # that the count and the empty state describe what is there now.
+        page = grid.page(queryset, COLUMNS)
+        rows = shown(page)
+    page.object_list = rows
     external = dict(
         Subcontract.objects.filter(
             cancelled_at__isnull=True, requested_test_id__in=[item.pk for item in page]
