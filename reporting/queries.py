@@ -24,6 +24,8 @@ from analytical.independence import own_work_q
 from analytical.models import Result, ResultRevision
 from core.grids import GridRequest
 from core.lookups import RemoteSelect
+from core.project_scope import MANAGER_CHOICES, apply_manager
+from core.record_ids import record_id
 from receipt.models import Client, Order, Project, RequestedTest, Sample
 from receipt.subcontract_models import Subcontract, SubcontractResult
 
@@ -79,6 +81,25 @@ def reported_tests(tests, *, client_id):
     return tests.filter(
         (~active_subcontract() & Exists(internal)) | (active_subcontract() & Exists(external))
     )
+
+
+def cited_tests_q(client_id):
+    """A Q on a requested test: its current approved or accepted revision appears in an issued
+    report version of this client (the meaning of `reported_tests`, read as sets of test ids that
+    are computed once instead of a subquery for every test)."""
+    active = Subcontract.objects.filter(cancelled_at__isnull=True).values("requested_test_id")
+    internal = _LINKS.objects.filter(
+        resultrevision__result__status=Result.Status.APPROVED,
+        resultrevision__number=F("resultrevision__result__latest_number"),
+        reportversion__report__project__client_id=client_id,
+    ).values("resultrevision__result__requested_test_id")
+    external = _EXTERNAL_LINKS.objects.filter(
+        subcontractresult__subcontract__cancelled_at__isnull=True,
+        subcontractresult__review_decision=SubcontractResult.Decision.ACCEPTED,
+        subcontractresult__number=F("subcontractresult__subcontract__latest_number"),
+        reportversion__report__project__client_id=client_id,
+    ).values("subcontractresult__subcontract__requested_test_id")
+    return (~Q(pk__in=active) & Q(pk__in=internal)) | (Q(pk__in=active) & Q(pk__in=external))
 
 
 def started_tests(tests):
@@ -228,6 +249,7 @@ class ReportFilterForm(forms.Form):
         required=False, choices=DEADLINES, label="Earliest delivery target"
     )
     actionable = forms.ChoiceField(required=False, choices=ACTIONABLE, label="Release")
+    manager = forms.ChoiceField(required=False, choices=MANAGER_CHOICES, label="Project manager")
     released_from = forms.DateField(
         required=False, label="Released from", widget=forms.DateInput(attrs={"type": "date"})
     )
@@ -241,6 +263,13 @@ class ReportFilterForm(forms.Form):
         if client and project and project.client_id != client.pk:
             raise forms.ValidationError("That project belongs to another client.")
         return data
+
+
+def report_number(text):
+    """The report number a search text names ("17", "RPT-000017"), or None when the text is
+    anything else (it is then only title and project text): `core.record_ids.record_id` of the
+    digits after an optional `RPT-` and leading zeros, so no printed report number is hidden."""
+    return record_id(text.strip().upper().removeprefix("RPT-").lstrip("0"))
 
 
 def ready_reports(reports):
@@ -326,9 +355,8 @@ def staff_reports(params, actor=None, can_release=None):
             | Q(project__name__icontains=data["q"])
             | Q(project__client__name__icontains=data["q"])
         )
-        digits = data["q"].upper().removeprefix("RPT-").lstrip("0")
-        if digits.isdigit():
-            match |= Q(pk=int(digits))
+        if number := report_number(data["q"]):
+            match |= Q(pk=number)
         reports = reports.filter(match)
     status = data["status"]
     if status == "draft":
@@ -347,6 +375,8 @@ def staff_reports(params, actor=None, can_release=None):
         reports = reports.filter(latest_version=0, tests_approved__lt=F("tests_total"))
     elif data["attention"] == "ready":
         reports = ready_reports(reports)
+    if data["manager"] == "me":
+        reports = apply_manager(reports, "me", actor, "project") if actor else reports.none()
     if data["actionable"] == "you":
         # With the actionable view: the drafts this person could release (releasable_reports).
         reports = (

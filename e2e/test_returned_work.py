@@ -166,6 +166,58 @@ def test_release_page_opens_for_the_account_that_releases_reports(page: Page, si
     assert page.console_errors == []
 
 
+def test_clients_and_projects_page_switches_scope_and_opens_the_orders(page: Page, sign_in_as):
+    """A project manager lands on their own projects, switches to all and follows the orders with
+    work outstanding; the lists open with the same scope the page counts."""
+    sign_in_as("project_manager")
+    pages = page.get_by_role("navigation", name="Dashboard pages")
+    pages.get_by_role("link", name="Clients and projects", exact=True).click()
+    scope = page.get_by_role("navigation", name="Projects shown")
+    expect(scope.get_by_role("link", name="My projects")).to_have_attribute("aria-current", "page")
+    expect(
+        page.get_by_role("heading", level=2, name="On-time delivery", exact=True)
+    ).to_be_visible()
+    expect(page.get_by_role("link", name="Orders delivered in the last 30 days")).to_be_visible()
+    expect(page.get_by_text("Orders with no delivery target", exact=True)).to_be_visible()
+    page.locator(".vr-topbar [data-vr-documentation-toggle]").click()
+    expect(page.locator("#vr-documentation [data-vr-documentation-id]")).to_have_attribute(
+        "data-vr-documentation-id", "core-dashboard-projects"
+    )
+    scope.get_by_role("link", name="All projects").click()
+    expect(scope.get_by_role("link", name="All projects")).to_have_attribute("aria-current", "page")
+    expect(page).to_have_url(re.compile(r"scope=all$"))
+    scope.get_by_role("link", name="My projects").click()
+    page.get_by_role("link", name="All orders with work outstanding").click()
+    expect(
+        page.get_by_role("heading", level=1, name="Chains of custody", exact=True)
+    ).to_be_visible()
+    assert "work=outstanding" in page.url and "manager=me" in page.url
+    assert page.console_errors == []
+
+
+def test_portal_home_shows_the_clients_work_and_each_figure_opens_its_list(page: Page, sign_in_as):
+    sign_in_as("client")
+    expect(page.get_by_role("heading", level=1, name="Home", exact=True)).to_be_visible()
+    main = page.locator("#main")
+    for label in (
+        "Submissions returned for changes",
+        "Draft submissions not yet sent",
+        "Samples in progress",
+        "Samples on hold",
+        "Samples rejected at receipt",
+    ):
+        # A figure with nothing to count is plain text; a table header may repeat the words.
+        expect(main.get_by_text(label, exact=True).first).to_be_visible()
+    expect(main.get_by_role("heading", level=2, name="Latest reports")).to_be_visible()
+    expect(main.get_by_text(re.compile("Delivery dates are the dates agreed"))).to_be_visible()
+    progress = main.get_by_role("link", name="Samples in progress", exact=True)
+    if progress.count():  # the plain seed may have nothing in progress: the figure is then muted
+        progress.click()
+        expect(page.get_by_role("heading", level=1, name="Samples", exact=True)).to_be_visible()
+        assert "status=open" in page.url
+    assert page.console_errors == []
+
+
 def test_laboratory_performance_opens_from_the_laboratory_page_and_follows_a_month(
     page: Page, sign_in_as
 ):

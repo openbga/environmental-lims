@@ -23,9 +23,11 @@ from analytical import selectors as analytical
 from analytical.models import ResultRevision
 from commercial.models import Quote, Submission
 from commercial.selectors import expected_shipments, quotes_with_latest, submissions_with_counts
+from commercial.submissions import awaiting_decision_q
 from core import lab_profile, performance
 from core.models import LabCertificate
-from core.months import last_complete
+from core.months import last_complete, window_of
+from core.project_scope import apply_manager
 from laboratory import training as training_service
 from laboratory.models import TrainingRecord
 from laboratory.selectors import (
@@ -34,8 +36,22 @@ from laboratory.selectors import (
     lots_with_state,
     nonconformances_with_state,
 )
-from receipt.models import Sample
-from receipt.scheduling import STAGES, deadline_condition, never_issued, scheduled_tests
+from receipt.models import Order, Sample
+from receipt.order_scope import (
+    blocked_orders,
+    invoicing_backlog,
+    order_rows,
+    with_outstanding_tests,
+    without_target,
+)
+from receipt.scheduling import (
+    STAGES,
+    deadline_condition,
+    never_issued,
+    outstanding_tests,
+    scheduled_tests,
+)
+from receipt.services import active_project_q as active_account_q
 from receipt.storage import retention_elapsed
 from receipt.subcontracts import (
     filter_subcontracts_by_state,
@@ -64,15 +80,18 @@ class Part:
     params: dict
 
 
-def _link(url, params):
+def list_link(url, params):
     return f"{reverse(url)}?{urlencode(params)}" if params else reverse(url)
+
+
+_link = list_link  # the name the Laboratory figures use
 
 
 def _figure(label, count, url, params, *, oldest=None, tone="info", note="", status="", parts=()):
     return {
         "label": label,
         "count": count,
-        "url": _link(url, params),
+        "url": list_link(url, params),
         "oldest_at": oldest,
         "tone": tone,
         "note": note,
@@ -124,7 +143,7 @@ def queue(
             {
                 "label": part.label,
                 "count": found[f"part{index}"],
-                "url": _link(url, {**params, **part.params}),
+                "url": list_link(url, {**params, **part.params}),
             }
             for index, part in enumerate(parts)
         ],
@@ -211,7 +230,7 @@ def _holding_rows(ctx, status=""):
     return analytical.worklist_queryset(status=status, holding="at_risk")
 
 
-def holding_at_risk(ctx, status="", label="Holding time at risk or expired"):
+def holding_at_risk(ctx, status="", label="Holding time at risk or expired", explain_empty=True):
     """Holding time at risk or expired, with the expired part (the list's own `expired` filter).
     `status="not_batched"` limits it to tests not yet in a batch (Receipt)."""
     scope = {"status": status} if status else {}
@@ -225,7 +244,7 @@ def holding_at_risk(ctx, status="", label="Holding time at risk or expired"):
         parts=[Part("expired", Q(hold_deadline__lt=ctx.now), {"holding": "expired"})],
     )
     # A figure whose inputs the laboratory has not configured says so, rather than showing 0.
-    if not found["count"]:
+    if explain_empty and not found["count"]:
         running = analytical.worklist_queryset(status=status).filter(
             work_status__in=[status] if status else HOLDING_STATES
         )
@@ -266,8 +285,13 @@ def holding_time(ctx, status="", label="Holding time at risk or expired"):
         )
     scope = {"status": status} if status else {}
     table = {
+        "kind": "holding",
         "title": "Nearest holding deadlines",
-        "url": _link(WORKLIST, {**scope, "holding": "at_risk", "sort": "deadline"}),
+        "url": list_link(WORKLIST, {**scope, "holding": "at_risk", "sort": "deadline"}),
+        "link_label": "All at risk or expired",
+        "empty_title": "No holding time is at risk",
+        "empty_body": "Tests whose holding time is at risk or has expired appear here, nearest "
+        "deadline first.",
         "rows": rows,
     }
     return {"queues": [found], "table": table}
@@ -610,6 +634,241 @@ def approved_awaiting_report(ctx):
     )
 
 
+# ------------------------------------------------------------------ Clients and projects
+
+ORDER_LIST = "receipt:order-list"
+THIRTY_DAYS = timedelta(days=30)
+
+
+def reported_uninvoiced(ctx):
+    """The billing backlog: orders whose every test on a non-rejected sample is in an issued report
+    version and that have no invoice draft other than a cancelled one (the chains of custody
+    list's `billing`). The part says which of them no draft invoice can be created for yet
+    (`commercial.invoices.drafting_blockers`, the checks of the draft invoice action). The
+    backlog is read once and both counts come from that read."""
+    rows = invoicing_backlog(_managed(ctx, Order.objects.all()))
+    blocked = blocked_orders(rows)
+    part = {
+        "label": "cannot be invoiced yet",
+        "count": len(blocked),
+        "url": list_link(ORDER_LIST, {"billing": "unbillable", **_scope(ctx)}),
+    }
+    return _figure(
+        "Reported orders without an invoice",
+        len(rows),
+        ORDER_LIST,
+        {"billing": "uninvoiced", **_scope(ctx)},
+        oldest=min((order.created_at for order in rows), default=None),
+        tone="warning",
+        status="Not invoiced",
+        parts=[part],
+        note=(
+            "Cannot be invoiced yet: no active price list prices every test of the order and "
+            "no accepted quote matches its tests, so a draft invoice cannot be created."
+            if blocked
+            else ""
+        ),
+    )
+
+
+DUE_FIGURES = (
+    ("overdue", "Tests past their delivery target", "danger", "Overdue", True),
+    ("today", "Tests due today", "warning", "Due today", False),
+    ("week", "Tests due within the next seven days", "info", "Due soon", False),
+)
+
+
+def _due_tests(ctx):
+    """The three due-test figures from one query over the outstanding tests: each is the schedule
+    list's own filter (`deadline`), the oldest of the overdue one being the earliest target."""
+    rows = _managed(ctx, outstanding_tests(), "sample__order__project")
+    totals = {}
+    for value, *_ in DUE_FIGURES:
+        condition = deadline_condition(value, ctx.now)
+        totals[value] = Count("pk", filter=condition, distinct=True)
+        if value == "overdue":
+            totals["oldest"] = Min("sample__order__due_at", filter=condition)
+    found = rows.aggregate(**totals)
+    return [
+        _figure(
+            label,
+            found[value],
+            "receipt:schedule",
+            {"deadline": value, **_scope(ctx)},
+            oldest=found["oldest"] if oldest else None,
+            tone=tone,
+            status=status,
+        )
+        for value, label, tone, status, oldest in DUE_FIGURES
+    ]
+
+
+def _urgent_orders(ctx):
+    """The five orders with work outstanding closest to, or furthest past, their delivery target:
+    the first rows of the chains of custody list `work=outstanding` sorted by target."""
+    orders = with_outstanding_tests(_managed(ctx, order_rows())).order_by("due_at", "pk")
+    five = list(orders[:5])
+    outstanding = dict(
+        outstanding_tests()
+        .filter(sample__order__in=[order.pk for order in five])
+        .order_by()
+        .values_list("sample__order")
+        .annotate(n=Count("pk"))
+    )
+    rows = []
+    for order in five:
+        if order.due_at and order.due_at < ctx.now:
+            state, tone = "Overdue", "danger"
+        elif order.due_at and timezone.localdate(order.due_at) == ctx.today:
+            state, tone = "Due today", "warning"
+        else:
+            state, tone = ("" if order.due_at else "No target"), "neutral"
+        rows.append(
+            {
+                "pk": order.pk,
+                "url": reverse("receipt:order-detail", args=[order.pk]),
+                "reference": order.coc_reference,
+                "client": str(order.project.client),
+                "project": order.project.name,
+                "due_at": order.due_at,
+                "outstanding": outstanding.get(order.pk, 0),
+                "state": state,
+                "tone": tone,
+            }
+        )
+    return {
+        "kind": "orders",
+        "title": "Orders closest to or furthest past their delivery target",
+        "url": list_link(ORDER_LIST, {"work": "outstanding", "sort": "due_at", **_scope(ctx)}),
+        "link_label": "All orders with work outstanding",
+        "empty_title": "No work is outstanding",
+        "empty_body": "Orders with tests not yet reported appear here, the furthest past their "
+        "delivery target first.",
+        "rows": rows,
+    }
+
+
+def work_due(ctx):
+    """Tests not yet reported on non-rejected samples (the delivery schedule's outstanding work)
+    that are overdue, due today or due within the next seven days, the orders with no delivery
+    target (they cannot be counted as on time) and the five most urgent orders."""
+    untargeted = queue(
+        "Orders with no delivery target",
+        without_target(_managed(ctx, order_rows())),
+        ORDER_LIST,
+        {"deadline": "unscheduled", **_scope(ctx)},
+        oldest="created_at",
+        tone="warning",
+        status="No target",
+        note="With samples received; they cannot be counted as on time.",
+    )
+    # The Worklist, the list this opens, has no project-manager scope: every test in the laboratory.
+    holding = holding_at_risk(ctx, explain_empty=False)
+    holding["note"] = " ".join(
+        filter(None, [holding.get("note", ""), "Every test in the laboratory, not only yours."])
+    )
+    return {
+        "queues": [*_due_tests(ctx), untargeted, holding],
+        "table": _urgent_orders(ctx),
+    }
+
+
+def _outcomes(records):
+    """The delivery records of one period as the counts the table shows."""
+    with_target = sum(1 for record in records if record.target is not None)
+    on_time = sum(1 for record in records if record.on_time)
+    return {
+        "delivered": len(records),
+        "with_target": with_target,
+        "on_time": on_time,
+        "late": with_target - on_time,
+        "no_target": len(records) - with_target,
+    }
+
+
+def on_time_delivery(ctx):
+    """The Laboratory performance figure for the manager's scope over the last 30 days and the 30
+    days before, as the comparison table of that page (period, previous period, change). It is
+    history, so it is a table and not a queue: it stays out of the waiting total. One read of the
+    shared delivery definition (`core.performance.delivery_records`) covers both periods; every
+    number opens the Orders list for the same period and outcome, which reads the same function."""
+    from core.performance_views import share_text, signed
+
+    scope = _scope(ctx)
+    orders = _managed(ctx, Order.objects.all())
+    start, end = window_of("prior30", ctx.now)[0], window_of("last30", ctx.now)[1]
+    split = window_of("last30", ctx.now)[0]
+    found = performance.delivery_records(start, end, orders, receipts=False)
+    periods = {
+        "last30": _outcomes([r for r in found if r.delivered_at >= split]),
+        "prior30": _outcomes([r for r in found if r.delivered_at < split]),
+    }
+
+    def cell(period, key, kind, text=None):
+        count = periods[period][key]
+        link = {"delivered": period, **scope}
+        return {
+            "text": text,
+            "numerator": count,
+            "numerator_url": list_link(ORDER_LIST, {**link, "delivery": kind}),
+        }
+
+    def share(period):
+        counts = periods[period]
+        value = performance.share(counts["on_time"], counts["with_target"])
+        link = {"delivered": period, **scope}
+        return {
+            "share": value,
+            "text": share_text(value),
+            "numerator": counts["on_time"],
+            "numerator_url": list_link(ORDER_LIST, {**link, "delivery": "on_time"}),
+            "denominator": counts["with_target"],
+            "denominator_url": list_link(ORDER_LIST, {**link, "delivery": "with_target"}),
+        }
+
+    now_share, before_share = share("last30"), share("prior30")
+    rows = [
+        {
+            "title": "On-time delivery",
+            "note": (
+                "Delivered by the target in effect at delivery, of the orders delivered with one"
+            ),
+            "current": now_share,
+            "previous": before_share,
+            "change": signed(
+                performance.change(now_share["share"], before_share["share"]), "points"
+            ),
+        }
+    ]
+    for title, key, kind in (
+        ("Delivered late", "late", "late"),
+        ("Delivered with no delivery target", "no_target", "no_target"),
+        ("All delivered orders", "delivered", ""),
+    ):
+        rows.append(
+            {
+                "title": title,
+                "count": True,
+                "current": cell("last30", key, kind),
+                "previous": cell("prior30", key, kind),
+                "change": "",
+            }
+        )
+    return {
+        "queues": [],
+        "table": {
+            "kind": "performance",
+            "title": "On-time delivery",
+            "url": list_link(ORDER_LIST, {"delivered": "last30", **scope}),
+            "link_label": "Orders delivered in the last 30 days",
+            "periods": ("Last 30 days", "The 30 days before"),
+            "rows": rows,
+            "empty_title": "No orders delivered",
+            "empty_body": "",
+        },
+    }
+
+
 # ---------------------------------------------------------------------------- Laboratory
 
 # The delivery schedule's stages of work still in the house: not the filters (outstanding, all)
@@ -827,7 +1086,18 @@ def samples_on_hold(ctx):
     )
 
 
+def _scope(ctx):
+    """The list parameter that narrows a Clients and projects figure to the person's own projects
+    (core.project_scope); nothing on any other page or with the switch on All projects."""
+    return {"manager": "me"} if ctx.mine else {}
+
+
+def _managed(ctx, rows, prefix="project"):
+    return apply_manager(rows, "me" if ctx.mine else "", ctx.user, prefix)
+
+
 def submissions_to_accept(ctx):
+    """Receipt: the submissions sent and not yet decided (the Submitted list)."""
     return queue(
         "Client submissions to accept",
         Submission.objects.filter(status=Submission.Status.SUBMITTED),
@@ -837,26 +1107,35 @@ def submissions_to_accept(ctx):
     )
 
 
-def past_target(ctx):
-    return queue(
-        "Tests past their delivery target",
-        scheduled_tests()
-        .exclude(stage="reported")
-        .exclude(sample__disposition="reject")
-        .filter(sample__order__due_at__lt=ctx.now),
-        "receipt:schedule",
-        {"deadline": "overdue"},
-        oldest="sample__order__due_at",
-        tone="danger",
+def submissions_awaiting_decision(ctx):
+    """Clients and projects: every Submitted submission with a current version to review (the
+    laboratory accepts it or returns it; both are decisions), in scope. The part counts those on
+    an inactive project or client, which the laboratory can return but cannot accept until the
+    project or client is reactivated; they stay in the Submitted list."""
+    awaiting = awaiting_decision_q()
+    found = queue(
+        "Client submissions awaiting a decision",
+        _managed(ctx, Submission.objects.filter(status=Submission.Status.SUBMITTED)),
+        "commercial:submission-list",
+        {"status": Submission.Status.SUBMITTED, **_scope(ctx)},
+        oldest="submitted_at",
+        where=awaiting,
+        parts=[Part("on an inactive project or client", ~active_account_q(), {"inactive": "yes"})],
     )
+    if inactive := found["parts"][0]["count"]:
+        found["note"] = (
+            f"{inactive} on an inactive project or client: they can be returned, and accepted "
+            "once the project or client is active again."
+        )
+    return found
 
 
 def draft_quotes(ctx):
     return queue(
         "Draft quotes",
-        quotes_with_latest().filter(status=Quote.Status.DRAFT),
+        _managed(ctx, quotes_with_latest().filter(status=Quote.Status.DRAFT)),
         "commercial:quote-list",
-        {"status": Quote.Status.DRAFT},
+        {"status": Quote.Status.DRAFT, **_scope(ctx)},
         oldest="created_at",
     )
 
@@ -904,12 +1183,18 @@ def external_for_review(ctx):
     return found
 
 
+def _report_rows(ctx, **params):
+    """The Reports list's rows for `params` (and the person's scope), as the list builds them."""
+    query = QueryDict(urlencode({**params, **_scope(ctx)}))
+    return staff_reports(query, actor=ctx.user)[2]
+
+
 def draft_reports(ctx):
     return queue(
         "Draft reports",
-        staff_reports(QueryDict("status=draft"))[2],
+        _report_rows(ctx, status="draft"),
         "reporting:report-list",
-        {"status": "draft"},
+        {"status": "draft", **_scope(ctx)},
         oldest="created_at",
     )
 
@@ -917,9 +1202,9 @@ def draft_reports(ctx):
 def changed_reports(ctx):
     return queue(
         "Issued reports with changed results",
-        staff_reports(QueryDict("attention=changed"))[2],
+        _report_rows(ctx, attention="changed"),
         "reporting:report-list",
-        {"attention": "changed"},
+        {"attention": "changed", **_scope(ctx)},
         status="Changed",
         tone="warning",
         note="A change after issue needs an amended version.",

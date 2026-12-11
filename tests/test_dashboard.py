@@ -85,18 +85,34 @@ def work(staff, receipt_data):
         warning_window=timedelta(minutes=10),
     )
     project = receipt_data["project"]
-    Submission.objects.create(
-        client=project.client,
-        project=project,
-        status=Submission.Status.SUBMITTED,
-        coc_reference="SUB-COC",
-        created_by=custodian,
-        submitted_at=timezone.now() - timedelta(hours=3),
+    snapshot_of(
+        Submission.objects.create(
+            client=project.client,
+            project=project,
+            status=Submission.Status.SUBMITTED,
+            coc_reference="SUB-COC",
+            created_by=custodian,
+            submitted_at=timezone.now() - timedelta(hours=3),
+        ),
+        custodian,
     )
     Quote.objects.create(
         client=project.client, project=project, title="Synthetic quote", created_by=custodian
     )
     return {"held": held, "late": late}
+
+
+def snapshot_of(submission, actor):
+    """The frozen version a submitted submission awaits review for."""
+    from commercial.models import SubmissionSnapshot
+
+    return SubmissionSnapshot.objects.create(
+        submission=submission,
+        number=1,
+        submitted_at=submission.submitted_at or timezone.now(),
+        submitted_by=actor,
+        data={},
+    )
 
 
 OLD_QUEUES = {
@@ -219,11 +235,18 @@ PAGE_FIGURES = {
         *ASSIGNED,
     },
     "projects": {
-        *INTAKE,
+        "Client submissions awaiting a decision",
+        "Client submissions awaiting a decision: on an inactive project or client",
         "Draft quotes",
         *REPORTS,
+        "Reported orders without an invoice",
+        "Reported orders without an invoice: cannot be invoiced yet",
         "Tests past their delivery target",
-        *HOLDING,
+        "Tests due today",
+        "Tests due within the next seven days",
+        "Orders with no delivery target",
+        "Holding time at risk or expired",
+        "Holding time at risk or expired: expired",
         *ASSIGNED,
     },
     "laboratory": LABORATORY,
@@ -239,6 +262,10 @@ REPLACED = {
         "Holding time at risk or expired",  # now limited to tests not yet in a batch
     },
     "reviewer": {"Standards and reagents expired but still on hand"},  # Lab overview link
+    "project_manager": {
+        "Samples on hold at receipt",  # Receipt and Laboratory carry it; Samples lists them too
+        "Client submissions to accept",  # Client submissions awaiting a decision, in scope
+    },
 }
 
 
@@ -1377,6 +1404,7 @@ def flow(staff, receipt_data):
             created_by=custodian,
             submitted_at=timezone.now() - timedelta(hours=number),
         )
+        snapshot_of(sub, custodian)
         SubmissionSample.objects.create(
             submission=sub,
             client_sample_id=f"EXP-{number}-1",
@@ -2383,6 +2411,720 @@ def test_release_page_needs_the_explicit_release_permission_the_release_service_
     client.force_login(granted_analyst)
     tabs = client.get(reverse("dashboard")).context["page_tabs"]
     assert [tab["label"] for tab in tabs] == ["Bench", "Release"]
+
+
+# ------------------------------------------------------------------ Clients and projects page
+
+
+@pytest.fixture
+def pm_flow(staff, receipt_data, monkeypatch):
+    """Two project managers, each with a project of their own, and work in every state the page
+    counts: submissions and draft quotes, outstanding tests overdue, due today, due within the week
+    and with no target, and delivered orders (on time, late and with no target) against the first
+    project manager's project and one delivered on time against the other's."""
+    from receipt.models import Client, Project
+    from reporting import services as report_services
+    from reporting.services import create_report
+    from reporting.tests.conftest import fake_pdf
+    from reporting.tests.test_portal import release
+
+    monkeypatch.setattr(report_services, "render_pdf", fake_pdf)
+    custodian = staff("pf-custodian", "custodian")
+    analyst = staff("pf-analyst", "analyst")
+    reviewer = staff("pf-reviewer", "reviewer")
+    approver = staff("pf-approver", "approver")
+    approver.groups.get().permissions.add(release_permission())
+    pm, other_pm = staff("pf-pm", "project_manager"), staff("pf-pm-other", "project_manager")
+    mine = receipt_data["project"]
+    Project.objects.filter(pk=mine.pk).update(project_manager=pm)
+    other_client = Client.objects.create(name="Other Client")
+    other = Project.objects.create(
+        client=other_client, name="Other Project", project_manager=other_pm
+    )
+    from analytical.models import PreservationRule
+
+    PreservationRule.objects.get_or_create(
+        definition=receipt_data["tests"][0],
+        defaults={
+            "temperature_mode": "not_required",
+            "basis": "SYNTHETIC TEST: no temperature requirement; not method guidance.",
+        },
+    )
+    now = timezone.now()
+    tonight = timezone.make_aware(datetime.combine(timezone.localdate(), time(23, 59, 59)))
+
+    def receive(project, tag, due):
+        sample = receive_sample(
+            actor=custodian,
+            **{**receipt_data, "project": project, "client_sample_id": tag},
+        )
+        Order.objects.filter(pk=sample.order_id).update(due_at=due)
+        return sample
+
+    def deliver(project, tag, due):
+        sample = receive(project, tag, due)
+        batch = submitted_batch(analyst, sample)
+        svc.approve_result(
+            actor=reviewer, revision_id=ResultRevision.objects.get(batch=batch).pk, note="Ok."
+        )
+        report = create_report(actor=approver, project=project, title=tag, samples=[sample])
+        release(report, approver)
+        return sample
+
+    delivered = {
+        "on_time": deliver(mine, "DL-ON", now + timedelta(days=2)),
+        "late": deliver(mine, "DL-LATE", now - timedelta(days=1)),
+        "none": deliver(mine, "DL-NONE", None),
+        "other": deliver(other, "DL-OTHER", now + timedelta(days=2)),
+    }
+    outstanding = {
+        "overdue": receive(mine, "OUT-OVER", now - timedelta(days=2)),
+        "today": receive(mine, "OUT-TODAY", tonight),
+        "week": receive(mine, "OUT-WEEK", now + timedelta(days=3)),
+        "none": receive(mine, "OUT-NONE", None),
+        "other": receive(other, "OUT-OTHER", now - timedelta(days=5)),
+    }
+    for project, number in ((mine, 1), (other, 2)):
+        snapshot_of(
+            Submission.objects.create(
+                number=f"SUB-PM{number}",
+                client=project.client,
+                project=project,
+                status=Submission.Status.SUBMITTED,
+                coc_reference=f"PM-{number}",
+                created_by=custodian,
+                submitted_at=now - timedelta(hours=number),
+            ),
+            custodian,
+        )
+        Quote.objects.create(
+            number=f"Q-PM{number}",
+            client=project.client,
+            project=project,
+            title=f"Quote {number}",
+            created_by=custodian,
+        )
+    return {
+        "pm": pm,
+        "other_pm": other_pm,
+        "mine": mine,
+        "other": other,
+        "delivered": delivered,
+        "outstanding": outstanding,
+        "custodian": custodian,
+    }
+
+
+def figure_counts(client, user, scope=None):
+    client.force_login(user)
+    response = client.get(page_url("projects"), {"scope": scope} if scope else {})
+    assert response.status_code == 200
+    return response, counts(response)
+
+
+def test_projects_page_opens_on_my_projects_and_switches_to_all(
+    client, pm_flow, figures_match_lists
+):
+    mine_page, mine = figure_counts(client, pm_flow["pm"])
+    assert [link["label"] for link in mine_page.context["scope_links"]] == [
+        "My projects",
+        "All projects",
+    ]
+    assert mine_page.context["scope_links"][0]["current"] is True
+    figures = figures_match_lists(client, mine_page, PAGE_FIGURES["projects"])
+    # Every figure of the page, but the Assigned to you ones (about the person, not the projects)
+    # and the holding-time ones (the Worklist has no project manager and lists every test),
+    # opens its list narrowed to the person's own projects.
+    assert all(
+        "manager=me" in figure["url"]
+        for figure in figures
+        if figure["label"] not in ASSIGNED and not figure["label"].startswith("Holding time")
+    )
+    assert mine["Client submissions awaiting a decision"] == 1
+    assert mine["Draft quotes"] == 1
+    assert mine["Tests past their delivery target"] == 1  # OUT-OVER, not the other project's
+    assert mine["Tests due today"] == 1
+    # Later today and in three days: the schedule's week runs from now, so later today counts.
+    assert mine["Tests due within the next seven days"] == 2
+    # Every order with received samples and no target, delivered or not (OUT-NONE and DL-NONE).
+    assert mine["Orders with no delivery target"] == 2
+    assert mine["Reported orders without an invoice"] == 3
+
+    everyone_page, everyone = figure_counts(client, pm_flow["pm"], "all")
+    assert everyone_page.context["scope_links"][1]["current"] is True
+    figures_match_lists(client, everyone_page, PAGE_FIGURES["projects"])
+    assert everyone["Client submissions awaiting a decision"] == 2
+    assert everyone["Draft quotes"] == 2
+    assert everyone["Tests past their delivery target"] == 2
+    assert everyone["Reported orders without an invoice"] == 4
+    assert all("manager=me" not in f["url"] for f in everyone_page.context["figures"])
+
+    # The other project manager's own page counts their own project only.
+    other_page, other = figure_counts(client, pm_flow["other_pm"])
+    figures_match_lists(client, other_page, PAGE_FIGURES["projects"])
+    assert other["Client submissions awaiting a decision"] == 1
+    assert other["Tests past their delivery target"] == 1
+    assert other["Reported orders without an invoice"] == 1
+
+
+def test_a_project_manager_without_projects_sees_everything_and_no_switch(
+    client, pm_flow, staff, figures_match_lists
+):
+    newcomer = staff("pf-newcomer", "project_manager")
+    page, found = figure_counts(client, newcomer)
+    assert page.context["scope_links"] == []
+    figures_match_lists(client, page, PAGE_FIGURES["projects"])
+    assert found["Client submissions awaiting a decision"] == 2
+    forced, _ = figure_counts(client, newcomer, "mine")
+    assert (
+        counts(forced)["Client submissions awaiting a decision"] == 2
+    )  # nothing of theirs to narrow to
+
+
+def delivery_table(response):
+    section = next(s for s in response.context["sections"] if s["key"] == "performance")
+    return section, {row["title"]: row for row in section["table"]["rows"]}
+
+
+def table_urls(table):
+    """Every link of the comparison table with the count it states: [(label, count, url)]."""
+    found = []
+    for row in table["rows"]:
+        for period in ("current", "previous"):
+            cell = row[period]
+            found.append((f"{row['title']} {period}", cell["numerator"], cell["numerator_url"]))
+            if "denominator_url" in cell:
+                found.append(
+                    (
+                        f"{row['title']} {period} counted",
+                        cell["denominator"],
+                        cell["denominator_url"],
+                    )
+                )
+    return found
+
+
+def test_on_time_delivery_compares_two_periods_and_every_number_opens_its_orders(client, pm_flow):
+    client.force_login(pm_flow["pm"])
+    response = client.get(page_url("projects"))
+    section, rows = delivery_table(response)
+    current = rows["On-time delivery"]["current"]
+    assert (current["numerator"], current["denominator"], current["text"]) == (1, 2, "50.0%")
+    previous = rows["On-time delivery"]["previous"]
+    assert (previous["numerator"], previous["denominator"], previous["text"]) == (
+        0,
+        0,
+        "No records",
+    )
+    assert rows["On-time delivery"]["change"] == "Not available"
+    assert rows["Delivered late"]["current"]["numerator"] == 1
+    assert rows["Delivered with no delivery target"]["current"]["numerator"] == 1
+    assert rows["All delivered orders"]["current"]["numerator"] == 3
+    # History is not waiting: the tier stays out of the page's total and its all-clear.
+    tier = next(g for g in response.context["tiers"] if g["key"] == "performance")
+    assert not tier["stations"] and tier["total"] == 0  # a table, no waiting queue to count
+    for label, count, url in table_urls(section["table"]):
+        listing = client.get(url)
+        assert listing.status_code == 200 and not listing.context["filter_form"].errors, label
+        assert listing.context["page_obj"].paginator.count == count, label
+    on_time = client.get(current["numerator_url"])
+    assert [o.pk for o in on_time.context["page_obj"]] == [pm_flow["delivered"]["on_time"].order_id]
+    everyone = delivery_table(client.get(page_url("projects"), {"scope": "all"}))[1]
+    assert everyone["All delivered orders"]["current"]["numerator"] == 4  # the other project joins
+
+
+def test_the_comparison_table_leaves_the_all_clear_alone(client, staff):
+    # A manager with nothing waiting and no delivery history still sees the table, and the page
+    # still says nothing is waiting.
+    client.force_login(staff("pf-quiet", "project_manager"))
+    response = client.get(page_url("projects"))
+    assert delivery_table(response)[1]["All delivered orders"]["current"]["numerator"] == 0
+    assert response.context["queues_clear"] is True
+
+
+def test_the_list_filters_of_clients_and_projects_refuse_malformed_values(client, pm_flow):
+    client.force_login(pm_flow["pm"])
+    for url, params in (
+        ("receipt:order-list", {"manager": "everyone"}),
+        ("receipt:order-list", {"work": "x"}),
+        ("receipt:order-list", {"billing": "x"}),
+        ("receipt:order-list", {"deadline": "x"}),
+        ("receipt:order-list", {"delivered": "x"}),
+        ("receipt:order-list", {"delivery": "late"}),  # a delivery kind needs a period
+        ("receipt:order-list", {"delivered": "last90"}),
+        ("receipt:schedule", {"manager": "x"}),
+        ("reporting:report-list", {"manager": "x"}),
+        ("commercial:quote-list", {"manager": "x"}),
+        ("commercial:submission-list", {"manager": "x"}),
+    ):
+        response = client.get(reverse(url), params)
+        assert response.status_code == 200, (url, params)
+        assert response.context["page_obj"].paginator.count == 0, (url, params)
+        assert response.context["filter_form"].errors, (url, params)
+
+
+def test_most_urgent_orders_are_the_furthest_past_target_first(client, pm_flow):
+    client.force_login(pm_flow["pm"])
+    section = next(
+        s for s in client.get(page_url("projects")).context["sections"] if s["key"] == "delivery"
+    )
+    table = section["table"]
+    assert [row["reference"] for row in table["rows"]] == [
+        pm_flow["outstanding"][name].order.coc_reference
+        for name in ("overdue", "today", "week", "none")
+    ]
+    assert [row["state"] for row in table["rows"]] == ["Overdue", "Due today", "", "No target"]
+    assert all(row["outstanding"] == 1 for row in table["rows"])
+    assert "manager=me" in table["url"] and "work=outstanding" in table["url"]
+
+
+def test_projects_page_refuses_accounts_without_the_role_and_clients(client, pm_flow, staff):
+    for user in (staff("pf-analyst2", "analyst"), pm_flow["custodian"]):
+        client.force_login(user)
+        assert client.get(page_url("projects")).status_code == 403
+
+
+def test_projects_page_is_within_the_query_bound(client, pm_flow):
+    client.force_login(pm_flow["pm"])
+    for scope in ("mine", "all"):
+        url = page_url("projects")
+        client.get(url, {"scope": scope})  # warm content-type and permission caches
+        with CaptureQueriesContext(connection) as captured:
+            response = client.get(url, {"scope": scope})
+        assert response.status_code == 200
+        assert not [s["key"] for s in response.context["sections"] if s["error"]]
+        reads = [q["sql"] for q in captured if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))]
+        assert len(reads) <= 30, (scope, len(reads))
+
+
+# ------------------------------------------------------------------------ client portal home
+
+PORTAL_FIGURES = {
+    "Submissions returned for changes",
+    "Draft submissions not yet sent",
+    "Samples in progress",
+    "Samples in progress: past their delivery date",
+    "Samples on hold",
+    "Samples rejected at receipt",
+    "Reports amended in the last 30 days",
+}
+
+
+@pytest.fixture
+def portal_flow(monkeypatch):
+    """Two clients with their own users and records: an amended report (client A) and an issued
+    one (client B), samples in progress with and without a delivery date, a held and a rejected
+    sample, and a draft and a returned submission each."""
+    from reporting import services as report_services
+    from reporting.tests.conftest import build_world, fake_pdf, make_sample, make_user
+    from reporting.tests.test_portal import release
+
+    monkeypatch.setattr(report_services, "render_pdf", fake_pdf)
+    people = {
+        "analyst": make_user("pa-analyst", "analyst"),
+        "reviewer": make_user("pa-reviewer", "reviewer"),
+        "approver": make_user("pa-approver", "reviewer", "approver", release=True),
+        "pm": make_user("pa-pm", "project_manager"),
+        "custodian": make_user("pa-custodian", "custodian"),
+    }
+    world = build_world(people)
+    now = timezone.now()
+    release(world["report_a"], people["approver"])
+    release(world["report_b"], people["approver"])
+    report = world["report_a"]
+    report.refresh_from_db()
+    report = report_services.update_report(
+        actor=people["pm"],
+        report_id=report.pk,
+        expected_revision=report.revision,
+        title="Outfall report, amended",
+        samples=[world["sample_a"]],
+        narrative="Amended narrative",
+    )
+    release(report, people["approver"], reason="Corrected the narrative")
+    project_a, project_b = world["project_a"], world["sample_b"].order.project
+    definition = world["definition"]
+    samples = {}
+    for key, project, tag, due, extra in (
+        ("a_over", project_a, "PA-OVER", now - timedelta(days=2), {}),
+        ("a_soon", project_a, "PA-SOON", now + timedelta(days=4), {}),
+        ("a_none", project_a, "PA-NONE", None, {}),
+        ("a_hold", project_a, "PA-HOLD", None, {"disposition": "hold"}),
+        ("a_reject", project_a, "PA-REJECT", None, {"disposition": "reject"}),
+        ("b_over", project_b, "PB-OVER", now - timedelta(days=9), {}),
+        ("b_hold", project_b, "PB-HOLD", None, {"disposition": "hold"}),
+    ):
+        sample = make_sample(project, tag, [definition], people["custodian"], **extra)
+        Order.objects.filter(pk=sample.order_id).update(due_at=due)
+        samples[key] = sample
+    for client_, project, number in (
+        (world["client_a"], project_a, 1),
+        (world["client_b"], project_b, 2),
+    ):
+        for status in (Submission.Status.DRAFT, Submission.Status.RETURNED):
+            Submission.objects.create(
+                number=f"SUB-P{number}{status[0].upper()}",
+                client=client_,
+                project=project,
+                status=status,
+                coc_reference=f"PORTAL-{number}-{status}",
+                created_by=people["custodian"],
+                submitted_at=now - timedelta(days=1),
+            )
+    return {**world, "samples": samples, "people": people}
+
+
+def portal_counts(client, user):
+    client.force_login(user)
+    response = client.get(reverse("portal:home"))
+    assert response.status_code == 200
+    return response, counts(response)
+
+
+def test_portal_home_figures_equal_their_lists(client, portal_flow, figures_match_lists):
+    response, found = portal_counts(client, portal_flow["user_a"])
+    figures_match_lists(client, response, PORTAL_FIGURES)
+    assert found["Submissions returned for changes"] == 1
+    assert found["Draft submissions not yet sent"] == 1
+    # PA-OVER, PA-SOON and PA-NONE (the approved sample of the world is reported, not in progress).
+    assert found["Samples in progress"] == 3
+    assert found["Samples in progress: past their delivery date"] == 1
+    assert found["Samples on hold"] == 1
+    assert found["Samples rejected at receipt"] == 1
+    assert found["Reports amended in the last 30 days"] == 1
+    page = response.content.decode()
+    assert "no delivery date yet" in page  # PA-NONE: said in words, not hidden
+    rows = next(s for s in response.context["sections"] if s["key"] == "progress")["table"]["rows"]
+    assert [row["reference"] for row in rows] == [
+        portal_flow["samples"][name].order.coc_reference for name in ("a_over", "a_soon", "a_none")
+    ]
+    assert [row["samples"] for row in rows] == [1, 1, 1]
+
+
+def test_portal_home_never_shows_or_counts_another_clients_records(
+    client, portal_flow, figures_match_lists
+):
+    response_a, found_a = portal_counts(client, portal_flow["user_a"])
+    response_b, found_b = portal_counts(client, portal_flow["user_b"])
+    figures_match_lists(client, response_b, PORTAL_FIGURES)
+    assert found_b["Samples in progress"] == 1  # PB-OVER only
+    assert found_b["Samples in progress: past their delivery date"] == 1
+    assert found_b["Samples on hold"] == 1 and found_b["Samples rejected at receipt"] == 0
+    assert found_b["Reports amended in the last 30 days"] == 0  # B's report is version 1
+    text_a, text_b = response_a.content.decode(), response_b.content.decode()
+    for tag in ("PB-OVER", "PB-HOLD", "Reservoir report", "VR-B1"):
+        assert tag not in text_a
+    for tag in ("PA-OVER", "PA-SOON", "PA-HOLD", "PA-REJECT", "Outfall report", "VR-A1"):
+        assert tag not in text_b
+    # A list filter cannot reach another client's chain of custody or project.
+    client.force_login(portal_flow["user_a"])
+    other = portal_flow["samples"]["b_over"].order.coc_reference
+    forged = client.get(reverse("portal:sample-list"), {"coc": other, "status": "open"})
+    assert forged.context["page_obj"].paginator.count == 0
+    mixed = client.get(reverse("portal:sample-list"), {"status": "open", "deadline": "overdue"})
+    assert [s.lab_id for s in mixed.context["page_obj"]] == ["PA-OVER"]
+    amended = client.get(reverse("portal:report-list"), {"amended": "recent"})
+    assert [r.pk for r in amended.context["page_obj"]] == [portal_flow["report_a"].pk]
+
+
+def test_portal_list_filters_refuse_malformed_values(client, portal_flow):
+    client.force_login(portal_flow["user_a"])
+    for name, params in (
+        ("portal:sample-list", {"status": "nonsense"}),
+        ("portal:sample-list", {"deadline": "soon"}),
+        ("portal:report-list", {"amended": "yes"}),
+        ("client_commercial:submission-list", {"status": "nonsense"}),
+    ):
+        response = client.get(reverse(name), params)
+        assert response.status_code == 200, (name, params)
+        assert response.context["page_obj"].paginator.count == 0, (name, params)
+        assert response.context["filter_form"].errors, (name, params)
+
+
+def test_portal_home_is_refused_to_staff_and_within_the_query_bound(client, portal_flow):
+    client.force_login(portal_flow["people"]["pm"])
+    assert client.get(reverse("portal:home")).status_code == 403
+    client.force_login(portal_flow["user_a"])
+    url = reverse("portal:home")
+    client.get(url)
+    with CaptureQueriesContext(connection) as captured:
+        response = client.get(url)
+    assert not [s["key"] for s in response.context["sections"] if s["error"]]
+    reads = [q["sql"] for q in captured if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))]
+    assert len(reads) <= 30, len(reads)
+
+
+# ------------------------------------------------ portal home: rows, search, progress cost
+
+
+def table_of(response):
+    return next(s["table"] for s in response.context["sections"] if s.get("table"))
+
+
+def test_each_nearest_delivery_row_opens_its_own_order_even_when_references_match(
+    client, portal_flow
+):
+    reference = "COC+X & RH#8"
+    first, second = portal_flow["samples"]["a_over"], portal_flow["samples"]["a_soon"]
+    Order.objects.filter(pk__in=[first.order_id, second.order_id]).update(coc_reference=reference)
+    client.force_login(portal_flow["user_a"])
+    rows = [r for r in table_of(client.get(reverse("portal:home")))["rows"] if r["reference"]]
+    rows = [row for row in rows if row["reference"] == reference]
+    assert len(rows) == 2 and rows[0]["url"] != rows[1]["url"]
+    opened = []
+    for row in rows:
+        listing = client.get(row["url"])
+        assert listing.status_code == 200 and not listing.context["filter_form"].errors
+        assert listing.context["page_obj"].paginator.count == row["samples"] == 1
+        opened.append({s.lab_id for s in listing.context["page_obj"]})
+    assert opened[0].isdisjoint(opened[1]) and set().union(*opened) == {
+        first.lab_id,
+        second.lab_id,
+    }
+    # The reference search stays, and a reference with punctuation survives the query string.
+    both = client.get(reverse("portal:sample-list"), {"status": "open", "coc": reference})
+    assert both.context["page_obj"].paginator.count == 2
+
+
+def test_the_order_filter_refuses_another_clients_order_and_malformed_ids(client, portal_flow):
+    client.force_login(portal_flow["user_a"])
+    foreign = portal_flow["samples"]["b_over"].order_id
+    for value in (str(foreign), "not-an-id", "1", "' or 1=1", ""):
+        response = client.get(reverse("portal:sample-list"), {"order": value, "status": "open"})
+        assert response.status_code == 200, value
+        if value:
+            assert response.context["filter_form"].errors, value
+            assert response.context["page_obj"].paginator.count == 0, value
+        else:
+            assert response.context["page_obj"].paginator.count == 3  # the client's open samples
+
+
+def test_report_number_is_ascii_digits_of_bounded_length_and_nothing_else_reaches_int():
+    from reporting.queries import report_number
+
+    assert report_number("17") == 17 and report_number("rpt-000017") == 17
+    assert report_number("1000000000") == 10**9  # a ten-digit report number is found
+    assert report_number(f"RPT-{2**63 - 1}") == 2**63 - 1
+    for text in ("²", "RPT-²", "１２", str(2**63), "9" * 40, "0", "", "1 2", "-3", "1e3"):
+        assert report_number(text) is None, text
+
+
+def test_report_searches_do_not_fail_on_digit_like_text(client, portal_flow):
+    text = ("²", "RPT-²", "１２", "9" * 40, "٣")
+    client.force_login(portal_flow["user_a"])
+    for q in text:
+        response = client.get(reverse("portal:report-list"), {"q": q, "amended": "recent"})
+        assert response.status_code == 200, q
+    number = portal_flow["report_a"].pk
+    found = client.get(reverse("portal:report-list"), {"q": f"RPT-{number:06d}"})
+    assert [r.pk for r in found.context["page_obj"]] == [number]
+    client.force_login(portal_flow["people"]["pm"])
+    for q in text:
+        assert client.get(reverse("reporting:report-list"), {"q": q}).status_code == 200, q
+
+
+def explain_loops(sql):
+    """The largest number of times a plain (not hashed) SubPlan of `sql` is run, by EXPLAIN
+    ANALYZE."""
+    import json
+
+    with connection.cursor() as cursor:
+        cursor.execute("EXPLAIN (ANALYZE, FORMAT JSON) " + sql)
+        plan = cursor.fetchone()[0]
+    plan = json.loads(plan) if isinstance(plan, str) else plan
+    worst = 0
+
+    def walk(node):
+        nonlocal worst
+        if node.get("Parent Relationship") == "SubPlan" and not node.get(
+            "Subplan Name", ""
+        ).startswith("hashed"):
+            worst = max(worst, node.get("Actual Loops", 1))
+        for child in node.get("Plans", []):
+            walk(child)
+
+    walk(plan[0]["Plan"])
+    return worst
+
+
+def test_portal_progress_cost_does_not_grow_with_the_samples(client, portal_flow):
+    from reporting import portal_home
+    from reporting.tests.conftest import make_sample
+
+    user = portal_flow["user_a"]
+
+    def measure():
+        ctx = dashboards.Context(user)
+        with CaptureQueriesContext(connection) as captured:
+            portal_home.samples_in_progress(ctx)
+            client.force_login(user)
+            client.get(reverse("portal:sample-list"), {"status": "open"})
+        sql = [q["sql"] for q in captured if q["sql"].startswith("SELECT")]
+        # The counts and groups decide the cost; the rows of a page (at most its size) may each
+        # read their own status.
+        counted = [
+            q
+            for q in sql
+            if "COUNT(" in q and '"receipt_sample"' in q and '"receipt_sample"."lab_id"' not in q
+        ]
+        assert counted
+        return len(sql), max(explain_loops(q) for q in counted)
+
+    measure()  # warm content-type and permission caches
+    few = measure()
+    project = portal_flow["project_a"]
+    for i in range(12):
+        make_sample(
+            project, f"PA-MORE-{i}", [portal_flow["definition"]], portal_flow["people"]["custodian"]
+        )
+    many = measure()
+    assert many[0] == few[0], (few, many)
+    # No subquery is repeated for each sample: the part of the plan that was run once per sample
+    # for the status of every sample no longer exists.
+    assert many[1] <= 1, (few, many)
+
+
+# ------------------------------------------------------ Clients and projects: acting figures
+
+
+def test_submissions_awaiting_a_decision_are_the_submitted_ones_and_name_the_inactive(
+    client, pm_flow
+):
+    """Every Submitted submission with a version to review waits for a decision (accept or
+    return). Those on an inactive project or client are a part, with a note; they stay in the
+    Submitted list; Accept refuses them, Return does not."""
+    from django.core.exceptions import ValidationError
+
+    from commercial import submissions
+    from receipt.models import Client, Project
+
+    pm = pm_flow["pm"]
+    mine = pm_flow["mine"]
+    submission = Submission.objects.get(number="SUB-PM1")
+    label = "Client submissions awaiting a decision"
+
+    def figure():
+        client.force_login(pm)
+        response = client.get(page_url("projects"))
+        found = next(f for f in response.context["figures"] if f["label"] == label)
+        part = next(f for f in response.context["figures"] if f["label"].startswith(label + ": "))
+        for item in (found, part):
+            listing = client.get(item["url"])
+            assert listing.context["page_obj"].paginator.count == item["count"], item["label"]
+        return found["count"], part["count"], queue(response, label)["note"]
+
+    assert figure() == (1, 0, "")
+    for model, pk, field in ((Project, mine.pk, "project"), (Client, mine.client_id, "client")):
+        model.objects.filter(pk=pk).update(is_active=False)
+        count, inactive, note = figure()
+        assert (count, inactive) == (1, 1), field  # still awaiting a decision
+        assert "on an inactive project or client" in note, field
+        with pytest.raises(ValidationError, match="inactive"):
+            submissions.accept_submission(actor=pm, submission_id=submission.pk, snapshot_number=1)
+        # The ordinary Submitted list keeps it, and the list of the inactive ones names it.
+        submitted = client.get(
+            reverse("commercial:submission-list"), {"status": "submitted", "manager": "me"}
+        )
+        inactive_list = client.get(
+            reverse("commercial:submission-list"),
+            {"status": "submitted", "manager": "me", "inactive": "yes"},
+        )
+        assert submitted.context["page_obj"].paginator.count == 1
+        assert inactive_list.context["page_obj"].paginator.count == 1
+        model.objects.filter(pk=pk).update(is_active=True)
+    assert figure() == (1, 0, "")
+    assert (
+        submissions.accept_submission(
+            actor=pm, submission_id=submission.pk, snapshot_number=1
+        ).status
+        == Submission.Status.ACCEPTED
+    )
+
+
+def test_a_submission_may_be_returned_while_its_project_is_inactive(client, pm_flow):
+    from commercial import submissions
+    from receipt.models import Project
+
+    pm = pm_flow["pm"]
+    Project.objects.filter(pk=pm_flow["mine"].pk).update(is_active=False)
+    submission = Submission.objects.get(number="SUB-PM1")
+    returned = submissions.return_submission(
+        actor=pm, submission_id=submission.pk, snapshot_number=1, reason="Please correct it."
+    )
+    assert returned.status == Submission.Status.RETURNED
+
+
+def test_the_billing_backlog_says_which_orders_cannot_be_invoiced_yet(
+    client, pm_flow, receipt_data
+):
+    from django.core.exceptions import ValidationError
+
+    from commercial import invoices, pricing
+
+    pm = pm_flow["pm"]
+
+    def backlog():
+        client.force_login(pm)
+        response = client.get(page_url("projects"))
+        figure = next(
+            f
+            for f in response.context["figures"]
+            if f["label"] == "Reported orders without an invoice"
+        )
+        part = next(
+            f
+            for f in response.context["figures"]
+            if f["label"] == "Reported orders without an invoice: cannot be invoiced yet"
+        )
+        for item in (figure, part):
+            assert client.get(item["url"]).context["page_obj"].paginator.count == item["count"]
+        return figure["count"], part["count"]
+
+    total, blocked = backlog()
+    assert total == 3 and blocked == 3  # no price list yet: nothing can be invoiced
+    note = queue(client.get(page_url("projects")), "Reported orders without an invoice")["note"]
+    assert "no active price list prices every test" in note
+    order = Order.objects.get(pk=pm_flow["delivered"]["on_time"].order_id)
+    with pytest.raises(ValidationError):
+        invoices.create_invoice_draft(
+            actor=pm,
+            order_id=order.pk,
+            expected_source_state=invoices.source_state(order),
+            price_list_id=None,
+            quote_version_id=None,
+        )
+    pricing.save_price_list(
+        actor=pm,
+        name="Standard",
+        prices={definition.pk: Decimal("10.00") for definition in receipt_data["tests"]},
+    )
+    assert backlog() == (3, 0)
+    # The note names what blocks, and appears only while something is blocked.
+    assert (
+        queue(client.get(page_url("projects")), "Reported orders without an invoice")["note"] == ""
+    )
+
+
+def test_a_project_manager_account_keeps_a_direct_link_to_its_holding_time_list(
+    client, pm_flow, work
+):
+    client.force_login(pm_flow["pm"])
+    response = client.get(page_url("projects"))
+    holding = next(
+        f for f in response.context["figures"] if f["label"] == "Holding time at risk or expired"
+    )
+    assert holding["url"].startswith(reverse("analytical:batch-worklist"))
+    assert "holding=at_risk" in holding["url"]
+    listing = client.get(holding["url"])
+    assert listing.status_code == 200
+    assert listing.context["page_obj"].paginator.count == holding["count"]
+    # The help names only pages this role can open for the queues that left the page.
+    import json
+    from pathlib import Path
+
+    help_text = Path("docs/pages/core/dashboard-projects.json").read_text()
+    json.loads(help_text)
+    assert "Bench, Receipt and Laboratory" not in help_text
 
 
 # --------------------------------------------------------------------------------- Laboratory

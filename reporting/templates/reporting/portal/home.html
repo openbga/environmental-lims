@@ -1,59 +1,104 @@
 {% extends "layouts/portal.html" %}
 {% load announcements ui %}
+{% comment %}
+Client portal home (reporting.portal_home): the signed-in client's own work on the dashboard frame.
+Context: the page (`dashboard`), `tiers` (core.dashboards.tiers: Your work with the laboratory,
+Needs your attention, and the recent tier for Reports), each section {key, title, queues, table,
+error}; a queue is {label, count, url, oldest_at, status, note, parts} and each count is the count
+of the portal list it opens. A section `table` is {kind, title, url, link_label, empty_title,
+empty_body, rows}: kind deliveries (the nearest delivery dates, rows {reference, project, due_at,
+samples, overdue, url}), samples (the newest held or rejected, rows {sample}) or reports (the
+latest, rows {report, url, pdf_url}). Also status_counts, project_count, open_count, calculated_at.
+{% endcomment %}
 {% block page_meta %}{% page_meta %}<li>{{ client.name }}</li><li>{{ project_count }} project{{ project_count|pluralize }}</li><li>{{ open_count }} sample{{ open_count|pluralize }} in progress</li>{% endpage_meta %}{% endblock %}
-{% block page_intro %}<p class="vr-page-intro">Your latest reports and where your samples stand.</p>{% endblock %}
+{% block page_intro %}<p class="vr-page-intro">What the laboratory needs from you, when your results will arrive and what is new.</p>{% endblock %}
 {% block content %}
 {% include "reporting/portal/notice.html" %}
 {% announcements %}
-<div class="row g-3">
-  <div class="col-lg-7">
-    {% panel title="Latest reports" heading_id="recent-reports-heading" table=True flush=True %}
-      {% fill actions %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'portal:report-list' %}">All reports</a>{% endfill %}
-      {% list_results items=recent_reports empty_title="No reports issued yet" empty_body="Reports appear here as soon as the laboratory releases them." %}
-        <div class="vr-table-wrap">
-          <table class="table table-hover vr-table">
-            <thead><tr><th scope="col">Report</th><th scope="col">Project</th><th scope="col">Version</th><th scope="col">Released</th><th scope="col" class="text-end"><span class="visually-hidden">Actions</span></th></tr></thead>
-            <tbody>
-              {% for report in recent_reports %}
-              <tr>
-                <th scope="row"><a class="vr-row-link vr-id" href="{% url 'portal:report-detail' report.pk %}">{{ report.number }}</a><div class="vr-muted small fw-normal">{{ report.title }}</div></th>
-                <td>{{ report.project.name }}</td>
-                <td>{% include "reporting/version_status.html" with plain=True %}</td>
-                <td class="vr-nowrap"><time datetime="{{ report.released_at|date:'c' }}">{{ report.released_at|date:"Y-m-d" }}</time></td>
-                <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{% url 'portal:report-pdf' report.pk report.latest_version %}">Download PDF<span class="visually-hidden"> of {{ report.number }} version {{ report.latest_version }}</span></a></td>
-              </tr>
-              {% endfor %}
-            </tbody>
-          </table>
-        </div>
-      {% endlist_results %}
-    {% endpanel %}
-  </div>
-  <div class="col-lg-5">
-    {% panel title="Samples by status" heading_id="status-heading" table=True flush=True class="mb-3" %}
-      {% fill actions %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'portal:sample-list' %}">All samples</a>{% endfill %}
-      <div class="vr-table-wrap">
-        <table class="table vr-table">
-          <caption class="visually-hidden">Number of your samples in each status</caption>
-          <thead class="visually-hidden"><tr><th scope="col">Status</th><th scope="col" class="text-end">Samples</th></tr></thead>
-          <tbody>
-            {% for key, label, tone, count in status_counts %}
-            <tr><th scope="row">{% if count %}<a class="vr-row-link" href="{% url 'portal:sample-list' %}?status={{ key }}">{% status label=label tone=tone plain=True %}</a>{% else %}<span class="vr-muted">{{ label }}</span>{% endif %}</th><td class="text-end">{% if count %}{{ count }}{% else %}<span class="vr-muted">0</span>{% endif %}</td></tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-    {% endpanel %}
-    {% if attention %}
-    {% panel title="Needs your attention" heading_id="attention-heading" %}
-        <ul class="list-unstyled">
-          {% for sample in attention %}
-          <li class="mb-2">{% include "reporting/portal/sample_status.html" with plain=True %} <span class="vr-id">{{ sample.client_sample_id }}</span> ({{ sample.lab_id }}){% if sample.disposition_note %}<div class="vr-muted small">{{ sample.disposition_note }}</div>{% endif %}</li>
+<p class="vr-muted small">Figures calculated <time datetime="{{ calculated_at|date:'c' }}" title="{{ calculated_at|date:'Y-m-d H:i:s T' }}">{{ calculated_at|date:"Y-m-d H:i" }}</time>. Delivery dates are the dates agreed with the laboratory.</p>
+{% for group in tiers %}
+{% if group.key == "recent" %}
+{% for section in group.sections %}
+{% panel title="Latest reports" heading_id="reports-heading" table=True flush=True class="mb-3" %}
+  {% fill actions %}<a class="btn btn-sm btn-outline-secondary" href="{{ section.table.url }}">{{ section.table.link_label }}</a>{% endfill %}
+  {% if section.error %}<p class="vr-muted small px-3 pt-3" role="status">{{ section.error }}</p>{% else %}
+  {% for queue in section.queues %}
+  <p class="px-3 pt-3 mb-2">{% if queue.count %}<a href="{{ queue.url }}">{{ queue.label }}: {{ queue.count|floatformat:"0g" }}</a>{% else %}<span class="vr-muted">{{ queue.label }}: 0</span>{% endif %}</p>
+  {% endfor %}
+  {% list_results items=section.table.rows empty_title=section.table.empty_title empty_body=section.table.empty_body %}
+    <div class="vr-table-wrap">
+      <table class="table table-hover vr-table">
+        <thead><tr><th scope="col">Report</th><th scope="col">Project</th><th scope="col">Version</th><th scope="col">Released</th><th scope="col" class="text-end"><span class="visually-hidden">Actions</span></th></tr></thead>
+        <tbody>
+          {% for row in section.table.rows %}
+          <tr>
+            <th scope="row"><a class="vr-row-link vr-id" href="{{ row.url }}">{{ row.report.number }}</a><div class="vr-muted small fw-normal">{{ row.report.title }}</div></th>
+            <td>{{ row.report.project.name }}</td>
+            <td>{% include "reporting/version_status.html" with report=row.report plain=True %}</td>
+            <td class="vr-nowrap"><time datetime="{{ row.report.released_at|date:'c' }}">{{ row.report.released_at|date:"Y-m-d" }}</time></td>
+            <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{{ row.pdf_url }}">Download PDF<span class="visually-hidden"> of {{ row.report.number }} version {{ row.report.latest_version }}</span></a></td>
+          </tr>
           {% endfor %}
-        </ul>
-        <p class="vr-form-note">Contact the laboratory about held or rejected samples.</p>
-    {% endpanel %}
-    {% endif %}
+        </tbody>
+      </table>
+    </div>
+  {% endlist_results %}
+  {% endif %}
+{% endpanel %}
+{% endfor %}
+{% else %}
+{% include "core/dashboard_tier.html" %}
+{% for section in group.sections %}{% if section.table %}
+{% panel title=section.table.title heading_id="table-"|add:section.key table=True flush=True class="mb-3" %}
+  {% fill actions %}<a class="btn btn-sm btn-outline-secondary" href="{{ section.table.url }}">{{ section.table.link_label }}</a>{% endfill %}
+  {% list_results items=section.table.rows empty_title=section.table.empty_title empty_body=section.table.empty_body %}
+    <div class="vr-table-wrap">
+      <table class="table table-hover vr-table">
+        {% if section.table.kind == "deliveries" %}
+        <thead><tr><th scope="col">Chain of custody</th><th scope="col">Project</th><th scope="col">Delivery date</th><th scope="col" class="text-end">Samples in progress</th></tr></thead>
+        <tbody>
+          {% for row in section.table.rows %}
+          <tr>
+            <th scope="row"><a class="vr-row-link vr-id" href="{{ row.url }}">{{ row.reference }}</a></th>
+            <td>{{ row.project }}</td>
+            <td class="vr-nowrap">{% if row.due_at %}<time datetime="{{ row.due_at|date:'c' }}" title="{{ row.due_at|date:'Y-m-d H:i T' }}">{{ row.due_at|date:"Y-m-d" }}</time>{% if row.overdue %} {% status label="Past" tone="danger" plain=True %}{% endif %}{% else %}<span class="vr-muted">Not agreed yet</span>{% endif %}</td>
+            <td class="text-end">{{ row.samples }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        {% else %}
+        <thead><tr><th scope="col">Sample</th><th scope="col">Status</th><th scope="col">Note</th></tr></thead>
+        <tbody>
+          {% for row in section.table.rows %}
+          {% with sample=row.sample %}
+          <tr>
+            <th scope="row"><span class="vr-id">{{ sample.client_sample_id }}</span> <span class="vr-muted small fw-normal">({{ sample.lab_id }})</span></th>
+            <td>{% include "reporting/portal/sample_status.html" with plain=True %}</td>
+            <td>{{ sample.disposition_note|default:"" }}</td>
+          </tr>
+          {% endwith %}
+          {% endfor %}
+        </tbody>
+        {% endif %}
+      </table>
+    </div>
+  {% endlist_results %}
+{% endpanel %}
+{% endif %}{% endfor %}
+{% endif %}
+{% endfor %}
+{% panel title="Samples by status" heading_id="status-heading" table=True flush=True class="mb-3" %}
+  {% fill actions %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'portal:sample-list' %}">All samples</a>{% endfill %}
+  <div class="vr-table-wrap">
+    <table class="table vr-table">
+      <caption class="visually-hidden">Number of your samples in each status</caption>
+      <thead class="visually-hidden"><tr><th scope="col">Status</th><th scope="col" class="text-end">Samples</th></tr></thead>
+      <tbody>
+        {% for key, label, tone, count in status_counts %}
+        <tr><th scope="row">{% if count %}<a class="vr-row-link" href="{% url 'portal:sample-list' %}?status={{ key }}">{% status label=label tone=tone plain=True %}</a>{% else %}<span class="vr-muted">{{ label }}</span>{% endif %}</th><td class="text-end">{% if count %}{{ count }}{% else %}<span class="vr-muted">0</span>{% endif %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
   </div>
-</div>
+{% endpanel %}
 {% endblock %}

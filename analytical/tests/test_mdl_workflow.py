@@ -224,7 +224,7 @@ def test_roles_have_no_bypass_for_mdl_actions(config, analyst, reviewer, admin_u
     svc.review_calculation(actor=admin_user, calculation_id=calc.pk, decision="adopted")
 
 
-# ---- review findings M2, M3, L1, L2 ----------------------------------------------------------
+# ---- further cases ---------------------------------------------------------------------------
 
 
 def adopted_initial(config, analyst, reviewer):

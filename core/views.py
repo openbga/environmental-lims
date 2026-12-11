@@ -15,6 +15,8 @@ from .templatetags.navigation import ITEMS, ROUTE_ITEMS, visible_staff_items
 def _render_dashboard(request, ctx, pages, page):
     """One role page for `ctx`: its sections, the links to the account's other pages and the
     time its figures were calculated."""
+    if page.scoped:
+        ctx.scope = dashboards.choose_scope(ctx, request.GET.get("scope"))
     sections = dashboards.calculate(page, ctx)
     tiers = dashboards.tiers(sections)
     return render(
@@ -24,6 +26,7 @@ def _render_dashboard(request, ctx, pages, page):
             "page_title": "Dashboard",
             "dashboard": page,
             "page_tabs": dashboards.tabs(pages, ctx, page.key),
+            "scope_links": dashboards.scope_links(page, ctx),
             "tiers": tiers,
             "sections": sections,
             "figures": dashboards.flat_figures(sections),

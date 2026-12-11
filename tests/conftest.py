@@ -121,12 +121,20 @@ def figures_match_lists():
     def check(client, response, expected, *, allow_errors=False):
         sections = response.context["sections"]
         page = response.context["dashboard"]
-        declared = {section.key for section in page.sections} | {"assigned"}
+        declared = {section.key for section in page.sections}
+        if page.assigned:
+            declared.add("assigned")
         assert {section["key"] for section in sections} == declared, "a section is missing"
         if not allow_errors:
             failed = [section["key"] for section in sections if section["error"]]
             assert not failed, f"sections that could not be calculated: {failed}"
-            empty = [s["key"] for s in sections if s["tier"] != "recent" and not s["queues"]]
+            empty = [
+                s["key"]
+                for s in sections
+                if s["tier"] != "recent"
+                and not s["queues"]
+                and not (s["table"] and s["table"]["kind"] == "performance" and s["table"]["rows"])
+            ]
             assert not empty, f"sections without a figure: {empty}"
         figures = response.context["figures"]
         assert figures, "the page has no figures"
@@ -148,7 +156,31 @@ def figures_match_lists():
             )
         for section in sections:
             table = section["table"]
-            if table:
+            if table and table["kind"] == "performance":
+                # A comparison table: each number is the count of the list it opens.
+                for row in table["rows"]:
+                    for period in ("current", "previous"):
+                        cell = row[period]
+                        for number, url in (
+                            ("numerator", "numerator_url"),
+                            ("denominator", "denominator_url"),
+                        ):
+                            if url in cell:
+                                listing = client.get(cell[url])
+                                assert listing.status_code == 200, cell[url]
+                                assert (
+                                    listing.context["page_obj"].paginator.count == cell[number]
+                                ), (
+                                    row["title"],
+                                    cell[url],
+                                )
+            elif table and table["rows"] and "list_params" in table["rows"][0]:
+                # A row that stands for several records (an order of samples) opens its own list,
+                # whose count is the number the row shows.
+                for row in table["rows"]:
+                    listing = client.get(row["url"])
+                    assert listing.context["page_obj"].paginator.count == row["count"], row["url"]
+            elif table:
                 listing = client.get(table["url"])
                 first = [item.pk for item in listing.context["page_obj"]][: len(table["rows"])]
                 assert first == [row["pk"] for row in table["rows"]], table["url"]

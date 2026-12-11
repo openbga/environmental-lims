@@ -79,7 +79,7 @@
         },
         {
           "label": "Number of coolers / packages",
-          "description": "Optional non-negative whole-number package count. Describes the shipment, not sample containers; accepted up to 32,767."
+          "description": "Optional package count, a whole number from 1 to 200 (the limits the laboratory's receipt applies); a number outside them is refused on this field when you save or send the shipment. Describes the shipment, not sample containers."
         },
         {
           "label": "Declared custody seal numbers",

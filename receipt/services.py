@@ -2,6 +2,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
 from django.db import connection, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from accounts.roles import RECEIPT_ROLES, require_role
@@ -104,6 +105,32 @@ def create_project(*, actor, reason="", **data):
             reason=(reason or "").strip(),
         )
         return obj
+
+
+def active_project_q(prefix="project"):
+    """The rows whose project and client are both active: what `create_order` (through
+    `_active_project`, below) requires before it opens an order. The queue of submissions that
+    could be accepted reads this predicate; the service still rechecks under its locks."""
+    return Q(**{f"{prefix}__is_active": True, f"{prefix}__client__is_active": True})
+
+
+SHIPMENT_FIELDS = ("coc_reference", "carrier_tracking", "cooler_count")
+
+
+def shipment_problems(*, coc_reference, carrier_tracking="", cooler_count=None):
+    """What receipt would refuse in the shipment fields a client's submission hands over when it is
+    accepted: {Order field: messages}, empty when none. The fields' own validation, on an order
+    that is not saved, so the limits are the order's (reference, tracking, coolers / packages) and
+    a client is told when sending, not when the laboratory accepts."""
+    order = Order(
+        coc_reference=coc_reference, carrier_tracking=carrier_tracking, cooler_count=cooler_count
+    )
+    exclude = [f.name for f in Order._meta.fields if f.name not in SHIPMENT_FIELDS]
+    try:
+        order.clean_fields(exclude=exclude)
+    except ValidationError as exc:
+        return exc.message_dict
+    return {}
 
 
 def _active_project_client(client):

@@ -100,6 +100,9 @@ def _signed(value, unit):
     return f"{format(value, '+.1f')} {unit}" if value else f"0.0 {unit}"
 
 
+signed = _signed  # the Clients and projects page formats its changes the same way
+
+
 def _cell(report, figure, month):
     """A number of the page: its text, counts and the lists behind it, for one month."""
     cell = report.cell(figure, month)

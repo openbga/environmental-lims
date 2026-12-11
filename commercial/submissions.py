@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from core.audit import record_event, snapshot
@@ -540,6 +541,34 @@ def _validate_actual_collection(sample):
         ) from exc
 
 
+# The submission field that carries each shipment field of the order receipt opens from it.
+SHIPMENT_FIELD_NAMES = {
+    "coc_reference": "coc_reference",
+    "carrier_tracking": "carrier",
+    "cooler_count": "cooler_count",
+}
+
+
+def shipment_problems(*, coc_reference, carrier, cooler_count):
+    """The problems receipt would find in the shipment fields transferred on acceptance, keyed by
+    the submission's own field names (`receipt.services.shipment_problems`)."""
+    found = receipt.shipment_problems(
+        coc_reference=coc_reference, carrier_tracking=carrier, cooler_count=cooler_count
+    )
+    return {SHIPMENT_FIELD_NAMES[name]: messages for name, messages in found.items()}
+
+
+def check_shipment(submission):
+    """Refuse to send a shipment receipt would refuse to open, with each field's own message."""
+    problems = shipment_problems(
+        coc_reference=submission.coc_reference,
+        carrier=submission.carrier,
+        cooler_count=submission.cooler_count,
+    )
+    if problems:
+        raise ValidationError(problems)
+
+
 def _validate_submission_for_sending(submission, *, from_field=False):
     if from_field and submission.status != Submission.Status.DRAFT:
         raise ValidationError("Only draft shipments can be sent from the field.")
@@ -547,6 +576,7 @@ def _validate_submission_for_sending(submission, *, from_field=False):
     _check_project(submission.client_id, submission.project)
     if not submission.coc_reference.strip():
         raise ValidationError("Enter the chain of custody reference before submitting.")
+    check_shipment(submission)
     samples = list(submission.samples.prefetch_related("tests__method", "containers"))
     if not samples:
         raise ValidationError("Add at least one sample before submitting.")
@@ -661,6 +691,21 @@ def return_submission(*, actor, submission_id, snapshot_number, reason):
         reason=snap.decision_note,
     )
     return submission
+
+
+def awaiting_decision_q():
+    """A Q on submissions: sent and not yet decided, with a current version to review. The
+    laboratory decides each one, by accepting or returning it."""
+    return Q(status=Submission.Status.SUBMITTED) & Q(
+        pk__in=SubmissionSnapshot.objects.values("submission_id")
+    )
+
+
+def on_inactive_account(submissions):
+    """The submissions of `submissions` whose project or client is inactive: Accept refuses them
+    (`receipt.services.active_project_q` holds the facts) until the project or client is active
+    again."""
+    return submissions.exclude(receipt.active_project_q())
 
 
 def _reviewable(submission, snap, snapshot_number):

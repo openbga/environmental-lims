@@ -16,6 +16,7 @@ from django.db.models import Q
 from catalog.models import Analyte, Method, TestDefinition
 from core.lookups import RemoteSelect
 from core.months import MonthField
+from core.record_ids import record_id
 from laboratory.models import Equipment
 from receipt.models import Client, Sample
 from receipt.scheduling import DEADLINES
@@ -1193,16 +1194,9 @@ class ReviewForm(forms.Form):
         return data
 
 
-MAX_ID = 2**63 - 1  # PostgreSQL bigint
-
-
 def parse_id(value):
-    """A record id from posted text, or None. Only ASCII digits within the bigint range count:
-    str.isdigit() also accepts characters such as '²' that int() rejects."""
-    text = str(value or "")
-    if text.isascii() and text.isdigit() and len(text) <= 19 and 0 < int(text) <= MAX_ID:
-        return int(text)
-    return None
+    """A record id from posted text, or None (`core.record_ids.record_id`)."""
+    return record_id(value)
 
 
 def posted_ids(request, name):

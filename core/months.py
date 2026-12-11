@@ -8,7 +8,7 @@ for that month shows. Month edges are midnight in the laboratory time zone (`TIM
 
 import re
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from django import forms
 from django.utils import timezone
@@ -126,3 +126,29 @@ class MonthField(forms.CharField):
         if month > Month.current():
             raise forms.ValidationError("That month has not started yet.")
         return month.key
+
+
+# Rolling periods counted back from now, as (days back to the start, days back to the end):
+# the Clients and projects page reads on-time delivery over the last 30 days and the 30 before.
+ROLLING = {"last30": (30, 0), "prior30": (60, 30)}
+
+
+def window_of(key, now=None):
+    """The (start, end) of a delivery period named by a month key (`YYYY-MM`) or a rolling period
+    (`last30`, `prior30`): a moment is in it when `start <= moment < end`."""
+    if key in ROLLING:
+        now = now or timezone.now()
+        back, forward = ROLLING[key]
+        return now - timedelta(days=back), now - timedelta(days=forward)
+    month = Month.parse(key)
+    return month.start, month.end
+
+
+class PeriodField(MonthField):
+    """A `YYYY-MM` filter that also takes the rolling periods `last30` and `prior30`."""
+
+    def clean(self, value):
+        text = (value or "").strip()
+        if text in ROLLING:
+            return text
+        return super().clean(value)

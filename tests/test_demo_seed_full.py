@@ -255,7 +255,8 @@ def test_full_seed_builds_a_working_week_once(password, monkeypatch):
     approver = User.objects.get(username="demo_approver")
     assert set(ReportVersion.objects.values_list("released_by", flat=True)) == {approver.pk}
     client = User.objects.get(username="demo_client").client
-    assert ReportVersion.objects.filter(report__project__client=client).count() == 3
+    # Three of the working week, plus the three deliveries of seed_delivery_attention.
+    assert ReportVersion.objects.filter(report__project__client=client).count() == 6
 
     # The commercial and laboratory demo records come along.
     assert Quote.objects.count() == 3
@@ -436,15 +437,94 @@ def test_role_pages_show_work_in_every_section_within_the_query_ceiling(password
             assert len(reads) <= 30, (username, page.key, len(reads))
 
 
+def test_projects_and_portal_pages_show_work_in_every_section_within_the_query_ceiling(
+    password, client
+):
+    """The demonstration project manager's Clients and projects page (My projects and All
+    projects) and the demonstration client's portal home show something in every section, each
+    figure equals its list, and each page stays within the 30-query ceiling (savepoint statements,
+    which read nothing, are not counted)."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+    from django.urls import reverse
+
+    from receipt.models import Order
+
+    call_command("seed_demo", full=True, verbosity=0)
+    delivery_orders = Order.objects.filter(coc_reference__startswith="SYN-DELIVERY-").count()
+    assert delivery_orders == 6
+    call_command("seed_demo", full=True, verbosity=0)  # idempotent: nothing more
+    assert (
+        Order.objects.filter(coc_reference__startswith="SYN-DELIVERY-").count() == delivery_orders
+    )
+
+    def check(url, expect_error_free=True):
+        client.get(url)  # warm content-type and permission caches
+        with CaptureQueriesContext(connection) as captured:
+            response = client.get(url)
+        assert response.status_code == 200, url
+        sections = response.context["sections"]
+        assert all(not section["error"] for section in sections), url
+        for section in sections:
+            if section["key"] in ("assigned", "recent") or not section["queues"]:
+                continue  # a table-only section (history) is checked by its rows
+            assert any(q["count"] for q in section["queues"]), (url, section["key"])
+        for figure in response.context["figures"]:
+            listing = client.get(figure["url"])
+            assert listing.context["page_obj"].paginator.count == figure["count"], (
+                url,
+                figure["label"],
+            )
+        reads = [q["sql"] for q in captured if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))]
+        assert len(reads) <= 30, (url, len(reads))
+        return response
+
+    client.force_login(User.objects.get(username="demo_project_manager"))
+    for scope in ("mine", "all"):
+        response = check(f"/dashboard/projects/?scope={scope}")
+        section = next(s for s in response.context["sections"] if s["key"] == "performance")
+        rows = {row["title"]: row for row in section["table"]["rows"]}
+        # Delivered by the target, after it and with none, now and in the 30 days before.
+        assert rows["On-time delivery"]["current"]["numerator"] > 0
+        assert rows["Delivered late"]["current"]["numerator"] > 0
+        assert rows["Delivered with no delivery target"]["current"]["numerator"] > 0
+        assert rows["On-time delivery"]["previous"]["numerator"] > 0
+        assert rows["Delivered late"]["previous"]["numerator"] > 0
+
+    client.force_login(User.objects.get(username="demo_client"))
+    response = check(reverse("portal:home"))
+    figures = {f["label"]: f["count"] for f in response.context["figures"]}
+    assert figures["Samples on hold"] == 1 and figures["Samples rejected at receipt"] == 1
+    assert figures["Samples in progress: past their delivery date"] > 0
+
+
+def open_every_link(client, url):
+    """Open a dashboard page, then every figure's list and every part's list; (figures, parts)."""
+    response = client.get(url)
+    assert response.status_code == 200, url
+    assert all(not section["error"] for section in response.context["sections"]), url
+    figures = parts = 0
+    for section in response.context["sections"]:
+        for queue in section["queues"]:
+            assert client.get(queue["url"]).status_code == 200, (url, queue["label"])
+            figures += 1
+            for part in queue["parts"]:
+                assert client.get(part["url"]).status_code == 200, (url, part["label"])
+                parts += 1
+    return figures, parts
+
+
 def test_seeded_demo_has_planner_statistics_and_its_role_pages_answer_within_a_timeout(
     password, client
 ):
     """`seed_demo` leaves statistics for the planner (a database just reset or filled has none, or
     those of its empty tables, and plans for a handful of rows). Every figure of Receipt, Review,
-    Release and Laboratory, each of its parts and the list each opens, and Laboratory performance
-    with every link in its summary and trend tables, must then answer within seconds (20 s leaves
-    room on a busy machine). A query count is not a bound on time."""
+    Release, Clients and projects, Laboratory and the client portal home, each of its parts and
+    the list each opens, and Laboratory performance with every link in its summary and trend
+    tables, must then answer within seconds (20 s leaves room on a busy machine). A query count
+    is not a bound on time."""
     from django.db import connection
+    from django.urls import reverse
 
     call_command("seed_demo", full=True, verbosity=0)
     with connection.cursor() as cursor:
@@ -453,25 +533,23 @@ def test_seeded_demo_has_planner_statistics_and_its_role_pages_answer_within_a_t
         )
         assert cursor.fetchone()[0] > 0
         cursor.execute("SET LOCAL statement_timeout = '20s'")
-    figures = parts = 0
-    for username, page in (
-        ("demo_custodian", "receipt"),
-        ("demo_reviewer", "review"),
-        ("demo_approver", "release"),
-        ("demo_admin", "laboratory"),
+    opened = {}
+    for username, urls in (
+        ("demo_custodian", ["/dashboard/receipt/"]),
+        ("demo_reviewer", ["/dashboard/review/"]),
+        ("demo_approver", ["/dashboard/release/"]),
+        (
+            "demo_project_manager",
+            ["/dashboard/projects/?scope=mine", "/dashboard/projects/?scope=all"],
+        ),
+        ("demo_admin", ["/dashboard/laboratory/"]),
+        ("demo_client", [reverse("portal:home")]),
     ):
         client.force_login(User.objects.get(username=username))
-        response = client.get(f"/dashboard/{page}/")
-        assert response.status_code == 200, page
-        assert all(not section["error"] for section in response.context["sections"]), page
-        for section in response.context["sections"]:
-            for queue in section["queues"]:
-                assert client.get(queue["url"]).status_code == 200, (page, queue["label"])
-                figures += 1
-                for part in queue["parts"]:
-                    assert client.get(part["url"]).status_code == 200, (page, part["label"])
-                    parts += 1
-    assert figures > 20 and parts > 10, (figures, parts)
+        for url in urls:
+            opened[url] = open_every_link(client, url)
+    assert all(figures > 3 and parts > 0 for figures, parts in opened.values()), opened
+    assert sum(figures for figures, _ in opened.values()) > 30, opened
     # Laboratory performance: the last complete month with its trend, and every number's list.
     client.force_login(User.objects.get(username="demo_admin"))
     report = client.get("/dashboard/performance/")

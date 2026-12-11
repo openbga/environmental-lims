@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from catalog.models import TestDefinition
 from core.lookups import RemoteSelect
+from core.project_scope import MANAGER_CHOICES
 from core.widgets import ListOrOtherField
 from receipt.forms import ContainerForm, ContainerFormSet, OrderSampleForm, StyledForm
 from receipt.models import Client, Project, Sample
@@ -18,7 +19,7 @@ from . import kit_custody
 from .models import PriceList, Quote, QuoteLine, Submission, SubmissionSample
 from .pricing import offered_tests, test_label
 from .quotes import MAX_QUANTITY
-from .submissions import validate_planned_bottle_code
+from .submissions import shipment_problems, validate_planned_bottle_code
 
 MONEY_INPUT = {"inputmode": "decimal", "step": "0.01", "min": "0"}
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
@@ -144,6 +145,7 @@ class QuoteFilter(FilterForm):
         empty_label="Any client",
         widget=RemoteSelect("clients"),
     )
+    manager = forms.ChoiceField(required=False, label="Project manager", choices=MANAGER_CHOICES)
 
 
 class PortalQuoteFilter(FilterForm):
@@ -378,6 +380,12 @@ class SubmissionFilter(FilterForm):
             ("late", "Late: before today, samples not received"),
         ],
     )
+    manager = forms.ChoiceField(required=False, label="Project manager", choices=MANAGER_CHOICES)
+    inactive = forms.ChoiceField(
+        required=False,
+        label="Project or client",
+        choices=[("", "Any"), ("yes", "On an inactive project or client")],
+    )
 
 
 class PortalSubmissionFilter(FilterForm):
@@ -454,6 +462,20 @@ class SubmissionForm(GroupedForm, StyledForm, forms.ModelForm):
 
     def clean_declared_seal_numbers(self):
         return self.cleaned_data["declared_seal_numbers"].replace("\r\n", "\n").replace("\r", "\n")
+
+    def clean(self):
+        data = super().clean()
+        # The shipment fields receipt opens an order from carry receipt's own limits, so the
+        # client is told on the field, not when the laboratory accepts.
+        problems = shipment_problems(
+            coc_reference=data.get("coc_reference") or "",
+            carrier=data.get("carrier") or "",
+            cooler_count=data.get("cooler_count"),
+        )
+        for name, messages in problems.items():
+            if name in self.fields and name not in self.errors:
+                self.add_error(name, messages)
+        return data
 
     def service_data(self):
         data = {

@@ -3,7 +3,8 @@
 from django import forms
 
 from core.lookups import RemoteSelect
-from core.months import MonthField
+from core.months import MonthField, PeriodField
+from core.project_scope import MANAGER_CHOICES
 
 from .forms import StaffChoiceField, StyledForm
 from .models import Client, Order, Project, Sample
@@ -70,12 +71,33 @@ class OrderFilter(SearchFilter):
         label="Turnaround",
         choices=[("", "Any turnaround"), *Order.Priority.choices],
     )
+    manager = forms.ChoiceField(required=False, label="Project manager", choices=MANAGER_CHOICES)
+    work = forms.ChoiceField(
+        required=False,
+        label="Work",
+        choices=[("", "Any"), ("outstanding", "Tests not yet reported")],
+    )
+    billing = forms.ChoiceField(
+        required=False,
+        label="Invoice",
+        choices=[
+            ("", "Any"),
+            ("uninvoiced", "Fully reported, no invoice"),
+            ("unbillable", "Fully reported, no invoice, and cannot be invoiced yet"),
+        ],
+    )
+    deadline = forms.ChoiceField(
+        required=False,
+        label="Delivery target",
+        choices=[("", "Any"), ("unscheduled", "None set, samples received")],
+    )
     created_from = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
     created_to = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
-    delivered = MonthField(
+    delivered = PeriodField(
         label="Delivered in",
         help_text=(
-            "Calendar month (YYYY-MM, laboratory time) in which every test was first reported. "
+            "Calendar month (YYYY-MM, laboratory time), or last30 or prior30 for the last 30 days "
+            "and the 30 days before, in which every test was first reported. "
             "Cancelled orders and rejected samples are left out."
         ),
     )
@@ -94,7 +116,7 @@ class OrderFilter(SearchFilter):
     def clean(self):
         data = super().clean()
         if data.get("delivery") and not data.get("delivered"):
-            self.add_error("delivered", "Enter the month delivered to filter by delivery.")
+            self.add_error("delivered", "Enter the period delivered to filter by delivery.")
         return data
 
 

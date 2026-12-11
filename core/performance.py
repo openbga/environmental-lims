@@ -132,7 +132,7 @@ def _first_release(path, end):
     return Min(path, filter=Q(**{f"{path}__lt": end}))
 
 
-def delivery_records(start, end):
+def delivery_records(start, end, orders=None, *, receipts=True):
     """The orders delivered in [start, end), with the target in effect at delivery.
 
     A requested test is delivered when the first report version citing its result (or its accepted
@@ -146,13 +146,20 @@ def delivery_records(start, end):
     or before delivery, else the target the first change replaced, else (never rescheduled) the
     order's target. A change after delivery does not count.
 
+    `orders`, when given, is a queryset of Order that narrows the records to those orders (the
+    Clients and projects page reads its own projects' orders; nothing else changes). With
+    `receipts=False` the first receipt of each order (only turnaround needs it) is not read and
+    `first_received` is None.
+
     Set-based, so its cost is linear in the records whatever the planner knows: the orders cited
     by versions released in the window (an uncorrelated set, from the frozen citations only, never
     from a report draft's editable scope), each such order's tests with their first release (one
     grouped join over the citation tables), the recorded changes of those orders (tests added,
-    targets rescheduled: one query) and the first receipt per delivered order. Three queries.
+    targets rescheduled: one query) and the first receipt per delivered order. Three queries
+    (two without the receipts).
     """
     cited = ReportVersion.objects.filter(released_at__gte=start, released_at__lt=end)
+    scope = {} if orders is None else {"sample__order__in": orders.values("pk")}
     internal = cited.values("result_revisions__result__requested_test__sample__order_id")
     external = cited.values(
         "external_result_revisions__subcontract__requested_test__sample__order_id"
@@ -161,6 +168,7 @@ def delivery_records(start, end):
         RequestedTest.objects.filter(
             InSet("sample__order_id", internal) | InSet("sample__order_id", external),
             sample__order__cancelled_at__isnull=True,
+            **scope,
         )
         .exclude(sample__disposition=Sample.Disposition.REJECT)
         .values(
@@ -240,11 +248,15 @@ def delivery_records(start, end):
             delivered[order_id] = moment
     if not delivered:
         return []
-    received = dict(
-        Sample.objects.filter(order_id__in=delivered)
-        .values_list("order_id")
-        .annotate(first=Min("received_at"))
-        .order_by()
+    received = (
+        dict(
+            Sample.objects.filter(order_id__in=delivered)
+            .values_list("order_id")
+            .annotate(first=Min("received_at"))
+            .order_by()
+        )
+        if receipts
+        else {}
     )
     found = []
     for order_id, delivered_at in sorted(delivered.items(), key=lambda item: (item[1], item[0])):
@@ -327,19 +339,26 @@ def _parse_target(text):
     return parse_datetime(text) if text else None
 
 
+KINDS = {
+    "": lambda record: True,
+    "on_time": lambda record: record.on_time is True,
+    "late": lambda record: record.on_time is False,
+    "no_target": lambda record: record.target is None,
+    "with_target": lambda record: record.target is not None,
+}
+
+
+def delivery_order_ids_between(start, end, kind="", orders=None):
+    """The orders delivered in [start, end) (`orders` narrows them): the Orders list shows these
+    for `delivered=<period>` and a `delivery` kind: ``on_time``, ``late``, ``no_target``,
+    ``with_target`` (on time or late) or "" for every delivered order."""
+    wanted = KINDS[kind]
+    return [record.order_id for record in delivery_records(start, end, orders) if wanted(record)]
+
+
 def delivery_order_ids(month, kind=""):
-    """The orders the Orders list shows for `delivered=<month>` and a `delivery` kind: ``on_time``,
-    ``late``, ``no_target``, ``with_target`` (on time or late) or "" for every delivered order."""
-    wanted = {
-        "": lambda record: True,
-        "on_time": lambda record: record.on_time is True,
-        "late": lambda record: record.on_time is False,
-        "no_target": lambda record: record.target is None,
-        "with_target": lambda record: record.target is not None,
-    }[kind]
-    return [
-        record.order_id for record in delivery_records(month.start, month.end) if wanted(record)
-    ]
+    """The orders the Orders list shows for `delivered=<month>` and a `delivery` kind."""
+    return delivery_order_ids_between(month.start, month.end, kind)
 
 
 MICROSECONDS_PER_DAY = 86400 * 1_000_000

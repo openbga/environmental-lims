@@ -56,7 +56,7 @@
       "items": [
         {
           "label": "Search",
-          "description": "Case-insensitive title, project and client search. A numeric ID or RPT-prefixed zero-padded ID also matches the report number; outer whitespace is ignored."
+          "description": "Case-insensitive title, project and client search. Plain digits or an RPT-prefixed zero-padded number also match the report number (any number a report can have), and any other text, including other kinds of digits, is only searched in the title, project and client; outer whitespace is ignored."
         },
         {
           "label": "Status",
@@ -73,6 +73,10 @@
         {
           "label": "Release",
           "description": "Draft reports you could release keeps the ready drafts the release service would accept from you: you hold the explicit release permission; no sample was held or rejected at receipt; no test is held by the release checks (approval, a correction in progress, QC findings and shortfalls, holding time, preservation, calibration evidence, preparation, an external source with problems); and none of the current approved results or accepted external results was entered, submitted or supported with calibration evidence by you. The report's preview still shows each blocker in words. The Release dashboard page counts these."
+        },
+        {
+          "label": "Project manager",
+          "description": "My projects keeps only rows of projects whose laboratory project manager is you. Any project (the default) shows everything. The Clients and projects dashboard opens this list with My projects when its switch is on My projects."
         },
         {
           "label": "More filters",
@@ -186,6 +190,7 @@
     "static/js/grid.js",
     "reporting/tests/test_grids.py",
     "core/dashboard_figures.py",
-    "analytical/independence.py"
+    "analytical/independence.py",
+    "core/project_scope.py"
   ]
 }

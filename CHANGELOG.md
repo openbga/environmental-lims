@@ -88,6 +88,10 @@ The same list is shown in the application under What's new.
 
   Samplers can add pH, temperature, residual chlorine, dissolved oxygen and conductivity readings, with unit, time measured and instrument, and the time of field filtration and preservative addition, under Field readings and preservation on Record collection. This works on a prepared form without signal, and the saved copy, its printout and the delivery after reconnecting include them. The form warns, without stopping the record, when a step that 40 CFR 136.3 Table II sets at 15 minutes is entered later. Intake staff and the client see the sampler's field data, with any warning, in the shipment history, on the paper custody sheet and at receipt. It is never reported as a laboratory result.
 
+- **Added:** See deliveries, paperwork and on-time delivery on the Clients and projects page (2026-12-10, Dashboard)
+
+  Project managers get a Clients and projects page that opens on their own projects, with a switch to all projects. It shows submissions awaiting a decision, draft quotes, reports to finish, fully reported orders without an invoice (and how many of them cannot be invoiced yet), holding times at risk, tests overdue, due today and due within seven days with the five most urgent orders, orders with no delivery target, and on-time delivery for the last 30 days against the 30 days before. On-time delivery is a table with the change from the period before, the same figures as Laboratory performance for your projects, and every number opens the orders behind it. Chains of custody, the delivery schedule, reports, quotes and client submissions can be filtered by project manager, and chains of custody by work outstanding, invoice, missing target and delivery period.
+
 - **Added:** See what arrives and what needs a decision on the Receipt page (2026-12-10, Dashboard)
 
   Custodians get a Receipt page with client submissions to accept, accepted shipments expected today or late (with a note for shipments that have no expected arrival), samples on hold, holding times at risk among tests not yet in a batch with the five nearest deadlines, and samples past their retention date awaiting disposal. Recently received stays on this page. Submissions have an Expected arrival filter.
@@ -205,6 +209,10 @@ The same list is shown in the application under What's new.
 - **Added:** Save a photo with an offline handover to laboratory intake (2026-12-10, Field device)
 
   Samplers can save one original photo of a bottle label, seal or cooler when they hand a sample directly to laboratory intake without signal. After reconnection, Send handover delivers the photo and observations together. Intake staff can download the original while checking the bottles.
+
+- **Changed:** See what the laboratory needs from you on the portal home (2026-12-10, Client portal)
+
+  The client portal home now shows the submissions the laboratory returned for changes and your drafts not yet sent, samples in progress with the part past their delivery date and the five nearest delivery dates, samples on hold or rejected at receipt with the newest five, reports amended in the last 30 days and your latest reports. Every figure opens the list it counts. Samples can be filtered by chain of custody, in progress, on hold or rejected, and past their delivery date, and reports by amended in the last 30 days.
 
 - **Security:** Submitted versions of a custody record can no longer be changed in the database (2026-12-10, Client submissions)
 
@@ -503,6 +511,14 @@ The same list is shown in the application under What's new.
   Technical notes:
 
   > `seed_demo` (and therefore `reset_demo`, which calls it) ends with `ANALYZE` on the application's tables. It runs inside the command's own transaction, takes seconds on the demonstration data and needs no setting.
+
+- **Fixed:** Searching reports for digit-like text no longer fails (2026-12-11, Reports)
+
+  Searching the report lists for text such as a superscript number no longer ends in an error page. A report number in the search box is plain digits or an RPT number; any other text searches titles and projects only, in both the staff and the client portal lists.
+
+- **Changed:** Shipment details are checked against the laboratory's limits when you save or send (2026-12-11, Client submissions)
+
+  A shipment's number of coolers or packages must be a whole number from 1 to 200, and its reference and carrier tracking must fit the laboratory's fields. A number outside the limits is refused on the field when you save the shipment or send it, so the laboratory is not given a shipment it cannot open a chain of custody for.
 
 - **Added:** Show only the certificates that have expired or end soon on the laboratory profile (2026-12-11, Laboratory profile)
 

@@ -27,6 +27,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_GET
 
 from accounts.roles import require_staff
+from core.record_ids import record_id
 
 MAX_QUERY = 100  # characters of search text considered
 
@@ -264,9 +265,15 @@ def lookup(request, name):
 
 
 def _is_key(model_field, value):
+    """Whether `value` can be a key of `model_field`; an integer key needs ASCII digits within the
+    bigint range (`core.record_ids`), so an absurd or malformed id selects nothing."""
+    if model_field.get_internal_type().endswith(("AutoField", "IntegerField")) and (
+        record_id(value) is None
+    ):
+        return False
     try:
         model_field.clean(value, None)
-    except ValidationError:
+    except ValidationError, ValueError, OverflowError:
         return False
     return True
 

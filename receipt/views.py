@@ -4,7 +4,6 @@ from uuid import UUID
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db.models import Count
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -16,6 +15,7 @@ from accounts.roles import RECEIPT_ROLES, has_role, require_role, require_staff
 from analytical.preservation_services import preservation_history
 from commercial.models import InvoiceDraft
 from core.models import AuditEvent
+from core.record_ids import record_id
 
 from .correction_views import correction_events, order_reference_events
 from .defaults import sample_defaults
@@ -43,6 +43,7 @@ from .lists import (
     list_response,
 )
 from .models import Client, Order, Project, Sample
+from .order_scope import order_rows, refine_orders
 from .scheduling import RescheduleForm, schedule_response
 from .services import (
     cancel_order,
@@ -74,20 +75,6 @@ def _received_in_month(queryset, cleaned):
     month = Month.parse(cleaned["received_month"])
     return queryset.filter(
         pk__in=performance.receipt_sample_ids(month, cleaned.get("at_receipt", ""))
-    )
-
-
-def _delivered_in_month(queryset, cleaned):
-    """The Orders list's `delivered` and `delivery` filters: the orders Laboratory performance
-    counts as delivered in that month (core.performance.delivery_order_ids)."""
-    if not cleaned.get("delivered"):
-        return queryset
-    from core import performance
-    from core.months import Month
-
-    month = Month.parse(cleaned["delivered"])
-    return queryset.filter(
-        pk__in=performance.delivery_order_ids(month, cleaned.get("delivery", ""))
     )
 
 
@@ -350,7 +337,8 @@ def project_list(request):
 
 def _create(request, form_class, service, thing, list_name, destination):
     require_role(request.user, "project_manager")
-    initial = {"client": request.GET["client"]} if request.GET.get("client", "").isdigit() else {}
+    client_id = record_id(request.GET.get("client", ""))
+    initial = {"client": str(client_id)} if client_id else {}
     form = form_class(
         request.POST or None, initial=initial if "client" in form_class.base_fields else {}
     )
@@ -405,9 +393,7 @@ def order_list(request):
     require_staff(request.user)
     return list_response(
         request,
-        queryset=Order.objects.select_related("project__client").annotate(
-            sample_count=Count("samples")
-        ),
+        queryset=order_rows(),
         columns=ORDER_COLUMNS,
         default_sort="-created_at",
         form_class=OrderFilter,
@@ -424,12 +410,24 @@ def order_list(request):
             "priority": "priority",
         },
         date_fields=(("created", "created_at"),),
-        refine=_delivered_in_month,
         template="receipt/order_list.html",
         title="Chains of custody",
         placeholder="Reference, PO, tracking number, client or project",
         inline=("client", "priority"),
-        more=("project", "created_from", "created_to", "delivered", "delivery"),
+        more=(
+            "project",
+            "manager",
+            "work",
+            "billing",
+            "deadline",
+            "delivered",
+            "delivery",
+            "created_from",
+            "created_to",
+        ),
+        refine=lambda queryset, cleaned: refine_orders(
+            queryset, cleaned, user=request.user, now=timezone.now()
+        ),
     )
 
 

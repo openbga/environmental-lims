@@ -129,7 +129,7 @@ def report_list(request):
             **toolbar_fields(
                 form,
                 ("status", "client", "attention"),
-                ("project", "actionable", "deadline", "released_from", "released_to"),
+                ("project", "actionable", "manager", "deadline", "released_from", "released_to"),
             ),
         },
     )

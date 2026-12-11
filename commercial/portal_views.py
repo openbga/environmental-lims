@@ -7,6 +7,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+from core.record_ids import record_id
 from receipt.kit_models import kit_number
 from receipt.labels import MAX_LABELS
 
@@ -421,9 +422,8 @@ def _sample_initial(source):
 
 def _like_source(submission, raw):
     """The sample on this submission named by ?like= to copy from; anything else is ignored."""
-    if not raw.isdigit() or len(raw) > 18:  # fits a bigint primary key
-        return None
-    return submission.samples.filter(pk=int(raw)).first()
+    sample_id = record_id(raw)
+    return submission.samples.filter(pk=sample_id).first() if sample_id else None
 
 
 @client_required

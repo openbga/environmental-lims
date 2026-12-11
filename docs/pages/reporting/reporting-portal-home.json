@@ -4,33 +4,42 @@
     "portal:home"
   ],
   "title": "Client home",
-  "purpose": "See your newest issued reports and where your received samples currently stand.",
-  "summary": "Your overview: the newest reports the laboratory has issued to you and where each of your received samples stands now.",
+  "purpose": "See what the laboratory needs from you, when your samples are due and what is new.",
+  "summary": "Submissions returned for changes and drafts, samples in progress with their delivery dates, held or rejected samples, amended reports and your latest reports.",
   "tasks": [
+    {
+      "title": "Act on a submission the laboratory returned",
+      "steps": [
+        "Select [[Submissions returned for changes]].",
+        "Open the submission, make the changes and send it again."
+      ]
+    },
+    {
+      "title": "See when your results are due",
+      "steps": [
+        "Look at [[Nearest delivery dates]], or select [[Samples in progress]].",
+        "Select a chain of custody to open its samples."
+      ]
+    },
     {
       "title": "Get your latest report",
       "steps": [
-        "Find it under the latest reports and select [[Download PDF]], or select its RPT number to read the summary."
+        "Find it under [[Latest reports]] and select [[Download PDF]], or select its RPT number to read the summary."
       ]
     },
     {
-      "title": "See which samples are in each status",
+      "title": "Check a held or rejected sample",
       "steps": [
-        "Select a status that has samples. It opens your samples filtered to that status."
-      ]
-    },
-    {
-      "title": "Find an older report",
-      "steps": [
-        "Select [[All reports]]."
+        "Select [[Samples on hold]] or [[Samples rejected at receipt]]. Contact the laboratory about next steps."
       ]
     }
   ],
   "good_to_know": [
+    "A delivery date is the date agreed with the laboratory. The portal never computes a promise from it.",
+    "Samples with no delivery date yet are said in words under Samples in progress.",
     "Status reflects current work. A sample can move out of Reported after a correction, while issued PDFs stay unchanged.",
     "A downloaded PDF is the stored original. It is never rebuilt from today's data.",
-    "Held or rejected samples can't be resolved here. Contact the laboratory about next steps.",
-    "When Demonstration appears, all data is synthetic and must not be used as laboratory results."
+    "Held or rejected samples can't be resolved here. When Demonstration appears, all data is synthetic."
   ],
   "sections": [
     {
@@ -69,6 +78,47 @@
       ]
     },
     {
+      "title": "Figures",
+      "items": [
+        {
+          "label": "Figures calculated",
+          "description": "The time the page's figures were counted, in the laboratory time zone. They are counted again each time the page loads."
+        },
+        {
+          "label": "Submissions returned for changes",
+          "description": "Your submissions the laboratory returned for changes. Oldest is the earliest submission time. Opens Submissions filtered to Returned for changes."
+        },
+        {
+          "label": "Draft submissions not yet sent",
+          "description": "Your submissions you started and have not sent. Oldest is the earliest creation time. Opens Submissions filtered to Draft."
+        },
+        {
+          "label": "Samples in progress",
+          "description": "Your samples received and not yet reported (Received, In analysis or Report in preparation). Held, rejected and fully reported samples are excluded. The part past their delivery date counts samples whose chain of custody has a delivery date that has passed. A note counts samples whose chain of custody has no delivery date yet. Opens Samples filtered to In progress."
+        },
+        {
+          "label": "Nearest delivery dates",
+          "description": "Up to five chains of custody with samples in progress, the earliest delivery date first and those without a date last: chain of custody, project, delivery date (marked Past when it has passed, or Not agreed yet) and samples in progress. Each row opens the samples of that one order, even when another of your orders has the same chain of custody reference. All samples in progress opens the list."
+        },
+        {
+          "label": "Samples on hold",
+          "description": "Your samples the laboratory holds at receipt. Oldest is the earliest receipt time. Opens Samples filtered to On hold."
+        },
+        {
+          "label": "Samples rejected at receipt",
+          "description": "Your samples the laboratory rejected at receipt. Opens Samples filtered to Rejected at receipt."
+        },
+        {
+          "label": "Newest held or rejected samples",
+          "description": "The five most recently received held or rejected samples, with status, client sample ID, lab ID and the disposition note when entered. All held or rejected samples opens the list."
+        },
+        {
+          "label": "Reports amended in the last 30 days",
+          "description": "Your reports whose newest version is an amendment released in the last 30 days. Opens Reports filtered to Amended in the last 30 days."
+        }
+      ]
+    },
+    {
       "title": "Overview and latest reports",
       "paragraphs": [
         "No reports issued yet means the laboratory has not released a report for this client."
@@ -81,10 +131,6 @@
         {
           "label": "Projects",
           "description": "Total client projects, including ones with no received samples."
-        },
-        {
-          "label": "Samples in progress",
-          "description": "Sum of Received, In analysis and Report in preparation. Held, rejected and fully reported samples are excluded."
         },
         {
           "label": "Latest reports",
@@ -162,19 +208,6 @@
       ]
     },
     {
-      "title": "Needs your attention",
-      "items": [
-        {
-          "label": "Held or rejected samples",
-          "description": "Shown only when present; up to five most recently received held/rejected samples, with status, client sample ID, lab ID and disposition note when entered. This is a capped summary, not the full attention list."
-        },
-        {
-          "label": "Contact the laboratory",
-          "description": "The page does not let clients resolve receipt dispositions; use Samples to find the full set and contact the lab about next steps."
-        }
-      ]
-    },
-    {
       "title": "Download integrity",
       "paragraphs": [
         "Stored PDF downloads verify the recorded SHA-256. An integrity failure refuses the file and asks you to contact the laboratory."
@@ -196,6 +229,11 @@
     "core/announcements.py",
     "core/templatetags/announcements.py",
     "templates/includes/announcements.html",
-    "tests/test_announcements.py"
+    "tests/test_announcements.py",
+    "reporting/portal_home.py",
+    "core/dashboards.py",
+    "templates/core/dashboard_tier.html",
+    "commercial/portal_views.py",
+    "tests/test_dashboard.py"
   ]
 }

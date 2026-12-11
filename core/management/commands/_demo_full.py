@@ -134,6 +134,7 @@ def seed_full_demo(*, stdout, verbosity=1):
             week.run()
         seed_bench_attention(week)  # its own marker: also added to a demonstration seeded before it
         seed_role_page_attention(week)  # likewise, with its own marker
+        seed_delivery_attention(week)  # likewise: on-time delivery and the client's held samples
         seed_performance_history(week)  # likewise: four past months for Laboratory performance
     except (ValidationError, PermissionDenied, ReportRenderError) as exc:
         raise _fail(exc) from exc
@@ -1543,6 +1544,95 @@ def seed_role_page_attention(week):
         retention_until=week.today - timedelta(days=1),
         reason="Synthetic: retention period ended for the demonstration.",
     )
+    return True
+
+
+DELIVERY_PREFIX = "SYN-DELIVERY-"  # marks this work; present means already seeded
+
+
+def seed_delivery_attention(week):
+    """Add the on-time delivery and client portal attention work once (its own prefix): reports
+    delivered in the 30 days before the last 30 (one by its target, one after it), a report
+    delivered with no delivery target, and a held and a rejected sample of the demonstration
+    client, so Clients and projects shows a comparison and the portal home shows both."""
+    if Order.objects.filter(coc_reference__startswith=DELIVERY_PREFIX).exists():
+        return False
+    client_user = User.objects.get(username="demo_client")
+    project = Project.objects.get(client=client_user.client, name=OUTFALL)
+    water = week.tests("DEMO-METALS-AQ", "water")
+    number = 0
+
+    def order(due_at):
+        nonlocal number
+        number += 1
+        return receipt.create_order(
+            actor=week.custodian,
+            project=project,
+            coc_reference=f"{DELIVERY_PREFIX}{number:02d}",
+            due_at=due_at,
+            priority="standard",
+            delivery_method="lab_courier",
+            cooler_count=1,
+            instructions="Synthetic shipment for the demonstration laboratory.",
+        )
+
+    def deliver(ident, due_at, delivered_at):
+        """A sample received, analysed, approved and reported, the report released at
+        `delivered_at` (the clock set back so the stored times are its own)."""
+        with _Clock(delivered_at):
+            sample = week.receive(
+                order(due_at),
+                ident,
+                water,
+                source="surface_water",
+                received_at=delivered_at - timedelta(days=2),
+                collector="Example Collector",
+                location="Test Creek Outfall 001",
+            )
+            week.batch(
+                [sample],
+                "DEMO-METALS-AQ",
+                "water",
+                prepared_at=delivered_at - timedelta(hours=30),
+                analysed_at=delivered_at - timedelta(hours=26),
+                stage="approved",
+            )
+            week.release(week.report(project, f"Outfall {ident}", [sample]))
+
+    # Delivered 45 and 40 days ago: one by its target, one a day after it.
+    deliver("DL-001", week.now - timedelta(days=38), week.now - timedelta(days=45))
+    deliver("DL-002", week.now - timedelta(days=41), week.now - timedelta(days=40))
+    # Delivered a few days ago with no delivery target: counted apart.
+    deliver("DL-003", None, week.now - timedelta(days=3))
+
+    # A sample still in progress whose delivery date has passed.
+    week.receive(
+        order(week.at(1, 17)),
+        "DL-PAST",
+        water,
+        source="surface_water",
+        received_at=week.ago(hours=5),
+        collector="Example Collector",
+        location="Test Creek Outfall 001",
+    )
+
+    # The client's samples the laboratory holds and rejects at receipt.
+    for ident, disposition, note, discrepancy in (
+        ("DL-HOLD", "hold", "Synthetic: waiting for the client to confirm the analyses.", "Label"),
+        ("DL-REJECT", "reject", "Synthetic: container leaked in transit.", "Container leaked"),
+    ):
+        week.receive(
+            order(week.at(-5, 17)),
+            ident,
+            water,
+            source="surface_water",
+            received_at=week.ago(hours=3),
+            collector="Example Collector",
+            location="Test Creek Outfall 001",
+            disposition=disposition,
+            note=note,
+            discrepancy=discrepancy,
+        )
     return True
 
 

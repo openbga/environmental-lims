@@ -614,7 +614,7 @@ def test_every_notice_is_off_in_a_new_laboratory_and_the_check_needs_no_query(
         notices.delivery_problem()
 
 
-# --- review round 1 ------------------------------------------------------------------------
+# --- further cases ------------------------------------------------------------------------
 
 LOCMEM = "django.core.mail.backends.locmem.EmailBackend.send_messages"
 
@@ -943,7 +943,7 @@ def test_inline_delivery_can_be_turned_off(
     assert len(mail.outbox) == 2
 
 
-# --- review round 2 ------------------------------------------------------------------------
+# --- more cases ----------------------------------------------------------------------------
 
 
 @pytest.mark.django_db(transaction=True)

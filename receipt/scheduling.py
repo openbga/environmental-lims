@@ -21,6 +21,7 @@ from analytical.models import ResultRevision
 from catalog.models import Method
 from core.grids import GridRequest, active_filters
 from core.lookups import RemoteSelect
+from core.project_scope import MANAGER_CHOICES, apply_manager
 
 from .filters import SearchFilter
 from .forms import StyledForm
@@ -104,6 +105,7 @@ class ScheduleFilter(SearchFilter):
     )
     stage = forms.ChoiceField(required=False, choices=STAGES)
     deadline = forms.ChoiceField(required=False, choices=DEADLINES)
+    manager = forms.ChoiceField(label="Project manager", required=False, choices=MANAGER_CHOICES)
     issued = forms.ChoiceField(
         label="Report history",
         required=False,
@@ -156,6 +158,41 @@ def _external_latest():
     )
 
 
+def _narrow(queryset, field, ids):
+    queryset = queryset.values(field)
+    return queryset.filter(**{f"{field.removesuffix('_id')}__in": ids}) if ids else queryset
+
+
+def _reported_q(ids=None):
+    """A Q on a requested test: its current result, or its current external source, is cited by an
+    issued report version (the schedule's Reported stage), as membership in two id sets."""
+    issued_latest = _narrow(
+        ResultRevision.objects.filter(
+            number=F("result__latest_number"), report_versions__isnull=False
+        ),
+        "result__requested_test_id",
+        ids,
+    )
+    external_reported = _narrow(
+        _external_latest().filter(report_versions__isnull=False),
+        "subcontract__requested_test_id",
+        ids,
+    )
+    return Q(pk__in=issued_latest) | Q(pk__in=external_reported)
+
+
+def order_has_outstanding_tests():
+    """A Q on an order: it has a test the schedule lists as outstanding work (not reported, not on
+    a sample rejected at receipt). The orders are one id set, computed once, not a subquery per
+    order."""
+    outstanding = (
+        RequestedTest.objects.exclude(sample__disposition="reject")
+        .exclude(_reported_q())
+        .values("sample__order_id")
+    )
+    return Q(pk__in=outstanding)
+
+
 def _stage_columns(ids=None):
     """`stage` and `latest_reported`, as expressions. Every fact they read is a set of test ids
     computed once and tested by membership, never a subquery correlated to each row. With `ids`
@@ -165,30 +202,19 @@ def _stage_columns(ids=None):
     the whole set again for every row. So lists, counts and filters use these as `alias`es
     (`scheduled_tests`) and only the rows shown are given the columns (`with_stage`)."""
 
-    def narrowed(queryset, field):
-        queryset = queryset.values(field)
-        return queryset.filter(**{f"{field.removesuffix('_id')}__in": ids}) if ids else queryset
-
-    issued_latest = narrowed(
-        ResultRevision.objects.filter(
-            number=F("result__latest_number"), report_versions__isnull=False
-        ),
-        "result__requested_test_id",
-    )
     external_latest = _external_latest()
-    external_reported = narrowed(
-        external_latest.filter(report_versions__isnull=False), "subcontract__requested_test_id"
-    )
 
     def decided(**filters):
         return Q(
-            pk__in=narrowed(external_latest.filter(**filters), "subcontract__requested_test_id")
+            pk__in=_narrow(external_latest.filter(**filters), "subcontract__requested_test_id", ids)
         )
 
     active_external = Q(
-        pk__in=narrowed(Subcontract.objects.filter(cancelled_at__isnull=True), "requested_test_id")
+        pk__in=_narrow(
+            Subcontract.objects.filter(cancelled_at__isnull=True), "requested_test_id", ids
+        )
     )
-    reported = Q(pk__in=issued_latest) | Q(pk__in=external_reported)
+    reported = _reported_q(ids)
     return {
         "latest_reported": ExpressionWrapper(reported, output_field=BooleanField()),
         "stage": Case(
@@ -264,6 +290,17 @@ def stage_of(test):
     return with_stage([RequestedTest.objects.get(pk=getattr(test, "pk", test))])[0].stage
 
 
+def outstanding_tests(tests=None):
+    """The schedule's default (Outstanding work) view of `tests` (every scheduled test by
+    default): not reported and not on a sample rejected at receipt. The Clients and projects
+    figures read it so they count what the schedule lists."""
+    return (
+        (scheduled_tests() if tests is None else tests)
+        .exclude(stage="reported")
+        .exclude(sample__disposition="reject")
+    )
+
+
 def schedule_response(request):
     try:
         grid = GridRequest.parse(request.GET, COLUMNS, "due_at")
@@ -298,6 +335,9 @@ def schedule_response(request):
             queryset = queryset.exclude(stage="reported")
         elif stage != "all":
             queryset = queryset.filter(stage=stage)
+        queryset = apply_manager(
+            queryset, filters["manager"], request.user, "sample__order__project"
+        )
         if stage not in ("all", "reported") and not filters["disposition"]:
             # Work on a rejected sample is not in the house: Outstanding work and each specific
             # stage leave it out unless the disposition is chosen (the Laboratory dashboard counts
@@ -343,7 +383,7 @@ def schedule_response(request):
                 form,
                 chips,
                 inline=("stage", "deadline", "client"),
-                more=("method", "matrix", "disposition", "issued"),
+                more=("method", "matrix", "disposition", "issued", "manager"),
                 placeholder="Lab ID, client sample ID, chain of custody, client, analyte or method",
             ),
             "now": now,
