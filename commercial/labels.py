@@ -60,6 +60,15 @@ def sample_kit_number(sample):
     return ""
 
 
+def container_display(description, bottle):
+    """How a declared container reads on any page, sheet or plan: the packed volume and unit
+    in front of the full container type when the container came from a kit (the structured bottle
+    facts), otherwise the description as declared. Never shortened; only a label shortens."""
+    if not bottle:
+        return description
+    return f"{bottle['nominal_volume']} {bottle['volume_unit']} {description}"
+
+
 def planned_bottle_groups(sample):
     """Yield each container group with its bottle numbers and codes for the current plan.
 
@@ -94,8 +103,13 @@ def planned_labels(submission, *, draft_revision=None):
     for sample in samples:
         total = sample.container_total
         kit = sample_kit_number(sample)
+        facts = sample_bottle_facts(sample)
         for container, bottles in planned_bottle_groups(sample):
+            # A label has a fixed size: only the type is shortened, the packed volume and unit
+            # stay whole in front of it.
             detail = _short(container.description, 40)
+            if facts:
+                detail = f"{facts['nominal_volume']} {facts['volume_unit']} {detail}"
             if container.preservation:
                 detail += f" · {_short(container.preservation, 40)}"
             for number, code in bottles:

@@ -280,6 +280,11 @@ def _packed_tests(line):
         packed.append(
             {
                 "id": test.pk,
+                # Durable identity of what was packed: the analyte and the method version rows.
+                # The names below can be edited later; these cannot be pointed elsewhere
+                # unnoticed. A kit packed before these two keys existed has neither.
+                "analyte_id": test.analyte_id,
+                "method_id": test.method_id,
                 "analyte": data["analyte"],
                 "method_code": data["method_code"],
                 "method_version": data["method_version"],

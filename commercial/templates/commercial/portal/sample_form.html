@@ -41,7 +41,7 @@ collection details for the next sample.
         <thead><tr><th scope="col">Container</th><th scope="col">Preservation</th><th scope="col" class="text-end">Quantity</th><th scope="col">Planned bottle codes</th></tr></thead>
         <tbody>
           {% for row in kit_containers %}
-          <tr><th scope="row">{{ row.container.description }}</th><td>{{ row.container.preservation|default:"—" }}</td><td class="text-end">{{ row.container.quantity }}</td><td class="vr-id text-wrap text-break">{{ row.codes|join:", " }}</td></tr>
+          <tr><th scope="row">{% if kit_bottle %}{{ kit_bottle.nominal_volume }} {{ kit_bottle.volume_unit }} {% endif %}{{ row.container.description }}</th><td>{{ row.container.preservation|default:"—" }}</td><td class="text-end">{{ row.container.quantity }}</td><td class="vr-id text-wrap text-break">{{ row.codes|join:", " }}</td></tr>
           {% endfor %}
         </tbody>
       </table>

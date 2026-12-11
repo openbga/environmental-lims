@@ -1135,13 +1135,19 @@ Built (usable without Lab Ops):
     location and times start empty and are entered on each sample or when the collection is
     recorded. The kit number is the starting chain of custody reference, which the client can
     change.
-  - The kit as packed is authoritative. The draft's matrix and tests come from the packed test
-    identity (analyte, method and version, unit and matrix), and a test that the catalog has since
-    changed to mean something else makes the kit unusable. The container group keeps the full
-    packed container type (never shortened); when the volume and unit fit in front of it within the
-    160 characters of a declared container they are written there too, and the full bottle facts
-    (bottle type, container type, preservative, exact volume and unit) are always carried in the
-    submitted version, which shows them with the kit number.
+  - The kit as packed is authoritative. Packing records, for each test, the analyte and method
+    version rows as well as their names, unit and matrix, and the draft's matrix and tests come
+    from that. A kit is usable only if every packed test still exists, is offered and is still the
+    same: the same rows and the same names, unit and matrix. A renamed analyte, or another analyte
+    given the old name and pointed at the same test, makes the kit unusable. A kit packed before
+    the identifiers were recorded is usable only if its names still match and the audit trail shows
+    no change to its test, analyte or method since it was packed; where that cannot be shown it is
+    unusable. The container group keeps the full packed container type, never shortened. The
+    packed volume and unit, bottle type, container type and preservative are carried whole in
+    the submitted version (the "bottle" facts) and every display puts the volume and unit before
+    the full type: the collection plan, the draft worksheet, the custody sheet, the submitted
+    version and receipt. Only a label, which has a fixed size, shortens the type, and it keeps the
+    volume.
   - The sample's containers and codes belong to the kit: the client can edit the other details and
     delete the sample (its bottles then are not on the shipment) but cannot change or reassign its
     containers. The draft's project stays the kit's project. Samples added by hand beside them

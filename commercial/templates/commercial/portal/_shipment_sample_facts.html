@@ -1,4 +1,4 @@
-{% load ui %}
+{% load ui commercial_extras %}
 <dl class="vr-facts">
   {% fact label="Matrix" %}{% matrix_tag matrix=sample.matrix source=sample.source_label %}{% endfact %}
   {% fact label="Sample type" value=sample.sample_type_label %}
@@ -26,8 +26,8 @@
       <ul class="list-unstyled mb-0">
         {% for container in sample.containers %}
           <li>
-            {{ container.quantity }} × {{ container.description }} · {{ container.preservation|default:"Preservative not stated" }}
-            {% if container.kit %}<div class="vr-muted">From kit <span class="vr-id">{{ container.kit }}</span>{% if container.bottle %} · bottle <span class="vr-id">{{ container.bottle.code }}</span>, {{ container.bottle.nominal_volume }} {{ container.bottle.volume_unit }}{% endif %}</div>{% endif %}
+            {{ container.quantity }} × {{ container|container_display }} · {{ container.preservation|default:"Preservative not stated" }}
+            {% if container.kit %}<div class="vr-muted">From kit <span class="vr-id">{{ container.kit }}</span>{% if container.bottle %} · bottle <span class="vr-id">{{ container.bottle.code }}</span>{% endif %}</div>{% endif %}
             {% if container.bottle_codes %}<div class="vr-muted">Planned bottle codes
               {% for code in container.bottle_codes %}<span class="d-inline-block text-break">{{ code }}{% if not forloop.last %},{% endif %}</span> {% endfor %}
             </div>{% endif %}

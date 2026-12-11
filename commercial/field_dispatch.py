@@ -14,6 +14,7 @@ from receipt.models import Order, Sample
 
 from . import field_collection_clock, field_devices
 from .field_collection_access import scope_error
+from .labels import container_display
 from .models import Submission, SubmissionSnapshot
 from .selectors import history, load_dispatch_photo_metadata
 
@@ -130,7 +131,10 @@ def dispatch_groups(submission, snapshot, *, lock_receipts=False):
 def dispatch_choices(submission, snapshot):
     """Describe individual available bottles in declaration order."""
     for sample, container, codes in dispatch_groups(submission, snapshot):
-        details = [sample["client_sample_id"], container["description"]]
+        details = [
+            sample["client_sample_id"],
+            container_display(container["description"], container.get("bottle")),
+        ]
         if container.get("preservation"):
             details.append(container["preservation"])
         for code in codes:

@@ -48,7 +48,7 @@ def test_the_draft_equals_the_kit_snapshot(lab, kits):
     [container] = metals.containers.all()
     first_line, second_line = list(kit.lines.order_by("position"))
     # The exact volume and the unit, the container type and the preservative as packed.
-    assert container.description == "500.125 mL Amber glass"
+    assert container.description == "Amber glass"  # the volume is a bottle fact, not text
     assert container.preservation == "Nitric acid to pH < 2"
     assert container.quantity == 2
     assert codes(metals) == [b.code for b in first_line.bottles.order_by("sequence")]
@@ -56,7 +56,7 @@ def test_the_draft_equals_the_kit_snapshot(lab, kits):
     assert set(nitrate.tests.all()) == {lab["tests"]["nitrate"]}
     [container] = nitrate.containers.all()
     assert (container.description, container.preservation, container.quantity) == (
-        "1 L Amber glass",
+        "Amber glass",
         "None",
         1,
     )
@@ -690,7 +690,7 @@ def test_the_sample_page_shows_kit_containers_without_a_container_editor(client,
         },
     )
     assert forged.status_code == 302
-    assert [c.description for c in sample.containers.all()] == ["500.125 mL Amber glass"]
+    assert [c.description for c in sample.containers.all()] == ["Amber glass"]
 
 
 def test_staff_see_the_started_record_on_the_kit_and_the_kit_on_the_submission(client, lab, kits):
@@ -789,7 +789,7 @@ def test_nothing_in_the_draft_comes_from_the_current_catalog_or_template(lab, ki
     submission = start(lab, kit)
     metals = submission.samples.order_by("position").first()
     [container] = metals.containers.all()
-    assert container.description == "500.125 mL Amber glass"
+    assert container.description == "Amber glass"  # the volume is a bottle fact, not text
     assert container.preservation == "Nitric acid to pH < 2"
 
 
@@ -908,3 +908,222 @@ def test_the_reference_input_has_no_maxlength_and_a_long_text_is_a_validation_er
     assert b"Enter at most 40 characters" in response.content
     assert not Submission.objects.exists()
     assert kit_custody.startable_kit(lab["a"]["user"], code)  # the real code is fine
+
+
+# --------------------------------------------- durable identity of the packed test (K2-1, round 2)
+
+
+def _legacy_pack(monkeypatch, lab, kits, name):
+    """A kit as packed before the analyte and method identifiers were recorded."""
+    from receipt import kits as packing
+
+    real = packing._packed_tests
+
+    def without_identifiers(line):
+        return [
+            {k: v for k, v in test.items() if k not in ("analyte_id", "method_id")}
+            for test in real(line)
+        ]
+
+    with monkeypatch.context() as patch:
+        patch.setattr(packing, "_packed_tests", without_identifiers)
+        return pack(lab, "a", kits["lines"], name=name)
+
+
+def _repoint_to_a_same_named_analyte(lab, kits):
+    """The reviewer's sequence, every step through the existing services: move the template and
+    bottle type to another test so the definition is unlocked, rename the original analyte, create
+    a different analyte with the former name, and point the same test definition at it."""
+    from catalog.models import Analyte, TestDefinition
+    from catalog.services import save_analyte, save_bottle_type, save_test_definition
+    from receipt.kit_models import KitTemplate
+    from receipt.kits import save_kit_template
+
+    lead = lab["tests"]["lead"]
+    zinc_like = lab["tests"]["copper"]
+    for kit_template in KitTemplate.objects.all():
+        save_kit_template(
+            actor=lab["pm"],
+            template=kit_template,
+            name=kit_template.name,
+            lines=[{"bottle_type": kits["metals"], "quantity": 2, "tests": [zinc_like]}],
+            reason="Move off the test",
+            expected_revision=kit_template.revision,
+        )
+    for name in ("metals", "both", "soil"):  # every bottle type that serves a lead test
+        save_bottle_type(
+            actor=lab["admin"], instance=kits[name], reason="Move off the test", tests=[zinc_like]
+        )
+    original = Analyte.objects.get(pk=lead.analyte_id)
+    old_name = original.name
+    original.name = "Original analyte, renamed"
+    save_analyte(actor=lab["admin"], instance=original, reason="Rename")
+    replacement, _ = save_analyte(
+        actor=lab["admin"],
+        instance=Analyte(name=old_name, cas_number="7439-92-1"),
+        reason="A different substance with the old name",
+    )
+    definition = TestDefinition.objects.get(pk=lead.pk)
+    definition.analyte = replacement
+    save_test_definition(actor=lab["admin"], instance=definition, reason="Repoint")
+    return replacement
+
+
+def test_a_newly_packed_kit_records_the_durable_identifiers_of_each_test(lab, kits):
+    from receipt.kit_models import KitLine
+
+    for line in KitLine.objects.filter(kit=kits["a"]):
+        for packed in line.tests:
+            test = next(t for t in lab["tests"].values() if t.pk == packed["id"])
+            assert packed["analyte_id"] == test.analyte_id
+            assert packed["method_id"] == test.method_id
+
+
+def test_the_reviewed_repointing_sequence_makes_a_new_kit_unusable(lab, kits):
+    assert kit_custody.startable_kit(lab["a"]["user"], kits["a"].number)
+    replacement = _repoint_to_a_same_named_analyte(lab, kits)
+    from catalog.models import TestDefinition
+
+    definition = TestDefinition.objects.get(pk=lab["tests"]["lead"].pk)
+    assert definition.analyte_id == replacement.pk
+    assert definition.analyte.name == "Lead"  # the packed analyte name, on a different analyte
+    assert refusal(lab, kits["a"].number) == [UNAVAILABLE]
+    assert not Submission.objects.exists()
+
+
+def test_a_kit_packed_before_the_identifiers_is_checked_against_the_audit_trail(
+    lab, kits, monkeypatch
+):
+    legacy = _legacy_pack(monkeypatch, lab, kits, "Legacy")
+    # Nothing was changed since it was packed: the original meaning is established.
+    assert kit_custody.startable_kit(lab["a"]["user"], legacy.number) == legacy
+    assert start(lab, legacy).kit_link.kit == legacy
+
+
+def test_a_legacy_kit_whose_test_changed_after_packing_cannot_be_established(
+    lab, kits, monkeypatch
+):
+    from catalog.models import TestDefinition
+    from catalog.services import save_test_definition
+
+    legacy = _legacy_pack(monkeypatch, lab, kits, "Legacy edited")
+    definition = TestDefinition.objects.get(pk=lab["tests"]["lead"].pk)
+    definition.reporting_limit = Decimal("2.5")
+    save_test_definition(actor=lab["admin"], instance=definition, reason="Any later edit")
+    assert refusal(lab, legacy.number) == [UNAVAILABLE]
+
+
+def test_a_legacy_kit_is_refused_after_the_reviewed_sequence(lab, kits, monkeypatch):
+    legacy = _legacy_pack(monkeypatch, lab, kits, "Legacy sequence")
+    _repoint_to_a_same_named_analyte(lab, kits)
+    assert refusal(lab, legacy.number) == [UNAVAILABLE]
+
+
+def test_a_catalog_edit_before_a_legacy_kit_was_packed_does_not_matter(lab, kits, monkeypatch):
+    from catalog.models import TestDefinition
+    from catalog.services import save_test_definition
+
+    definition = TestDefinition.objects.get(pk=lab["tests"]["lead"].pk)
+    definition.reporting_limit = Decimal("2.5")
+    save_test_definition(actor=lab["admin"], instance=definition, reason="Before packing")
+    legacy = _legacy_pack(monkeypatch, lab, kits, "Legacy after edit")
+    assert kit_custody.startable_kit(lab["a"]["user"], legacy.number) == legacy
+
+
+# ----------------------------------------------- the packed volume on every display (K2-R1)
+
+LONG_TYPE = ("Polymer container for sample storage " * 5)[:152] + "POLYMERX"
+
+
+def _long_type_kit(lab):
+    long_bottle = bottle(lab, "LONG-TYPE", [lab["tests"]["lead"]], volume="500.125", unit="mL")
+    BottleType.objects.filter(pk=long_bottle.pk).update(container_type=LONG_TYPE)
+    long_bottle.refresh_from_db()
+    return pack(
+        lab,
+        "a",
+        [{"bottle_type": long_bottle, "quantity": 1, "tests": [lab["tests"]["lead"]]}],
+        name="Long type",
+    )
+
+
+def _squash(text):
+    return "".join(text.split())
+
+
+def test_the_collection_plan_shows_the_packed_volume_and_the_full_type(lab, kits):
+    from commercial import field_device_views
+
+    assert len(LONG_TYPE) == 160
+    submission = start(lab, _long_type_kit(lab))
+    [sample] = submission.samples.all()
+    _, _, plan = field_device_views._read_collection_plan(
+        lab["a"]["user"], submission.pk, sample.pk
+    )
+    [container] = plan["containers"]
+    assert container["description"] == f"500.125 mL {LONG_TYPE}"
+    assert [c.description for c in sample.containers.all()] == [LONG_TYPE]
+
+
+def _collected_and_submitted(lab, submission):
+    for sample in submission.samples.all():
+        submissions.save_sample(
+            actor=lab["a"]["user"],
+            submission_id=submission.pk,
+            expected_revision=current(submission),
+            sample_id=sample.pk,
+            tests=list(sample.tests.all()),
+            containers=[],
+            **sample_data(lab, client_sample_id=sample.client_sample_id, matrix=sample.matrix),
+        )
+    submit(lab, submission)
+
+
+def test_the_worksheet_and_the_custody_sheet_show_the_volume_and_the_full_type(lab, kits):
+    from commercial import custody_pdf
+    from commercial.tests.test_custody_pdf import page_text
+
+    submission = start(lab, _long_type_kit(lab))
+    worksheet = custody_pdf._render_document(
+        submissions.declaration_data(submission), revision=submission.revision
+    )
+    text = _squash(" ".join(map(page_text, worksheet.pages)))
+    assert "500.125mL" + LONG_TYPE.replace(" ", "") in text
+
+    _collected_and_submitted(lab, submission)
+    sheet = custody_pdf.render_document(submission.snapshots.get())
+    text = _squash(" ".join(map(page_text, sheet.pages)))
+    assert "500.125mL" + LONG_TYPE.replace(" ", "") in text
+
+
+def test_the_label_keeps_the_volume_and_shortens_only_the_type(lab, kits):
+    import shutil
+    import subprocess
+
+    from receipt.labels import render_label_pdf
+
+    pdftotext = shutil.which("pdftotext")
+    if not pdftotext:
+        pytest.skip("pdftotext is not installed")
+    submission = start(lab, _long_type_kit(lab))
+    labels = planned_labels(submission)
+    [label] = labels
+    assert label.detail.startswith("Not received, not a lab ID · 500.125 mL ")
+    assert "…" in label.detail and "POLYMERX" not in label.detail  # only the type is cut
+    pdf = render_label_pdf(labels)
+    text = subprocess.run(
+        [pdftotext, "-layout", "-", "-"], input=pdf, capture_output=True, check=True
+    ).stdout.decode()
+    assert "500.125 mL" in text
+
+
+def test_the_normal_kit_container_still_reads_volume_then_type_everywhere(lab, kits):
+    submission = start(lab, kits["a"])
+    [label, *_] = planned_labels(submission)
+    assert "500.125 mL Amber glass" in label.detail
+    declared = submissions.declaration_data(submission)["samples"][0]["containers"][0]
+    from commercial.labels import container_display
+
+    assert (
+        container_display(declared["description"], declared["bottle"]) == "500.125 mL Amber glass"
+    )

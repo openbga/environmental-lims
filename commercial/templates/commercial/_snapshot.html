@@ -1,4 +1,4 @@
-{% load ui %}{% comment %}
+{% load ui commercial_extras %}{% comment %}
 What the client submitted (frozen JSON). Parameters: data. Declared by the client; not verified until
 the laboratory receives the samples.
 {% endcomment %}
@@ -27,7 +27,7 @@ the laboratory receives the samples.
         <td>{{ s.collection_location }}<div class="vr-muted small">{{ s.collector_name }}</div>{% if s.field_notes %}<div class="small">{{ s.field_notes }}</div>{% endif %}
           {% if s.field_data %}<details class="small"><summary>Sampler’s field data{% if s.field_data.warnings %} ({{ s.field_data.warnings|length }} late){% endif %}</summary><dl class="vr-facts">{% include "commercial/_field_data_facts.html" with field_data=s.field_data only %}</dl></details>{% endif %}</td>
         <td><ul class="list-unstyled mb-0 small">{% for t in s.tests %}<li>{{ t.label }}</li>{% endfor %}</ul></td>
-        <td><ul class="list-unstyled mb-0 small">{% for c in s.containers %}<li>{{ c.quantity }} × {{ c.description }}{% if c.preservation %} ({{ c.preservation }}){% endif %}{% if c.kit %} · kit <span class="vr-id">{{ c.kit }}</span>{% if c.bottle %}, bottle <span class="vr-id">{{ c.bottle.code }}</span> {{ c.bottle.nominal_volume }} {{ c.bottle.volume_unit }}{% endif %}{% endif %}</li>{% endfor %}</ul></td>
+        <td><ul class="list-unstyled mb-0 small">{% for c in s.containers %}<li>{{ c.quantity }} × {{ c|container_display }}{% if c.preservation %} ({{ c.preservation }}){% endif %}{% if c.kit %} · kit <span class="vr-id">{{ c.kit }}</span>{% if c.bottle %}, bottle <span class="vr-id">{{ c.bottle.code }}</span>{% endif %}{% endif %}</li>{% endfor %}</ul></td>
       </tr>
       {% endfor %}
     </tbody>

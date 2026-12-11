@@ -56,7 +56,7 @@ from .field_device_forms import (
     FieldSampleCollectionForm,
 )
 from .forms import SubmissionActionForm, apply_errors
-from .labels import planned_bottle_groups
+from .labels import container_display, planned_bottle_groups, sample_bottle_facts
 from .lists import grid_response
 from .models import (
     MAX_DISPATCH_PHOTO_BYTES,
@@ -646,6 +646,7 @@ def _read_collection_plan(actor, submission_id, sample_id):
     sample = submission.samples.filter(pk=sample_id).first()
     if sample is None:
         return submission, None, None
+    bottle = sample_bottle_facts(sample)
     plan = {
         "planned_collection_on": sample.planned_collection_on.isoformat()
         if sample.planned_collection_on
@@ -655,7 +656,7 @@ def _read_collection_plan(actor, submission_id, sample_id):
         ),
         "containers": [
             {
-                "description": container.description,
+                "description": container_display(container.description, bottle),
                 "quantity": container.quantity,
                 "preservation": container.preservation,
                 "bottle_codes": [code for _, code in bottles],

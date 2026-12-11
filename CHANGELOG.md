@@ -20,6 +20,8 @@ The same list is shown in the application under What's new.
 
   > `verify_backup_records` records the links and assigned bottles as two more groups (`kit_custody_links`, `kit_custody_bottles`), a new generation of the summary after the one that added kits. A summary saved by an earlier version still compares and reports the groups it lacks as not recorded. The invalid-code message of the planned bottle lookup no longer says "PLN". No setting is added and nothing calls another system.
 
+  > Kits packed from now on record the analyte and method version of each test (as `analyte_id` and `method_id` in the packed line, which is data in an existing column, so no schema change). A record can be started only while each packed test is still that test with the same names, unit and matrix. A kit packed before this release has no identifiers, so it can be started only if its names still match and the audit trail shows no change to its test, analyte or method since it was packed.
+
 - **Added:** Define kit templates and pack bottle kits for client projects (2026-12-10, Bottle kits)
 
   Project managers can define a kit template for a client project: which bottle types, how many of each and which tests each is for. Custodians and project managers pack a kit from a template, with an optional order number typed as a reference. Each kit keeps its own number and a copy of its bottles and tests, and prints planned bottle labels with unique barcodes.

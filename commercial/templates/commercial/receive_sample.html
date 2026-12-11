@@ -1,5 +1,5 @@
 {% extends "receipt/order_sample_form.html" %}
-{% load l10n static ui %}
+{% load l10n static ui commercial_extras %}
 {% comment %}
 Receipt form for one expected sample. The accepted version's seal numbers appear beside the
 separate physical seal inspection control. Context adds: submission, expected, declared_seal_numbers,
@@ -42,7 +42,7 @@ bottle_plan (accepted draft revision and container groups when codes are availab
       <tbody>
         {% for group in bottle_plan.containers %}
         <tr>
-          <th scope="row" class="text-wrap text-break">{{ group.description }}{% if group.kit %}<div class="vr-muted small fw-normal" data-receipt-kit>From kit <span class="vr-id">{{ group.kit }}</span>{% if group.bottle %} · bottle <span class="vr-id">{{ group.bottle.code }}</span>, {{ group.bottle.nominal_volume }} {{ group.bottle.volume_unit }}{% endif %}</div>{% endif %}</th>
+          <th scope="row" class="text-wrap text-break">{{ group|container_display }}{% if group.kit %}<div class="vr-muted small fw-normal" data-receipt-kit>From kit <span class="vr-id">{{ group.kit }}</span>{% if group.bottle %} · bottle <span class="vr-id">{{ group.bottle.code }}</span>{% endif %}</div>{% endif %}</th>
           <td class="text-wrap text-break">{{ group.preservation|default:"Not stated" }}</td>
           <td class="text-wrap">
             <ul class="list-unstyled mb-0">
