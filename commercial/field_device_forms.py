@@ -244,16 +244,10 @@ def _field_data_fields():
             required=False,
             label="Value",
             # Nothing runs before field_readings.prepare_text, which the offline form also applies:
-            # no stripping and no length limit here, so every limit counts the prepared text. No
-            # maxlength either: a browser would silently shorten a longer paste, so an over-long
-            # text stays whole and field_readings.RAW_LIMITS refuses it with a message.
+            # no stripping and no length limit here, so every limit counts the prepared text.
             strip=False,
             widget=forms.TextInput(
-                attrs={
-                    "inputmode": "decimal",
-                    "autocomplete": "off",
-                    "spellcheck": "false",
-                }
+                attrs={"inputmode": "decimal", "autocomplete": "off", "spellcheck": "false"}
             ),
         )
         fields[name(parameter.key, "unit")] = forms.ChoiceField(
@@ -632,11 +626,10 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm, FieldDataField
                 part: raw[field_readings.reading_field(parameter.key, part)]
                 for part in ("value", "unit", "measured_at", "instrument")
             }
-            limits = field_readings.RAW_LIMITS
             if (
-                field_readings.entered(row["value"], limits["value"])
+                field_readings.prepare_text(row["value"])
                 or row["measured_at"]
-                or field_readings.entered(row["instrument"], limits["instrument"])
+                or field_readings.prepare_text(row["instrument"])
             ):
                 readings.append({"parameter": parameter.key, **row})
         steps = {

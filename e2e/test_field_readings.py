@@ -5,7 +5,6 @@ from urllib.parse import parse_qs
 
 import pytest
 from conftest import Lab
-from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.urls import reverse
 from helpers import field, pdf_text, pick
@@ -392,7 +391,7 @@ def test_the_offline_form_handles_every_typed_value_as_the_server_form_does(
             previous = row
             expect(value).not_to_have_attribute("aria-invalid", "true")
         else:
-            problem = field_readings.typed_value_problem(typed, key)
+            problem = field_readings.value_problem(typed.strip(" \t"), key)
             assert problem and problem[0] == outcome
             expect(value, context).to_have_attribute("aria-invalid", "true")
             expect(group, context).to_contain_text(problem[1])
@@ -403,15 +402,12 @@ def test_the_offline_form_handles_every_typed_value_as_the_server_form_does(
         enter_time(group, "Time measured", "")
 
 
-def test_a_value_padded_to_the_raw_bound_is_saved_prepared_and_recovered_with_a_small_request(
+def test_a_heavily_padded_value_is_saved_prepared_and_recovered_with_a_small_request(
     page: Page, playwright: Playwright, demo: Lab, planned_sample: SubmissionSample
 ):
     sample = planned_sample
     collect_url = reverse("field:collect-sample", args=[sample.submission_id, sample.pk])
     status_url = reverse("field:collection-status")
-    bound = field_readings.RAW_LIMITS["value"]
-    padded = " " * 20 + "7.25" + " " * (bound - 24)
-    assert len(padded) == bound
 
     open_planned_samples(page, demo)
     dialog = open_collection(page, sample)
@@ -421,37 +417,35 @@ def test_a_value_padded_to_the_raw_bound_is_saved_prepared_and_recovered_with_a_
     group = dialog.get_by_role("group", name="pH", exact=True)
     value = field(group, "Value")
     assert value.get_attribute("maxlength") is None  # a browser must never shorten the text
-    type_into(value, padded)
     enter_time(group, "Time measured", "2025-01-15T08:50")
     delivery_id = dialog.locator('input[name="delivery_id"]').input_value()
+    ready = dialog.get_by_role("button", name="Mark ready to send", exact=True)
 
-    # The reviewed case: 77 spaces then 7.25 in one insertion is 81 characters. The control keeps
-    # all of it, so it reads as too long and nothing is saved, not as a shorter number.
-    type_into(value, " " * 77 + "7.25")
-    dialog.get_by_role("button", name="Mark ready to send", exact=True).click()
-    expect(value).to_have_attribute("aria-invalid", "true")
-    expect(group).to_contain_text(field_readings.raw_message(bound))
-    assert _saved_row(page) is None
-    with pytest.raises(ValidationError):
-        field_readings.canonical({"readings": [_reading_row(" " * 77 + "7.25")]})
-
-    # One character more is the same inline error as the server's, and saves nothing.
-    type_into(value, padded + " ")
-    dialog.get_by_role("button", name="Mark ready to send", exact=True).click()
-    expect(value).to_have_attribute("aria-invalid", "true")
-    expect(group).to_contain_text(field_readings.raw_message(bound))
-    assert _saved_row(page) is None
-    with pytest.raises(ValidationError) as refused:
-        field_readings.canonical({"readings": [_reading_row(padded + " ")]})
-    assert refused.value.message_dict["reading_ph_value"] == [field_readings.raw_message(bound)]
-
-    # Up to the bound it is ready offline, and the saved copy holds the prepared text.
-    type_into(value, padded)
+    # The reviewed case: 77 spaces then 7.25 in one insertion keeps every character in the
+    # control, and is the value 7.25 once the padding is removed. Padding of any length is.
     page.context.set_offline(True)
-    dialog.get_by_role("button", name="Mark ready to send", exact=True).click()
+    type_into(value, " " * 77 + "7.25")
+    ready.click()
     wait_for_local_collection_count(page, 1)
+    assert _saved_row(page)["fields"]["reading_ph_value"] == "7.25"
+    expect(value).not_to_have_attribute("aria-invalid", "true")
+
+    # A prepared value one character over its limit is refused, and the saved copy stays as it was.
+    type_into(value, " " * 300 + "7." + "0" * 39 + " " * 300)
+    ready.click()
+    expect(value).to_have_attribute("aria-invalid", "true")
+    expect(group).to_contain_text("Value must be at most 40 characters.")
+    assert _saved_row(page)["fields"]["reading_ph_value"] == "7.25"
+
+    # Heavy padding around a valid value: the draft, the print and the delivery hold 7.25 alone.
+    heavy = " " * 5000 + "7.25" + " " * 5000
+    type_into(value, heavy)
+    ready.click()
+    expect(value).not_to_have_attribute("aria-invalid", "true")
+    page.wait_for_timeout(500)
     row = _saved_row(page)
     assert row["fields"]["reading_ph_value"] == "7.25"
+    assert len(json.dumps(row["fields"])) < 4096
     page.context.set_offline(False)
 
     # Delivery whose confirmation is lost: the server records it, the browser never hears.
@@ -488,6 +482,45 @@ def test_a_value_padded_to_the_raw_bound_is_saved_prepared_and_recovered_with_a_
     assert len(request.post_data_buffer) < 4096
     assert [item["state"] for item in check.value.json()["entries"]] == ["recorded"]
     wait_for_local_collection_count(reopened, 0)
+    stored = FieldCollectionDelivery.objects.get().event.after["field_data"]
+    assert stored["readings"][0]["value"] == "7.25"
+
+
+@pytest.mark.parametrize(
+    "padded", [" " * 77 + "7.25", " " * 500 + "7.25" + " " * 500], ids=["reviewed-case", "heavy"]
+)
+def test_the_connected_dialog_accepts_padding_and_refuses_an_overlong_prepared_value(
+    page: Page, demo: Lab, planned_sample: SubmissionSample, padded
+):
+    """The third path: Record collection posts straight to the server, with the value prepared."""
+    sample = planned_sample
+    collect_url = reverse("field:collect-sample", args=[sample.submission_id, sample.pk])
+
+    open_planned_samples(page, demo)
+    dialog = open_collection(page, sample)
+    pick(field(dialog, "Collection time zone"), "America/Phoenix")
+    field(dialog, "Collected at").fill("2025-01-15T08:45")
+    field(dialog, "Collector").fill("E2E Sampler")
+    field(dialog, "Collection location").fill("Synthetic creek outfall 001")
+    dialog.get_by_text("Field readings and preservation (optional)", exact=True).click()
+    group = dialog.get_by_role("group", name="pH", exact=True)
+    value = field(group, "Value")
+    enter_time(group, "Time measured", "2025-01-15T08:50")
+    record = dialog.get_by_role("button", name="Record collection", exact=True)
+
+    # 41 characters once the padding is gone: refused by the server's rule, nothing recorded.
+    type_into(value, " " * 300 + "7." + "0" * 39 + " " * 300)
+    record.click()
+    expect(group).to_contain_text("at most 40 characters")
+    assert not FieldCollectionDelivery.objects.exists()
+
+    # With only padding around a valid value the same dialog records the prepared text.
+    type_into(value, padded)
+    with page.expect_request(lambda request: request.url.endswith(collect_url)) as sent:
+        record.click()
+    assert len(sent.value.post_data_buffer) < 8192
+    expect(page.get_by_text("Collection recorded.", exact=True)).to_be_visible()
+    assert parse_qs(sent.value.post_data)["reading_ph_value"] == ["7.25"]
     stored = FieldCollectionDelivery.objects.get().event.after["field_data"]
     assert stored["readings"][0]["value"] == "7.25"
 
