@@ -1170,10 +1170,16 @@ orders on time, opening the Orders list for that month, with its share in words.
 Laboratory performance reads only stored times and recorded events:
 
 - *Delivered.* A requested test is delivered when the first report version citing its result, or
-  its accepted external result, is released; an order is delivered when every requested test on its
-  non-rejected samples is delivered, at the latest of those times, and it has at least one such
-  test. Cancelled orders are left out. The month is the laboratory-time month of that time (a
-  delivery at 00:00:00 on the first belongs to that month).
+  its accepted external result, is released. A test is requested when its sample was received or,
+  for a test added to a received sample later, at the `sample.tests_changed` event that added it
+  (its definition is in the event's `after` and not in its `before`). An order is delivered at the
+  first release time T at which every test requested at or before T on its non-rejected samples has
+  been delivered at or before T, with at least one such test: going through the order's first
+  release times in ascending order, the first that satisfies this. A test requested after T is new
+  work: it neither reopens nor moves the delivery, is not counted again in a later month, and is not
+  part of the order's turnaround. A test requested before T that is not yet delivered holds the order
+  open. Cancelled orders are left out. The month is the laboratory-time month of T (a delivery at
+  00:00:00 on the first belongs to that month).
 - *Target in effect.* The `order.rescheduled` events give it: the last change at or before delivery,
   else the target the first change replaced, else (never rescheduled) the order's target. A change
   after delivery does not count. "On time" is delivered at or before the target, so released
@@ -1202,15 +1208,19 @@ Laboratory performance reads only stored times and recorded events:
 
 A historical figure reads the immutable record, never an editable one. What each reads: delivery
 reads the citations frozen on released report versions (result revisions and accepted external
-results), the order's recorded target changes and its samples' receipt times; editing a report
-draft's sample scope cannot move a delivered month. Holding-time, returned-in-review and
+results), the order's recorded target changes, the recorded additions of requested tests and its
+samples' receipt times; editing a report draft's sample scope, or adding a test after delivery,
+cannot move a delivered month. Holding-time, returned-in-review and
 first-approval figures read result revisions, which cannot change after review. Rework reads the
 append-only QC dispositions and each batch's closing time. Receipt exceptions read the
 `sample.received` event. Amendments read released versions. Three facts are read as they stand now
 because the record keeps them only as current state: whether a sample is rejected (a sample
 rejected, or restored, after delivery changes which tests an order needs), the order's turnaround
 choice behind the standard and rush split (labelled "by current priority" on the page, and its links
-filter on the same basis), and, for an order never rescheduled, its target.
+filter on the same basis), and, for an order never rescheduled, its target. A withdrawn test leaves
+no record and was never delivered, so it is out of scope at every time: as the project's choice, an
+order whose last outstanding test is withdrawn counts as delivered at its last release, in that
+month.
 
 Every number opens the records behind it for that month: Orders (`delivered`, `delivery`), Samples
 (`received_month`, `at_receipt`), Batches & QC (`closed`, `rework`), Reviewed results

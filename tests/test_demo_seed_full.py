@@ -57,6 +57,98 @@ def lead_water():
     )
 
 
+# This test runs first on purpose: it measures request times against the full demonstration on a
+# database that holds as few rows rolled back by other tests as possible, so what it times is the
+# queries and not the dead rows an earlier test leaves behind.
+def test_the_demo_administrator_sees_the_laboratory_and_four_months_of_performance(
+    password, client
+):
+    """The demonstration administrator's Laboratory page has something in every section and
+    every figure equals its list; Laboratory performance shows each figure in at least three
+    months (a late order, one with no target, one moved after delivery, one released exactly at
+    its target, a returned result, a holding-time exceedance, a batch needing reanalysis, a receipt
+    exception and an amendment) within the 40-query ceiling, and seeding again adds nothing."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from core import performance
+    from core.months import Month
+    from receipt.models import Order
+
+    call_command("seed_demo", full=True, verbosity=0)
+    orders = Order.objects.filter(coc_reference__startswith="SYN-PERF-").count()
+    assert orders >= 24
+    call_command("seed_demo", full=True, verbosity=0)  # idempotent
+    assert Order.objects.filter(coc_reference__startswith="SYN-PERF-").count() == orders
+
+    admin = User.objects.get(username="demo_admin")
+    # A freshly seeded database has no planner statistics (nothing here runs ANALYZE),
+    # like one just restored or reset. Every request below runs under a short statement timeout,
+    # so a query whose cost depends on the planner's luck fails here instead of hanging a page. (The
+    # test database also carries the dead rows of the tests rolled back before this one, which
+    # makes every scan slower than on a fresh database: that is why the limit is 20 seconds; the
+    # per-row subqueries this guards against ran for minutes.)
+    with connection.cursor() as cursor:
+        cursor.execute("SET LOCAL statement_timeout = 20000")
+    client.force_login(admin)
+    # The first visit after signing in also saves the dashboard page and the What's new marker
+    # and updates the session: it must fit the 30-query ceiling too, not only repeat visits.
+    with CaptureQueriesContext(connection) as first:
+        response = client.get("/dashboard/laboratory/")
+    first_reads = [q for q in first if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))]
+    assert response.status_code == 200
+    assert len(first_reads) <= 30, len(first_reads)
+    assert UserPreference.objects.filter(user=admin).count() == 2  # it did initialize both
+    for section in response.context["sections"]:
+        assert not section["error"], section["key"]
+        if section["key"] in ("assigned",):
+            continue
+        assert section["total"] or section["key"] == "performance", section["key"]
+    for figure in response.context["figures"]:
+        listing = client.get(figure["url"])
+        counted = (
+            listing.context["page_obj"].paginator.count
+            if "page_obj" in listing.context
+            else len(listing.context["certificates"])
+        )
+        assert counted == figure["count"], figure["label"]
+
+    report = performance.compute(Month.current().previous)
+    months = [month for month in report.months if report.on_time[month.key].extra["delivered"]]
+    assert len(months) >= 3
+    for figure, cells in (
+        ("holding", report.holding),
+        ("rework", report.rework),
+        ("returned", report.returned),
+        ("receipt", report.receipt),
+        ("amendments", report.amendments),
+    ):
+        assert sum(cell.numerator for cell in cells.values()) >= 1, figure
+    assert sum(cell.extra["late"] for cell in report.on_time.values()) >= 3
+    assert sum(cell.extra["no_target"] for cell in report.on_time.values()) >= 3
+
+    url = "/dashboard/performance/"
+    populated = client.get(url)  # the last complete month, with its 12-month trend
+    assert populated.status_code == 200
+    for row in populated.context["summary"]:  # every number opens its list, same timeout
+        for key in ("current", "previous"):
+            for link in ("numerator_url", "denominator_url"):
+                assert client.get(row[key][link]).status_code == 200, (row["title"], link)
+    for row in populated.context["trend"]:
+        for cell in row["cells"].values():
+            assert client.get(cell["numerator_url"]).status_code == 200
+    client.get(url)
+    with CaptureQueriesContext(connection) as captured:
+        page = client.get(url)
+    reads = [q for q in captured if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))]
+    assert page.status_code == 200 and len(reads) <= 40, len(reads)
+    for page_url in ("/dashboard/laboratory/", url):
+        with CaptureQueriesContext(connection) as captured:
+            client.get(page_url)
+        reads = [q for q in captured if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))]
+        assert len(reads) <= (40 if page_url == url else 30), (page_url, len(reads))
+
+
 def test_full_seed_builds_a_working_week_once(password, monkeypatch):
     call_command("seed_demo", full=True, verbosity=0)
 
@@ -350,92 +442,3 @@ def test_role_pages_show_work_in_every_section_within_the_query_ceiling(password
                 q["sql"] for q in captured if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))
             ]
             assert len(reads) <= 30, (username, page.key, len(reads))
-
-
-def test_the_demo_administrator_sees_the_laboratory_and_four_months_of_performance(
-    password, client
-):
-    """The demonstration administrator's Laboratory page has something in every section and
-    every figure equals its list; Laboratory performance shows each figure in at least three
-    months (a late order, one with no target, one moved after delivery, one released exactly at
-    its target, a returned result, a holding-time exceedance, a batch needing reanalysis, a receipt
-    exception and an amendment) within the 40-query ceiling, and seeding again adds nothing."""
-    from django.db import connection
-    from django.test.utils import CaptureQueriesContext
-
-    from core import performance
-    from core.months import Month
-    from receipt.models import Order
-
-    call_command("seed_demo", full=True, verbosity=0)
-    orders = Order.objects.filter(coc_reference__startswith="SYN-PERF-").count()
-    assert orders >= 24
-    call_command("seed_demo", full=True, verbosity=0)  # idempotent
-    assert Order.objects.filter(coc_reference__startswith="SYN-PERF-").count() == orders
-
-    admin = User.objects.get(username="demo_admin")
-    # A freshly seeded database has no planner statistics (nothing here runs ANALYZE),
-    # like one just restored or reset. Every request below runs under a short statement timeout,
-    # so a query whose cost depends on the planner's luck fails here instead of hanging a page. (The
-    # test database also carries the dead rows of the tests rolled back before this one, which
-    # makes every scan slower than on a fresh database: that is why the limit is 20 seconds; the
-    # per-row subqueries this guards against ran for minutes.)
-    with connection.cursor() as cursor:
-        cursor.execute("SET LOCAL statement_timeout = 20000")
-    client.force_login(admin)
-    # The first visit after signing in also saves the dashboard page and the What's new marker
-    # and updates the session: it must fit the 30-query ceiling too, not only repeat visits.
-    with CaptureQueriesContext(connection) as first:
-        response = client.get("/dashboard/laboratory/")
-    first_reads = [q for q in first if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))]
-    assert response.status_code == 200
-    assert len(first_reads) <= 30, len(first_reads)
-    assert UserPreference.objects.filter(user=admin).count() == 2  # it did initialize both
-    for section in response.context["sections"]:
-        assert not section["error"], section["key"]
-        if section["key"] in ("assigned",):
-            continue
-        assert section["total"] or section["key"] == "performance", section["key"]
-    for figure in response.context["figures"]:
-        listing = client.get(figure["url"])
-        counted = (
-            listing.context["page_obj"].paginator.count
-            if "page_obj" in listing.context
-            else len(listing.context["certificates"])
-        )
-        assert counted == figure["count"], figure["label"]
-
-    report = performance.compute(Month.current().previous)
-    months = [month for month in report.months if report.on_time[month.key].extra["delivered"]]
-    assert len(months) >= 3
-    for figure, cells in (
-        ("holding", report.holding),
-        ("rework", report.rework),
-        ("returned", report.returned),
-        ("receipt", report.receipt),
-        ("amendments", report.amendments),
-    ):
-        assert sum(cell.numerator for cell in cells.values()) >= 1, figure
-    assert sum(cell.extra["late"] for cell in report.on_time.values()) >= 3
-    assert sum(cell.extra["no_target"] for cell in report.on_time.values()) >= 3
-
-    url = "/dashboard/performance/"
-    populated = client.get(url)  # the last complete month, with its 12-month trend
-    assert populated.status_code == 200
-    for row in populated.context["summary"]:  # every number opens its list, same timeout
-        for key in ("current", "previous"):
-            for link in ("numerator_url", "denominator_url"):
-                assert client.get(row[key][link]).status_code == 200, (row["title"], link)
-    for row in populated.context["trend"]:
-        for cell in row["cells"].values():
-            assert client.get(cell["numerator_url"]).status_code == 200
-    client.get(url)
-    with CaptureQueriesContext(connection) as captured:
-        page = client.get(url)
-    reads = [q for q in captured if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))]
-    assert page.status_code == 200 and len(reads) <= 40, len(reads)
-    for page_url in ("/dashboard/laboratory/", url):
-        with CaptureQueriesContext(connection) as captured:
-            client.get(page_url)
-        reads = [q for q in captured if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))]
-        assert len(reads) <= (40 if page_url == url else 30), (page_url, len(reads))

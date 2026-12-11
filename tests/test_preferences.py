@@ -124,9 +124,10 @@ def test_settings_are_read_once_per_sign_in(client, staff):
     assert page_prefs(client, reverse("dashboard")) == {}
 
 
-def test_a_first_save_uses_the_preferences_already_read_for_the_request(client, staff):
-    """Saving a new preference does not look the key up or count the user's rows again: the
-    request already holds them all (this keeps a first dashboard visit within its query ceiling)."""
+def test_a_first_save_costs_two_queries_and_reads_nothing_more(client, staff):
+    """Saving a new preference locks the user's row and inserts, deciding the cap from the
+    database in that one statement: two queries, and no separate look-up or count (this keeps a
+    first dashboard visit within its query ceiling)."""
     from django.db import connection
     from django.test import RequestFactory
     from django.test.utils import CaptureQueriesContext
@@ -141,5 +142,37 @@ def test_a_first_save_uses_the_preferences_already_read_for_the_request(client, 
     with CaptureQueriesContext(connection) as captured:
         preferences.save(request, preferences.DASHBOARD_KEY, "bench")
     statements = [q["sql"] for q in captured if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))]
-    assert not [sql for sql in statements if "COUNT(" in sql or sql.startswith("SELECT 1")]
+    assert len(statements) == 2, statements
     assert preferences.for_request(request)[preferences.DASHBOARD_KEY] == "bench"
+    assert UserPreference.objects.get(user=user, key=preferences.DASHBOARD_KEY).value == "bench"
+
+
+def test_two_sessions_cannot_store_more_than_the_cap(staff):
+    """Each session caches the preferences read at sign-in; the cap is decided from the database
+    when a new key is saved, so a second session cannot push the user past it."""
+    from django.test import RequestFactory
+
+    from core import preferences
+
+    user = staff("pref-cap", "analyst")
+    UserPreference.objects.bulk_create(
+        UserPreference(user=user, key=f"page:cap{n}", value={"per_page": 25})
+        for n in range(preferences.MAX_PREFERENCES - 1)
+    )
+
+    def session():
+        request = RequestFactory().get("/")
+        request.user = user
+        request.session = {}
+        assert len(preferences.for_request(request)) == preferences.MAX_PREFERENCES - 1
+        return request
+
+    first, second = session(), session()  # both cached 299 preferences
+    preferences.save(first, "page:one", {"per_page": 50})
+    with pytest.raises(ValueError, match="Too many"):
+        preferences.save(second, "page:two", {"per_page": 50})
+    assert UserPreference.objects.filter(user=user).count() == preferences.MAX_PREFERENCES
+    # A key the database already holds can still be changed from the stale session.
+    preferences.save(second, "page:one", {"per_page": 100})
+    assert UserPreference.objects.get(user=user, key="page:one").value == {"per_page": 100}
+    assert UserPreference.objects.filter(user=user).count() == preferences.MAX_PREFERENCES

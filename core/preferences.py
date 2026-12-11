@@ -17,7 +17,9 @@ Presentation only: a preference never widens what a user may see.
 import json
 import re
 
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
+from django.db import connection, transaction
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.views.decorators.http import require_POST
 
@@ -105,6 +107,29 @@ def _remember(request, prefs):
         request.session[SESSION_KEY] = {"user": request.user.pk, "prefs": dict(prefs)}
 
 
+def _store(user, key, value):
+    """Insert or update one preference, deciding the cap from the database: refused (False) when
+    the key is new and the user already holds MAX_PREFERENCES rows. The copy kept in the session
+    can be stale (another session may have saved since sign-in), so it is not trusted for this.
+    The user's row is locked for the statement's transaction so two sessions cannot both pass the
+    count; two queries in all."""
+    table = UserPreference._meta.db_table
+    with transaction.atomic():
+        get_user_model().objects.select_for_update(no_key=True).filter(pk=user.pk).first()
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"""
+                INSERT INTO {table} (user_id, key, value, updated_at)
+                SELECT %s, %s, %s::jsonb, now()
+                WHERE (SELECT COUNT(*) FROM {table} WHERE user_id = %s) < %s
+                   OR EXISTS (SELECT 1 FROM {table} WHERE user_id = %s AND key = %s)
+                ON CONFLICT (user_id, key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
+                """,
+                [user.pk, key, json.dumps(value), user.pk, MAX_PREFERENCES, user.pk, key],
+            )
+            return cursor.rowcount == 1
+
+
 def save(request, key, value):
     """Store (or, for None, remove) one preference of the signed-in user. Raises ValueError."""
     prefs = for_request(request)
@@ -117,11 +142,8 @@ def save(request, key, value):
         raise ValueError(f"Not a valid value for {key!r}.")
     if prefs.get(key) == value:
         return
-    # `prefs` is every saved preference of this user, read once for the request: it answers both
-    # questions without two more queries.
-    if key not in prefs and len(prefs) >= MAX_PREFERENCES:
+    if not _store(request.user, key, value):
         raise ValueError("Too many saved preferences.")
-    UserPreference.objects.update_or_create(user=request.user, key=key, defaults={"value": value})
     prefs[key] = value
     _remember(request, prefs)
 

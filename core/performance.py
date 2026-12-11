@@ -36,6 +36,7 @@ TREND_MONTHS = 12
 PERCENT = Decimal("0.1")
 RESCHEDULED = "order.rescheduled"
 RECEIVED = "sample.received"
+TESTS_CHANGED = "sample.tests_changed"
 HOLDING_EVALUATED = (
     ResultRevision.HoldingStatus.MET,
     ResultRevision.HoldingStatus.EXCEEDED,
@@ -135,18 +136,20 @@ def delivery_records(start, end):
     """The orders delivered in [start, end), with the target in effect at delivery.
 
     A requested test is delivered when the first report version citing its result (or its accepted
-    external result) is released. An order is delivered when every requested test on its
-    non-rejected samples is delivered; its delivery time is the latest of those. Cancelled orders
-    are excluded, as is an order with no such test. The target in effect is read from the order's
-    `order.rescheduled` audit events: the last change at or before delivery, else the target the
-    first change replaced, else (never rescheduled) the order's target. A change after delivery
-    does not count.
+    external result) is released. A test is requested when the order's sample was received, or,
+    for one added later, at the `sample.tests_changed` event that added it. An order is delivered
+    at the first release time T at which every test requested at or before T on its non-rejected
+    samples has been delivered at or before T, with at least one such test (see `_delivery_time`):
+    work requested after T is new work that neither reopens nor moves the delivery. Cancelled
+    orders are excluded. The target in effect is read from the order's `order.rescheduled` audit
+    events: the last change at or before delivery, else the target the first change replaced,
+    else (never rescheduled) the order's target. A change after delivery does not count.
 
     Set-based, so its cost is linear in the records whatever the planner knows: the orders cited
     by versions released in the window (an uncorrelated set, from the frozen citations only, never
     from a report draft's editable scope), each such order's tests with their first release (one
-    grouped join over the citation tables), the first receipt per order (grouped) and the
-    reschedule events of the delivered orders. Three queries.
+    grouped join over the citation tables), the recorded changes of those orders (tests added,
+    targets rescheduled: one query) and the first receipt per delivered order. Three queries.
     """
     cited = ReportVersion.objects.filter(released_at__gte=start, released_at__lt=end)
     internal = cited.values("result_revisions__result__requested_test__sample__order_id")
@@ -159,7 +162,14 @@ def delivery_records(start, end):
             sample__order__cancelled_at__isnull=True,
         )
         .exclude(sample__disposition=Sample.Disposition.REJECT)
-        .values("pk", "sample__order_id", "sample__order__priority", "sample__order__due_at")
+        .values(
+            "pk",
+            "sample_id",
+            "definition_id",
+            "sample__order_id",
+            "sample__order__priority",
+            "sample__order__due_at",
+        )
         .annotate(
             first_internal=_first_release("result__revisions__report_versions__released_at", end),
             first_external=_first_release(
@@ -175,20 +185,46 @@ def delivery_records(start, end):
             {
                 "priority": row["sample__order__priority"],
                 "due_at": row["sample__order__due_at"],
-                "delivered": [],
-                "open": 0,
+                "tests": [],
             },
         )
         moments = [m for m in (row["first_internal"], row["first_external"]) if m is not None]
-        if moments:
-            order["delivered"].append(min(moments))
+        order["tests"].append(
+            {
+                "sample": str(row["sample_id"]),
+                "definition": row["definition_id"],
+                "first": min(moments) if moments else None,
+            }
+        )
+    if not orders:
+        return []
+    # Recorded changes to what was requested, and to delivery targets, of these orders: one query.
+    changes = defaultdict(list)
+    added = defaultdict(list)
+    samples = {test["sample"] for order in orders.values() for test in order["tests"]}
+    for event in (
+        AuditEvent.objects.filter(
+            Q(action=TESTS_CHANGED, object_type="receipt.sample", object_id__in=samples)
+            | Q(
+                action=RESCHEDULED,
+                object_type="receipt.order",
+                object_id__in=[str(pk) for pk in orders],
+            )
+        )
+        .order_by("occurred_at", "id")
+        .values("action", "object_id", "occurred_at", "before", "after")
+    ):
+        if event["action"] == RESCHEDULED:
+            changes[event["object_id"]].append(event)
         else:
-            order["open"] += 1
-    delivered = {
-        order_id: max(order["delivered"])
-        for order_id, order in orders.items()
-        if order["delivered"] and not order["open"] and start <= max(order["delivered"]) < end
-    }
+            added[event["object_id"]].append(event)
+    delivered = {}
+    for order_id, order in orders.items():
+        for test in order["tests"]:
+            test["requested"] = _requested_at(added.get(test["sample"], []), test["definition"])
+        moment = _delivery_time(order["tests"])
+        if moment is not None and start <= moment < end:
+            delivered[order_id] = moment
     if not delivered:
         return []
     received = dict(
@@ -197,17 +233,6 @@ def delivery_records(start, end):
         .annotate(first=Min("received_at"))
         .order_by()
     )
-    changes = defaultdict(list)
-    for event in (
-        AuditEvent.objects.filter(
-            action=RESCHEDULED,
-            object_type="receipt.order",
-            object_id__in=[str(pk) for pk in delivered],
-        )
-        .order_by("occurred_at", "id")
-        .values("object_id", "occurred_at", "before", "after")
-    ):
-        changes[event["object_id"]].append(event)
     found = []
     for order_id, delivered_at in sorted(delivered.items(), key=lambda item: (item[1], item[0])):
         order = orders[order_id]
@@ -223,6 +248,30 @@ def delivery_records(start, end):
             )
         )
     return found
+
+
+def _requested_at(events, definition):
+    """When a requested test was asked for: the time of the last `sample.tests_changed` event that
+    added its definition to the sample, or None (requested from the start) when none did."""
+    moment = None
+    for event in events:  # oldest first
+        before = (event["before"] or {}).get("definition_ids") or []
+        after = (event["after"] or {}).get("definition_ids") or []
+        if definition in after and definition not in before:
+            moment = event["occurred_at"]
+    return moment
+
+
+def _delivery_time(tests):
+    """The first release time T at which every test requested at or before T has been delivered at
+    or before T (and there is at least one), or None. A test requested after T is later work: it
+    neither reopens the delivery nor moves it. A withdrawn test has no row, so it is out of scope
+    at every time."""
+    for moment in sorted({test["first"] for test in tests if test["first"] is not None}):
+        scope = [test for test in tests if test["requested"] is None or test["requested"] <= moment]
+        if scope and all(test["first"] is not None and test["first"] <= moment for test in scope):
+            return moment
+    return None
 
 
 def _target_in_effect(events, delivered_at, current):
@@ -273,7 +322,7 @@ def percentile(microseconds, fraction):
         Fraction(microseconds[upper]) - Fraction(microseconds[lower])
     ) * (position - lower)
     tenths = round(value / MICROSECONDS_PER_DAY * 10)  # exact; Python rounds halves to even
-    return Decimal(tenths) / 10
+    return Decimal(tenths).scaleb(-1)  # always one decimal: 2.0, not 2
 
 
 def delivery_months(months):
@@ -512,17 +561,25 @@ def receipt_records(start, end):
         .order_by("occurred_at", "id")
         .values("object_id", "after")
     ):
-        events.setdefault(event["object_id"], event["after"])
+        # A sample has a receipt event when one exists, whatever its payload. Its disposition is
+        # the first event's; a discrepancy recorded on any of its receipt events counts.
+        after = event["after"] if isinstance(event["after"], dict) else {}
+        found = events.setdefault(
+            event["object_id"],
+            {"disposition": after.get("disposition") or "", "discrepancy": False},
+        )
+        if after.get("discrepancy") not in (None, ""):
+            found["discrepancy"] = True
     records = []
     for pk, received_at in samples:
-        after = events.get(str(pk))
+        found = events.get(str(pk))
         records.append(
             Receipt(
                 sample_id=pk,
                 received_at=received_at,
-                has_event=after is not None,
-                disposition=(after or {}).get("disposition", ""),
-                discrepancy=bool((after or {}).get("discrepancy")),
+                has_event=found is not None,
+                disposition=found["disposition"] if found else "",
+                discrepancy=found["discrepancy"] if found else False,
             )
         )
     return records

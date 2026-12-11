@@ -66,6 +66,12 @@ class Lab:
             defaults={"temperature_mode": "not_required", "basis": "SYNTHETIC TEST."},
         )
 
+    def sign_in(self, client):
+        """Sign the administrator in with the clock after every month used, so the session does not
+        expire when the clock is later set back."""
+        self.at(local(2026, 12, 1, 12))
+        client.force_login(self.admin)
+
     def at(self, moment):
         self.monkeypatch.setattr(timezone, "now", lambda: moment)
 
@@ -89,12 +95,12 @@ class Lab:
         Order.objects.filter(pk=sample.order_id).update(**updates)
         return sample
 
-    def approve(self, sample, when, *, text="0.0120", qualifiers=()):
+    def approve(self, sample, when, *, text="0.0120", qualifiers=(), test=None):
         """Enter, submit and approve the sample's result, the review at `when`."""
-        definition = sample.requested_tests.get().definition
+        test = test or sample.requested_tests.get()
+        definition = test.definition
         self.at(when - timedelta(minutes=5))
         batch = svc.create_batch(actor=self.analyst, method=definition.method, matrix="water")
-        test = sample.requested_tests.get()
         svc.add_tests_to_batch(actor=self.analyst, batch_id=batch.pk, requested_test_ids=[test.pk])
         revision = svc.enter_result(
             actor=self.analyst,
@@ -109,6 +115,52 @@ class Lab:
         self.at(when)
         svc.approve_result(actor=self.reviewer, revision_id=revision.pk, note="Synthetic.")
         return ResultRevision.objects.get(pk=revision.pk), batch
+
+    def definition(self, name):
+        """Another water test of the same method, with the preservation rule approval needs."""
+        from catalog.models import Analyte, TestDefinition
+
+        first = self.data["tests"][0]
+        extra = TestDefinition.objects.create(
+            method=first.method,
+            analyte=Analyte.objects.create(name=name),
+            matrix="water",
+            unit="mg/L",
+        )
+        PreservationRule.objects.create(
+            definition=extra, temperature_mode="not_required", basis="SYNTHETIC TEST."
+        )
+        return extra
+
+    def change_tests(self, sample, when, **changes):
+        """Add or withdraw requested tests on a received sample at `when`."""
+        from receipt.corrections import change_requested_tests
+
+        self.at(when)
+        sample.refresh_from_db()
+        return change_requested_tests(
+            actor=self.custodian,
+            sample_id=sample.pk,
+            expected_revision=sample.revision,
+            reason="Synthetic change.",
+            **changes,
+        )
+
+    def release_revisions(self, version, revisions, when, reason="Synthetic."):
+        """Issue the next version of `version`'s report citing exactly these revisions."""
+        new = ReportVersion.objects.create(
+            report=version.report,
+            number=version.number + 1,
+            amends=version,
+            amendment_reason=reason,
+            content_sha256="0" * 64,
+            pdf_sha256="0" * 64,
+            pdf_size=1,
+            released_by=self.releaser,
+            released_at=when,
+        )
+        new.result_revisions.add(*revisions)
+        return new
 
     def release(self, samples, when, *, amends=None, reason=""):
         """Issue a report version of `samples` at `when` citing their current approved revisions."""
@@ -806,3 +858,150 @@ def test_every_dashboard_help_describes_the_administrator_report_link():
         text = json.dumps(json.load(open(path)))
         assert "Laboratory performance" in text, path
         assert "does not change the" in text and "remembered" in text, path
+
+
+# ------------------------------------------------- what was requested when (delivery scope)
+
+
+def delivered(month):
+    return {
+        r.order_id: r.delivered_at for r in performance.delivery_records(month.start, month.end)
+    }
+
+
+def test_a_test_added_after_delivery_does_not_reopen_or_move_the_order(lab, client):
+    """New work requested after an order was delivered is not part of that delivery: the order
+    stays in its month before and after the added test is released, and is not counted again in
+    the later month."""
+    sample, v1 = lab.deliver(local(2026, 5, 4, 8), local(2026, 5, 6, 8), due=local(2026, 5, 7, 8))
+    lab.sign_in(client)
+    extra = lab.definition("Added analyte")
+    lab.change_tests(sample, local(2026, 6, 2, 9), add=[extra])
+    added = sample.requested_tests.get(definition=extra)
+    assert sample.order_id in delivered(MONTH)
+    cell = performance.delivery_months([MONTH, NEXT])
+    assert (cell[MONTH.key].numerator, cell[MONTH.key].denominator) == (1, 1)
+    assert may_orders(client, delivery="on_time") == 1
+    # The added test is itself approved and released in June.
+    revision, _ = lab.approve(sample, local(2026, 6, 4, 8), test=added)
+    lab.release_revisions(v1, [revision], local(2026, 6, 5, 8))
+    again = performance.delivery_months([MONTH, NEXT])
+    assert (again[MONTH.key].numerator, again[MONTH.key].denominator) == (1, 1)
+    assert again[NEXT.key].extra["delivered"] == 0
+    assert may_orders(client, delivery="on_time") == 1
+    assert may_orders(client, "2026-06") == 0
+
+
+def test_an_order_with_a_partial_first_issue_is_delivered_when_the_rest_is(lab, client):
+    other = lab.definition("Second analyte")
+    sample = lab.sample(
+        local(2026, 5, 4, 8), due=local(2026, 6, 30, 8), tests=[*lab.data["tests"], other]
+    )
+    first = sample.requested_tests.get(definition=lab.data["tests"][0])
+    second = sample.requested_tests.get(definition=other)
+    one, _ = lab.approve(sample, local(2026, 5, 10, 8), test=first)
+    two, _ = lab.approve(sample, local(2026, 6, 3, 8), test=second)
+    v1 = lab.release([sample], local(2026, 5, 11, 8))
+    assert v1.result_revisions.count() == 1  # the first issue cites one of the two tests
+    assert delivered(MONTH) == {}
+    lab.release_revisions(v1, [two], local(2026, 6, 4, 8))
+    lab.sign_in(client)
+    assert delivered(NEXT) == {sample.order_id: local(2026, 6, 4, 8)}
+    assert may_orders(client, "2026-05") == 0
+    assert may_orders(client, "2026-06") == 1
+    assert one and may_orders(client, "2026-06", delivery="with_target") == 1
+
+
+def test_a_test_added_before_delivery_holds_the_order_open(lab):
+    sample, v1 = lab.deliver(local(2026, 5, 4, 8), local(2026, 5, 10, 8), due=local(2026, 5, 30, 8))
+    # The same shape but the second test is requested on 5 May, before the release on 10 May.
+    other_sample = lab.sample(local(2026, 5, 4, 8), due=local(2026, 5, 30, 8))
+    extra = lab.definition("Early analyte")
+    lab.change_tests(other_sample, local(2026, 5, 5, 8), add=[extra])
+    added = other_sample.requested_tests.get(definition=extra)
+    original = other_sample.requested_tests.get(definition=lab.data["tests"][0])
+    first, _ = lab.approve(other_sample, local(2026, 5, 9, 8), test=original)
+    second, _ = lab.approve(other_sample, local(2026, 5, 19, 8), test=added)
+    report = lab.release([other_sample], local(2026, 5, 10, 8))
+    assert report.result_revisions.count() == 1
+    assert other_sample.order_id not in delivered(MONTH)  # held open by the test asked for on 5 May
+    lab.release_revisions(report, [second], local(2026, 5, 20, 8))
+    assert delivered(MONTH)[other_sample.order_id] == local(2026, 5, 20, 8)
+    assert delivered(MONTH)[sample.order_id] == local(2026, 5, 10, 8) and v1 and first
+
+
+def test_withdrawing_the_last_outstanding_test_completes_the_order_at_its_last_release(lab):
+    other = lab.definition("Withdrawn analyte")
+    sample = lab.sample(
+        local(2026, 5, 4, 8), due=local(2026, 5, 30, 8), tests=[*lab.data["tests"], other]
+    )
+    original = sample.requested_tests.get(definition=lab.data["tests"][0])
+    waiting = sample.requested_tests.get(definition=other)
+    lab.approve(sample, local(2026, 5, 9, 8), test=original)
+    lab.release([sample], local(2026, 5, 10, 8))
+    assert delivered(MONTH) == {}  # the second test is still outstanding
+    lab.change_tests(sample, local(2026, 6, 12, 8), remove=[waiting])
+    assert delivered(MONTH) == {sample.order_id: local(2026, 5, 10, 8)}  # at its last release
+    assert delivered(NEXT) == {}
+
+
+def test_turnaround_always_shows_one_decimal(lab, client):
+    received = local(2026, 5, 4, 8)
+    lab.deliver(received, received + timedelta(days=2), due=received + timedelta(days=30))
+    extra = performance.delivery_months([MONTH])[MONTH.key].extra
+    assert str(extra["median_days"]) == "2.0" and str(extra["p90_days"]) == "2.0"
+    assert str(performance.percentile([86_400_000_000 * 3], Fraction(1, 2))) == "3.0"
+    lab.sign_in(client)
+    page = client.get(reverse("laboratory-performance"), {"month": "2026-05"})
+    assert page.content.count(b"2.0 days") >= 2  # the summary and the trend table
+    assert b"2 days" not in page.content.replace(b"2.0 days", b"")
+
+
+def raw_event(sample, payload_sql, actor, when="2026-05-03 12:00+00"):
+    """Insert one `sample.received` audit row with an arbitrary JSON payload (the application
+    writes one object per receipt; history can hold others)."""
+    from django.db import connection
+
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO core_auditevent (id, occurred_at, actor_id, action, object_type,"
+            " object_id, before, after, reason) VALUES (gen_random_uuid(), %s, %s,"
+            " 'sample.received', 'receipt.sample', %s, '{}'::jsonb, " + payload_sql + ", '')",
+            [when, actor.pk, str(sample.pk)],
+        )
+
+
+def test_a_receipt_event_counts_whatever_its_payload_and_any_discrepancy_on_it_counts(lab):
+    plain = lab.sample(local(2026, 5, 2, 9))
+    # A later receipt event for the same sample records a discrepancy: it counts.
+    raw_event(
+        plain, '\'{"disposition": "proceed", "discrepancy": "Label differs"}\'::jsonb', lab.admin
+    )
+
+    # Samples with no genuine receipt event (history imported or repaired): one whose only receipt
+    # row has a JSON null payload still has a receipt event; one with no row has none.
+    def bare(name):
+        return Sample.objects.create(
+            order=plain.order,
+            lab_id=f"PF-RAW-{name}",
+            client_sample_id=name,
+            matrix="water",
+            collected_at=local(2026, 5, 2, 7),
+            received_at=local(2026, 5, 2, 10),
+            received_by=lab.custodian,
+            cooler_temperature=Decimal("4.0"),
+            seal_condition="Intact",
+            preservation_check="Checked",
+            current_location="Receipt bench",
+        )
+
+    only_null, no_event = bare("NULL"), bare("NONE")
+    raw_event(only_null, "'null'::jsonb", lab.admin)
+    records = {r.sample_id: r for r in performance.receipt_records(MONTH.start, MONTH.end)}
+    assert records[plain.pk].has_event and records[plain.pk].discrepancy
+    assert records[plain.pk].matches("exception") and records[plain.pk].matches("discrepancy")
+    assert records[only_null.pk].has_event and not records[only_null.pk].discrepancy
+    assert not records[no_event.pk].has_event
+    cell_ = performance.receipt_months([MONTH])[MONTH.key]
+    assert (cell_.numerator, cell_.denominator) == (1, 2)
+    assert cell_.extra["not_recorded"] == 1 and cell_.extra["discrepancy"] == 1
