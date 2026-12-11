@@ -1343,10 +1343,11 @@ the eight increments in order. This section holds the rules and the definition o
 
 What exists today: `/` (`core.views.dashboard`) opens a role page (`core/dashboards.py` registers
 each page once: key and URL `/dashboard/<key>/`, who holds it, and its sections), the last one
-chosen or the first the account holds. Bench, Receipt, Review and Release are built to this
-section. The pages for Clients and projects and Laboratory carry over the queues their roles had
-on the single page that preceded them, each count the count of the list it links to, until their
-own increment replaces the sections of one page. "Assigned to you" (nonconformances and training) and the time of calculation are on every
+chosen or the first the account holds. Bench, Receipt, Review, Release and Laboratory are built to
+this section, and Laboratory performance (`core/performance.py`, `/dashboard/performance/`) beside
+Laboratory. The page for Clients and projects carries over the queues its role had on the single
+page that preceded it, each count the count of the list it links to, until its own increment
+replaces the sections of that page. "Assigned to you" (nonconformances and training) and the time of calculation are on every
 page, and a section that fails shows that it could not be calculated while the rest renders.
 `tests/test_dashboard.py` proves every figure equals its list (the `figures_match_lists`
 fixture) and bounds each page at 30 queries, not counting the two savepoint statements that
@@ -1405,6 +1406,82 @@ accounts (an account with a laboratory role) that hold the explicit release perm
 bundle or by a direct grant, as the release POST checks it; an account with no staff role is not
 staff anywhere in the application and gets no dashboard page, with or without a grant; an account whose roles give it no page of its
 own sees "Your work", its assigned records.
+
+Choices made building Laboratory and Laboratory performance (2026-12-11): the Laboratory page
+shows stages as one line of stations rather than a table, so every stage count is a figure that
+opens its own list. "Tests overdue" and "due today" are two figures (the schedule's own `deadline`
+values); a target earlier today that has passed is in both. Lots and standards have no figure on
+Laboratory (they are not in the table above); the page links to Lab overview, which counts them.
+Training counts every staff member's records, as the training list does for an administrator.
+Certificates count by end date only (a certificate with no end date is never flagged); the note
+counts those marked for printing that have expired. Last month's on-time figure is the count of
+orders on time, opening the Orders list for that month, with its share in words.
+
+Laboratory performance reads only stored times and recorded events:
+
+- *Delivered.* A requested test is delivered when the first report version citing its result, or
+  its accepted external result, is released. A test is requested when its sample was received or,
+  for a test added to a received sample later, at the `sample.tests_changed` event that added it
+  (its definition is in the event's `after` and not in its `before`). A matrix correction replaces
+  a sample's tests rather than requesting new ones: each replacement takes the earliest request time
+  among the tests it replaces, so work owed since receipt stays owed since receipt. An order is delivered at the
+  first release time T at which every test requested at or before T on its non-rejected samples has
+  been delivered at or before T, with at least one such test: going through the order's first
+  release times in ascending order, the first that satisfies this. A test requested after T is new
+  work, whether it was added to a received sample or comes with a sample received on the order later:
+  it neither reopens nor moves the delivery, is not counted again in a later month, and is not part
+  of the order's turnaround. A test requested before T that is not yet delivered holds the order
+  open. Cancelled orders are left out. The month is the laboratory-time month of T (a delivery at
+  00:00:00 on the first belongs to that month).
+- *Target in effect.* The `order.rescheduled` events give it: the last change at or before delivery,
+  else the target the first change replaced, else (never rescheduled) the order's target. A change
+  after delivery does not count. "On time" is delivered at or before the target, so released
+  exactly at the target is on time. Orders with no target are their own count and leave the share.
+  The split by standard and rush reads the order's turnaround choice as it stands now; a change
+  after delivery is recorded in `order.details_updated` but is not replayed.
+  An order whose target was altered outside the recorded change (not possible in the application)
+  would be read from its current value.
+- *Turnaround.* The orders in the on-time figure (delivered, with a target): median and 90th
+  percentile of the time from the order's earliest sample receipt (rejected samples included) to
+  delivery, by linear interpolation between neighbouring values, in days to one decimal (half to
+  even). The product document gives no percentile rule; this one is the project's choice.
+- *Holding-time exceedances.* The first approved revision of each result in the month; evaluated
+  means its stored holding status is met or exceeded, and the share is exceeded; no rule and not
+  evaluable are their own count. A correction approved later is not counted again.
+- *Batches needing reanalysis or rejected data.* Analytical batches closed in the month; a batch
+  counts when, for at least one QC target, the latest recorded disposition is reanalysis required
+  or reject affected data (a later acceptance of the same target clears it).
+- *Results returned in review.* Approved and returned result revisions reviewed in the month; one
+  result returned twice is two revisions.
+- *Receipt exceptions.* Samples received in the month; hold, qualify, reject or a discrepancy as
+  recorded by the `sample.received` event, not the sample's current disposition. A sample with no
+  such event is shown as its own count and left out of the share.
+- *Report amendments.* Report versions released in the month; the share that amend an earlier
+  version, with the five latest reasons.
+
+A historical figure reads the immutable record, never an editable one. What each reads: delivery
+reads the citations frozen on released report versions (result revisions and accepted external
+results), the order's recorded target changes, the recorded additions of requested tests and its
+samples' receipt times; editing a report draft's sample scope, or adding a test after delivery,
+cannot move a delivered month. Holding-time, returned-in-review and
+first-approval figures read result revisions, which cannot change after review. Rework reads the
+append-only QC dispositions and each batch's closing time. Receipt exceptions read the
+`sample.received` event. Amendments read released versions. Three facts are read as they stand now
+because the record keeps them only as current state: whether a sample is rejected (a sample
+rejected, or restored, after delivery changes which tests an order needs), the order's turnaround
+choice behind the standard and rush split (labelled "by current priority" on the page, and its links
+filter on the same basis), and, for an order never rescheduled, its target. A withdrawn test leaves
+no record and was never delivered, so it is out of scope at every time: as the project's choice, an
+order whose last outstanding test is withdrawn counts as delivered at its last release, in that
+month.
+
+Every number opens the records behind it for that month: Orders (`delivered`, `delivery`), Samples
+(`received_month`, `at_receipt`), Batches & QC (`closed`, `rework`), Reviewed results
+(`/analytical/review/history/`, a list of approved and returned revisions) and Issued report
+versions (`/reports/versions/`). The page computes all twelve months in a fixed number of queries.
+Not computed: a working calendar, targets set by the product, proficiency testing, and the
+delivery target as the client first agreed it where an order was created without an
+`order.created` target (the first recorded change gives it).
 
 ### Rules for every dashboard
 
@@ -1583,13 +1660,13 @@ quality records are falling behind.
 
 | Figure | Definition | Opens |
 | --- | --- | --- |
-| Work in house by stage | A table with one row per delivery-schedule stage (not batched, awaiting entry, entered, returned, awaiting review, approved awaiting report, and the external stages): tests, overdue part, oldest by receipt | Delivery schedule, `stage=<stage>` |
+| Work in house by stage | One station per delivery-schedule stage (not batched, awaiting entry, entered, returned, awaiting review, approved awaiting report, and the external stages): tests, overdue part, oldest by receipt. Tests already reported and tests on samples rejected at receipt are not in the house | Delivery schedule, `stage=<stage>` (a stage filter leaves out rejected samples unless a disposition is chosen) |
 | Tests overdue or due today | Not reported, non-rejected | Delivery schedule, `deadline=overdue`; `today` |
 | Holding time at risk or expired | The Bench figure | Worklist, `holding=at_risk` |
 | Samples on hold at receipt | As on Receipt | Samples, `disposition=hold` |
 | Quality records | Nonconformances overdue; equipment overdue; MDL studies past 13 months; staff training expired or expiring within 30 days | NC list `overdue=yes`; equipment `due=overdue`; MDL `due=overdue`; training `state=attention` |
-| Laboratory certificates | Certificates in the laboratory profile expired or ending within 60 days; new reports leave such a certificate off | Laboratory profile |
-| Performance | A link to Laboratory performance with last month's on-time delivery | Laboratory performance |
+| Laboratory certificates | Certificates in the laboratory profile expired or ending within 60 days (the end date itself is included); new reports leave an expired certificate marked for printing off | Laboratory profile, `state=attention` |
+| Performance | Last month's orders delivered on time, with the late and no-target parts, and a link to Laboratory performance | Orders, `delivered=<month>&delivery=on_time` |
 
 ### Laboratory performance (`admin`)
 

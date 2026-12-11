@@ -43,6 +43,9 @@ TIERS = (
     ("recent", "Recently received"),
 )
 TIER_ORDER = [key for key, _ in TIERS]
+PERFORMANCE_TITLE = "Laboratory performance"
+# Tiers whose figures are not work waiting for the person: they do not make "waiting" totals.
+NOT_WAITING = ("recent", "performance")
 COULD_NOT_CALCULATE = "This section could not be calculated. The rest of the page is not affected."
 
 
@@ -73,6 +76,10 @@ class Context:
     @cached_property
     def qc_findings(self):
         return figures.page_qc_findings()
+
+    @cached_property
+    def in_house(self):
+        return figures.in_house_totals(self)
 
 
 @dataclass(frozen=True)
@@ -309,15 +316,34 @@ PAGES = (
     Page(
         "laboratory",
         "Laboratory",
-        "Equipment and materials of the laboratory.",
+        "Work in house, what will miss its target or holding time and which records fall due.",
         _is_laboratory,
         (
+            Section("stages", "Work in house", "work", "bench", _section_of("work_in_house")),
             Section(
-                "materials",
-                "Equipment and materials",
+                "deadlines",
+                "Delivery targets",
+                "work",
+                "bench",
+                _section_of("deadline_figures"),
+            ),
+            Section(
+                "holding",
+                "Holding time and holds",
                 "risk",
+                "bench",
+                _lines("holding_at_risk", "samples_on_hold"),
+            ),
+            Section("records", "Quality records", "risk", "lab", _section_of("laboratory_records")),
+            Section(
+                "certificates", "Certificates", "risk", "lab", _lines("certificates_attention")
+            ),
+            Section(
+                "performance",
+                "Performance",
+                "performance",
                 "lab",
-                _lines("equipment_overdue", "lots_expired"),
+                _section_of("delivery_last_month"),
             ),
         ),
     ),
@@ -346,6 +372,23 @@ ASSIGNED = Section(
 def pages_for(ctx):
     """The pages this account holds, in the documented order (YOU alone when it holds none)."""
     return [page for page in PAGES if page.allowed(ctx)] or [YOU]
+
+
+def tabs(pages, ctx, current):
+    """The links under the page title: the account's role pages and, for administrators, the
+    Laboratory performance report beside them. `current` is a page key or "performance"."""
+    found = [
+        {"label": page.title, "url": page.url, "current": page.key == current} for page in pages
+    ]
+    if ctx.has("admin"):
+        found.append(
+            {
+                "label": PERFORMANCE_TITLE,
+                "url": reverse("laboratory-performance"),
+                "current": current == "performance",
+            }
+        )
+    return found
 
 
 def default_page(pages, ctx, chosen=None):
@@ -400,6 +443,11 @@ def tiers(results):
                     "name": name,
                     "sections": sections,
                     "total": sum(section["total"] for section in sections),
+                    "caption": (
+                        "last complete month"
+                        if key == "performance"
+                        else f"{sum(section['total'] for section in sections):,} waiting"
+                    ),
                 }
             )
     return groups
@@ -408,7 +456,7 @@ def tiers(results):
 def all_clear(results):
     """True only when every section that counts queues calculated and every count is zero. A
     section that failed says nothing about its queues, so it never reads as "nothing waiting"."""
-    counted = [section for section in results if section["tier"] != "recent"]
+    counted = [section for section in results if section["tier"] not in NOT_WAITING]
     return all(not section["error"] for section in counted) and not any(
         queue["count"] for section in counted for queue in section["queues"]
     )

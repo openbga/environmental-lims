@@ -296,10 +296,13 @@ def schedule_response(request):
         stage = filters["stage"] or "open"
         if stage == "open":
             queryset = queryset.exclude(stage="reported")
-            if not filters["disposition"]:
-                queryset = queryset.exclude(sample__disposition="reject")
         elif stage != "all":
             queryset = queryset.filter(stage=stage)
+        if stage not in ("all", "reported") and not filters["disposition"]:
+            # Work on a rejected sample is not in the house: Outstanding work and each specific
+            # stage leave it out unless the disposition is chosen (the Laboratory dashboard counts
+            # stages the same way, so its figure equals the list).
+            queryset = queryset.exclude(sample__disposition="reject")
         if filters["issued"] == "never":
             queryset = never_issued(queryset)
         if condition := deadline_condition(filters["deadline"], now):

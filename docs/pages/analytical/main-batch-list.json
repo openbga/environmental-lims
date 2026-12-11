@@ -30,7 +30,8 @@
   "good_to_know": [
     "Closing a batch freezes which samples are in it. Result entry and review continue.",
     "A result moved in after approval in another batch does not count as approved here.",
-    "Preparation batches have their own list."
+    "Preparation batches have their own list.",
+    "Closed in and Corrective action are the lists Laboratory performance opens for batches closed in a month and batches needing reanalysis or with rejected data."
   ],
   "sections": [
     {
@@ -56,7 +57,7 @@
         },
         {
           "label": "More filters",
-          "description": "Expand Matrix, Review, QC, Created from and Created to."
+          "description": "Expand Matrix, Review, QC, Created from, Created to, Closed in and Corrective action."
         },
         {
           "label": "Matrix",
@@ -77,6 +78,14 @@
         {
           "label": "Created to",
           "description": "Inclusive last creation date."
+        },
+        {
+          "label": "Closed in",
+          "description": "Under More filters: a calendar month written YYYY-MM, in laboratory time. Lists batches whose status is Closed and that were closed in that month. A future month or text not in the form YYYY-MM is an error and shows no rows."
+        },
+        {
+          "label": "Corrective action",
+          "description": "Under More filters: Reanalysis required or data rejected lists batches where, for at least one QC target, the latest recorded corrective-action disposition is reanalysis required or reject affected data. A later disposition for the same target replaces an earlier one. Any applies no filter."
         }
       ]
     },
@@ -190,6 +199,7 @@
     "accounts/roles.py",
     "analytical/templates/analytical/batch_list.html",
     "analytical/tests/test_lists.py",
-    "core/dashboard_figures.py"
+    "core/dashboard_figures.py",
+    "core/months.py"
   ]
 }

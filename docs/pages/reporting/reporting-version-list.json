@@ -1,0 +1,126 @@
+{
+  "id": "reporting-version-list",
+  "routes": [
+    "reporting:version-list"
+  ],
+  "title": "Issued report versions",
+  "purpose": "Find every issued version of every report, with its release time and, for an amendment, the reason it replaces an earlier version.",
+  "summary": "Every issued version of every report, newest first. An amendment states why it replaces an earlier version. Laboratory performance opens this list for a month.",
+  "tasks": [
+    {
+      "title": "Find an issued version",
+      "steps": [
+        "Type a report title, project or client in [[Search]], then select [[Apply]].",
+        "Select the report number to open the report."
+      ]
+    },
+    {
+      "title": "List amendments released in a month",
+      "steps": [
+        "Enter the month as YYYY-MM in [[Released in]] and set [[Version]] to Amendments of an earlier version.",
+        "Select [[Apply]] and read the [[Amendment reason]] column."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "A row is a released version, not a report. A report with an original and two amendments appears three times.",
+    "Draft reports are not listed. A version appears here once its report is released.",
+    "Search covers the report title, project name and client name. It does not match the report number.",
+    "The list only reads. An issued version never changes; a correction is a new, amended version."
+  ],
+  "sections": [
+    {
+      "title": "Access",
+      "paragraphs": [
+        "These are staff pages. Active users with an application staff role can read them; client accounts cannot."
+      ]
+    },
+    {
+      "title": "Filters",
+      "items": [
+        {
+          "label": "Search",
+          "description": "Case-insensitive match on the report title, the project name or the client name."
+        },
+        {
+          "label": "Released in",
+          "description": "A calendar month written YYYY-MM, in laboratory time, from midnight on its first day to the end of its last. Lists versions released in that month. A future month or text not in the form YYYY-MM is an error and shows no rows."
+        },
+        {
+          "label": "Version",
+          "description": "Any version; Amendments of an earlier version (versions that replace a previous version); or First issue (versions that amend nothing)."
+        }
+      ]
+    },
+    {
+      "title": "Columns",
+      "items": [
+        {
+          "label": "Report",
+          "description": "The report number, which opens the report, with its title beneath. Stays visible. Sortable."
+        },
+        {
+          "label": "Version",
+          "description": "The version number, such as v2, with an Amendment mark when it amends an earlier version."
+        },
+        {
+          "label": "Client",
+          "description": "The report’s client. Sortable."
+        },
+        {
+          "label": "Project",
+          "description": "The report’s project."
+        },
+        {
+          "label": "Released",
+          "description": "When the version was released, in laboratory time. Default sort is newest first. Sortable."
+        },
+        {
+          "label": "Amendment reason",
+          "description": "The reason stated when the amendment was released, or a dash for a first issue."
+        }
+      ]
+    },
+    {
+      "title": "Filtering and table controls",
+      "items": [
+        {
+          "label": "Apply",
+          "description": "Apply search and filters to the entire matching dataset and return to page 1. Invalid filters show errors and no rows; they never widen the query."
+        },
+        {
+          "label": "Clear all",
+          "description": "Remove search and filters and restore this page’s defaults. A filter chip removes only that filter."
+        },
+        {
+          "label": "Rows per page",
+          "description": "Choose 25 (default), 50 or 100. First, Previous, Next and Last page links retain filters. Counts describe all matching records."
+        },
+        {
+          "label": "Columns",
+          "description": "Show or hide optional columns and change their order using movement controls or header dragging. Changes apply immediately and are saved for this table in your account, on any workstation. Locked columns stay available."
+        },
+        {
+          "label": "Reset columns",
+          "description": "Restore the original column visibility and order. Done or Close dismisses the Columns dialog."
+        }
+      ],
+      "paragraphs": [
+        "Newest release first by default. Report, Client and Released headings sort the whole filtered list."
+      ]
+    },
+    {
+      "title": "Empty states",
+      "paragraphs": [
+        "No reports have been issued means no report version has been released. No versions match these filters offers Clear all. An invalid filter shows its error and no rows."
+      ]
+    }
+  ],
+  "sources": [
+    "reporting/urls.py",
+    "reporting/version_views.py",
+    "reporting/models.py",
+    "core/months.py",
+    "reporting/templates/reporting/version_list.html"
+  ]
+}

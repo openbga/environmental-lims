@@ -51,7 +51,13 @@ class TabSet:
 
 
 STAFF_NAV = (
-    NavItem("dashboard", "Dashboard", "dashboard", "house", ("dashboard-page",)),
+    NavItem(
+        "dashboard",
+        "Dashboard",
+        "dashboard",
+        "house",
+        ("dashboard-page", "laboratory-performance"),
+    ),
     # Sales
     NavItem(
         "quotes",
@@ -252,7 +258,7 @@ STAFF_NAV = (
         "Technical review",
         "analytical:review-list",
         "patch-check",
-        ("analytical:review-batch",),
+        ("analytical:review-batch", "analytical:reviewed-list"),
     ),
     NavItem(
         "reports",
@@ -261,6 +267,7 @@ STAFF_NAV = (
         "file-earmark-text",
         (
             "reporting:report-create",
+            "reporting:version-list",
             "reporting:report-detail",
             "reporting:report-edit",
             "reporting:report-preview",

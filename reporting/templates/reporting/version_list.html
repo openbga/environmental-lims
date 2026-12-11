@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% load ui %}
+{% comment %}
+Issued report versions (reporting.version_views.version_list): page_obj (ReportVersion with its
+report), filter_form, q, sort, per_page, active_filters and the toolbar context.
+{% endcomment %}
+{% block page_intro %}<p class="vr-page-intro">Every issued version of every report, newest first. An amendment states why it replaces an earlier version. Laboratory performance opens this list for a month.</p>{% endblock %}
+{% block content %}
+{% panel title="Issued versions" heading_id="versions-heading" table=True hidden_title=True %}
+  {% grid_toolbar label="Filter issued versions" grid="reporting.versions" invalid=filter_form.errors chips=active_filters sort=sort %}
+  {% list_results items=page_obj noun="versions" filtered=active_filters|default:q invalid=filter_form.errors clear_url=request.path error_body="Correct the highlighted filter above. No versions are hidden by an invalid filter." no_results_title="No versions match these filters" no_results_body="Change the search or clear the filters to see every issued version." empty_title="No reports have been issued" empty_body="A version appears here when a report is released." %}
+  <div class="vr-table-wrap">
+    <table class="table table-hover vr-table" data-vr-grid="reporting.versions" data-vr-grid-version="1" aria-labelledby="versions-heading">
+      <thead>
+        <tr>
+          {% sort_header label="Report" asc="report" desc="-report" col="report" locked=True %}
+          <th scope="col" data-vr-col="version">Version</th>
+          {% sort_header label="Client" asc="client" desc="-client" col="client" %}
+          <th scope="col" data-vr-col="project">Project</th>
+          {% sort_header label="Released" asc="released" desc="-released" first="desc" col="released" %}
+          <th scope="col" data-vr-col="reason">Amendment reason</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for version in page_obj %}
+        <tr>
+          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'reporting:report-detail' version.report_id %}">{{ version.report.number }}</a><div class="small vr-muted">{{ version.report.title }}</div></th>
+          <td>v{{ version.number }}{% if version.amends_id %} {% status label="Amendment" tone="warning" plain=True %}{% endif %}</td>
+          <td>{{ version.report.project.client }}</td>
+          <td>{{ version.report.project.name }}</td>
+          <td class="vr-nowrap"><time datetime="{{ version.released_at|date:'c' }}" title="{{ version.released_at|date:'Y-m-d H:i T' }}">{{ version.released_at|date:"Y-m-d H:i" }}</time></td>
+          <td class="vr-wrap">{% if version.amendment_reason %}{{ version.amendment_reason }}{% else %}<span class="vr-muted">&mdash;</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endlist_results %}
+{% endpanel %}
+{% endblock %}

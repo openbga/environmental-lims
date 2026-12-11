@@ -38,8 +38,8 @@
           "description": "Current notices the laboratory’s administrators posted for staff appear first, newest first, each marked Notice or Important with a title and a plain-text message. They are the same on every page, cannot be dismissed, and disappear when they end or are withdrawn. Administrators manage them under Setup, Announcements."
         },
         {
-          "label": "Page links (Bench, Receipt, Review, Release, Clients and projects, Laboratory)",
-          "description": "Shown at the top under the Dashboard title: one link for each page your roles give you, the open one marked current (with a single page, it names that page). Each page has its own address, so you can bookmark it. Selecting a page opens it and remembers it for your account: the next time you open the dashboard it opens that page. Until you choose one, the first page you hold opens, in the order Bench, Receipt, Review, Release, Clients and projects, Laboratory; administrators start on Laboratory. A remembered page you no longer hold is ignored."
+          "label": "Page links (Bench, Receipt, Review, Release, Clients and projects, Laboratory; Laboratory performance for administrators)",
+          "description": "Shown at the top under the Dashboard title: one link for each page your roles give you, the open one marked current (with a single page, it names that page). Each page has its own address, so you can bookmark it. Selecting a page opens it and remembers it for your account: the next time you open the dashboard it opens that page. Until you choose one, the first page you hold opens, in the order Bench, Receipt, Review, Release, Clients and projects, Laboratory; administrators start on Laboratory. A remembered page you no longer hold is ignored. Administrators also see Laboratory performance at the end of the links. It is a report, not a role page: it is not one of the pages your roles give you, and opening it does not change the page remembered for your account."
         },
         {
           "label": "Figures calculated",

@@ -136,7 +136,13 @@ def figures_match_lists():
         for figure in figures:
             listing = client.get(figure["url"])
             assert listing.status_code == 200, figure["url"]
-            assert listing.context["page_obj"].paginator.count == figure["count"], (
+            # The laboratory profile lists certificates without paging: its list is `certificates`.
+            counted = (
+                listing.context["page_obj"].paginator.count
+                if "page_obj" in listing.context
+                else len(listing.context["certificates"])
+            )
+            assert counted == figure["count"], (
                 figure["label"],
                 figure["url"],
             )
