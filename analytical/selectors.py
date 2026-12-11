@@ -560,18 +560,27 @@ def review_held_batch_ids(batch_ids, user=None, findings=None):
     dashboard and the batch lists' QC reading) or a submitted result whose holding time was
     exceeded or could not be evaluated. A bounded number of queries however many batches. The
     batch page also holds approval for QC shortfalls and missing measurements; those need the
-    batch's own evaluation and are not part of this reading."""
+    batch's own evaluation and are not part of this reading.
+
+    With `user`, only what holds a result that user may review holds the batch for them: the
+    holding-time branch reads their reviewable current revisions, and a QC failure counts when it
+    is on a test definition that has such a revision in the batch (the failure holds that test's
+    results). Without `user`, any QC failure of the batch and any submitted result counts."""
     batch_ids = list(batch_ids)
-    held = set((findings or qc_findings(batch_ids=batch_ids)).failing)
-    holding = ResultRevision.objects.filter(
-        batch_id__in=batch_ids,
-        status="submitted",
-        number=F("result__latest_number"),
-        holding_status__in=BAD_HOLDING,
+    findings = findings or qc_findings(batch_ids=batch_ids)
+    submitted = ResultRevision.objects.filter(
+        batch_id__in=batch_ids, status="submitted", number=F("result__latest_number")
     )
-    if user is not None:  # only results this user may review hold a batch for them
-        holding = _not_own_work(holding, user)
-    return held | set(holding.values_list("batch_id", flat=True))
+    if user is not None:
+        submitted = _not_own_work(submitted, user)
+    rows = list(submitted.values_list("batch_id", "definition_id", "holding_status"))
+    held = {batch for batch, _, status in rows if status in BAD_HOLDING}
+    if user is None:
+        return held | set(findings.failing)
+    reviewable = {(batch, definition) for batch, definition, _ in rows}
+    return held | {
+        batch for batch, definition in findings.failing_targets if (batch, definition) in reviewable
+    }
 
 
 REVIEW_SORTS = {

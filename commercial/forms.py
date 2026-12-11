@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from catalog.models import TestDefinition
 from core.lookups import RemoteSelect
+from core.project_scope import MANAGER_CHOICES
 from core.widgets import ListOrOtherField
 from receipt.forms import ContainerForm, ContainerFormSet, OrderSampleForm, StyledForm
 from receipt.models import Client, Project, Sample
@@ -143,6 +144,7 @@ class QuoteFilter(FilterForm):
         empty_label="Any client",
         widget=RemoteSelect("clients"),
     )
+    manager = forms.ChoiceField(required=False, label="Project manager", choices=MANAGER_CHOICES)
 
 
 class PortalQuoteFilter(FilterForm):
@@ -377,6 +379,7 @@ class SubmissionFilter(FilterForm):
             ("late", "Late: before today, samples not received"),
         ],
     )
+    manager = forms.ChoiceField(required=False, label="Project manager", choices=MANAGER_CHOICES)
 
 
 class PortalSubmissionFilter(FilterForm):

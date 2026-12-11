@@ -13,6 +13,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.roles import has_role
+from core.project_scope import apply_manager
 from core.security_headers import BOTTLE_CAMERA_POLICY
 
 from . import direct_handover, field_collection_clock, field_dispatch, pricing, quotes, submissions
@@ -148,6 +149,7 @@ def _quote_for_staff(pk):
 @staff_role_required(*PRICING_ROLES)
 def quote_list(request):
     def refine(qs, cleaned):
+        qs = apply_manager(qs, cleaned.get("manager"), request.user)
         status = cleaned.get("status")
         if status == "expired":
             return qs.filter(is_expired=True)
@@ -332,6 +334,7 @@ def quote_withdraw(request, pk):
 @staff_role_required(*INTAKE_ROLES)
 def submission_list(request):
     def refine(qs, cleaned):
+        qs = apply_manager(qs, cleaned.get("manager"), request.user)
         if cleaned.get("status"):
             qs = qs.filter(status=cleaned["status"])
         return expected_shipments(qs, cleaned.get("arrival", ""), timezone.localdate())

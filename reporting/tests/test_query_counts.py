@@ -53,7 +53,7 @@ def test_grids_and_context_queries_stay_bounded_as_rows_grow(world, people, clie
     _release(world["report_a"], people["approver"])
     staff_pages = {"dashboard": 30, "reporting:report-list": 14, "receipt:schedule": 12}
     portal_pages = {
-        "portal:home": 10,
+        "portal:home": 30,  # the dashboard frame's ceiling: its sections run their own queries
         "portal:project-list": 8,
         "portal:sample-list": 9,
         "portal:report-list": 9,

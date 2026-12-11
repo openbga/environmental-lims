@@ -5,7 +5,7 @@ from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import NoReverseMatch, reverse
 
-from accounts.roles import has_role, require_staff
+from accounts.roles import ROLES, has_role, require_staff
 
 from . import changelog, dashboards, preferences
 from .models import AuditEvent, Lab
@@ -15,6 +15,8 @@ from .templatetags.navigation import ITEMS, ROUTE_ITEMS, visible_staff_items
 def _render_dashboard(request, ctx, pages, page):
     """One role page for `ctx`: its sections, the links to the account's other pages and the
     time its figures were calculated."""
+    if page.scoped:
+        ctx.scope = dashboards.choose_scope(ctx, request.GET.get("scope"))
     sections = dashboards.calculate(page, ctx)
     tiers = dashboards.tiers(sections)
     return render(
@@ -27,6 +29,7 @@ def _render_dashboard(request, ctx, pages, page):
                 {"label": item.title, "url": item.url, "current": item.key == page.key}
                 for item in pages
             ],
+            "scope_links": dashboards.scope_links(page, ctx),
             "tiers": tiers,
             "sections": sections,
             "figures": dashboards.flat_figures(sections),
@@ -37,13 +40,21 @@ def _render_dashboard(request, ctx, pages, page):
     )
 
 
+def _staff_context(user):
+    """The calculation context of a staff account; the same refusal as accounts.roles.require_staff
+    (the roles are read once and shared with the page's sections)."""
+    ctx = dashboards.Context(user)
+    if not ctx.has(*ROLES):
+        raise PermissionDenied("Your role does not permit this action.")
+    return ctx
+
+
 @login_required
 def dashboard(request):
     """/ opens the page last chosen, else the first the account holds (core.dashboards)."""
     if request.user.client_id:
         return redirect("portal:home")
-    require_staff(request.user)
-    ctx = dashboards.Context(request.user)
+    ctx = _staff_context(request.user)
     pages = dashboards.pages_for(ctx)
     chosen = preferences.for_request(request).get(preferences.DASHBOARD_KEY)
     page = dashboards.default_page(pages, ctx, chosen)
@@ -55,8 +66,7 @@ def dashboard(request):
 @login_required
 def dashboard_page(request, page):
     """One role's page at its own URL. Opening it is choosing it: it opens next time."""
-    require_staff(request.user)  # a client account never reaches a staff page
-    ctx = dashboards.Context(request.user)
+    ctx = _staff_context(request.user)  # a client account never reaches a staff page
     pages = dashboards.pages_for(ctx)
     chosen = dashboards.BY_KEY.get(page)
     if chosen is None:

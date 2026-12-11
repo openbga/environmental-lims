@@ -3,10 +3,18 @@
 from django import forms
 
 from core.lookups import RemoteSelect
+from core.project_scope import MANAGER_CHOICES
 
 from .forms import StaffChoiceField, StyledForm
 from .models import Client, Order, Project, Sample
 from .vocabulary import US_STATES
+
+# The outcomes of reporting.delivery, in the words the Orders list shows.
+OUTCOME_CHOICES = [
+    ("on_time", "On time"),
+    ("late", "Late"),
+    ("no_target", "Delivered with no delivery target"),
+]
 
 
 class SearchFilter(StyledForm, forms.Form):
@@ -69,8 +77,44 @@ class OrderFilter(SearchFilter):
         label="Turnaround",
         choices=[("", "Any turnaround"), *Order.Priority.choices],
     )
+    manager = forms.ChoiceField(required=False, label="Project manager", choices=MANAGER_CHOICES)
+    work = forms.ChoiceField(
+        required=False,
+        label="Work",
+        choices=[("", "Any"), ("outstanding", "Tests not yet reported")],
+    )
+    billing = forms.ChoiceField(
+        required=False,
+        label="Invoice",
+        choices=[("", "Any"), ("uninvoiced", "Fully reported, no invoice")],
+    )
+    deadline = forms.ChoiceField(
+        required=False,
+        label="Delivery target",
+        choices=[("", "Any"), ("unscheduled", "None set, samples received")],
+    )
+    delivered = forms.ChoiceField(
+        required=False,
+        label="Delivered",
+        choices=[
+            ("", "Any"),
+            ("last30", "In the last 30 days"),
+            ("prior30", "In the 30 days before"),
+        ],
+    )
+    outcome = forms.ChoiceField(
+        required=False,
+        label="Delivery outcome",
+        choices=[("", "Any"), *OUTCOME_CHOICES],
+    )
     created_from = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
     created_to = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
+
+    def clean(self):
+        data = super().clean()
+        if data.get("outcome") and not data.get("delivered"):
+            self.add_error("delivered", "Choose the period to read the delivery outcome in.")
+        return data
 
 
 class SampleFilter(SearchFilter):

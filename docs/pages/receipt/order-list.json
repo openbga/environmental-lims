@@ -55,6 +55,30 @@
           "description": "More filters: exact project. When Client is selected, Project must belong to it."
         },
         {
+          "label": "Project manager",
+          "description": "My projects keeps only rows of projects whose laboratory project manager is you. Any project (the default) shows everything. The Clients and projects dashboard opens this list with My projects when its switch is on My projects."
+        },
+        {
+          "label": "Work",
+          "description": "Tests not yet reported keeps chains of custody with at least one requested test on a sample not rejected at receipt that the Delivery schedule lists as outstanding work (not reported). The Clients and projects dashboard's most urgent orders open this list sorted by Delivery target."
+        },
+        {
+          "label": "Invoice",
+          "description": "Fully reported, no invoice keeps chains of custody that are not cancelled, have at least one requested test on a sample not rejected at receipt, whose every such test is cited by an issued report version, and that have no invoice draft other than a cancelled one."
+        },
+        {
+          "label": "Delivery target",
+          "description": "None set, samples received keeps chains of custody that are not cancelled, have at least one sample received and no delivery target. They cannot be counted as on time."
+        },
+        {
+          "label": "Delivered",
+          "description": "In the last 30 days or In the 30 days before keeps chains of custody delivered in that period. An order is delivered when every requested test on its samples not rejected at receipt is cited by an issued report version, at the time the latest of those first versions was released; a later amendment does not move it. Cancelled orders are never delivered."
+        },
+        {
+          "label": "Delivery outcome",
+          "description": "With a Delivered period: On time (delivered at or before the delivery target in effect when it was delivered, taken from the order's recorded reschedules, so a change after delivery does not count), Late, or Delivered with no delivery target (counted apart, neither on time nor late). Needs a Delivered period."
+        },
+        {
           "label": "Created from / Created to",
           "description": "More filters: inclusive creation dates in laboratory local time; end cannot precede start."
         },
@@ -184,6 +208,9 @@
     "tests/test_receipt_grids.py",
     "templates/includes/grid_columns_dialog.html",
     "static/js/grid.js",
-    "receipt/tests/test_master_data.py"
+    "receipt/tests/test_master_data.py",
+    "receipt/order_scope.py",
+    "reporting/delivery.py",
+    "core/project_scope.py"
   ]
 }

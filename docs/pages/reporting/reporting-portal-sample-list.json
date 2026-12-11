@@ -87,8 +87,20 @@
           "description": "Any status by default, or one of the six computed live states below. A status link from Home arrives with this filter set."
         },
         {
+          "label": "Status: In progress / On hold or rejected",
+          "description": "In progress keeps samples received and not yet reported (Received, In analysis or Report in preparation). On hold or rejected at receipt keeps both of those statuses. The home page opens these."
+        },
+        {
           "label": "More filters",
           "description": "Reveal Collected from and Collected to; opens when a value or filter error is present."
+        },
+        {
+          "label": "Delivery date",
+          "description": "Past its delivery date keeps samples whose chain of custody has a delivery date that has passed. It is the date agreed with the laboratory."
+        },
+        {
+          "label": "Chain of custody",
+          "description": "Keeps samples received under one chain of custody reference, exactly as written. Only your own samples can ever match."
         },
         {
           "label": "Collected from / Collected to",

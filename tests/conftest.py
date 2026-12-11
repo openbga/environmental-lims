@@ -121,7 +121,9 @@ def figures_match_lists():
     def check(client, response, expected, *, allow_errors=False):
         sections = response.context["sections"]
         page = response.context["dashboard"]
-        declared = {section.key for section in page.sections} | {"assigned"}
+        declared = {section.key for section in page.sections}
+        if page.assigned:
+            declared.add("assigned")
         assert {section["key"] for section in sections} == declared, "a section is missing"
         if not allow_errors:
             failed = [section["key"] for section in sections if section["error"]]
@@ -142,7 +144,13 @@ def figures_match_lists():
             )
         for section in sections:
             table = section["table"]
-            if table:
+            if table and table["rows"] and "list_params" in table["rows"][0]:
+                # A row that stands for several records (an order of samples) opens its own list,
+                # whose count is the number the row shows.
+                for row in table["rows"]:
+                    listing = client.get(row["url"])
+                    assert listing.context["page_obj"].paginator.count == row["count"], row["url"]
+            elif table:
                 listing = client.get(table["url"])
                 first = [item.pk for item in listing.context["page_obj"]][: len(table["rows"])]
                 assert first == [row["pk"] for row in table["rows"]], table["url"]

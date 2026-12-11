@@ -1097,17 +1097,17 @@ the eight increments in order. This section holds the rules and the definition o
 
 What exists today: `/` (`core.views.dashboard`) opens a role page (`core/dashboards.py` registers
 each page once: key and URL `/dashboard/<key>/`, who holds it, and its sections), the last one
-chosen or the first the account holds. Bench, Receipt, Review and Release are built to this
-section. The pages for Clients and projects and Laboratory carry over the queues their roles had
-on the single page that preceded them, each count the count of the list it links to, until their
-own increment replaces the sections of one page. "Assigned to you" (nonconformances and training) and the time of calculation are on every
+chosen or the first the account holds. Bench, Receipt, Review, Release and Clients and projects
+are built to this section, and so is the client portal home. The Laboratory page carries over the
+queues its role had on the single page that preceded it, each count the count of the list it links
+to, until its own increment replaces the sections of that page. "Assigned to you" (nonconformances and training) and the time of calculation are on every
 page, and a section that fails shows that it could not be calculated while the rest renders.
 `tests/test_dashboard.py` proves every figure equals its list (the `figures_match_lists`
 fixture) and bounds each page at 30 queries, not counting the two savepoint statements that
 isolate each section. `laboratory:overview` (Lab overview) counts
 expiring lots, equipment due, open nonconformances and training. The client portal home
-(`reporting.portal_views.home`) shows the latest five reports, samples by status and held or
-rejected samples. Registered field samplers start from Field work.
+(`reporting.portal_views.home`, built in `reporting.portal_home` on the same frame) is built to this
+section. Registered field samplers start from Field work.
 
 A figure that counts what a person may act on opens a list with that same filter: Review's
 technical-review and external-result figures leave out the reviewer's own work and open Technical
@@ -1149,12 +1149,43 @@ calibration evidence, tested on the same current results for the batch count, th
 and the held part), `mdl_services.reviewable_study_ids` (the MDL review: not the calculator or an
 input contributor, newest calculation, unchanged data) and `receipt.subcontracts.reviewable_by`;
 what a person may release is `reporting.queries.releasable_reports` (explicit release permission,
-including a direct grant; no sample held or rejected at receipt; not their own results or external
-entries; no test with a QC failure that has no disposition; the preview also rechecks QC shortfalls
-and preservation). "Approved awaiting a report" reads history, not the current revision: a test
-never linked to an issued version, on a sample that can be reported. The Release page needs the
-explicit release permission, as the release POST does; an account whose roles give it no page of its
+including a direct grant; not their own results or external entries; and every other check the
+release service makes, which `reporting.content.gate_blocked_reports` runs over all candidate drafts
+at once through `analytical.eligibility.reportable_results`: receipt dispositions, approval, QC
+findings and shortfalls, holding time, preservation, calibration evidence, preparation, external
+sources and the size limits). "Approved awaiting a report" reads history, not the current revision: a test
+never linked to an issued version, on a sample that can be reported. The Release page is for staff
+accounts (an account with a laboratory role) that hold the explicit release permission, by role
+bundle or by a direct grant, as the release POST checks it; an account with no staff role is not
+staff anywhere in the application and gets no dashboard page, with or without a grant; an account whose roles give it no page of its
 own sees "Your work", its assigned records.
+
+Choices made building Clients and projects and the portal home (2026-12-10): "My projects" are the
+projects whose laboratory project manager (`Project.project_manager`) is the signed-in person; the
+page opens on them when the person manages any, the switch to All projects is a request
+parameter and is not remembered, and a project manager with no project sees all. The scope is a
+list filter too (`manager=me`) on chains of custody, the delivery schedule, reports, quotes and
+client submissions, so a figure and its list read the same projects. "Work due" counts the tests
+the delivery schedule lists as outstanding work (not reported, not on a sample rejected at receipt)
+and uses the schedule's own overdue, due-today and next-seven-days readings; the next seven days
+run from now, so later today is in both. "Orders with no delivery target" counts orders, so it opens
+chains of custody (the schedule lists tests): orders not cancelled with a sample received and no
+target. The five most urgent orders are the first rows of chains of custody with work outstanding,
+earliest target first and orders with no target last. "Reported orders without an invoice" treats
+any invoice draft but a cancelled one (draft, issued, voided) as an invoice.
+On-time delivery is `reporting.delivery`, read from stored times and recorded events only: a test
+is delivered when the first issued version citing any revision of its result (or its accepted
+external result) is released; an order, when every test on its samples not rejected at receipt is,
+at the latest of those times; the target in effect then is the order's target before the first
+reschedule recorded after that time (`order.rescheduled`), or its current target when it was never
+rescheduled since; delivered at exactly the target is on time; an order with no target at that
+moment is counted apart. The periods are the last 30 days and the 30 days before, counted back from
+the moment of reading (not calendar months). Nothing needed beyond what the product keeps: the
+reschedule events carry the target before and after each change. The portal's "Work in progress by
+delivery date" counts samples (received, not yet reported, not held or rejected), because it opens
+the samples list, with the part whose order's delivery date has passed and a table of the five
+orders with the nearest dates, each row opening its own samples by chain of custody; samples whose
+order has no date yet are said in words.
 
 ### Rules for every dashboard
 
@@ -1304,10 +1335,10 @@ quotes, submissions and orders where they lack one.
 | Client submissions to accept | As on Receipt, in scope | Submissions |
 | Draft quotes | As built, in scope | Quotes, `status=draft` |
 | Reports to finish | Draft reports, and issued reports with changed results, in scope | Reports, `status=draft`; `attention=changed` |
-| Reported orders without an invoice | Orders, not cancelled, whose requested tests on non-rejected samples are all in an issued report version and that have no invoice draft other than a cancelled one | Orders (add the filter) |
-| Work due | Requested tests not yet reported on non-rejected samples, overdue, due today and due within seven days, plus the five orders closest to or furthest past their target (chain of custody, client, target, tests outstanding) | Delivery schedule, `deadline=overdue`, `today`, `week` |
-| No delivery target | Orders in scope with received samples and no delivery target; they cannot be counted as on time | Delivery schedule, `deadline=unscheduled` |
-| On-time delivery | The Laboratory performance figure for the scope, last 30 days against the 30 days before | Laboratory performance, with the scope applied |
+| Reported orders without an invoice | Orders, not cancelled, whose requested tests on non-rejected samples are all in an issued report version and that have no invoice draft other than a cancelled one | Chains of custody, `billing=uninvoiced` |
+| Work due | Requested tests not yet reported on non-rejected samples, overdue, due today and due within seven days, plus the five orders closest to or furthest past their target (chain of custody, client, target, tests outstanding) | Delivery schedule, `deadline=overdue`, `today`, `week`; the five orders: Chains of custody, `work=outstanding`, sorted by target |
+| No delivery target | Orders in scope with received samples and no delivery target; they cannot be counted as on time | Chains of custody, `deadline=unscheduled` (the schedule lists tests, this counts orders) |
+| On-time delivery | The Laboratory performance figure for the scope, last 30 days against the 30 days before, as numerator and denominator with the part late and the part delivered with no target | Chains of custody, `delivered=last30` with `outcome=on_time`, `late`, `no_target` (and `prior30`); Laboratory performance when it is built |
 
 ### Client portal home (client users)
 
@@ -1317,10 +1348,10 @@ Decisions: what the laboratory needs from the client, when results will arrive, 
 | --- | --- | --- |
 | Submissions returned for changes | The client's submissions with status returned | Portal submissions, `status=returned` |
 | Draft submissions | Not yet sent; oldest by creation | Portal submissions, `status=draft` |
-| Samples on hold or rejected | As built, as counts with the five newest | Portal samples, `status=on_hold`; `status=rejected` |
-| Work in progress by delivery date | The client's orders with received samples not yet fully reported: count, the part past its delivery target, and the five nearest targets (chain of custody, project, samples, target) | Portal samples (add a chain-of-custody filter) |
+| Samples on hold or rejected | As built, as counts with the five newest | Portal samples, `status=on_hold`; `status=rejected`; the five: `status=attention` |
+| Work in progress by delivery date | The client's samples received and not yet reported (held and rejected excluded): count, the part whose order's delivery date has passed, and the five orders with the nearest dates (chain of custody, project, samples, date) | Portal samples, `status=open`, `deadline=overdue`; a row: `coc=<reference>` |
 | Latest reports | As built; amended versions marked | Portal reports |
-| Amended in the last 30 days | Reports whose newest version is an amendment released in the last 30 days | Portal reports (add the filter) |
+| Amended in the last 30 days | Reports whose newest version is an amendment released in the last 30 days | Portal reports, `amended=recent` |
 
 The portal shows a delivery target only as the date agreed with the laboratory, never a promise
 computed by the product. Leaves out results above a limit: the location comparison takes a limit

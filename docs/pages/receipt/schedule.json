@@ -59,6 +59,10 @@
           "description": "Never in an issued report version keeps tests that no issued report version has ever linked, on samples that are not held or rejected at receipt. Unlike the Approved stage, which reads each test's current approved result, this reads the history: a test that was issued and then corrected is not in it, because its amendment is a different matter. With Stage set to Approved it is the Release dashboard page's approved tests awaiting a report."
         },
         {
+          "label": "Project manager",
+          "description": "My projects keeps only rows of projects whose laboratory project manager is you. Any project (the default) shows everything. The Clients and projects dashboard opens this list with My projects when its switch is on My projects."
+        },
+        {
           "label": "Method",
           "description": "More filters: one exact method version, including inactive versions."
         },
@@ -167,6 +171,7 @@
     "receipt/tests/test_external_delivery.py",
     "templates/includes/grid_columns_dialog.html",
     "static/js/grid.js",
-    "core/dashboard_figures.py"
+    "core/dashboard_figures.py",
+    "core/project_scope.py"
   ]
 }

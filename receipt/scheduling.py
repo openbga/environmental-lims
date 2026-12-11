@@ -12,6 +12,7 @@ from analytical.models import ResultRevision
 from catalog.models import Method
 from core.grids import GridRequest, active_filters
 from core.lookups import RemoteSelect
+from core.project_scope import MANAGER_CHOICES, apply_manager
 
 from .filters import SearchFilter
 from .forms import StyledForm
@@ -95,6 +96,7 @@ class ScheduleFilter(SearchFilter):
     )
     stage = forms.ChoiceField(required=False, choices=STAGES)
     deadline = forms.ChoiceField(required=False, choices=DEADLINES)
+    manager = forms.ChoiceField(label="Project manager", required=False, choices=MANAGER_CHOICES)
     issued = forms.ChoiceField(
         label="Report history",
         required=False,
@@ -136,12 +138,35 @@ def never_issued(tests):
     )
 
 
-def scheduled_tests():
+def _latest_reported():
+    """Exists on a requested test (the outer one): its latest revision, or its latest external
+    source, is cited by an issued report version: the schedule's Reported stage."""
     issued_latest = ResultRevision.objects.filter(
         result__requested_test_id=OuterRef("pk"),
         number=F("result__latest_number"),
         report_versions__isnull=False,
     )
+    external_latest = SubcontractResult.objects.filter(
+        subcontract__requested_test_id=OuterRef("pk"),
+        subcontract__cancelled_at__isnull=True,
+        number=F("subcontract__latest_number"),
+        report_versions__isnull=False,
+    )
+    return Exists(issued_latest) | Exists(external_latest)
+
+
+def order_has_outstanding_tests():
+    """Exists on an order (the outer one): a requested test the schedule lists as outstanding
+    work (not reported, not on a sample rejected at receipt). Written without the schedule's
+    stage columns, so it stays cheap as a filter on many orders."""
+    return Exists(
+        RequestedTest.objects.filter(sample__order=OuterRef("pk"))
+        .exclude(sample__disposition="reject")
+        .exclude(_latest_reported())
+    )
+
+
+def scheduled_tests():
     active_external = Subcontract.objects.filter(
         requested_test_id=OuterRef("pk"), cancelled_at__isnull=True
     )
@@ -156,8 +181,7 @@ def scheduled_tests():
         "definition__analyte",
         "result__batch",
     ).annotate(
-        latest_reported=Exists(issued_latest)
-        | Exists(external_latest.filter(report_versions__isnull=False)),
+        latest_reported=_latest_reported(),
         has_external=Exists(active_external),
         external_subcontract_id=Subquery(active_external.values("pk")[:1]),
         external_decision=Subquery(external_latest.values("review_decision")[:1]),
@@ -171,6 +195,17 @@ def scheduled_tests():
             default=F("result__status"),
             output_field=CharField(),
         ),
+    )
+
+
+def outstanding_tests(tests=None):
+    """The schedule's default (Outstanding work) view of `tests` (every scheduled test by
+    default): not reported and not on a sample rejected at receipt. The Clients and projects
+    figures read it so they count what the schedule lists."""
+    return (
+        (scheduled_tests() if tests is None else tests)
+        .exclude(stage="reported")
+        .exclude(sample__disposition="reject")
     )
 
 
@@ -210,6 +245,9 @@ def schedule_response(request):
                 queryset = queryset.exclude(sample__disposition="reject")
         elif stage != "all":
             queryset = queryset.filter(stage=stage)
+        queryset = apply_manager(
+            queryset, filters["manager"], request.user, "sample__order__project"
+        )
         if filters["issued"] == "never":
             queryset = never_issued(queryset)
         if condition := deadline_condition(filters["deadline"], now):
@@ -237,7 +275,7 @@ def schedule_response(request):
                 form,
                 chips,
                 inline=("stage", "deadline", "client"),
-                more=("method", "matrix", "disposition", "issued"),
+                more=("method", "matrix", "disposition", "issued", "manager"),
                 placeholder="Lab ID, client sample ID, chain of custody, client, analyte or method",
             ),
             "now": now,

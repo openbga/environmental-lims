@@ -80,6 +80,10 @@
         {
           "label": "Project",
           "description": "All projects by default, or one of this client’s projects. An invalid/other-client project gives errors and no rows."
+        },
+        {
+          "label": "Amendments",
+          "description": "Amended in the last 30 days keeps reports whose newest version is an amendment released in the last 30 days. The home page opens this."
         }
       ]
     },

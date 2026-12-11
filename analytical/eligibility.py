@@ -14,7 +14,7 @@ from django.db.models import F
 
 from receipt.models import RequestedTest
 
-from .models import Result, ResultRevision
+from .models import PreparedTest, Result, ResultRevision
 from .preservation_services import summaries_for_tests
 from .qc import BatchQC
 
@@ -75,7 +75,42 @@ def _held(message):
     return HeldReason(code, message)
 
 
-def release_blockers(revision, qc=None, preservation=None):
+@dataclass
+class GateContext:
+    """What the release gate reads about many results at once, so that evaluating a whole report
+    queue takes a bounded number of queries: the QC state of each analysis and preparation batch,
+    each batch's QC parent samples and the prepared aliquots' membership. The rules are those of
+    `services.approval_findings`, with or without it."""
+
+    qc: dict  # batch id -> BatchQC
+    parents: dict  # batch id -> QC parent samples
+    members: set  # (aliquot id, sample id, definition id) of the prepared tests
+
+
+def gate_context(revisions):
+    """The GateContext of `revisions` (loaded with batch and prepared_aliquot__batch)."""
+    from .services import qc_parent_samples_many
+
+    batches, aliquots = {}, set()
+    for revision in revisions:
+        batches[revision.batch_id] = revision.batch
+        if revision.prepared_aliquot_id:
+            aliquots.add(revision.prepared_aliquot_id)
+            batches[revision.prepared_aliquot.batch_id] = revision.prepared_aliquot.batch
+    members = (
+        set(
+            PreparedTest.objects.filter(aliquot_id__in=aliquots).values_list(
+                "aliquot_id", "requested_test__sample_id", "requested_test__definition_id"
+            )
+        )
+        if aliquots
+        else set()
+    )
+    states = BatchQC.load_many(batches.values())
+    return GateContext(states, qc_parent_samples_many(states), members)
+
+
+def release_blockers(revision, qc=None, preservation=None, context=None):
     """Reasons this revision cannot be released now, as a list of HeldReason (empty: clear).
 
     Valid for APPROVED revisions and evaluated against the *current* state: the latest
@@ -84,7 +119,8 @@ def release_blockers(revision, qc=None, preservation=None):
     on the revision. It uses the same rules as approval (services.approval_blockers), so QC
     logic lives in one place. A QC or limit change after approval therefore holds release
     until a reviewer records a corrective action or the QC is corrected.
-    `qc` may be a preloaded analytical.qc.BatchQC for the revision's batch.
+    `qc` may be a preloaded analytical.qc.BatchQC for the revision's batch, and `context` the
+    GateContext of many revisions read together.
     """
     from .services import approval_blockers
 
@@ -93,40 +129,44 @@ def release_blockers(revision, qc=None, preservation=None):
     held = []
     if revision.number != revision.result.latest_number:
         held.append(_reason(CORRECTION_PENDING))
+    qc = qc or (context.qc.get(revision.batch_id) if context else None)
     qc = qc or BatchQC.load(revision.batch)
-    held.extend(_held(m) for m in approval_blockers(revision, qc, preservation))
+    held.extend(_held(m) for m in approval_blockers(revision, qc, preservation, context))
     return held
 
 
-def _batch_qc(states, batch):
-    """The batch's QC state, loaded on first use and then reused for its other results."""
-    if batch.pk not in states:
-        states[batch.pk] = BatchQC.load(batch)
-    return states[batch.pk]
+def _pending_revisions(results):
+    """The latest revision of each result that is entered or submitted."""
+    return list(
+        ResultRevision.objects.filter(
+            result__in=[r for r in results if r.status in ("draft", "submitted")],
+            number=F("result__latest_number"),
+        ).select_related(
+            "batch__method",
+            "definition__analyte",
+            "result__requested_test__sample",
+            "calibration_verification",
+            "prepared_aliquot__batch",
+        )
+    )
 
 
-def _pending_blockers(results, preservation, states):
+def _pending_blockers(revisions, preservation, context):
     """QC and holding-time reasons for results whose latest revision is entered or submitted."""
     from .services import approval_blockers
 
-    revisions = ResultRevision.objects.filter(
-        result__in=[r for r in results if r.status in ("draft", "submitted")],
-        number=F("result__latest_number"),
-    ).select_related(
-        "batch__method",
-        "definition__analyte",
-        "result__requested_test__sample",
-        "calibration_verification",
-    )
-    out = {}
-    for rev in revisions:
-        qc = _batch_qc(states, rev.batch)
-        reasons = []
-        reasons.extend(
-            _held(m) for m in approval_blockers(rev, qc, preservation[rev.result.requested_test_id])
-        )
-        out[rev.result_id] = reasons
-    return out
+    return {
+        rev.result_id: [
+            _held(m)
+            for m in approval_blockers(
+                rev,
+                context.qc.get(rev.batch_id),
+                preservation[rev.result.requested_test_id],
+                context,
+            )
+        ]
+        for rev in revisions
+    }
 
 
 def reportable_results(*, samples=None, requested_tests=None):
@@ -143,12 +183,17 @@ def reportable_results(*, samples=None, requested_tests=None):
         requested_tests = RequestedTest.objects.filter(sample__in=samples)
     tests = list(
         requested_tests.select_related(
-            "sample", "definition__analyte", "definition__method"
+            "sample", "definition__analyte", "definition__method", "result"
         ).order_by("pk")
     )
     preservation = summaries_for_tests(tests)
     ids = [t.pk for t in tests]
-    results = {r.requested_test_id: r for r in Result.objects.filter(requested_test_id__in=ids)}
+    results = {}  # requested test id -> Result (read with the tests: no second query)
+    for test in tests:
+        try:
+            results[test.pk] = test.result
+        except Result.DoesNotExist:
+            pass
     approved = {}
     for rev in (
         ResultRevision.objects.filter(
@@ -162,21 +207,23 @@ def reportable_results(*, samples=None, requested_tests=None):
             "result__requested_test__sample",
             "batch__method",
             "definition__analyte",
+            "prepared_aliquot__batch",
         )
         .order_by("number")
     ):
         approved[rev.result.requested_test_id] = rev  # ascending: last wins = latest approved
-    states = {}  # batch id -> BatchQC, shared by pending and approved results
-    blockers = _pending_blockers(list(results.values()), preservation, states)
+    pending = _pending_revisions(list(results.values()))
+    # One read of the batches' QC, parents and preparation for every result evaluated here: the
+    # release service and a report queue take the same bounded number of queries.
+    context = gate_context([*approved.values(), *pending])
+    blockers = _pending_blockers(pending, preservation, context)
     out = []
     for test in tests:
         result, revision = results.get(test.pk), approved.get(test.pk)
         if result is None:
             held = (_reason(NO_RESULT),)
         elif result.status == Result.Status.APPROVED:
-            held = tuple(
-                release_blockers(revision, _batch_qc(states, revision.batch), preservation[test.pk])
-            )
+            held = tuple(release_blockers(revision, None, preservation[test.pk], context))
         else:
             reasons = [_reason(_BY_STATUS[result.status])]
             if revision is not None:

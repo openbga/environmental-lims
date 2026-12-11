@@ -4,7 +4,6 @@ from uuid import UUID
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db.models import Count
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -43,6 +42,7 @@ from .lists import (
     list_response,
 )
 from .models import Client, Order, Project, Sample
+from .order_scope import order_rows, refine_orders
 from .scheduling import RescheduleForm, schedule_response
 from .services import (
     cancel_order,
@@ -373,9 +373,7 @@ def order_list(request):
     require_staff(request.user)
     return list_response(
         request,
-        queryset=Order.objects.select_related("project__client").annotate(
-            sample_count=Count("samples")
-        ),
+        queryset=order_rows(),
         columns=ORDER_COLUMNS,
         default_sort="-created_at",
         form_class=OrderFilter,
@@ -396,7 +394,20 @@ def order_list(request):
         title="Chains of custody",
         placeholder="Reference, PO, tracking number, client or project",
         inline=("client", "priority"),
-        more=("project", "created_from", "created_to"),
+        more=(
+            "project",
+            "manager",
+            "work",
+            "billing",
+            "deadline",
+            "delivered",
+            "outcome",
+            "created_from",
+            "created_to",
+        ),
+        refine=lambda queryset, cleaned: refine_orders(
+            queryset, cleaned, user=request.user, now=timezone.now()
+        ),
     )
 
 

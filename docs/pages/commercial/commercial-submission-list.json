@@ -70,6 +70,10 @@
           "description": "Any (the default); Due today or earlier keeps accepted submissions with planned samples not yet received whose expected arrival is today (laboratory time zone) or earlier; Late keeps those expected before today. Submissions that are not accepted, have no expected arrival or have received every planned sample are left out of both. It is what the Receipt dashboard page's Expected shipments figure counts."
         },
         {
+          "label": "Project manager",
+          "description": "My projects keeps only rows of projects whose laboratory project manager is you. Any project (the default) shows everything. The Clients and projects dashboard opens this list with My projects when its switch is on My projects."
+        },
+        {
           "label": "Apply",
           "description": "Apply search and filters and return to page 1. Current sorting and page size are kept."
         },
@@ -169,6 +173,7 @@
     "commercial/submissions.py",
     "commercial/templates/commercial/submission_list.html",
     "commercial/field_device_views.py",
-    "core/dashboard_figures.py"
+    "core/dashboard_figures.py",
+    "core/project_scope.py"
   ]
 }

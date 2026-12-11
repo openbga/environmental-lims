@@ -169,7 +169,8 @@ def test_full_seed_builds_a_working_week_once(password, monkeypatch):
     approver = User.objects.get(username="demo_approver")
     assert set(ReportVersion.objects.values_list("released_by", flat=True)) == {approver.pk}
     client = User.objects.get(username="demo_client").client
-    assert ReportVersion.objects.filter(report__project__client=client).count() == 3
+    # Three of the working week, plus the three deliveries of seed_delivery_attention.
+    assert ReportVersion.objects.filter(report__project__client=client).count() == 6
 
     # The commercial and laboratory demo records come along.
     assert Quote.objects.count() == 3
@@ -342,3 +343,63 @@ def test_role_pages_show_work_in_every_section_within_the_query_ceiling(password
                 q["sql"] for q in captured if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))
             ]
             assert len(reads) <= 30, (username, page.key, len(reads))
+
+
+def test_projects_and_portal_pages_show_work_in_every_section_within_the_query_ceiling(
+    password, client
+):
+    """The demonstration project manager's Clients and projects page (My projects and All
+    projects) and the demonstration client's portal home show something in every section, each
+    figure equals its list, and each page stays within the 30-query ceiling (savepoint statements,
+    which read nothing, are not counted)."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+    from django.urls import reverse
+
+    from receipt.models import Order
+
+    call_command("seed_demo", full=True, verbosity=0)
+    delivery_orders = Order.objects.filter(coc_reference__startswith="SYN-DELIVERY-").count()
+    assert delivery_orders == 6
+    call_command("seed_demo", full=True, verbosity=0)  # idempotent: nothing more
+    assert (
+        Order.objects.filter(coc_reference__startswith="SYN-DELIVERY-").count() == delivery_orders
+    )
+
+    def check(url, expect_error_free=True):
+        client.get(url)  # warm content-type and permission caches
+        with CaptureQueriesContext(connection) as captured:
+            response = client.get(url)
+        assert response.status_code == 200, url
+        sections = response.context["sections"]
+        assert all(not section["error"] for section in sections), url
+        for section in sections:
+            if section["key"] in ("assigned", "recent"):
+                continue
+            assert any(q["count"] for q in section["queues"]), (url, section["key"])
+        for figure in response.context["figures"]:
+            listing = client.get(figure["url"])
+            assert listing.context["page_obj"].paginator.count == figure["count"], (
+                url,
+                figure["label"],
+            )
+        reads = [q["sql"] for q in captured if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))]
+        assert len(reads) <= 30, (url, len(reads))
+        return response
+
+    client.force_login(User.objects.get(username="demo_project_manager"))
+    for scope in ("mine", "all"):
+        response = check(f"/dashboard/projects/?scope={scope}")
+        figures = {f["label"]: f["count"] for f in response.context["figures"]}
+        label = "On-time delivery, last 30 days"
+        # Delivered by the target, after it and with none, now and in the 30 days before.
+        assert figures[label] > 0 and figures[f"{label}: late"] > 0
+        assert figures[f"{label}: delivered with no delivery target"] > 0
+        assert figures[f"{label}: on time in the 30 days before"] > 0
+        assert figures[f"{label}: late in the 30 days before"] > 0
+
+    client.force_login(User.objects.get(username="demo_client"))
+    response = check(reverse("portal:home"))
+    figures = {f["label"]: f["count"] for f in response.context["figures"]}
+    assert figures["Samples on hold"] == 1 and figures["Samples rejected at receipt"] == 1
+    assert figures["Samples in progress: past their delivery date"] > 0

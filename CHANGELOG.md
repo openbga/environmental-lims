@@ -14,6 +14,10 @@ The same list is shown in the application under What's new.
 
   The dashboard now has one page for each role you hold: Bench, Receipt, Review, Release, Clients and projects and Laboratory. Links at the top switch between your pages, the page you chose last opens next time, and each page shows when its figures were calculated. Administrators start on Laboratory. If one section cannot be counted, the rest of the page still shows. Recently received moved to Receipt, and the queues your role had before stay on its page.
 
+- **Added:** See deliveries, paperwork and on-time delivery on the Clients and projects page (2026-12-10, Dashboard)
+
+  Project managers get a Clients and projects page that opens on their own projects, with a switch to all projects. It shows submissions to accept, draft quotes, reports to finish, fully reported orders without an invoice, tests overdue, due today and due within seven days with the five most urgent orders, orders with no delivery target, and on-time delivery for the last 30 days against the 30 days before. On-time delivery shows how many orders were delivered by the target in effect when they were delivered, out of those that had one, and opens the orders behind it. Chains of custody, the delivery schedule, reports, quotes and client submissions can be filtered by project manager, and chains of custody by work outstanding, invoice, missing target and delivery period.
+
 - **Added:** See what arrives and what needs a decision on the Receipt page (2026-12-10, Dashboard)
 
   Custodians get a Receipt page with client submissions to accept, accepted shipments expected today or late (with a note for shipments that have no expected arrival), samples on hold, holding times at risk among tests not yet in a batch with the five nearest deadlines, and samples past their retention date awaiting disposal. Recently received stays on this page. Submissions have an Expected arrival filter.
@@ -115,6 +119,10 @@ The same list is shown in the application under What's new.
 - **Added:** Save a photo with an offline handover to laboratory intake (2026-12-10, Field device)
 
   Samplers can save one original photo of a bottle label, seal or cooler when they hand a sample directly to laboratory intake without signal. After reconnection, Send handover delivers the photo and observations together. Intake staff can download the original while checking the bottles.
+
+- **Changed:** See what the laboratory needs from you on the portal home (2026-12-10, Client portal)
+
+  The client portal home now shows the submissions the laboratory returned for changes and your drafts not yet sent, samples in progress with the part past their delivery date and the five nearest delivery dates, samples on hold or rejected at receipt with the newest five, reports amended in the last 30 days and your latest reports. Every figure opens the list it counts. Samples can be filtered by chain of custody, in progress, on hold or rejected, and past their delivery date, and reports by amended in the last 30 days.
 
 - **Changed:** Compare field handover evidence at sample receipt (2026-12-09, Submissions)
 

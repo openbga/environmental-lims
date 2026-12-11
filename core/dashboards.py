@@ -53,6 +53,9 @@ class Context:
 
     user: object
     now: object = field(default_factory=timezone.now)
+    # "mine" (the projects the person manages) or "all", for a page with a scope switch; blank
+    # on every other page. The Clients and projects figures read it (`mine`).
+    scope: str = ""
 
     @cached_property
     def roles(self):
@@ -65,6 +68,14 @@ class Context:
     @cached_property
     def can_release(self):
         return can_authorize_release(self.user)
+
+    @property
+    def mine(self):
+        return self.scope == "mine"
+
+    @cached_property
+    def manages_projects(self):
+        return self.user.managed_projects.exists()
 
     def has(self, *roles):
         return bool(self.roles.intersection(roles))
@@ -97,12 +108,15 @@ class Page:
     summary: str
     allowed: Callable  # (Context) -> bool
     sections: tuple
+    scoped: bool = False  # offers the My projects / All projects switch (see choose_scope)
+    assigned: bool = True  # staff pages end with the Assigned to you line; the portal's does not
 
     def __post_init__(self):
-        if self.own_items > MAX_SECTIONS:
+        if self.own_items > MAX_ITEMS - self.assigned:
             raise ImproperlyConfigured(
-                f"{self.key}: {self.own_items} sections and table panels; with the Assigned to "
-                f"you line the page may show {MAX_ITEMS} items, so declare at most {MAX_SECTIONS}"
+                f"{self.key}: {self.own_items} sections and table panels; the page may show "
+                f"{MAX_ITEMS} items including its Assigned to you line, so declare at most "
+                f"{MAX_ITEMS - self.assigned}"
             )
         tiers = [TIER_ORDER.index(section.tier) for section in self.sections]
         if tiers != sorted(tiers):
@@ -116,7 +130,7 @@ class Page:
     @property
     def rendered_items(self):
         """Items on the rendered page: its own panels and the Assigned to you line."""
-        return self.own_items + 1
+        return self.own_items + self.assigned
 
     @property
     def url(self):
@@ -168,8 +182,10 @@ def _is_review(ctx):
 
 
 def _is_release(ctx):
-    # Explicit release authority, exactly as the release POST checks it (a direct permission
-    # grant counts, a role bundle without the permission does not): accounts.roles.
+    # Staff (the page needs a laboratory role, as every dashboard page does) that hold explicit
+    # release authority, exactly as the release POST checks it: a direct permission grant counts,
+    # a role bundle without the permission does not (accounts.roles). An account with no staff
+    # role is refused before this is asked.
     return ctx.can_release
 
 
@@ -282,27 +298,40 @@ PAGES = (
     Page(
         "projects",
         "Clients and projects",
-        "Client submissions, quotes, reports to finish and deliveries running late.",
+        "Paperwork waiting on clients, reports to finish, late deliveries and on-time delivery.",
         _is_projects,
         (
             Section(
                 "intake",
-                "Intake",
+                "Submissions and quotes",
                 "work",
                 "intake",
-                _lines("samples_on_hold", "submissions_to_accept"),
+                _lines("submissions_to_accept", "draft_quotes"),
             ),
-            Section("quotes", "Quotes", "work", "sales", _lines("draft_quotes")),
             Section(
                 "reports",
-                "Reports",
+                "Reports to finish",
                 "work",
                 "release",
-                _lines("draft_reports", "changed_reports"),
+                _lines("draft_reports", "changed_reports", "reported_uninvoiced"),
             ),
-            Section("late", "Delivery targets", "risk", "bench", _lines("past_target")),
-            Section("holding", "Holding time", "risk", "bench", _lines("holding_at_risk")),
+            Section(
+                "delivery",
+                "Work due",
+                "risk",
+                "bench",
+                _section_of("work_due"),
+                table=True,
+            ),
+            Section(
+                "performance",
+                "On-time delivery",
+                "performance",
+                "release",
+                _lines("on_time_delivery"),
+            ),
         ),
+        scoped=True,
     ),
     Page(
         "laboratory",
@@ -341,6 +370,25 @@ ASSIGNED = Section(
 )
 
 
+def choose_scope(ctx, requested):
+    """ "mine" or "all" for a page with the scope switch: the one asked for, else the person's own
+    projects. A person who manages no project always sees all (there is nothing of theirs)."""
+    if not ctx.manages_projects:
+        return "all"
+    return requested if requested in ("mine", "all") else "mine"
+
+
+def scope_links(page, ctx):
+    """The My projects / All projects switch of a scoped page as links ([] for any other page or
+    for a person who manages no project, who sees everything)."""
+    if not page.scoped or not ctx.manages_projects:
+        return []
+    return [
+        {"label": label, "url": f"{page.url}?scope={key}", "current": key == ctx.scope}
+        for key, label in (("mine", "My projects"), ("all", "All projects"))
+    ]
+
+
 def pages_for(ctx):
     """The pages this account holds, in the documented order (YOU alone when it holds none)."""
     return [page for page in PAGES if page.allowed(ctx)] or [YOU]
@@ -361,7 +409,7 @@ def calculate(page, ctx):
     """Every section of `page` for `ctx`, each in its own savepoint: one that fails is returned
     with `error` set and no figures, and the others are unaffected."""
     results = []
-    for section in (*page.sections, ASSIGNED):
+    for section in (*page.sections, *((ASSIGNED,) if page.assigned else ())):
         result = {
             "key": section.key,
             "title": section.title,
@@ -386,10 +434,12 @@ def calculate(page, ctx):
     return results
 
 
-def tiers(results):
-    """The calculated sections grouped by tier, in the product's order, for the template."""
+def tiers(results, names=None):
+    """The calculated sections grouped by tier, in the product's order, for the template. `names`
+    renames tiers where the staff words do not fit (the client portal)."""
     groups = []
     for key, name in TIERS:
+        name = (names or {}).get(key, name)
         sections = [result for result in results if result["tier"] == key]
         if sections:
             groups.append(

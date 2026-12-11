@@ -193,11 +193,19 @@ PAGE_FIGURES = {
         *ASSIGNED,
     },
     "projects": {
-        *INTAKE,
+        "Client submissions to accept",
         "Draft quotes",
         *REPORTS,
+        "Reported orders without an invoice",
         "Tests past their delivery target",
-        *HOLDING,
+        "Tests due today",
+        "Tests due within the next seven days",
+        "Orders with no delivery target",
+        "On-time delivery, last 30 days",
+        "On-time delivery, last 30 days: late",
+        "On-time delivery, last 30 days: delivered with no delivery target",
+        "On-time delivery, last 30 days: on time in the 30 days before",
+        "On-time delivery, last 30 days: late in the 30 days before",
         *ASSIGNED,
     },
     "laboratory": {*EQUIPMENT, *ASSIGNED},
@@ -213,6 +221,10 @@ REPLACED = {
         "Holding time at risk or expired",  # now limited to tests not yet in a batch
     },
     "reviewer": {"Standards and reagents expired but still on hand"},  # Lab overview link
+    "project_manager": {
+        "Samples on hold at receipt",  # Receipt and Laboratory carry it
+        "Holding time at risk or expired",  # Bench, Receipt and Laboratory carry it
+    },
 }
 
 
@@ -1855,6 +1867,112 @@ def test_actionable_deadline_reads_only_the_results_the_person_may_review(
     assert {b.pk for b in plain.context["page_obj"]} == {batch.pk}
 
 
+def test_held_part_reads_qc_failures_only_on_tests_the_person_may_review(
+    client, staff, receipt_data
+):
+    """A failing control on a test whose only current result is the person's own does not hold the
+    batch for them (the service lets them review the other test); the ordinary list still shows
+    the batch as held."""
+    from analytical.models import QCLimit, QCMeasurement, QCSample
+    from catalog.models import Analyte, TestDefinition
+
+    custodian = staff("hq-custodian", "custodian")
+    peer = staff("hq-peer", "analyst")
+    both = staff("hq-both", "analyst")
+    both.groups.add(staff("hq-seed", "reviewer").groups.get())
+    first = receipt_data["tests"][0]
+    second = TestDefinition.objects.create(
+        method=first.method,
+        analyte=Analyte.objects.create(name="Second control"),
+        matrix="water",
+        unit="mg/L",
+    )
+    from analytical.models import PreservationRule
+
+    for definition in (first, second):
+        PreservationRule.objects.get_or_create(
+            definition=definition,
+            defaults={
+                "temperature_mode": "not_required",
+                "basis": "SYNTHETIC TEST: no temperature requirement; not method guidance.",
+            },
+        )
+    samples = {
+        name: receive_sample(
+            actor=custodian, **{**receipt_data, "client_sample_id": name, "tests": [definition]}
+        )
+        for name, definition in (("HQ-OWN", first), ("HQ-PEER", second))
+    }
+    batch = svc.create_batch(actor=peer, method=first.method, matrix="water")
+    tests = {name: sample.requested_tests.get() for name, sample in samples.items()}
+    svc.add_tests_to_batch(
+        actor=peer, batch_id=batch.pk, requested_test_ids=[t.pk for t in tests.values()]
+    )
+    revisions = {}
+    for name, enterer in (("HQ-OWN", both), ("HQ-PEER", peer)):
+        revision = svc.enter_result(
+            actor=enterer,
+            result_id=tests[name].result.pk,
+            supplied_text="0.0120",
+            reporting_limit_applied="0.0050",
+            dilution_factor="1",
+            analysis_started_at=samples[name].received_at + timedelta(seconds=30),
+        )
+        svc.submit_result(actor=enterer, revision_id=revision.pk)
+        revisions[name] = revision
+    lcs = QCSample.objects.create(batch=batch, qc_type="lcs", label="LCS-H", created_by=peer)
+    for definition, observed in ((first, "50"), (second, "100")):  # the first control fails
+        QCLimit.objects.create(
+            definition=definition,
+            qc_type="lcs",
+            measure="recovery",
+            lower=Decimal("80"),
+            upper=Decimal("120"),
+        )
+        QCMeasurement.objects.create(
+            qc_sample=lcs,
+            definition=definition,
+            analyte_name=definition.analyte.name,
+            unit="mg/L",
+            observed_text=observed,
+            kind="detected",
+            observed_value=Decimal(observed),
+            reporting_limit_applied=Decimal("0.005"),
+            spike_value=Decimal("100"),
+            analysis_started_at=timezone.now(),
+            entered_by=peer,
+        )
+    # The oracle: the service refuses their own result and approves the peer's, whose control
+    # passed.
+    assert not service_accepts(
+        lambda: svc.approve_result(actor=both, revision_id=revisions["HQ-OWN"].pk)
+    )
+    assert service_accepts(
+        lambda: svc.approve_result(actor=both, revision_id=revisions["HQ-PEER"].pk)
+    )
+    review = reverse("analytical:review-list")
+    client.force_login(both)
+    mine = client.get(review, {"actionable": "you", "state": "held"})
+    assert {b.pk for b in mine.context["page_obj"]} == set()
+    page = client.get(page_url("review"))
+    held = queue(page, "Batches awaiting technical review")["parts"][0]
+    assert held["count"] == 0
+    assert client.get(held["url"]).context["page_obj"].paginator.count == 0
+    plain = client.get(review, {"state": "held"})
+    assert {b.pk for b in plain.context["page_obj"]} == {batch.pk}
+    # An independent reviewer may review the failing test's result: held for them.
+    independent = staff("hq-independent", "reviewer")
+    client.force_login(independent)
+    theirs = client.get(review, {"actionable": "you", "state": "held"})
+    assert {b.pk for b in theirs.context["page_obj"]} == {batch.pk}
+    assert (
+        queue(client.get(page_url("review")), "Batches awaiting technical review")["parts"][0][
+            "count"
+        ]
+        == 1
+    )
+
+
 def test_mdl_review_figure_and_its_link_are_what_the_review_service_accepts(
     client, staff, receipt_data, figures_match_lists
 ):
@@ -2060,6 +2178,49 @@ def test_ready_to_release_is_what_the_release_service_lets_this_person_release(
     assert listed(reviewer) == set()
 
 
+def test_ready_to_release_follows_the_release_gate_when_a_method_now_requires_qc(
+    client, staff, receipt_data, figures_match_lists
+):
+    """A method that now requires a laboratory control sample the batch lacks holds release for
+    everyone: the release service refuses it, so the figure, its parts, the account-hold note and
+    the list drop it, while the unfiltered Reports list still shows the draft."""
+    from analytical.models import QCRequirement
+    from receipt.models import Client
+    from reporting.content import assemble
+    from reporting.models import Report
+
+    world = release_world(staff, receipt_data)
+    Client.objects.filter(pk=receipt_data["project"].client_id).update(
+        account_hold=True, account_hold_note="Synthetic hold note"
+    )
+    releaser, reports = world["releaser"], world["reports"]
+    label = "Draft reports ready to release"
+    report_list = reverse("reporting:report-list")
+
+    def blockers(user, name):
+        return assemble(Report.objects.get(pk=reports[name].pk), actor=user).blockers
+
+    client.force_login(releaser)
+    assert not blockers(releaser, "ok")
+    assert queue(client.get(page_url("release")), label)["count"] == 1
+    QCRequirement.objects.create(
+        method=receipt_data["tests"][0].method, qc_type="lcs", min_per_batch=1
+    )
+    assert any(
+        "Laboratory control sample: 1 required, 0 in batch" in b for b in blockers(releaser, "ok")
+    )
+    response = client.get(page_url("release"))
+    item = queue(response, label)
+    assert item["count"] == 0
+    assert [part["count"] for part in item["parts"]] == [0, 0, 0]
+    assert item["counts"]["hold"] == 0 and item["note"] == ""
+    figures_match_lists(client, response, PAGE_FIGURES["release"])
+    listed = client.get(report_list, {"attention": "ready", "actionable": "you"})
+    assert listed.context["page_obj"].paginator.count == 0
+    everything = client.get(report_list, {"attention": "ready"})
+    assert {r.pk for r in everything.context["page_obj"]} == {r.pk for r in reports.values()}
+
+
 def test_approved_tests_awaiting_a_report_were_never_issued_and_can_be_reported(
     client, staff, receipt_data, monkeypatch, figures_match_lists
 ):
@@ -2134,6 +2295,31 @@ def test_approved_tests_awaiting_a_report_were_never_issued_and_can_be_reported(
     assert RequestedTest.objects.count() == 3
 
 
+def test_release_page_is_for_staff_accounts_that_hold_release_authority(client, staff):
+    """Staff, and release authority by role bundle or direct grant. A role without the permission
+    does not get it; an account with no staff role is refused every dashboard page, as it is
+    every staff page, with or without the grant (the release POST is outside this page)."""
+    from accounts.models import User
+
+    analyst_with_grant = staff("ra-analyst", "analyst")
+    analyst_with_grant.user_permissions.add(release_permission())
+    approver_without = staff("ra-approver", "approver")
+    roleless = User.objects.create_user("ra-roleless", "ra-roleless@example.invalid", "x")
+    roleless.user_permissions.add(release_permission())
+    release_url = page_url("release")
+
+    client.force_login(analyst_with_grant)
+    assert client.get(release_url).status_code == 200
+    client.force_login(approver_without)
+    assert client.get(release_url).status_code == 403
+    assert client.get(reverse("dashboard")).context["dashboard"].key == "you"
+    client.force_login(roleless)
+    refusal = client.get(reverse("dashboard")).status_code
+    assert refusal == 403
+    for url in (release_url, page_url("bench"), reverse("reporting:report-list")):
+        assert client.get(url).status_code == refusal, url
+
+
 def test_release_page_needs_the_explicit_release_permission_the_release_service_checks(
     client, staff
 ):
@@ -2171,3 +2357,401 @@ def test_release_page_needs_the_explicit_release_permission_the_release_service_
     client.force_login(granted_analyst)
     tabs = client.get(reverse("dashboard")).context["page_tabs"]
     assert [tab["label"] for tab in tabs] == ["Bench", "Release"]
+
+
+# ------------------------------------------------------------------ Clients and projects page
+
+
+@pytest.fixture
+def pm_flow(staff, receipt_data, monkeypatch):
+    """Two project managers, each with a project of their own, and work in every state the page
+    counts: submissions and draft quotes, outstanding tests overdue, due today, due within the week
+    and with no target, and delivered orders (on time, late and with no target) against the first
+    project manager's project and one delivered on time against the other's."""
+    from receipt.models import Client, Project
+    from reporting import services as report_services
+    from reporting.services import create_report
+    from reporting.tests.conftest import fake_pdf
+    from reporting.tests.test_portal import release
+
+    monkeypatch.setattr(report_services, "render_pdf", fake_pdf)
+    custodian = staff("pf-custodian", "custodian")
+    analyst = staff("pf-analyst", "analyst")
+    reviewer = staff("pf-reviewer", "reviewer")
+    approver = staff("pf-approver", "approver")
+    approver.groups.get().permissions.add(release_permission())
+    pm, other_pm = staff("pf-pm", "project_manager"), staff("pf-pm-other", "project_manager")
+    mine = receipt_data["project"]
+    Project.objects.filter(pk=mine.pk).update(project_manager=pm)
+    other_client = Client.objects.create(name="Other Client")
+    other = Project.objects.create(
+        client=other_client, name="Other Project", project_manager=other_pm
+    )
+    from analytical.models import PreservationRule
+
+    PreservationRule.objects.get_or_create(
+        definition=receipt_data["tests"][0],
+        defaults={
+            "temperature_mode": "not_required",
+            "basis": "SYNTHETIC TEST: no temperature requirement; not method guidance.",
+        },
+    )
+    now = timezone.now()
+    tonight = timezone.make_aware(datetime.combine(timezone.localdate(), time(23, 59, 59)))
+
+    def receive(project, tag, due):
+        sample = receive_sample(
+            actor=custodian,
+            **{**receipt_data, "project": project, "client_sample_id": tag},
+        )
+        Order.objects.filter(pk=sample.order_id).update(due_at=due)
+        return sample
+
+    def deliver(project, tag, due):
+        sample = receive(project, tag, due)
+        batch = submitted_batch(analyst, sample)
+        svc.approve_result(
+            actor=reviewer, revision_id=ResultRevision.objects.get(batch=batch).pk, note="Ok."
+        )
+        report = create_report(actor=approver, project=project, title=tag, samples=[sample])
+        release(report, approver)
+        return sample
+
+    delivered = {
+        "on_time": deliver(mine, "DL-ON", now + timedelta(days=2)),
+        "late": deliver(mine, "DL-LATE", now - timedelta(days=1)),
+        "none": deliver(mine, "DL-NONE", None),
+        "other": deliver(other, "DL-OTHER", now + timedelta(days=2)),
+    }
+    outstanding = {
+        "overdue": receive(mine, "OUT-OVER", now - timedelta(days=2)),
+        "today": receive(mine, "OUT-TODAY", tonight),
+        "week": receive(mine, "OUT-WEEK", now + timedelta(days=3)),
+        "none": receive(mine, "OUT-NONE", None),
+        "other": receive(other, "OUT-OTHER", now - timedelta(days=5)),
+    }
+    for project, number in ((mine, 1), (other, 2)):
+        Submission.objects.create(
+            number=f"SUB-PM{number}",
+            client=project.client,
+            project=project,
+            status=Submission.Status.SUBMITTED,
+            coc_reference=f"PM-{number}",
+            created_by=custodian,
+            submitted_at=now - timedelta(hours=number),
+        )
+        Quote.objects.create(
+            number=f"Q-PM{number}",
+            client=project.client,
+            project=project,
+            title=f"Quote {number}",
+            created_by=custodian,
+        )
+    return {
+        "pm": pm,
+        "other_pm": other_pm,
+        "mine": mine,
+        "other": other,
+        "delivered": delivered,
+        "outstanding": outstanding,
+        "custodian": custodian,
+    }
+
+
+def figure_counts(client, user, scope=None):
+    client.force_login(user)
+    response = client.get(page_url("projects"), {"scope": scope} if scope else {})
+    assert response.status_code == 200
+    return response, counts(response)
+
+
+def test_projects_page_opens_on_my_projects_and_switches_to_all(
+    client, pm_flow, figures_match_lists
+):
+    mine_page, mine = figure_counts(client, pm_flow["pm"])
+    assert [link["label"] for link in mine_page.context["scope_links"]] == [
+        "My projects",
+        "All projects",
+    ]
+    assert mine_page.context["scope_links"][0]["current"] is True
+    figures = figures_match_lists(client, mine_page, PAGE_FIGURES["projects"])
+    # Every figure of the page, but the Assigned to you ones (about the person, not the projects),
+    # opens its list narrowed to the person's own projects.
+    assert all(
+        "manager=me" in figure["url"] for figure in figures if figure["label"] not in ASSIGNED
+    )
+    assert mine["Client submissions to accept"] == 1
+    assert mine["Draft quotes"] == 1
+    assert mine["Tests past their delivery target"] == 1  # OUT-OVER, not the other project's
+    assert mine["Tests due today"] == 1
+    # Later today and in three days: the schedule's week runs from now, so later today counts.
+    assert mine["Tests due within the next seven days"] == 2
+    # Every order with received samples and no target, delivered or not (OUT-NONE and DL-NONE).
+    assert mine["Orders with no delivery target"] == 2
+    assert mine["Reported orders without an invoice"] == 3
+
+    everyone_page, everyone = figure_counts(client, pm_flow["pm"], "all")
+    assert everyone_page.context["scope_links"][1]["current"] is True
+    figures_match_lists(client, everyone_page, PAGE_FIGURES["projects"])
+    assert everyone["Client submissions to accept"] == 2
+    assert everyone["Draft quotes"] == 2
+    assert everyone["Tests past their delivery target"] == 2
+    assert everyone["Reported orders without an invoice"] == 4
+    assert all("manager=me" not in f["url"] for f in everyone_page.context["figures"])
+
+    # The other project manager's own page counts their own project only.
+    other_page, other = figure_counts(client, pm_flow["other_pm"])
+    figures_match_lists(client, other_page, PAGE_FIGURES["projects"])
+    assert other["Client submissions to accept"] == 1
+    assert other["Tests past their delivery target"] == 1
+    assert other["Reported orders without an invoice"] == 1
+
+
+def test_a_project_manager_without_projects_sees_everything_and_no_switch(
+    client, pm_flow, staff, figures_match_lists
+):
+    newcomer = staff("pf-newcomer", "project_manager")
+    page, found = figure_counts(client, newcomer)
+    assert page.context["scope_links"] == []
+    figures_match_lists(client, page, PAGE_FIGURES["projects"])
+    assert found["Client submissions to accept"] == 2
+    forced, _ = figure_counts(client, newcomer, "mine")
+    assert counts(forced)["Client submissions to accept"] == 2  # nothing of theirs to narrow to
+
+
+def test_on_time_delivery_figure_shows_its_numerator_and_denominator(
+    client, pm_flow, figures_match_lists
+):
+    page, found = figure_counts(client, pm_flow["pm"])
+    label = "On-time delivery, last 30 days"
+    assert found[label] == 1  # delivered by the target in effect
+    assert found[f"{label}: late"] == 1
+    assert found[f"{label}: delivered with no delivery target"] == 1
+    assert found[f"{label}: on time in the 30 days before"] == 0
+    figure = next(f for f in page.context["figures"] if f["label"] == label)
+    queue_figure = next(q for q in queues(page) if q["label"] == label)
+    assert queue_figure["rate"] == {
+        "numerator": 1,
+        "denominator": 2,
+        "percent": "50%",
+        "before_numerator": 0,
+        "before_denominator": 0,
+        "before_percent": None,
+    }
+    assert "1 of 2 orders with a delivery target were on time (50%)" in page.content.decode()
+    # Each link opens the records behind the figure.
+    listing = client.get(figure["url"])
+    assert [o.pk for o in listing.context["page_obj"]] == [pm_flow["delivered"]["on_time"].order_id]
+    everyone = counts(client.get(page_url("projects"), {"scope": "all"}))
+    assert everyone[label] == 2  # the other project's delivery joins in All projects
+
+
+def test_the_list_filters_of_clients_and_projects_refuse_malformed_values(client, pm_flow):
+    client.force_login(pm_flow["pm"])
+    for url, params in (
+        ("receipt:order-list", {"manager": "everyone"}),
+        ("receipt:order-list", {"work": "x"}),
+        ("receipt:order-list", {"billing": "x"}),
+        ("receipt:order-list", {"deadline": "x"}),
+        ("receipt:order-list", {"delivered": "x"}),
+        ("receipt:order-list", {"outcome": "late"}),  # an outcome needs a period
+        ("receipt:schedule", {"manager": "x"}),
+        ("reporting:report-list", {"manager": "x"}),
+        ("commercial:quote-list", {"manager": "x"}),
+        ("commercial:submission-list", {"manager": "x"}),
+    ):
+        response = client.get(reverse(url), params)
+        assert response.status_code == 200, (url, params)
+        assert response.context["page_obj"].paginator.count == 0, (url, params)
+        assert response.context["filter_form"].errors, (url, params)
+
+
+def test_most_urgent_orders_are_the_furthest_past_target_first(client, pm_flow):
+    client.force_login(pm_flow["pm"])
+    section = next(
+        s for s in client.get(page_url("projects")).context["sections"] if s["key"] == "delivery"
+    )
+    table = section["table"]
+    assert [row["reference"] for row in table["rows"]] == [
+        pm_flow["outstanding"][name].order.coc_reference
+        for name in ("overdue", "today", "week", "none")
+    ]
+    assert [row["state"] for row in table["rows"]] == ["Overdue", "Due today", "", "No target"]
+    assert all(row["outstanding"] == 1 for row in table["rows"])
+    assert "manager=me" in table["url"] and "work=outstanding" in table["url"]
+
+
+def test_projects_page_refuses_accounts_without_the_role_and_clients(client, pm_flow, staff):
+    for user in (staff("pf-analyst2", "analyst"), pm_flow["custodian"]):
+        client.force_login(user)
+        assert client.get(page_url("projects")).status_code == 403
+
+
+def test_projects_page_is_within_the_query_bound(client, pm_flow):
+    client.force_login(pm_flow["pm"])
+    for scope in ("mine", "all"):
+        url = page_url("projects")
+        client.get(url, {"scope": scope})  # warm content-type and permission caches
+        with CaptureQueriesContext(connection) as captured:
+            response = client.get(url, {"scope": scope})
+        assert response.status_code == 200
+        assert not [s["key"] for s in response.context["sections"] if s["error"]]
+        reads = [q["sql"] for q in captured if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))]
+        assert len(reads) <= 30, (scope, len(reads))
+
+
+# ------------------------------------------------------------------------ client portal home
+
+PORTAL_FIGURES = {
+    "Submissions returned for changes",
+    "Draft submissions not yet sent",
+    "Samples in progress",
+    "Samples in progress: past their delivery date",
+    "Samples on hold",
+    "Samples rejected at receipt",
+    "Reports amended in the last 30 days",
+}
+
+
+@pytest.fixture
+def portal_flow(monkeypatch):
+    """Two clients with their own users and records: an amended report (client A) and an issued
+    one (client B), samples in progress with and without a delivery date, a held and a rejected
+    sample, and a draft and a returned submission each."""
+    from reporting import services as report_services
+    from reporting.tests.conftest import build_world, fake_pdf, make_sample, make_user
+    from reporting.tests.test_portal import release
+
+    monkeypatch.setattr(report_services, "render_pdf", fake_pdf)
+    people = {
+        "analyst": make_user("pa-analyst", "analyst"),
+        "reviewer": make_user("pa-reviewer", "reviewer"),
+        "approver": make_user("pa-approver", "reviewer", "approver", release=True),
+        "pm": make_user("pa-pm", "project_manager"),
+        "custodian": make_user("pa-custodian", "custodian"),
+    }
+    world = build_world(people)
+    now = timezone.now()
+    release(world["report_a"], people["approver"])
+    release(world["report_b"], people["approver"])
+    report = world["report_a"]
+    report.refresh_from_db()
+    report = report_services.update_report(
+        actor=people["pm"],
+        report_id=report.pk,
+        expected_revision=report.revision,
+        title="Outfall report, amended",
+        samples=[world["sample_a"]],
+        narrative="Amended narrative",
+    )
+    release(report, people["approver"], reason="Corrected the narrative")
+    project_a, project_b = world["project_a"], world["sample_b"].order.project
+    definition = world["definition"]
+    samples = {}
+    for key, project, tag, due, extra in (
+        ("a_over", project_a, "PA-OVER", now - timedelta(days=2), {}),
+        ("a_soon", project_a, "PA-SOON", now + timedelta(days=4), {}),
+        ("a_none", project_a, "PA-NONE", None, {}),
+        ("a_hold", project_a, "PA-HOLD", None, {"disposition": "hold"}),
+        ("a_reject", project_a, "PA-REJECT", None, {"disposition": "reject"}),
+        ("b_over", project_b, "PB-OVER", now - timedelta(days=9), {}),
+        ("b_hold", project_b, "PB-HOLD", None, {"disposition": "hold"}),
+    ):
+        sample = make_sample(project, tag, [definition], people["custodian"], **extra)
+        Order.objects.filter(pk=sample.order_id).update(due_at=due)
+        samples[key] = sample
+    for client_, project, number in (
+        (world["client_a"], project_a, 1),
+        (world["client_b"], project_b, 2),
+    ):
+        for status in (Submission.Status.DRAFT, Submission.Status.RETURNED):
+            Submission.objects.create(
+                number=f"SUB-P{number}{status[0].upper()}",
+                client=client_,
+                project=project,
+                status=status,
+                coc_reference=f"PORTAL-{number}-{status}",
+                created_by=people["custodian"],
+                submitted_at=now - timedelta(days=1),
+            )
+    return {**world, "samples": samples, "people": people}
+
+
+def portal_counts(client, user):
+    client.force_login(user)
+    response = client.get(reverse("portal:home"))
+    assert response.status_code == 200
+    return response, counts(response)
+
+
+def test_portal_home_figures_equal_their_lists(client, portal_flow, figures_match_lists):
+    response, found = portal_counts(client, portal_flow["user_a"])
+    figures_match_lists(client, response, PORTAL_FIGURES)
+    assert found["Submissions returned for changes"] == 1
+    assert found["Draft submissions not yet sent"] == 1
+    # PA-OVER, PA-SOON and PA-NONE (the approved sample of the world is reported, not in progress).
+    assert found["Samples in progress"] == 3
+    assert found["Samples in progress: past their delivery date"] == 1
+    assert found["Samples on hold"] == 1
+    assert found["Samples rejected at receipt"] == 1
+    assert found["Reports amended in the last 30 days"] == 1
+    page = response.content.decode()
+    assert "no delivery date yet" in page  # PA-NONE: said in words, not hidden
+    rows = next(s for s in response.context["sections"] if s["key"] == "progress")["table"]["rows"]
+    assert [row["reference"] for row in rows] == [
+        portal_flow["samples"][name].order.coc_reference for name in ("a_over", "a_soon", "a_none")
+    ]
+    assert [row["samples"] for row in rows] == [1, 1, 1]
+
+
+def test_portal_home_never_shows_or_counts_another_clients_records(
+    client, portal_flow, figures_match_lists
+):
+    response_a, found_a = portal_counts(client, portal_flow["user_a"])
+    response_b, found_b = portal_counts(client, portal_flow["user_b"])
+    figures_match_lists(client, response_b, PORTAL_FIGURES)
+    assert found_b["Samples in progress"] == 1  # PB-OVER only
+    assert found_b["Samples in progress: past their delivery date"] == 1
+    assert found_b["Samples on hold"] == 1 and found_b["Samples rejected at receipt"] == 0
+    assert found_b["Reports amended in the last 30 days"] == 0  # B's report is version 1
+    text_a, text_b = response_a.content.decode(), response_b.content.decode()
+    for tag in ("PB-OVER", "PB-HOLD", "Reservoir report", "VR-B1"):
+        assert tag not in text_a
+    for tag in ("PA-OVER", "PA-SOON", "PA-HOLD", "PA-REJECT", "Outfall report", "VR-A1"):
+        assert tag not in text_b
+    # A list filter cannot reach another client's chain of custody or project.
+    client.force_login(portal_flow["user_a"])
+    other = portal_flow["samples"]["b_over"].order.coc_reference
+    forged = client.get(reverse("portal:sample-list"), {"coc": other, "status": "open"})
+    assert forged.context["page_obj"].paginator.count == 0
+    mixed = client.get(reverse("portal:sample-list"), {"status": "open", "deadline": "overdue"})
+    assert [s.lab_id for s in mixed.context["page_obj"]] == ["PA-OVER"]
+    amended = client.get(reverse("portal:report-list"), {"amended": "recent"})
+    assert [r.pk for r in amended.context["page_obj"]] == [portal_flow["report_a"].pk]
+
+
+def test_portal_list_filters_refuse_malformed_values(client, portal_flow):
+    client.force_login(portal_flow["user_a"])
+    for name, params in (
+        ("portal:sample-list", {"status": "nonsense"}),
+        ("portal:sample-list", {"deadline": "soon"}),
+        ("portal:report-list", {"amended": "yes"}),
+        ("client_commercial:submission-list", {"status": "nonsense"}),
+    ):
+        response = client.get(reverse(name), params)
+        assert response.status_code == 200, (name, params)
+        assert response.context["page_obj"].paginator.count == 0, (name, params)
+        assert response.context["filter_form"].errors, (name, params)
+
+
+def test_portal_home_is_refused_to_staff_and_within_the_query_bound(client, portal_flow):
+    client.force_login(portal_flow["people"]["pm"])
+    assert client.get(reverse("portal:home")).status_code == 403
+    client.force_login(portal_flow["user_a"])
+    url = reverse("portal:home")
+    client.get(url)
+    with CaptureQueriesContext(connection) as captured:
+        response = client.get(url)
+    assert not [s["key"] for s in response.context["sections"] if s["error"]]
+    reads = [q["sql"] for q in captured if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))]
+    assert len(reads) <= 30, len(reads)
