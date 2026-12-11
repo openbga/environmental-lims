@@ -1129,19 +1129,25 @@ Assumptions of this build, for the owner to confirm:
 - **Window of a review.** From the day of the last accepted passing calibration before the failure
   (a corrected calibration does not count; a calibration recorded before acceptance existed does) to
   the day of the failure, both days included, in laboratory days. With none earlier, from the start of
-  the records. The batch list is fixed when the review opens. Source, per assignment of the equipment
-  to a batch: the use-check evidence where a checked choice was made, otherwise the audit event that
-  recorded the equipment on the batch while checks were off, so a later unchecked choice inside the
-  window is found beside older evidence. An assignment is attributed to the equipment id its audit
-  event carries; an older event that carries only an asset ID belongs to the equipment that held that
-  ID at that time (from the registration and rename audit trail), never to two.
+  the records. The batch list is fixed when the review opens. Each assignment of equipment to a batch is a certain item in at most one
+  review, attributed by the first rule that applies: (1) use-check evidence, by its equipment id;
+  (2) an audit event that carries an equipment id, by that id (every one written from now on carries
+  the id of the equipment row read under the lock); (3) an older event that carries only an asset ID
+  and is the batch's latest assignment, by the batch's current equipment, ignoring the label; (4) any
+  other label-only event whose asset ID has only ever belonged to one equipment, to that equipment;
+  (5) any other label-only event whose asset ID more than one equipment has carried cannot be
+  attributed, so it is listed in the review of each equipment that carried the ID as an item of its
+  own kind (recorded under an asset ID more than one instrument has carried), needing a decision like
+  any other and never presented as a certain attribution. A batch naming the equipment with neither
+  evidence nor an assignment event is dated by its creation.
 - **Decisions.** Two choices, results not affected or affected (follow-up needed), each with a reason;
   several may be recorded before closing and the latest stands; closing needs every item decided and
   ends decisions. Amending a report or repeating an analysis stays in the existing workflows.
 - **Return to service.** Refused while any review is open, while the latest counted calibration is a
   failure, or while a failure has not been followed by an accepted passing calibration, judged on the failed
   calibration chains themselves, with or without a review (failures from before reviews existed are
-  held to it, without creating a review), against the failure and its whole correction chain (an acceptance from before the failure never substitutes,
+  held to it, without creating a review): an accepted passing calibration must be later than the
+  latest date any failed event in the chain carries, original or correction (an acceptance from before the failure never substitutes,
   and the use check agrees). Equipment that never
   failed returns as before. A status cannot be changed through the equipment edit.
 - **Before acceptance existed.** Migration `laboratory.0003` gave each earlier passing calibration a

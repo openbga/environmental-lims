@@ -157,9 +157,11 @@ def _lock_method_for_new_batch(method):
 
 def _check_equipment_use(equipment):
     """Decide whether `equipment` may be chosen for a batch. Returns the passing use check, the
-    setting it was made under and the instant of the check, or (None, None, None) when the
-    laboratory's setting is off, where only the long-standing rule applies and no evidence is
-    kept.
+    setting it was made under, the instant of the check and the equipment as read under the lock,
+    or (None, None, None, locked equipment) when the laboratory's setting is off, where only the
+    long-standing rule applies and no evidence is kept. Every write (the batch, the evidence, the
+    audit event with its asset ID and equipment id) takes the equipment from that locked
+    instance, never from the possibly stale one the caller held.
 
     Locks are taken in the order method, batch (by the caller), setting, equipment. The setting
     is read under a shared lock, so turning it on or off waits for choices in flight. With the
@@ -172,17 +174,17 @@ def _check_equipment_use(equipment):
     from laboratory.models import Equipment, EquipmentSetting
 
     if equipment is None:
-        return None, None, None
+        return None, None, None, None
     setting = EquipmentSetting.current_locked()
-    if not setting.use_checks:
-        _check_equipment(equipment)
-        return None, None, None
     locked = Equipment.objects.select_for_update().get(pk=equipment.pk)
+    if not setting.use_checks:
+        _check_equipment(locked)
+        return None, None, None, locked
     now = timezone.now()
     result = check_use(locked, today=timezone.localdate(now))
     if not result.passed:
         raise ValidationError({"equipment": " ".join(result.reasons)})
-    return result, setting, now
+    return result, setting, now, locked
 
 
 def _record_equipment_check(*, actor, batch, result, setting, now):
@@ -220,9 +222,9 @@ def create_batch(
     require_role(actor, ANALYST)
     if equipment is not None:
         _lock_method_for_new_batch(method)
-    use_check, setting, checked_at = _check_equipment_use(equipment)
-    if use_check:
-        equipment = use_check.equipment  # the instance read under the lock, for every write
+    use_check, setting, checked_at, locked = _check_equipment_use(equipment)
+    if locked is not None:
+        equipment = locked  # the instance read under the lock, for every write
     if not method.is_active:
         raise ValidationError("This method version is not active.")
     if matrix not in Sample.Matrix.values:
@@ -279,9 +281,9 @@ def set_batch_equipment(*, actor, batch_id, equipment):
     if (equipment.pk if equipment else None) == batch.equipment_id:
         batch.equipment_check = None
         return batch  # nothing changes, nothing is recorded
-    use_check, setting, checked_at = _check_equipment_use(equipment)
-    if use_check:
-        equipment = use_check.equipment  # the instance read under the lock, for every write
+    use_check, setting, checked_at, locked = _check_equipment_use(equipment)
+    if locked is not None:
+        equipment = locked  # the instance read under the lock, for every write
     before = batch.equipment.asset_id if batch.equipment_id else None
     batch.equipment = equipment
     batch.save(update_fields=["equipment"])

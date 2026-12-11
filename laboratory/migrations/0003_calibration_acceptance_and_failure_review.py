@@ -377,6 +377,10 @@ class Migration(migrations.Migration):
                         choices=[
                             ("use_evidence", "Use check evidence"),
                             ("batch_equipment", "Equipment recorded on the batch"),
+                            (
+                                "uncertain_label",
+                                "Recorded under an asset ID that more than one instrument has carried",
+                            ),
                         ],
                         max_length=15,
                     ),

@@ -30,7 +30,7 @@
   ],
   "good_to_know": [
     "The list is fixed when the review opens. It covers the days from the last accepted passing calibration through the day of the failure, both included.",
-    "Where use checks were on, each passing choice's evidence says when it was made; a choice made while checks were off is read from when the equipment was recorded on the batch.",
+    "Each choice's evidence or the record of the equipment on the batch dates its use. A record naming only an asset ID several instruments carried is listed as uncertain.",
     "A decision records the review; it does not amend a report or change a result. Use the existing workflows for that.",
     "The equipment returns to service only when the review is closed and a later passing calibration is accepted."
   ],
@@ -67,7 +67,7 @@
       "items": [
         {
           "label": "Source",
-          "description": "Use check evidence: the evidence says when the batch chose the equipment. Equipment recorded on the batch: the choice was made while checks were off, so the time the equipment was recorded on the batch is used. Each choice is judged on its own, so a later unchecked choice inside the window is listed even when older evidence for the same batch lies outside it. A batch is attributed to the equipment through the equipment id the assignment recorded; older records that carry only an asset ID are attributed to the equipment that held that ID when it was recorded, so a different instrument registered later under an old ID is not included."
+          "description": "Use check evidence: the evidence says when the batch chose the equipment. Equipment recorded on the batch: the choice was made while checks were off, so the time the equipment was recorded on the batch is used. Each assignment is attributed by the first rule that applies: the evidence's equipment id; the equipment id the record carries; for an older record that carries only an asset ID, the batch's current equipment when it is the batch's latest assignment, otherwise the one equipment that ever carried that ID. Recorded under an asset ID that more than one instrument has carried: an older record names only such an ID, so it cannot be attributed. It is listed in the review of each instrument that carried the ID, needs a decision like any other item, and is never a certain attribution; decide it from what you know of the batch. An assignment is a certain item in at most one review."
         },
         {
           "label": "Used",

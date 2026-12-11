@@ -1083,46 +1083,146 @@ def test_a_second_instrument_under_the_first_ones_old_label_is_not_in_its_review
     assert [item.batch for item in other.failure_review.items.all()] == [second_batch]
 
 
-def test_older_audit_rows_that_carry_only_a_label_are_matched_within_the_labels_interval(
+def label_only_assignment(people, lab_records, label, minutes_ago=5, equipment=None):
+    """A batch whose earlier assignment was written by an older release (the asset ID only) and
+    which a later event superseded, so the label-only event is not its latest."""
+    from analytical import services as analytical
+
+    batch = analytical.create_batch(
+        actor=people["analyst"], method=lab_records["method"], matrix="water", equipment=equipment
+    )
+    raw_assignment(batch, label, timezone.now() - timedelta(minutes=minutes_ago))
+    return batch
+
+
+def window():
+    return today() - timedelta(days=1), today() + timedelta(days=1)
+
+
+def test_a_label_two_instruments_carried_is_an_uncertain_item_in_both_and_certain_in_neither(
+    people, lab_records, asset
+):
+    asset, second = two_instruments(people, asset)
+    batch = label_only_assignment(people, lab_records, "BAL-01")
+    for owner in (asset, second):
+        found = calibration.use_candidates(owner, *window())
+        assert [(pk, source) for pk, source, _ in found] == [(batch.pk, "uncertain_label")]
+    # a review lists it as its own kind of item, needing a decision like any other
+    accepted(people, asset, on=today() - timedelta(days=5))
+    failed = record(people, asset, outcome="not_acceptable")
+    (item,) = failed.failure_review.items.all()
+    assert (item.batch, item.source) == (batch, "uncertain_label")
+    assert "more than one instrument" in item.get_source_display()
+    decide(people, failed.failure_review, item, reason="Checked the records by hand.")
+    close_review(actor=people["reviewer"], review_id=failed.failure_review.pk)
+
+
+def test_a_label_only_assignment_that_is_the_latest_follows_the_batchs_current_equipment(
+    people, lab_records, asset
+):
+    """An older release could write the first asset's id on the batch but the second asset's
+    label in the audit event (a stale instance). The batch's current equipment decides."""
+    asset, second = two_instruments(people, asset)
+    batch = Batch.objects.create(
+        method=lab_records["method"], matrix="water", created_by=people["analyst"], equipment=asset
+    )
+    raw_assignment(batch, "BAL-01", timezone.now())  # label-only, the batch's latest assignment
+    first = calibration.use_candidates(asset, *window())
+    assert [(pk, source) for pk, source, _ in first] == [(batch.pk, "batch_equipment")]
+    assert calibration.use_candidates(second, *window()) == []
+
+
+def test_a_label_that_only_one_equipment_has_carried_belongs_to_it(people, lab_records, asset):
+    batch = label_only_assignment(people, lab_records, "BAL-01")
+    found = calibration.use_candidates(asset, *window())
+    assert [(pk, source) for pk, source, _ in found] == [(batch.pk, "batch_equipment")]
+    elsewhere = Equipment.objects.create(
+        asset_id="PH-1", name="pH meter", location="Bench", created_by=people["admin"]
+    )
+    assert calibration.use_candidates(elsewhere, *window()) == []
+
+
+def test_assignments_written_now_carry_the_equipment_id_read_under_the_lock(
     people, lab_records, asset
 ):
     from analytical import services as analytical
+    from core.models import AuditEvent
 
-    asset, second = two_instruments(people, asset)
-    first_registered = audit_time("equipment.registered", asset)
-    renamed_at = audit_time("equipment.updated", asset)
-    registered_at = audit_time("equipment.registered", second)
-    long_ago = first_registered + (renamed_at - first_registered) / 2  # first held the label
-    long_after = registered_at + timedelta(seconds=1)  # the second holds it
-    # the label BAL-01 belonged to the first instrument until it was renamed, then to the second
-    before_rename = analytical.create_batch(
-        actor=people["analyst"], method=lab_records["method"], matrix="water"
+    retained = Equipment.objects.get(pk=asset.pk)  # the instance a request holds
+    service.save_equipment(
+        actor=people["admin"],
+        equipment_id=asset.pk,
+        expected_revision=asset.revision,
+        reason="Relabelled.",
+        asset_id="BAL-01-OLD",
+        name=asset.name,
+        location=asset.location,
     )
-    after_register = analytical.create_batch(
-        actor=people["analyst"], method=lab_records["method"], matrix="water"
-    )
-    raw_assignment(before_rename, "BAL-01", long_ago)
-    raw_assignment(after_register, "BAL-01", long_after)
-    window = (today() - timedelta(days=1), today() + timedelta(days=1))
-    assert [pk for pk, _, _ in calibration.use_candidates(asset, *window)] == [before_rename.pk]
-    assert [pk for pk, _, _ in calibration.use_candidates(second, *window)] == [after_register.pk]
-    # an assignment that carries the equipment id is attributed by it, whatever the label says
-    by_id = analytical.create_batch(
-        actor=people["analyst"], method=lab_records["method"], matrix="water"
-    )
-    raw_assignment(by_id, "BAL-01-OLD", long_after, equipment_id=second.pk)
-    assert by_id.pk in [pk for pk, _, _ in calibration.use_candidates(second, *window)]
-    assert by_id.pk not in [pk for pk, _, _ in calibration.use_candidates(asset, *window)]
-
-
-def test_a_label_with_no_audit_history_goes_to_its_one_current_owner(people, lab_records):
-    from analytical import services as analytical
-
-    plain = Equipment.objects.create(
-        asset_id="OLD-LAB", name="Old", location="Shelf", created_by=people["admin"]
+    service.save_equipment(
+        actor=people["admin"],
+        asset_id="BAL-01",
+        name="Another balance",
+        equipment_type="balance",
+        location="Weigh room",
     )
     batch = analytical.create_batch(
-        actor=people["analyst"], method=lab_records["method"], matrix="water", equipment=plain
+        actor=people["analyst"], method=lab_records["method"], matrix="water", equipment=retained
     )
-    found = calibration.use_candidates(plain, today(), today())
-    assert [pk for pk, _, _ in found] == [batch.pk]
+    after = AuditEvent.objects.get(action="batch.created", object_id=str(batch.pk)).after
+    assert after["equipment_id"] == asset.pk and after["equipment"] == "BAL-01-OLD"
+    assert batch.equipment_id == asset.pk
+
+
+def test_an_assignment_that_carries_an_equipment_id_is_attributed_by_it(people, lab_records, asset):
+    asset, second = two_instruments(people, asset)
+    from analytical import services as analytical
+
+    batch = analytical.create_batch(
+        actor=people["analyst"], method=lab_records["method"], matrix="water"
+    )
+    raw_assignment(
+        batch, "BAL-01-OLD", timezone.now() - timedelta(minutes=2), equipment_id=second.pk
+    )
+    assert [pk for pk, _, _ in calibration.use_candidates(second, *window())] == [batch.pk]
+    assert calibration.use_candidates(asset, *window()) == []
+
+
+def test_a_failure_corrected_to_an_earlier_date_still_needs_an_acceptance_after_its_latest_date(
+    people, lab_records, asset
+):
+    accepted(people, asset, on=today() - timedelta(days=3))
+    failed = record(people, asset, on=today() - timedelta(days=1), outcome="not_acceptable")
+    still_failed = record(
+        people,
+        asset,
+        by="reviewer",
+        on=today() - timedelta(days=4),
+        outcome="not_acceptable",
+        corrects_id=failed.pk,
+        correction_reason="Wrong date.",
+    )
+    for event in (failed, still_failed):
+        close_all(people, event.failure_review)
+    asset.refresh_from_db()
+
+    def back():
+        return service.set_status(
+            actor=people["reviewer"],
+            equipment_id=Equipment.objects.get(pk=asset.pk).pk,
+            expected_revision=Equipment.objects.get(pk=asset.pk).revision,
+            status="in_service",
+            reason="Back.",
+        )
+
+    # the only accepted pass (three days ago) predates the failure's own date (yesterday)
+    with pytest.raises(ValidationError, match="has not been followed by a passing calibration"):
+        back()
+    Equipment.objects.filter(pk=asset.pk).update(status="in_service")
+    asset.refresh_from_db()
+    assert "has not been followed by a passing calibration" in " ".join(
+        check_use(asset, today=today()).reasons
+    )
+    accepted(people, asset, on=today())
+    assert check_use(asset, today=today()).passed
+    Equipment.objects.filter(pk=asset.pk).update(status="out_of_service")
+    assert back().status == "in_service"

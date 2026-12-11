@@ -23,7 +23,7 @@
     <thead><tr><th scope="col">Batch</th><th scope="col">Source</th><th scope="col">Used</th><th scope="col">Result revisions</th><th scope="col">Issued reports</th><th scope="col">Decision</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
     <tbody>{% for item in items %}<tr>
       <th scope="row" class="vr-nowrap"><a class="vr-row-link vr-id" href="{% if item.batch.kind == 'preparation' %}{% url 'analytical:prep-detail' item.batch_id %}{% else %}{% url 'analytical:batch-detail' item.batch_id %}{% endif %}">{{ item.batch.number }}</a><div class="vr-muted small">{{ item.batch.method.code }}</div></th>
-      <td>{{ item.get_source_display }}</td>
+      <td>{% if item.source == "uncertain_label" %}{% status label="Uncertain" tone="warning" plain=True %} {% endif %}{{ item.get_source_display }}</td>
       <td class="vr-nowrap"><time datetime="{{ item.used_at|date:'c' }}">{{ item.used_at|date:"Y-m-d H:i" }}</time></td>
       <td>{{ item.revision_count }}</td>
       <td>{% for version in item.report_versions %}<a href="{% url 'reporting:report-detail' version.report_id %}">{{ version.label }}</a>{% if not forloop.last %}, {% endif %}{% empty %}<span class="vr-muted">None issued</span>{% endfor %}</td>

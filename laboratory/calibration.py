@@ -225,8 +225,7 @@ def last_accepted_before(equipment, failed_event):
 
 def _label_timeline():
     """label -> [(start, end or None, equipment id)]: when each asset ID belonged to which
-    equipment, from the audit trail of registrations and renames. An asset ID can be reused
-    after its equipment was renamed, by a different instrument."""
+    equipment, from the audit trail of registrations and renames."""
     from collections import defaultdict
 
     current = {}  # equipment id -> (label, since)
@@ -251,81 +250,100 @@ def _label_timeline():
     return spans
 
 
-def assigned_equipment_id(event, spans, owners):
-    """The one equipment an assignment audit event recorded on a batch, or None. Newer events
-    carry the equipment id. An older one carries only the asset ID the equipment had then: it
-    belongs to the equipment that held that label at the time of the event (`spans`), and where
-    the audit trail has no history for the label, to the one equipment that carries it now
-    (`owners`), when there is exactly one. Never to two."""
-    after = event.after or {}
-    if after.get("equipment_id") is not None:
-        return after["equipment_id"]
-    label = after.get("equipment")
-    if not label:
-        return None
-    held = [
-        equipment_id
-        for start, end, equipment_id in spans.get(label, ())
-        if start <= event.occurred_at and (end is None or event.occurred_at < end)
-    ]
-    if held:
-        return held[0] if len(set(held)) == 1 else None
-    if label in spans:
-        return None  # the label has a history and none of it covers this moment
-    pks = owners.get(label, ())
-    return pks[0] if len(pks) == 1 else None
+def label_carriers(label, spans, current_labels):
+    """Every equipment that has ever carried the asset ID: from the audit trail of registrations
+    and renames, and the equipment that carries it now."""
+    carriers = {equipment_id for *_, equipment_id in spans.get(label, ())}
+    carriers.update(pk for pk, current in current_labels.items() if current == label)
+    return carriers
+
+
+ASSIGNMENTS = ("batch.created", "batch.equipment_set")
 
 
 def use_candidates(equipment, start, end):
     """(batch id, source, instant of use) of the batches that used the equipment on a laboratory
     day from `start` to `end`, both inclusive (`start` None: from the beginning).
 
-    Resolved per assignment of the equipment to a batch, not per batch: where use checks were on,
-    each passing choice kept evidence that says when it was made, and an in-window piece of
-    evidence puts the batch in. A choice made while checks were off has no evidence; it is read
-    from the audit event that recorded the equipment on the batch, and an in-window one puts the
-    batch in even when older evidence exists for an earlier choice. A batch that names the
-    equipment but has neither an assignment event nor evidence is dated by its creation."""
+    Each assignment of equipment to a batch is a certain item in at most one review, attributed by
+    the first rule that applies:
+
+    1. use-check evidence names the equipment id and says when the choice passed;
+    2. an audit event that carries an equipment id is attributed by it (every one written since
+       the id was added is taken from the equipment row read under the lock);
+    3. an older audit event that carries only an asset ID and is the batch's latest assignment is
+       attributed by the batch's current equipment id, ignoring the label (the asset ID may be
+       stale);
+    4. any other label-only event whose asset ID has only ever belonged to one equipment belongs
+       to that equipment;
+    5. any other label-only event whose asset ID more than one equipment has carried cannot be
+       attributed. It is listed, as an item of its own kind, in the review of each equipment that
+       carried the ID, never as a certain attribution.
+
+    A batch that names the equipment but has neither an assignment event nor evidence is dated by
+    its creation."""
     from analytical.models import Batch, BatchEquipmentCheck
 
     def inside(instant):
         day = timezone.localdate(instant)
         return (start is None or day >= start) and day <= end
 
-    found, evidenced = {}, set()
+    certain, uncertain, evidenced = {}, {}, set()
+    Source = FailureReviewItem.Source
     checks = BatchEquipmentCheck.objects.filter(equipment=equipment).order_by("checked_at", "pk")
     for batch_id, checked_at in checks.values_list("batch_id", "checked_at"):
         evidenced.add(batch_id)
         if inside(checked_at):
-            found.setdefault(batch_id, (FailureReviewItem.Source.USE_EVIDENCE, checked_at))
+            certain.setdefault(batch_id, (Source.USE_EVIDENCE, checked_at))
+
     spans = _label_timeline()
-    names = {label for label, held in spans.items() if any(eid == equipment.pk for *_, eid in held)}
-    names.add(equipment.asset_id)
-    owners = {}
-    for pk, label in Equipment.objects.values_list("pk", "asset_id"):
-        owners.setdefault(label, []).append(pk)
-    assigned = set()
-    assignments = AuditEvent.objects.filter(
-        object_type="analytical.batch", action__in=("batch.created", "batch.equipment_set")
-    ).order_by("occurred_at", "id")
-    for event in assignments.filter(
+    current_labels = dict(Equipment.objects.values_list("pk", "asset_id"))
+    mine = {label for label, held in spans.items() if any(e == equipment.pk for *_, e in held)}
+    mine.add(equipment.asset_id)
+    current_batches = dict(
+        Batch.objects.filter(equipment=equipment).values_list("pk", "equipment_id")
+    )
+    assignments = AuditEvent.objects.filter(object_type="analytical.batch", action__in=ASSIGNMENTS)
+    interesting = assignments.filter(
         Q(after__equipment_id=equipment.pk)
-        | (Q(after__equipment_id__isnull=True) & Q(after__equipment__in=names))
+        | Q(after__equipment_id__isnull=True, after__equipment__in=mine)
+        | Q(object_id__in=[str(pk) for pk in current_batches])
+    )
+    batch_ids = {int(event.object_id) for event in interesting}
+    latest = {}  # batch id -> the batch's latest assignment event
+    for event in assignments.filter(object_id__in=[str(pk) for pk in batch_ids]).order_by(
+        "occurred_at", "id"
     ):
-        if assigned_equipment_id(event, spans, owners) != equipment.pk:
-            continue
+        latest[int(event.object_id)] = event.pk
+    batch_equipment = dict(Batch.objects.filter(pk__in=batch_ids).values_list("pk", "equipment_id"))
+    assigned = set(batch_ids)
+    for event in interesting.order_by("occurred_at", "id"):
         batch_id = int(event.object_id)
-        assigned.add(batch_id)
-        if "equipment_check" in (event.after or {}):
+        after = event.after or {}
+        if "equipment_check" in after:
             continue  # a checked choice: its evidence row speaks for it
-        if inside(event.occurred_at):
-            found.setdefault(
-                batch_id, (FailureReviewItem.Source.BATCH_EQUIPMENT, event.occurred_at)
-            )
+        if after.get("equipment_id") is not None:  # rule 2
+            attributed = after["equipment_id"]
+        elif latest.get(batch_id) == event.pk:  # rule 3
+            attributed = batch_equipment.get(batch_id)
+        else:
+            label = after.get("equipment")
+            carriers = label_carriers(label, spans, current_labels) if label else set()
+            if len(carriers) == 1:  # rule 4
+                attributed = next(iter(carriers))
+            elif len(carriers) > 1 and equipment.pk in carriers:  # rule 5
+                if inside(event.occurred_at):
+                    uncertain.setdefault(batch_id, (Source.UNCERTAIN_LABEL, event.occurred_at))
+                continue
+            else:
+                attributed = None
+        if attributed == equipment.pk and inside(event.occurred_at):
+            certain.setdefault(batch_id, (Source.BATCH_EQUIPMENT, event.occurred_at))
     undated = Batch.objects.filter(equipment=equipment).exclude(pk__in=assigned | evidenced)
     for batch in undated.only("pk", "created_at"):
         if inside(batch.created_at):
-            found.setdefault(batch.pk, (FailureReviewItem.Source.BATCH_EQUIPMENT, batch.created_at))
+            certain.setdefault(batch.pk, (Source.BATCH_EQUIPMENT, batch.created_at))
+    found = {**uncertain, **certain}  # a certain attribution wins over an uncertain one
     return sorted(
         ((pk, source, instant) for pk, (source, instant) in found.items()),
         key=lambda row: (row[2], row[0]),
@@ -504,13 +522,32 @@ def failure_tail(event):
         event = correction
 
 
+def chain_members(event):
+    """Every version of a calibration: the event, what it corrects (back to the first) and what
+    corrects it (forward to the last)."""
+    members = {event.pk: event}
+    older = event
+    while older.corrects_id is not None and older.corrects_id not in members:
+        older = EquipmentEvent.objects.get(pk=older.corrects_id)
+        members[older.pk] = older
+    newer = event
+    while True:
+        correction = EquipmentEvent.objects.filter(corrects=newer).first()
+        if correction is None or correction.pk in members:
+            break
+        members[correction.pk] = correction
+        newer = correction
+    return list(members.values())
+
+
 def failure_resolved(failed):
     """Whether a failed calibration has been followed by an accepted passing calibration, judged
-    against the failure and its whole correction chain. The current version of the failure, if a
-    correction made it a pass, counts once it is accepted itself; otherwise an accepted passing
-    calibration performed after both the failure and its last correction is needed. An
-    acceptance from before the failure never stands in. It is judged on the failed calibration
-    itself, so a failure recorded before reviews existed, which has none, is held to it too."""
+    on its whole correction chain. The current version of the failure, if a correction made it a
+    pass, counts once it is accepted itself. Otherwise an accepted passing calibration is needed
+    that was performed after the latest date any failed event in the chain carries, the original
+    or a correction, so moving a failure to an earlier date does not let an older acceptance
+    stand in."""
+    members = chain_members(failed)
     tail = failure_tail(failed)
     if (
         tail.pk != failed.pk
@@ -518,16 +555,16 @@ def failure_resolved(failed):
         and CalibrationAcceptance.objects.filter(event=tail).exists()
     ):
         return True
-    later = EquipmentEvent.objects.filter(
-        equipment=failed.equipment_id,
-        kind=CALIBRATION,
-        outcome=PASSING,
-        corrected_by__isnull=True,
-        acceptance__isnull=False,
-    )
+    latest = max((m for m in members if m.outcome == FAILING), key=lambda m: (m.performed_on, m.pk))
     return (
-        later.filter(_key_after(failed.performed_on, failed.pk))
-        .filter(_key_after(tail.performed_on, tail.pk))
+        EquipmentEvent.objects.filter(
+            equipment=failed.equipment_id,
+            kind=CALIBRATION,
+            outcome=PASSING,
+            corrected_by__isnull=True,
+            acceptance__isnull=False,
+        )
+        .filter(_key_after(latest.performed_on, latest.pk))
         .exists()
     )
 
@@ -535,18 +572,24 @@ def failure_resolved(failed):
 def unresolved_failures(equipment):
     """The failed calibrations of the equipment that no accepted passing calibration has
     answered (`failure_resolved`), whether or not a review exists and whether or not a
-    correction replaced them. One per chain: a failure corrected by another failure is judged
-    as that last one."""
-    unresolved = []
+    correction replaced them. One per correction chain, named by the latest failed event in it;
+    each chain is evaluated whole before it is counted once."""
+    unresolved, seen = [], set()
     failures = EquipmentEvent.objects.filter(
         equipment=equipment, kind=CALIBRATION, outcome=FAILING
     ).order_by("performed_on", "pk")
     for failed in failures:
-        tail = failure_tail(failed)
-        if tail.pk != failed.pk and tail.outcome == FAILING:
+        if failed.pk in seen:
             continue
+        members = chain_members(failed)
+        seen.update(member.pk for member in members)
         if not failure_resolved(failed):
-            unresolved.append(failed)
+            unresolved.append(
+                max(
+                    (m for m in members if m.outcome == FAILING),
+                    key=lambda m: (m.performed_on, m.pk),
+                )
+            )
     return unresolved
 
 

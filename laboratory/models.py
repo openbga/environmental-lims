@@ -434,6 +434,10 @@ class FailureReviewItem(models.Model):
     class Source(models.TextChoices):
         USE_EVIDENCE = "use_evidence", "Use check evidence"
         BATCH_EQUIPMENT = "batch_equipment", "Equipment recorded on the batch"
+        UNCERTAIN_LABEL = (
+            "uncertain_label",
+            "Recorded under an asset ID that more than one instrument has carried",
+        )
 
     review = models.ForeignKey(FailureReview, on_delete=models.PROTECT, related_name="items")
     batch = models.ForeignKey(
