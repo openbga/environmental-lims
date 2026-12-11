@@ -71,6 +71,10 @@
           "description": "SUB number, current project and chain-of-custody reference identify the shipment."
         },
         {
+          "label": "Started from kit",
+          "description": "Shown when the draft was started from a kit the laboratory packed for you. The kit's bottle codes are the planned bottle codes of its samples, and the project stays the kit's project. The kit number is the starting chain of custody reference; you can change that reference. Deleting the draft before it is submitted frees the kit to start a new record; any other outcome keeps the kit with this record."
+        },
+        {
           "label": "Quote",
           "description": "If linked, opens the accepted quote for this work."
         },
@@ -157,7 +161,7 @@
         },
         {
           "label": "Containers",
-          "description": "Total individual containers across all declared types, including quantities."
+          "description": "Total individual containers across all declared types, including quantities. A sample started from a kit has the kit's containers, preservatives and planned bottle codes; edit its details, but not those."
         },
         {
           "label": "Lab status",

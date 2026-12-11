@@ -1066,7 +1066,7 @@
       bottleMessage = code ?
         scanner ? "No form prepared for this shipment matches this bottle code. Check the label and the ready samples below." :
           "No prepared sample matches this bottle code. Check the label or reconnect to search all planned samples." :
-        "Enter the full PLN code printed on the bottle label.";
+        "Enter the full code printed on the bottle label.";
       render();
       bottle.focus();
       bottle.select();

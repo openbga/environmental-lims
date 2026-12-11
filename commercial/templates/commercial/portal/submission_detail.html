@@ -1,7 +1,7 @@
 {% extends "layouts/portal.html" %}
 {% load l10n static ui %}
 {% comment %}
-Client submission. Context: submission, samples (prefetched), snapshots, returned (latest returned snapshot),
+Client submission. Context: submission, kit_number (when started from a kit), samples (prefetched), snapshots, returned (latest returned snapshot),
 editable, planned_label_count, planned_label_limit, declared_seal_numbers (live when editable,
 frozen otherwise), submit_form.
 Clients can edit draft and returned submissions.
@@ -15,6 +15,7 @@ Clients can edit draft and returned submissions.
   <li>{% include "commercial/_submission_status.html" with plain=True %}</li>
   <li>{{ submission.project.name }}</li>
   <li>COC <span class="vr-id">{{ submission.coc_reference }}</span></li>
+  {% if kit_number %}<li>Started from kit <span class="vr-id">{{ kit_number }}</span></li>{% endif %}
   {% if submission.quote %}<li>Quote <a class="vr-id" href="{% url 'client_commercial:quote-detail' submission.quote_id %}">{{ submission.quote.number }}</a></li>{% endif %}
 {% endpage_meta %}{% endblock %}
 {% block page_intro %}{% if editable %}<p class="vr-page-intro">Submitting freezes what you entered for laboratory review, and you can correct it if the laboratory returns it.</p>{% endif %}{% endblock %}

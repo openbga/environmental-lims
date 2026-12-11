@@ -25,8 +25,11 @@ GROUPS = (
     "kits",
     "kit_lines",
     "kit_bottles",
+    "kit_custody_links",
+    "kit_custody_bottles",
 )
 CORE_GROUPS = GROUPS[:6]
+KIT_GROUPS = GROUPS[:9]
 
 
 def _capture(*args):
@@ -44,7 +47,7 @@ def test_empty_summary_matches_saved_copy(db, tmp_path):
     assert json.loads(captured) == _empty_summary()
     reference = tmp_path / "summary.json"
     reference.write_text(captured, encoding="utf-8")
-    assert "All nine recovery record groups match" in _capture("--compare", str(reference))
+    assert "All eleven recovery record groups match" in _capture("--compare", str(reference))
 
 
 def test_records_match_the_six_recovery_tables(staff, receipt_data, django_assert_num_queries):
@@ -236,7 +239,7 @@ def test_packed_kits_lines_and_bottle_codes_are_counted(staff, tmp_path):
     assert summary["kit_bottles"] == {"count": 2, "max_id": str(last.pk)}
     saved = tmp_path / "source-records.json"
     saved.write_text(_capture(), encoding="utf-8")
-    assert "All nine recovery record groups match" in _capture("--compare", str(saved))
+    assert "All eleven recovery record groups match" in _capture("--compare", str(saved))
     # A restore that lost bottle codes (the saved summary holds more than the restored database)
     # is a difference, named.
     saved_summary = json.loads(saved.read_text(encoding="utf-8"))
@@ -277,12 +280,19 @@ def test_each_known_generation_of_the_summary_is_accepted(db, tmp_path):
     assert "All six recovery record groups match" in _capture(
         "--compare", _saved(tmp_path, generation_one)
     )
-    assert "All nine recovery record groups match" in _capture(
+    generation_two = {key: current[key] for key in KIT_GROUPS}
+    output = _capture("--compare", _saved(tmp_path, generation_two))
+    assert "All nine recovery record groups match" in output
+    assert "kit_custody_links, kit_custody_bottles" in output  # not recorded by that version
+    assert "All eleven recovery record groups match" in _capture(
         "--compare", _saved(tmp_path, current)
     )
 
 
-@pytest.mark.parametrize("missing", ["kits", "kit_lines", "kit_bottles", "audit", "report_files"])
+@pytest.mark.parametrize(
+    "missing",
+    ["kits", "kit_bottles", "kit_custody_links", "kit_custody_bottles", "audit", "report_files"],
+)
 def test_a_summary_missing_a_group_of_its_generation_is_refused(db, tmp_path, missing):
     records = json.loads(_capture())["records"]
     del records[missing]
@@ -309,5 +319,6 @@ def test_a_new_generation_is_one_list_entry():
     from core.management.commands import verify_backup_records as command
 
     assert command._GENERATIONS[0] == tuple(CORE_GROUPS)
-    assert command._GENERATIONS[1] == tuple(GROUPS)
+    assert command._GENERATIONS[1] == tuple(KIT_GROUPS)
+    assert command._GENERATIONS[2] == tuple(GROUPS)
     assert command._GROUPS == set(command._GENERATIONS[-1])

@@ -1114,13 +1114,55 @@ Built (usable without Lab Ops):
   projects. Custodians and project managers (and admin) pack kits, as they receive client
   samples. Bottle types stay with admin like the rest of the catalog. Client portal accounts have no
   access.
-- **Kit codes and receipt.** Planned codes have the same shape as the planned labels of a client
-  submission (`PLN-…`: printable ASCII, at most 40 characters, matched case-insensitively), so the
-  next increment can let the field app start a custody record from a kit without changing how
-  planned codes are read. That link is not built.
+- **Kit codes.** A bottle code is the kit number and a three-digit sequence (`KIT-000012-001`):
+  uppercase ASCII, at most 40 characters, unique across all kits. Where a client submission's
+  planned labels carry generated `PLN-…` codes, a sample started from a kit carries the kit's
+  codes, and every place that reads a planned code reads both: the labels, the Planned samples
+  lookup and the camera, the offline lookup of prepared samples, carrier and direct handover and
+  receipt matching. The grammar is strict: surrounding blanks and letter case are ignored, nothing
+  else (`KIT-0000012` is not a kit).
+- **Start a custody record from a kit** (Submissions → Start from a kit, also linked from Field
+  work). A client user of the kit's client, including a registered sampler, enters a kit number
+  or any bottle code of the kit and gets a new draft chain of custody for the kit's project. No
+  general list of kits is shown to client users. Assumptions, chosen because a kit lists bottles and
+  not sampling points, and so that the existing draft editor works unchanged:
+  - Each line of the kit becomes one planned sample (a line with more than 20 bottles becomes
+    several, the most a sample holds), named from the kit number and the line (`KIT-000012-L1`,
+    `KIT-000012-L1A` when split). Its tests are the line's tests, its matrix is theirs, and its one
+    container group has the line's exact volume and unit, container type and preservative as
+    packed, with a quantity equal to the bottles. The kit's bottle codes, in kit order, are the
+    sample's planned bottle codes. The client does not get a sampling plan: the collector,
+    location and times start empty and are entered on each sample or when the collection is
+    recorded. The kit number is the starting chain of custody reference, which the client can
+    change.
+  - The kit as packed is authoritative. The draft's matrix and tests come from the packed test
+    identity (analyte, method and version, unit and matrix), and a test that the catalog has since
+    changed to mean something else makes the kit unusable. The container group keeps the full
+    packed container type (never shortened); when the volume and unit fit in front of it within the
+    160 characters of a declared container they are written there too, and the full bottle facts
+    (bottle type, container type, preservative, exact volume and unit) are always carried in the
+    submitted version, which shows them with the kit number.
+  - The sample's containers and codes belong to the kit: the client can edit the other details and
+    delete the sample (its bottles then are not on the shipment) but cannot change or reassign its
+    containers. The draft's project stays the kit's project. Samples added by hand beside them
+    get generated codes as usual.
+  - A kit with a custody record can start another only after the draft was deleted (the existing
+    rule: only a draft never submitted can be deleted). A submitted, returned, accepted or
+    cancelled record keeps the kit, because bottles may already have been used. The link is saved
+    with its audit event in the transaction that creates the draft, rechecked under the client,
+    project, kit and catalog locks, and a second simultaneous start is refused. The kit page shows
+    the record and its history ("Custody record started", "…deleted, kit free again"); the
+    submission, for the client and staff, shows the kit; and at receipt a container group from a
+    kit says so.
+  - An unknown number or code, another client's kit and a kit that cannot be used (its project or
+    client is inactive, a test or method of a line is retired, or a line's tests do not share
+    one matrix) all give the same message to a client user, so nothing about other clients' kits
+    can be learned. Only a client's own started kit says that its record already exists, naming it.
+  - Not built: scanning with the camera on the start page, starting a record offline, merging
+    two kits into one record, and any link to pickups or orders.
 
-Not built: starting a custody record from a kit, portal or field pages for kits, stock levels,
-shipping, editing an order number after packing, and the Lab Ops connection.
+Not built: portal or field pages for kit stock, shipping, editing an order number after
+packing, and the Lab Ops connection.
 
 Lab Ops (checked 2026-12-01 at its default branch) records supply orders and one-time pickups as
 ticket forms. A supply order lists catalog items by code, name, unit and quantity, with needed-by,

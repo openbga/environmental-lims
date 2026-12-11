@@ -18,7 +18,10 @@ window.vrPreparedWork = function (database) {
   const recordVerifiedAt = (row) => row?.directVerifiedAt ?? row?.verifiedAt;
   const UNAVAILABLE = "Browser storage is unavailable. Check that this browser allows site storage.";
   const BOTTLE_CODE = /^PLN-([1-9][0-9]{0,18})-([1-9][0-9]{0,18})-(?:0[1-9]|[1-9][0-9]{1,18})$/;
-  const BOTTLE_INVALID = "Enter the full PLN code printed on the bottle label.";
+  // One bottle of a packed kit (receipt.kits.bottle_code). Its code does not name the shipment or
+  // the sample, so the prepared samples are searched for it.
+  const KIT_BOTTLE_CODE = /^KIT-[0-9]{6,18}-[0-9]{3}$/;
+  const BOTTLE_INVALID = "Enter the full code printed on the bottle label.";
   const BOTTLE_MISSING = "No prepared sample matches this bottle code. Check the label or open a sample below.";
   const stores = ["prepared", "preparationClock", "revoked"];
   const canQueue = typeof navigator.locks?.request === "function" && Boolean(crypto.subtle);
@@ -471,8 +474,30 @@ window.vrPreparedWork = function (database) {
       if (bottleLookup) {
         // The printed IDs address one record. The saved bottle plan confirms the ordinal exists.
         const { code, submissionId, sampleId } = bottleLookup;
-        const key = [scope, submissionId, sampleId];
         const miss = (clock) => list(clock, BOTTLE_MISSING);
+        if (submissionId === undefined) {
+          // A kit bottle: look through the prepared samples of this sign-in for the code.
+          readLabels(tx, scope, tag, false, (rows) => {
+            let index = 0;
+            const next = () => {
+              const row = rows[index++];
+              if (!row) {
+                access(tx, scope, verifiedAt, tag, miss, deny);
+                return;
+              }
+              getRecord(tx, scope, verifiedAt, tag, row.key, (record, clock) => {
+                if (hasBottleCode(record.html, code)) done({ record, clock, key: row.key });
+                else next();
+              }, (error) => {
+                if (error === STALE) next();
+                else deny(error);
+              });
+            };
+            next();
+          });
+          return;
+        }
+        const key = [scope, submissionId, sampleId];
         getRecord(tx, scope, verifiedAt, tag, key, (record, clock) => {
           if (hasBottleCode(record.html, code)) done({ record, clock, key });
           else miss(clock);
@@ -795,11 +820,15 @@ window.vrPreparedWork = function (database) {
     lookupForm.addEventListener("submit", (event) => {
       event.preventDefault();
       if (submit.disabled) return;
-      const match = BOTTLE_CODE.exec(bottle.value.trim().toUpperCase());
+      const typed = bottle.value.trim().toUpperCase();
+      const match = BOTTLE_CODE.exec(typed);
       if (match) {
         const [code, submissionId, sampleId] = match;
         bottleError("");
         open({ bottleLookup: { code, submissionId, sampleId } });
+      } else if (KIT_BOTTLE_CODE.test(typed)) {
+        bottleError("");
+        open({ bottleLookup: { code: typed } });
       } else {
         bottleError(BOTTLE_INVALID);
       }

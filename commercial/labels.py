@@ -2,8 +2,18 @@
 no lab accession number and no claim that anything was received, collected or preserved."""
 
 from django.core.exceptions import ValidationError
+from django.db.models import Prefetch
 
+from catalog.templatetags.catalog_extras import plain_decimal
+from receipt.kit_models import kit_number
 from receipt.labels import Label
+
+from .models import SubmissionBottle
+
+# Read the assigned kit bottles and their packed lines in one query when many samples are read.
+KIT_PREFETCH = Prefetch(
+    "kit_bottles", queryset=SubmissionBottle.objects.select_related("kit_bottle__line")
+)
 
 
 def _short(text, limit):
@@ -19,18 +29,55 @@ def _collected(sample):
     return "not yet"
 
 
+def kit_links(sample):
+    """The sample's assigned kit bottles in kit order. Callers that read many samples prefetch
+    KIT_PREFETCH; one sample is read with a single join."""
+    if "kit_bottles" in getattr(sample, "_prefetched_objects_cache", {}):
+        return list(sample.kit_bottles.all())
+    return list(sample.kit_bottles.select_related("kit_bottle__line"))
+
+
+def sample_bottle_facts(sample):
+    """The packed bottle a kit sample's containers are (the kit line as packed), or None. The
+    values are the kit's own, never the current catalog's."""
+    for link in kit_links(sample):
+        line = link.kit_bottle.line
+        return {
+            "code": line.bottle_code,
+            "name": line.bottle_name,
+            "container_type": line.container_type,
+            "preservative": line.preservative,
+            "nominal_volume": plain_decimal(line.nominal_volume),
+            "volume_unit": line.volume_unit,
+        }
+    return None
+
+
+def sample_kit_number(sample):
+    """The number of the kit a sample's bottles came from, or an empty string."""
+    for link in kit_links(sample):
+        return kit_number(link.kit_bottle.kit_id)
+    return ""
+
+
 def planned_bottle_groups(sample):
-    """Yield each container group with its bottle numbers and codes for the current plan."""
+    """Yield each container group with its bottle numbers and codes for the current plan.
+
+    A sample started from a packed kit uses that kit's bottle codes, in kit order, spread across
+    its containers by quantity. Any other sample gets generated `PLN-` codes."""
+    kit_codes = [link.kit_bottle.code for link in kit_links(sample)]
+    containers = sorted(sample.containers.all(), key=lambda container: container.pk)
+    if kit_codes and len(kit_codes) != sum(container.quantity for container in containers):
+        raise ValueError(f"Sample {sample.pk} holds a different number of containers than bottles.")
     first = 1
-    for container in sorted(sample.containers.all(), key=lambda container: container.pk):
+    for container in containers:
         end = first + container.quantity
-        yield (
-            container,
-            [
-                (number, f"PLN-{sample.submission_id}-{sample.pk}-{number:02d}")
-                for number in range(first, end)
-            ],
-        )
+        numbers = range(first, end)
+        if kit_codes:
+            codes = kit_codes[first - 1 : end - 1]
+        else:
+            codes = [f"PLN-{sample.submission_id}-{sample.pk}-{number:02d}" for number in numbers]
+        yield container, list(zip(numbers, codes, strict=True))
         first = end
 
 
@@ -41,11 +88,12 @@ def planned_labels(submission, *, draft_revision=None):
         submission.samples.only(
             "submission_id", "client_sample_id", "collected_at", "planned_collection_on"
         )
-        .prefetch_related("containers")
+        .prefetch_related("containers", KIT_PREFETCH)
         .order_by("position", "pk")
     )
     for sample in samples:
         total = sample.container_total
+        kit = sample_kit_number(sample)
         for container, bottles in planned_bottle_groups(sample):
             detail = _short(container.description, 40)
             if container.preservation:
@@ -59,6 +107,7 @@ def planned_labels(submission, *, draft_revision=None):
                         detail=f"Not received, not a lab ID · {detail}",
                         collected=_collected(sample),
                         draft_revision=draft_revision,
+                        extra=f"From kit {kit}" if kit else "",
                     )
                 )
     if not labels:

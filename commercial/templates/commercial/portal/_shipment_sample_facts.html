@@ -27,6 +27,7 @@
         {% for container in sample.containers %}
           <li>
             {{ container.quantity }} × {{ container.description }} · {{ container.preservation|default:"Preservative not stated" }}
+            {% if container.kit %}<div class="vr-muted">From kit <span class="vr-id">{{ container.kit }}</span>{% if container.bottle %} · bottle <span class="vr-id">{{ container.bottle.code }}</span>, {{ container.bottle.nominal_volume }} {{ container.bottle.volume_unit }}{% endif %}</div>{% endif %}
             {% if container.bottle_codes %}<div class="vr-muted">Planned bottle codes
               {% for code in container.bottle_codes %}<span class="d-inline-block text-break">{{ code }}{% if not forloop.last %},{% endif %}</span> {% endfor %}
             </div>{% endif %}

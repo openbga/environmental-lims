@@ -252,7 +252,7 @@
       "items": [
         {
           "label": "Accepted bottle plan",
-          "description": "For samples with planned codes in the accepted declaration, compare the draft revision and the codes for each declared container group with the labels and paperwork. Older declarations have no recorded codes to match."
+          "description": "For samples with planned codes in the accepted declaration, compare the draft revision and the codes for each declared container group with the labels and paperwork. A group that came from a packed kit says so and lists the kit's bottle codes (KIT-…); they are matched exactly like any planned code. Older declarations have no recorded codes to match."
         },
         {
           "label": "Container type",

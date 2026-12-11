@@ -11,6 +11,7 @@ urlpatterns = [
     path("quotes/<int:pk>/decline/", views.quote_decline, name="quote-decline"),
     path("submissions/", views.submission_list, name="submission-list"),
     path("submissions/new/", views.submission_create, name="submission-create"),
+    path("submissions/from-kit/", views.submission_from_kit, name="submission-from-kit"),
     path("submissions/<int:pk>/", views.submission_detail, name="submission-detail"),
     path(
         "submissions/<int:pk>/draft/<int:revision>/field-worksheet.pdf",

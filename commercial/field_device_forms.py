@@ -48,14 +48,16 @@ class FieldDeviceFilter(FilterForm):
 
 class FieldPlannedSampleFilter(FilterForm):
     bottle_code = forms.RegexField(
+        # A planned label of a client submission, or one bottle of a packed kit.
         re.compile(
-            r"\APLN-[1-9][0-9]{0,18}-[1-9][0-9]{0,18}-(?:0[1-9]|[1-9][0-9]{1,18})\Z",
+            r"\A(?:PLN-[1-9][0-9]{0,18}-[1-9][0-9]{0,18}-(?:0[1-9]|[1-9][0-9]{1,18})"
+            r"|KIT-[0-9]{6,18}-[0-9]{3})\Z",
             re.I | re.ASCII,
         ),
         required=False,
         label="Planned bottle code",
         widget=forms.TextInput(attrs={"placeholder": "Scan or type the full code"}),
-        error_messages={"invalid": "Enter the full PLN code printed on the bottle label."},
+        error_messages={"invalid": "Enter the full code printed on the bottle label."},
     )
 
 

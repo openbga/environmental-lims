@@ -1197,9 +1197,10 @@ def test_prepare_shipment_lists_the_complete_uncollected_draft_at_one_revision(
     path = reverse("field:prepare-shipment", args=[draft.pk])
     detail = reverse("client_commercial:submission-detail", args=[draft.pk])
     assert f'href="{path}"'.encode() in client.get(detail).content
-    # Include six bulk declaration reads in the page budget, regardless of the sample count.
-    # General-list filters must leave both the declaration and preparation rows complete.
-    with django_assert_max_num_queries(26):
+    # Include seven bulk declaration reads in the page budget, regardless of the sample count
+    # (the seventh reads the kit bottles assigned to the samples). General-list filters must
+    # leave both the declaration and preparation rows complete.
+    with django_assert_max_num_queries(27):
         response = client.get(path, {"q": "Creek-01", "page": 2, "per_page": 25})
     assert response.status_code == 200 and "no-store" in response["Cache-Control"]
     assert response.context["shipment"] == draft
@@ -1319,7 +1320,7 @@ def test_planned_bottle_lookup_matches_the_printed_code_against_the_current_plan
         invalid = client.get(path, {"bottle_code": malformed})
         assert "bottle_code" in invalid.context["filter_form"].errors
         assert not list(invalid.context["page_obj"])
-        assert b"Enter the full PLN code" in invalid.content
+        assert b"Enter the full code" in invalid.content
 
 
 def test_planned_bottle_lookup_respects_registration_client_and_collection_state(client, lab):

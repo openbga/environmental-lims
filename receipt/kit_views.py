@@ -57,6 +57,8 @@ def _can(user):
 
 EVENT_TITLES = {
     "receipt.kit.packed": "Kit packed",
+    "receipt.kit.custody_started": "Custody record started",
+    "receipt.kit.custody_released": "Custody record deleted, kit free again",
     "receipt.kittemplate.created": "Template created",
     "receipt.kittemplate.updated": "Template changed",
     "receipt.kittemplate.retired": "Template retired",
@@ -117,7 +119,14 @@ def kit_list(request):
 def kit_detail(request, pk):
     require_staff(request.user)
     kit = get_object_or_404(
-        Kit.objects.select_related("project__client", "template", "packed_by"), pk=pk
+        Kit.objects.select_related(
+            "project__client",
+            "template",
+            "packed_by",
+            "custody_link__submission",
+            "custody_link__started_by",
+        ),
+        pk=pk,
     )
     lines = list(kit.lines.prefetch_related("bottles").order_by("position"))
     return render(
@@ -126,6 +135,7 @@ def kit_detail(request, pk):
         {
             "page_title": kit.number,
             "kit": kit,
+            "custody_link": getattr(kit, "custody_link", None),
             "lines": lines,
             "bottle_total": sum(line.quantity for line in lines),
             "events": _history("receipt.kit", kit.pk),

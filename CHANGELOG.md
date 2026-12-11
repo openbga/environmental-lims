@@ -6,9 +6,19 @@ What was added or changed in OpenBGA Environmental LIMS, newest first. Changes a
 grouped by the calendar month they were merged in and ranked from high to low impact.
 The same list is shown in the application under What's new.
 
-## December 2026 (2026-12-01 to 2026-12-10)
+## December 2026 (2026-12-01 to 2026-12-11)
 
 ### High impact
+
+- **Added:** Start a chain of custody from a packed bottle kit (2026-12-11, Submissions)
+
+  A client user, including a registered sampler in Field work, can enter a kit number or any bottle code on Submissions → Start from a kit and get a draft chain of custody for the kit's project. Each bottle type in the kit becomes a planned sample with its tests, container type, preservative and exact volume filled in, and the kit's bottle codes are its planned bottle codes: they print on the draft's labels, find the sample in Planned samples (also offline on a prepared device and with the camera), appear in carrier and direct handovers and are matched at receipt. A kit has one record at a time; deleting the draft frees it. Staff see the record on the kit and the kit on the submission and at receipt.
+
+  Technical notes:
+
+  > Commercial migration 0018 adds the link between a submission and its kit (`commercial_submissionkit`, one per kit and one per submission) and the kit bottles assigned to each planned sample (`commercial_submissionbottle`). Stop the application before reversing a migration: the guard protects data, not live traffic, so on a running system a reversal may stop with a lock timeout or a deadlock error, or a request in flight may fail, and no recorded data is lost. Reversal works while neither the link table nor the assigned-bottle table holds a row and refuses once either does, before anything is dropped: it locks the kit, kit bottle, submission, link, sample and assigned-bottle tables in the order a start writes them, fails with a message after five seconds if they are in use, and leaves every table intact when it refuses. Discarding the draft removes the link and frees the kit.
+
+  > `verify_backup_records` records the links and assigned bottles as two more groups (`kit_custody_links`, `kit_custody_bottles`), a new generation of the summary after the one that added kits. A summary saved by an earlier version still compares and reports the groups it lacks as not recorded. The invalid-code message of the planned bottle lookup no longer says "PLN". No setting is added and nothing calls another system.
 
 - **Added:** Define kit templates and pack bottle kits for client projects (2026-12-10, Bottle kits)
 

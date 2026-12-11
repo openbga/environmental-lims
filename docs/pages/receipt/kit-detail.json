@@ -67,6 +67,10 @@
           "description": "The reference typed when packing."
         },
         {
+          "label": "Custody record",
+          "description": "Appears when a client started a draft chain of custody from this kit: its SUB number, when and by whom. It links to the submission once the client has sent it. A kit has at most one record; deleting the draft frees the kit, and the history says so."
+        },
+        {
           "label": "Packed by",
           "description": "Who packed the kit and when, in the header."
         }

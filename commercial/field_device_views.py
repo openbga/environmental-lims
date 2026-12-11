@@ -551,6 +551,9 @@ def planned_samples(request):
     def match_bottle(queryset, cleaned):
         if not (code := cleaned["bottle_code"]):
             return queryset
+        if code.upper().startswith("KIT-"):
+            # A packed kit's bottle belongs to the one sample it was assigned to.
+            return queryset.filter(kit_bottles__kit_bottle__code=code.upper())
         _, submission_id, sample_id, number = code.split("-")
         # Planned bottle numbers run across all container groups on the sample.
         return (

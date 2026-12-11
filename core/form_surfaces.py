@@ -130,6 +130,7 @@ FORM_SURFACES = {
     "field:direct-handover": "lg",
     "field:add-dispatch-photo": "lg",
     "client_commercial:submission-create": "lg",
+    "client_commercial:submission-from-kit": "lg",
     "client_commercial:submission-edit": "lg",
     "client_commercial:sample-create": "xl",
     "client_commercial:sample-edit": "xl",

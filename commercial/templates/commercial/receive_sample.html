@@ -42,7 +42,7 @@ bottle_plan (accepted draft revision and container groups when codes are availab
       <tbody>
         {% for group in bottle_plan.containers %}
         <tr>
-          <th scope="row" class="text-wrap text-break">{{ group.description }}</th>
+          <th scope="row" class="text-wrap text-break">{{ group.description }}{% if group.kit %}<div class="vr-muted small fw-normal" data-receipt-kit>From kit <span class="vr-id">{{ group.kit }}</span>{% if group.bottle %} · bottle <span class="vr-id">{{ group.bottle.code }}</span>, {{ group.bottle.nominal_volume }} {{ group.bottle.volume_unit }}{% endif %}</div>{% endif %}</th>
           <td class="text-wrap text-break">{{ group.preservation|default:"Not stated" }}</td>
           <td class="text-wrap">
             <ul class="list-unstyled mb-0">
