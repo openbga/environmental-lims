@@ -852,7 +852,7 @@ def test_reading_value_parity_table(lab, typed, key, outcome):
     assert field_readings.value_outcome(typed, key) == outcome
     prepared = typed.strip(" \t")
     assert field_readings.prepare_text(typed) == prepared
-    problem = field_readings.typed_value_problem(typed, key)
+    problem = field_readings.value_problem(prepared, key) if prepared else None
 
     # The service: what a delivered value becomes.
     unit = field_readings.BY_KEY[key].units[0]
@@ -962,34 +962,60 @@ def test_only_the_basis_table_ii_supports_is_asserted_and_stays_conditional():
     assert stored[0]["text"] == composite
 
 
-def test_the_raw_bound_applies_to_instrument_and_preservative_like_the_value():
-    limits = field_readings.RAW_LIMITS
-    instrument = " " * 100 + "Meter 14" + " " * (limits["instrument"] - 108)
-    assert len(instrument) == limits["instrument"]
+def test_instrument_and_preservative_accept_any_padding_and_limit_the_prepared_text():
+    instrument = " " * 500 + "Meter 14" + "\t" * 500
     kept = field_readings.canonical({"readings": [{**reading("ph"), "instrument": instrument}]})
     assert kept["readings"][0]["instrument"] == "Meter 14"
+    padded = " " * 500 + "HNO3" + " " * 500
+    stored = field_readings.canonical({"preservation": steps(added=at(5), preservative=padded)})
+    assert stored["preservation"]["preservative"] == "HNO3"
+    long = "x" * 160
+    padded_long = f"{' ' * 500}{long}{' ' * 500}"
+    assert field_readings.canonical({"preservation": steps(added=at(5), preservative=padded_long)})
     with pytest.raises(ValidationError) as caught:
-        field_readings.canonical({"readings": [{**reading("ph"), "instrument": instrument + " "}]})
-    assert caught.value.message_dict["reading_ph_instrument"] == [
-        field_readings.raw_message(limits["instrument"])
-    ]
-    padded = " " * 200 + "HNO3" + " " * (limits["preservative"] - 204)
-    assert (
-        field_readings.canonical({"preservation": steps(added=at(5), preservative=padded)})[
-            "preservation"
-        ]["preservative"]
-        == "HNO3"
-    )
-    with pytest.raises(ValidationError) as caught:
-        field_readings.canonical({"preservation": steps(added=at(5), preservative=padded + " ")})
-    assert caught.value.message_dict["preservation_added"] == [
-        field_readings.raw_message(limits["preservative"])
-    ]
-    # Blanks alone beyond the bound are something entered, so they are refused, not dropped.
-    with pytest.raises(ValidationError):
         field_readings.canonical(
-            {"readings": [{**reading("ph"), "instrument": " " * (limits["instrument"] + 1)}]}
+            {"preservation": steps(added=at(5), preservative=f"{padded_long}x")}
         )
+    assert "preservation_added" in caught.value.message_dict
+
+
+@pytest.mark.parametrize(("typed", "key", "outcome"), READING_VALUE_CASES)
+@pytest.mark.parametrize(
+    "prepared_by_dialog", [False, True], ids=["as-typed", "as-the-dialog-posts"]
+)
+def test_reading_value_parity_table_through_the_connected_collection_post(
+    client, lab, typed, key, outcome, prepared_by_dialog
+):
+    """The third entry path: what the connected dialog posts to the collection view. The dialog
+    prepares the value before posting and the view prepares it again, so both match the table."""
+    submission = _submission(lab["a"], "SUB-CONNECTED", "COC-CONNECTED")
+    sample = _sample(submission, "Connected sample")
+    sample.tests.add(lab["tests"]["lead"])
+    _register_browser(client, lab["a"]["user"])
+    path = _collection_form_path(sample)
+    scope = client.get(path).context["field_scope"]
+    headers = {SCOPE_HEADER: scope, "X-VR-Form": "1"}
+    values = {f"reading_{key}_value": typed.strip(" \t") if prepared_by_dialog else typed}
+    if outcome != "none":
+        values |= {
+            f"reading_{key}_unit": field_readings.BY_KEY[key].units[0],
+            f"reading_{key}_measured_at": "2025-01-06 09:20",
+        }
+    _, fields = _posted(sample, **values)
+    response = client.post(path, fields, headers=headers)
+    events = AuditEvent.objects.filter(action="submission.sample_collected")
+    if outcome == "saved":
+        assert response[RECORDED_HEADER] == fields["delivery_id"]
+        [stored] = events.get().after["field_data"]["readings"]
+        assert stored["value"] == expected_text(typed)
+    elif outcome == "none":
+        assert response[RECORDED_HEADER] == fields["delivery_id"]
+        assert "field_data" not in events.get().after
+    else:
+        problem = field_readings.value_problem(typed.strip(" \t"), key)
+        assert response.status_code == 200
+        assert response.context["form"].errors[f"reading_{key}_value"] == [problem[1]]
+        assert not events.exists()
 
 
 def test_the_text_controls_have_no_maxlength_so_a_browser_never_shortens_the_text(client, lab):
