@@ -953,7 +953,12 @@ Rules:
   (µS/cm or mS/cm). It keeps the value exactly as typed (one strict grammar, checked the same way offline
   and on the server: an optional sign, ASCII digits 0-9 and an optional fraction with digits, no
   exponent, at most 40 characters, 14 integer digits and 10 decimal places, trailing zeros
-  allowed; anything else is an inline error rather than being rounded or reinterpreted), the unit, the time measured (in the
+  allowed; anything else is an inline error rather than being rounded or reinterpreted). Before any
+  check, the offline form and the server prepare the typed text identically: leading and trailing
+  spaces and tabs (U+0020, U+0009) are removed and nothing else, so a no-break space or a
+  zero-width or byte-order character is an error and never silently dropped; an empty result means
+  no reading was entered; every limit counts the prepared text. Instrument and preservative text
+  are prepared the same way. The text is kept as prepared, the unit, the time measured (in the
   collection's site time zone, with the same repeated-time choice as the collection time) and the
   instrument as free text, because equipment records are staff-only. A sample has at most one
   reading of each parameter. The sampler can also record the time of field filtration, and the

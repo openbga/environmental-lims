@@ -18,7 +18,7 @@ from test_field_collection import (
 from analytical.models import Result
 from commercial import field_readings
 from commercial.models import FieldCollectionDelivery, Submission, SubmissionSample
-from commercial.tests.reading_value_cases import READING_VALUE_CASES
+from commercial.tests.reading_value_cases import READING_VALUE_CASES, expected_text
 from core.models import AuditEvent
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -294,14 +294,98 @@ def test_the_offline_script_reads_reading_values_like_the_server(
     open_planned_samples(page, demo)
     page.goto(reverse("field:device"))
     cases = [[text, key] for text, key, _ in READING_VALUE_CASES]
-    kinds = page.evaluate(
-        "(cases) => cases.map(([text, key]) => window.vrFieldReadings.valueProblem(text, key))",
+    outcomes = page.evaluate(
+        "(cases) => cases.map(([text, key]) => window.vrFieldReadings.valueOutcome(text, key))",
         cases,
     )
-    assert [[text, key, kind] for (text, key), kind in zip(cases, kinds, strict=True)] == [
-        [text, key, kind] for text, key, kind in READING_VALUE_CASES
+    assert [[*case, outcome] for case, outcome in zip(cases, outcomes, strict=True)] == [
+        list(row) for row in READING_VALUE_CASES
     ]
-    # The server gives the same kind for every row.
-    for text, key, kind in READING_VALUE_CASES:
-        problem = field_readings.value_problem(text, key)
-        assert (problem[0] if problem else "") == kind
+    # The preparation step itself: spaces and tabs only.
+    typed = [" \t7\t ", "\u00a07\u00a0", "\ufeff", " \n "]
+    assert page.evaluate("(texts) => texts.map(window.vrFieldReadings.prepared)", typed) == [
+        "7",
+        "\u00a07\u00a0",
+        "\ufeff",
+        "\n",
+    ]
+    # The server gives the same outcome for every row.
+    for text, key, outcome in READING_VALUE_CASES:
+        assert field_readings.value_outcome(text, key) == outcome
+
+
+def _saved_row(page: Page):
+    return page.evaluate(
+        """() => new Promise((resolve, reject) => {
+            const opening = indexedDB.open('vr-field-collections');
+            opening.onerror = () => reject(opening.error);
+            opening.onsuccess = () => {
+                const request = opening.result.transaction('drafts').objectStore('drafts').getAll();
+                request.onsuccess = () => {
+                    const row = request.result[0];
+                    resolve(row ? { version: row.version, fields: row.fields } : null);
+                };
+            };
+        })"""
+    )
+
+
+def test_the_offline_form_handles_every_typed_value_as_the_server_form_does(
+    page: Page, demo: Lab, planned_sample: SubmissionSample
+):
+    """Each table row is typed into the real control and the collection is marked ready. The
+    outcome is the one the server form gives for the same text: a reading saved with this exact
+    text, no reading at all, or the inline error. Line breaks cannot be held by a text control,
+    so those rows are covered by the script-level table above."""
+    sample = planned_sample
+    open_planned_samples(page, demo)
+    page.goto(reverse("field:collect-sample", args=[sample.submission_id, sample.pk]))
+    form = page.locator("[data-field-collection] form")
+    pick(field(form, "Collection time zone"), "America/Phoenix")
+    field(form, "Collected at").fill("2025-01-15T08:45")
+    form.get_by_text("Field readings and preservation (optional)", exact=True).click()
+    ready = form.get_by_role("button", name="Mark ready to send", exact=True)
+    chosen_units = set()
+    previous = _saved_row(page)
+    for typed, key, outcome in READING_VALUE_CASES:
+        if "\n" in typed or "\r" in typed:
+            continue
+        parameter = field_readings.BY_KEY[key]
+        group = form.get_by_role("group", name=parameter.label, exact=True)
+        if len(parameter.units) > 1 and key not in chosen_units:
+            pick(field(group, "Unit"), parameter.units[0])
+            chosen_units.add(key)
+        value = field(group, "Value")
+        value.fill(typed)
+        # A time makes the reading one the sampler meant to record, as in the server table.
+        enter_time(group, "Time measured", "" if outcome == "none" else "2025-01-15T08:50")
+        ready.click()
+        context = f"{typed!r} as {key}"
+        if outcome in ("saved", "none"):
+            name = f"reading_{key}_value"
+            # A save that changes nothing writes nothing, so wait for the saved fields to be the
+            # ones this row should leave, not for a new version.
+            for _ in range(100):
+                row = _saved_row(page)
+                if row and row["fields"].get(name) == (typed if outcome == "saved" else None):
+                    break
+                page.wait_for_timeout(100)
+            else:
+                raise AssertionError(f"{context} was not saved ready: {row and row['fields']}")
+            previous = row
+            expect(value).not_to_have_attribute("aria-invalid", "true")
+            if outcome == "saved":
+                saved = page.evaluate(
+                    "(text) => window.vrFieldReadings.prepared(text)", row["fields"][name]
+                )
+                assert saved == expected_text(typed), context
+        else:
+            problem = field_readings.value_problem(typed.strip(" \t"), key)
+            assert problem and problem[0] == outcome
+            expect(value, context).to_have_attribute("aria-invalid", "true")
+            expect(group, context).to_contain_text(problem[1])
+            after = _saved_row(page)
+            assert (after or {}).get("version") == (previous or {}).get("version"), context
+        # Leave the control empty for the next row.
+        value.fill("")
+        enter_time(group, "Time measured", "")

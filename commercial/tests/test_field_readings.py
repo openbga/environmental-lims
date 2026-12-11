@@ -12,12 +12,13 @@ from django.urls import reverse
 from analytical.models import Result
 from commercial import field_devices, field_readings, submissions
 from commercial.field_collection_access import RECORDED_HEADER, SCOPE_HEADER
+from commercial.field_device_forms import FieldSampleCollectionForm
 from commercial.models import FieldCollectionDelivery
 from core.models import AuditEvent
 from receipt.models import Sample
 
 from .conftest import make_user
-from .reading_value_cases import READING_VALUE_CASES
+from .reading_value_cases import READING_VALUE_CASES, expected_text
 from .test_field_device_views import (
     _check_saved,
     _collection_form_path,
@@ -834,30 +835,94 @@ def test_a_subset_of_a_refused_payload_is_a_distinct_refusal_kept_once(planned):
     assert AuditEvent.objects.filter(action=field_devices.COLLECTION_DELIVERY_CONFLICT).count() == 3
 
 
-@pytest.mark.parametrize(("text", "key", "kind"), READING_VALUE_CASES)
-def test_reading_value_grammar_table(text, key, kind):
-    """The same table is run against the offline script in the readings browser journey."""
-    problem = field_readings.value_problem(text, key)
-    assert (problem[0] if problem else "") == kind
+def _bound_form(sample, typed, key, *, filled):
+    """The real server form, bound to what a sampler's browser posts for one reading value."""
+    fields = _saved_entry(sample, include_fields=True)["fields"]
+    fields[f"reading_{key}_value"] = typed
+    if filled:  # a unit and a time make the reading one the sampler meant to record
+        unit = field_readings.BY_KEY[key].units[0]
+        fields[f"reading_{key}_unit"] = unit
+        fields[f"reading_{key}_measured_at"] = "2025-01-06 09:20"
+    return FieldSampleCollectionForm(fields, sample=sample, submission=sample.submission)
+
+
+@pytest.mark.parametrize(("typed", "key", "outcome"), READING_VALUE_CASES)
+def test_reading_value_parity_table(lab, typed, key, outcome):
+    """The same table is run against the offline form in the readings browser journey."""
+    assert field_readings.value_outcome(typed, key) == outcome
+    prepared = typed.strip(" \t")
+    assert field_readings.prepare_text(typed) == prepared
+
+    # The service: what a delivered value becomes.
     unit = field_readings.BY_KEY[key].units[0]
-    row = {**reading(key, text, unit)}
-    if kind:
+    row = {**reading(key, typed, unit)}
+    if outcome in ("saved", "none"):
+        if outcome == "saved":
+            stored = field_readings.canonical({"readings": [row]})["readings"][0]
+            assert stored["value"] == expected_text(typed)  # kept exactly as typed
+    else:
+        problem = field_readings.value_problem(prepared, key)
+        assert problem and problem[0] == outcome
         with pytest.raises(ValidationError) as caught:
             field_readings.canonical({"readings": [row]})
         assert caught.value.message_dict[f"reading_{key}_value"] == [problem[1]]
+
+    # The real form: the whole path from the posted text to the value that would be recorded.
+    submission = _submission(lab["a"], "SUB-PARITY", "COC-PARITY")
+    sample = _sample(submission, "Parity sample")
+    form = _bound_form(sample, typed, key, filled=outcome != "none")
+    if outcome == "saved":
+        assert form.is_valid(), form.errors
+        assert form.cleaned_data["field_data"]["readings"][0]["value"] == expected_text(typed)
+    elif outcome == "none":
+        assert form.is_valid(), form.errors
+        assert form.cleaned_data["field_data"] is None
     else:
-        stored = field_readings.canonical({"readings": [row]})["readings"][0]
-        assert stored["value"] == text  # kept exactly as typed
-        assert Decimal(text) is not None
+        assert not form.is_valid()
+        problem = field_readings.value_problem(prepared, key)
+        assert form.errors[f"reading_{key}_value"] == [problem[1]]
 
 
-def test_a_value_is_trimmed_of_ascii_blanks_only():
-    assert (
-        field_readings.canonical({"readings": [reading("ph", " \t7.25\n")]})["readings"][0]["value"]
-        == "7.25"
+def test_a_value_of_only_a_no_break_space_is_an_error_online_not_a_missing_reading(client, lab):
+    submission = _submission(lab["a"], "SUB-001", "COC-001")
+    sample = _sample(submission, "Pending grab")
+    sample.tests.add(lab["tests"]["lead"])
+    _register_browser(client, lab["a"]["user"])
+    path = _collection_form_path(sample)
+    scope = client.get(path).context["field_scope"]
+    headers = {SCOPE_HEADER: scope, "X-VR-Form": "1"}
+    _, fields = _posted(sample, reading_ph_value="\u00a0")
+    refused = client.post(path, fields, headers=headers)
+    assert refused.status_code == 200
+    assert refused.context["form"].errors["reading_ph_value"] == [field_readings.FORMAT_MESSAGE]
+    assert not AuditEvent.objects.filter(action="submission.sample_collected").exists()
+    # Spaces alone are no reading: the collection is recorded without field data.
+    _, fields = _posted(sample, reading_ph_value="   ")
+    recorded = client.post(path, fields, headers=headers)
+    assert recorded[RECORDED_HEADER] == fields["delivery_id"]
+    assert "field_data" not in AuditEvent.objects.get(action="submission.sample_collected").after
+
+
+def test_instrument_and_preservative_use_the_same_preparation(lab):
+    nbsp = "\u00a0"
+    kept = field_readings.canonical(
+        {
+            "readings": [{**reading("ph"), "instrument": f" \tMeter 14{nbsp}\t "}],
+            "preservation": steps(added=at(5), preservative=f"\t HNO3{nbsp} "),
+        }
     )
+    assert kept["readings"][0]["instrument"] == f"Meter 14{nbsp}"
+    assert kept["preservation"]["preservative"] == f"HNO3{nbsp}"
+    # A no-break space is not trimmed, so it counts as what was added; spaces alone do not.
+    only_nbsp = field_readings.canonical({"preservation": steps(added=at(5), preservative=nbsp)})
+    assert only_nbsp["preservation"]["preservative"] == nbsp
+    with pytest.raises(ValidationError) as caught:
+        field_readings.canonical({"preservation": steps(added=at(5), preservative="  \t ")})
+    assert "preservation_added" in caught.value.message_dict
+    long = "x" * 120
+    assert field_readings.canonical({"readings": [{**reading("ph"), "instrument": f" {long} "}]})
     with pytest.raises(ValidationError):
-        field_readings.canonical({"readings": [reading("ph", "\u00a07.25")]})
+        field_readings.canonical({"readings": [{**reading("ph"), "instrument": f" {long}x "}]})
 
 
 @pytest.mark.parametrize("typed", ["0e-999999999999999999999999999999999999", "٧.٢٥٠٠", "1e3"])

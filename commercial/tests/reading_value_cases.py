@@ -1,29 +1,86 @@
-"""Reading value texts and the outcome both implementations must give.
+"""Typed reading values and the one outcome the server and the offline form must both give.
 
-The server (`commercial.field_readings.value_problem`) and the offline form's script
-(`window.vrFieldReadings.valueProblem`, run by `e2e/test_field_readings.py`) are checked against
-this one table: (text, parameter key, refusal kind). An empty kind means accepted.
+Each row is (typed text, parameter key, outcome):
+- "saved": the reading is saved with the text after preparation, exactly as typed (see
+  `expected_text`).
+- "none": nothing was entered, so no reading is saved.
+- a kind (format, length, too_large, decimal_places, negative): an inline error on the value.
+
+Preparation is the same on both sides: remove leading and trailing spaces and tabs (U+0020,
+U+0009) and nothing else. The outcome is for the value control with the rest of its reading
+empty ("none") or filled in with a unit and a time (every other outcome), so a reading with only
+a value is judged by the value alone.
+
+The table is run through the validators, through the real bound server form and the service in
+`commercial/tests/test_field_readings.py`, and through the real offline form (typing the value,
+marking the collection ready, reading what is saved) in `e2e/test_field_readings.py`.
 """
 
+
+def expected_text(typed):
+    """The text a saved reading keeps: the typed text without leading or trailing space or tab."""
+    return typed.strip(" \t")
+
+
 LONGEST_ALLOWED = "7." + "0" * 38  # 40 characters, the value 7 with trailing zeros kept as typed
+OVER_LONGEST = "7." + "0" * 39  # 41 characters
 
 READING_VALUE_CASES = [
     # Accepted: an optional sign, ASCII digits and an optional fraction.
-    ("7.25", "ph", ""),
-    ("7", "ph", ""),
-    ("+7.25", "ph", ""),
-    ("-2.5", "temperature", ""),
-    ("007.5", "ph", ""),
-    ("0", "conductivity", ""),
-    ("0.0", "conductivity", ""),
-    ("-0.0", "conductivity", ""),
-    ("-0", "residual_chlorine", ""),
-    ("0.0000000001", "ph", ""),
-    ("7.10000000000", "ph", ""),
-    ("12345678901234", "ph", ""),
-    ("99999999999999.9999999999", "ph", ""),
-    ("0000000000000000000000000012.5", "ph", ""),
-    (LONGEST_ALLOWED, "ph", ""),
+    ("7.25", "ph", "saved"),
+    ("7", "ph", "saved"),
+    ("+7.25", "ph", "saved"),
+    ("-2.5", "temperature", "saved"),
+    ("007.5", "ph", "saved"),
+    ("0", "conductivity", "saved"),
+    ("0.0", "conductivity", "saved"),
+    ("-0.0", "conductivity", "saved"),
+    ("-0", "residual_chlorine", "saved"),
+    ("0.0000000001", "ph", "saved"),
+    ("7.10000000000", "ph", "saved"),
+    ("12345678901234", "ph", "saved"),
+    ("99999999999999.9999999999", "ph", "saved"),
+    ("0000000000000000000000000012.5", "ph", "saved"),
+    (LONGEST_ALLOWED, "ph", "saved"),
+    # Preparation: only spaces and tabs around the text are removed, then every limit applies.
+    (" 7.25 ", "ph", "saved"),
+    ("     7.25     ", "ph", "saved"),
+    ("\t7.25\t", "ph", "saved"),
+    (" \t 7.25 \t ", "ph", "saved"),
+    ("   ", "ph", "none"),
+    (" ", "conductivity", "none"),
+    ("\t", "ph", "none"),
+    (" \t \t", "ph", "none"),
+    ("", "ph", "none"),
+    (" " + LONGEST_ALLOWED + " ", "ph", "saved"),  # 42 characters typed, 40 after preparation
+    ("     " + LONGEST_ALLOWED + "     ", "ph", "saved"),
+    ("\t" + LONGEST_ALLOWED + "\t", "ph", "saved"),
+    (" " + OVER_LONGEST + " ", "ph", "length"),  # 41 after preparation
+    ("     " + OVER_LONGEST, "ph", "length"),
+    (" " * 41, "ph", "none"),  # blanks alone never count against the length
+    # Nothing else is trimmed or ignored: these are format errors, never "no reading".
+    ("\u00a0", "ph", "format"),  # no-break space only
+    ("\u202f", "ph", "format"),  # narrow no-break space only
+    ("\ufeff", "ph", "format"),  # byte-order mark only
+    ("\u200b", "ph", "format"),  # zero-width space only
+    ("\u2003", "ph", "format"),  # em space only
+    ("\u3000", "ph", "format"),  # ideographic space only
+    ("\n", "ph", "format"),
+    ("\r", "ph", "format"),
+    ("\x1f", "ph", "format"),
+    (" \u00a0 ", "ph", "format"),  # a no-break space between ordinary blanks
+    ("\u00a07.25", "ph", "format"),
+    ("7.25\u00a0", "ph", "format"),
+    (" \u00a07.25 ", "ph", "format"),
+    ("7\u00a0.25", "ph", "format"),  # no-break space inside the value
+    ("7.\u00a025", "ph", "format"),
+    ("7\u202f25", "ph", "format"),
+    ("\ufeff7.25", "ph", "format"),
+    ("7.25\ufeff", "ph", "format"),
+    ("7\u200b.25", "ph", "format"),
+    ("\n7.25", "ph", "format"),
+    ("7.25\n", "ph", "format"),
+    ("7. 25", "ph", "format"),  # an ordinary blank inside the value
     # Refused: no exponent notation, in any spelling.
     ("0e-9", "ph", "format"),
     ("1e3", "ph", "format"),
@@ -58,7 +115,7 @@ READING_VALUE_CASES = [
     ("0.00000000001", "ph", "decimal_places"),
     ("123456789012345", "ph", "too_large"),
     ("+99999999999999999999", "ph", "too_large"),
-    ("7." + "0" * 39, "ph", "length"),  # 41 characters
+    (OVER_LONGEST, "ph", "length"),
     ("1" * 41, "ph", "length"),
     # Refused: some readings cannot be negative.
     ("-1", "conductivity", "negative"),

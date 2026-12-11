@@ -243,8 +243,9 @@ def _field_data_fields():
         fields[name(parameter.key, "value")] = forms.CharField(
             required=False,
             label="Value",
-            strip=False,  # The service trims ASCII blanks only, so both sides read the same text.
-            max_length=field_readings.MAX_VALUE_LENGTH,
+            # Nothing runs before field_readings.prepare_text, which the offline form also applies:
+            # no stripping and no length limit here, so every limit counts the prepared text.
+            strip=False,
             widget=forms.TextInput(
                 attrs={"inputmode": "decimal", "autocomplete": "off", "spellcheck": "false"}
             ),
@@ -262,7 +263,7 @@ def _field_data_fields():
         fields[name(parameter.key, "instrument")] = forms.CharField(
             required=False,
             label="Instrument",
-            max_length=field_readings.MAX_INSTRUMENT_LENGTH,
+            strip=False,
             help_text="The meter or kit you used, with its serial number if you have it.",
         )
         groups.append(
@@ -288,7 +289,7 @@ def _field_data_fields():
     fields["preservation_added"] = forms.CharField(
         required=False,
         label="Preservative added",
-        max_length=field_readings.MAX_PRESERVATIVE_LENGTH,
+        strip=False,
         help_text="For example nitric acid to pH below 2.",
     )
     groups.append(
@@ -625,7 +626,11 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm, FieldDataField
                 part: raw[field_readings.reading_field(parameter.key, part)]
                 for part in ("value", "unit", "measured_at", "instrument")
             }
-            if (row["value"] or "").strip(" \t\r\n") or row["measured_at"] or row["instrument"]:
+            if (
+                field_readings.prepare_text(row["value"])
+                or row["measured_at"]
+                or field_readings.prepare_text(row["instrument"])
+            ):
                 readings.append({"parameter": parameter.key, **row})
         steps = {
             "filtered_at": raw["preservation_filtered_at"],

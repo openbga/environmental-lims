@@ -1312,7 +1312,7 @@
     // is in use when it has a value, time or instrument; its default unit alone is not input.
     for (const { key } of FIELD_DATA_PARAMETERS) {
       const names = READING_PARTS.map((part) => `reading_${key}_${part}`);
-      if (!["value", "measured_at", "instrument"].some((part) => fields[`reading_${key}_${part}`]?.trim())) {
+      if (!["value", "measured_at", "instrument"].some((part) => prepared(fields[`reading_${key}_${part}`]))) {
         names.forEach((name) => delete fields[name]);
       }
     }
@@ -1661,17 +1661,28 @@
     };
   }
 
+  // The preparation every free-text input of the readings block goes through, on this side and on
+  // the server (commercial/field_readings.py prepare_text): remove leading and trailing spaces and
+  // tabs (U+0020, U+0009) and nothing else. A no-break space, zero-width or byte-order character is
+  // never trimmed, so it stays in the text and fails the format rule. An empty result means the
+  // sampler entered nothing.
+  function prepared(text) {
+    return String(text ?? "").replace(/^[ \t]+|[ \t]+$/g, "");
+  }
+
   // One strict grammar for a reading value, the same on the server (commercial/field_readings.py):
   // an optional sign, ASCII digits 0-9, and an optional fraction with digits. No exponent, no
   // trailing or leading point. At most 40 characters, 10 decimal places (trailing zeros do not
   // count) and 14 integer digits (leading zeros do not count). Read as text, never as a number.
   const READING_VALUE = /^([+-]?)([0-9]+)(?:\.([0-9]+))?$/;
   const READING_VALUE_LENGTH = 40;
+  const INSTRUMENT_LENGTH = 120;
+  const PRESERVATIVE_LENGTH = 160;
   const READING_DECIMAL_PLACES = 10;
   const READING_INTEGER_DIGITS = 14;
   const NON_NEGATIVE_READINGS = ["residual_chlorine", "dissolved_oxygen", "conductivity"];
 
-  // Returns {kind, message} for a refused text, or null. The text is trimmed of ASCII blanks only.
+  // Returns {kind, message} for a refused text, or null. The text is already prepared.
   function readingValueProblem(text, key) {
     const label = FIELD_DATA_PARAMETERS.find((parameter) => parameter.key === key)?.label ?? "Value";
     if (Array.from(text).length > READING_VALUE_LENGTH) {
@@ -1703,16 +1714,22 @@
     return null;
   }
 
-  // The same check for the parity test: window.vrFieldReadings.valueProblem(text, parameterKey).
-  window.vrFieldReadings = { valueProblem: (text, key) => readingValueProblem(text, key)?.kind ?? "" };
+  // What typed text becomes: "none" (nothing entered), a refusal kind, or "saved" (kept as prepared).
+  function readingValueOutcome(typed, key) {
+    const text = prepared(typed);
+    return text ? (readingValueProblem(text, key)?.kind ?? "saved") : "none";
+  }
+
+  // For the parity test: window.vrFieldReadings.valueOutcome(typed, parameterKey).
+  window.vrFieldReadings = { valueOutcome: readingValueOutcome, prepared };
 
   function requiredFieldDataTime(name, fields) {
     const parameter = FIELD_DATA_PARAMETERS.find(({ key }) => name === `reading_${key}_measured_at`);
     if (parameter) {
-      return ["value", "instrument"].some((part) => fields[`reading_${parameter.key}_${part}`]?.trim()) ?
+      return ["value", "instrument"].some((part) => prepared(fields[`reading_${parameter.key}_${part}`])) ?
         "Enter the time measured." : "";
     }
-    return name === "preservation_added_at" && fields.preservation_added?.trim() ?
+    return name === "preservation_added_at" && prepared(fields.preservation_added) ?
       "Enter the time the preservative was added." : "";
   }
 
@@ -1741,10 +1758,10 @@
           first ||= target;
         };
         for (const { key } of FIELD_DATA_PARAMETERS) {
-          const text = (part) => (fields[`reading_${key}_${part}`] || "").trim();
-          // The server keeps the value as typed and trims only ASCII blanks, as here.
-          const value = (fields[`reading_${key}_value`] || "").replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, "");
-          if (!value && !text("measured_at") && !text("instrument")) {
+          const text = (part) => prepared(fields[`reading_${key}_${part}`]);
+          const value = text("value");
+          const instrument = text("instrument");
+          if (!value && !text("measured_at") && !instrument) {
             continue;
           }
           const problem = value ? readingValueProblem(value, key)?.message : "";
@@ -1753,11 +1770,17 @@
           } else if (complete && !value) {
             flag(`reading_${key}_value`, "Enter the value.");
           }
+          if (Array.from(instrument).length > INSTRUMENT_LENGTH) {
+            flag(`reading_${key}_instrument`, `Instrument must be at most ${INSTRUMENT_LENGTH} characters.`);
+          }
           if (complete && !text("unit")) {
             flag(`reading_${key}_unit`, "Choose a unit.");
           }
         }
-        if (complete && fields.preservation_added_at?.trim() && !fields.preservation_added?.trim()) {
+        const preservative = prepared(fields.preservation_added);
+        if (Array.from(preservative).length > PRESERVATIVE_LENGTH) {
+          flag("preservation_added", `Preservative must be at most ${PRESERVATIVE_LENGTH} characters.`);
+        } else if (complete && prepared(fields.preservation_added_at) && !preservative) {
           flag("preservation_added", "Enter what was added.");
         }
         return first;
@@ -1767,7 +1790,7 @@
 
   // A reading or step is in use when the sampler entered more than the default unit.
   function fieldDataEntries(fields) {
-    const text = (name) => (fields[name] || "").trim();
+    const text = (name) => prepared(fields[name]);
     const when = (name) => text(name) ? [
       text(name).replace(/^(\d{4}-\d{2}-\d{2})T(?=\d)/, "$1 "),
       fields[name + "_occurrence"] ? occurrenceOffset(fields, name) : "",

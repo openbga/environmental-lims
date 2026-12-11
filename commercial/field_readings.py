@@ -94,8 +94,19 @@ def _error(field, message):
     return ValidationError({field: message})
 
 
+def prepare_text(value):
+    """The one preparation step for every free-text input of the readings block.
+
+    Remove leading and trailing spaces and tabs (U+0020 and U+0009) and nothing else, so a
+    no-break space or a zero-width or byte-order character is never trimmed. The offline form
+    does exactly this (`prepared` in static/js/field-collections.js). An empty result means
+    the sampler entered nothing. Limits are applied to the prepared text.
+    """
+    return value.strip(" \t") if isinstance(value, str) else ""
+
+
 def _text(field, value, max_length, label):
-    value = value.strip() if isinstance(value, str) else ""
+    value = prepare_text(value)
     if len(value) > max_length:
         raise _error(field, f"{label} must be at most {max_length} characters.")
     try:
@@ -106,10 +117,9 @@ def _text(field, value, max_length, label):
 
 
 # One strict grammar for a reading value, the same as the offline form's script: an optional sign,
-# ASCII digits 0-9 and an optional fraction with digits. No exponent and no bare point. Surrounding
-# ASCII blanks are trimmed and the text is otherwise kept exactly as typed.
+# ASCII digits 0-9 and an optional fraction with digits. No exponent and no bare point. It applies
+# to the text after `prepare_text`, which is kept exactly as typed.
 _VALUE = re.compile(r"([+-]?)([0-9]+)(?:\.([0-9]+))?")
-_VALUE_BLANKS = " \t\r\n"
 DECIMAL_PLACES = 10
 INTEGER_DIGITS = 14
 FORMAT_MESSAGE = (
@@ -149,9 +159,20 @@ def value_problem(text, key=None):
     return None
 
 
+def value_outcome(typed, key):
+    """What typed text becomes: "none" (nothing entered), a refusal kind, or "saved"."""
+    text = prepare_text(typed)
+    if not text:
+        return "none"
+    problem = value_problem(text, key)
+    return problem[0] if problem else "saved"
+
+
 def _value_text(parameter, text):
     field = reading_field(parameter.key, "value")
-    text = text.strip(_VALUE_BLANKS) if isinstance(text, str) else ""
+    text = prepare_text(text)
+    if not text:
+        raise _error(field, "Enter the value.")
     try:
         _NO_NULL(text)
     except ValidationError as exc:
