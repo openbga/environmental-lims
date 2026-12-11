@@ -702,7 +702,7 @@ def test_menu_shows_bottle_kits_to_receipt_roles_only(client, world):
         assert (b"Bottle kits" in page) is shown, name
 
 
-# ------------------------------------------------------------- review round 1
+# ------------------------------------------------------------- further cases
 
 
 def _insert_child(kind, kit_id, line_id, bottle_type_id):

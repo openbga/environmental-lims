@@ -122,7 +122,7 @@ def test_the_guard_fails_fast_with_a_clear_message_when_a_start_holds_the_tables
 
 @pytest.mark.django_db(transaction=True)
 def test_reversal_refuses_when_only_an_assigned_bottle_exists_without_a_link(lab, kits):
-    """K2-3: PostgreSQL allows an assigned bottle whose submission has no link row. The guard
+    """PostgreSQL allows an assigned bottle whose submission has no link row. The guard
     checks both data tables, and its message says to stop the application."""
     from commercial.models import SubmissionBottle
 

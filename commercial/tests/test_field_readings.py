@@ -807,7 +807,7 @@ def test_the_form_refuses_a_post_without_the_plan_revision_and_keeps_the_reading
     assert not FieldCollectionDelivery.objects.exists()
 
 
-# ── Review round 1 ────────────────────────────────────────────────────────────────────────────
+# ── Further cases ────────────────────────────────────────────────────────────────────────────
 
 
 def test_a_subset_of_a_refused_payload_is_a_distinct_refusal_kept_once(planned):

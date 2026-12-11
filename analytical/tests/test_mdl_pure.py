@@ -262,7 +262,7 @@ def test_an_unlisted_count_uses_scipy_with_the_version_recorded():
     assert out.mdl_s == q(D("2.718") * sd)
 
 
-# ---- review findings M1, M2, Q1 to Q3 -----------------------------------------------------
+# ---- further cases -------------------------------------------------------------------------
 
 
 def extracts(values, instruments=("ICP-1", "ICP-2"), kind="spike"):

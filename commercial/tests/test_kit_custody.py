@@ -751,7 +751,7 @@ def test_the_query_count_of_the_labels_does_not_grow_with_the_bottles(
     ids=["matrix", "unit"],
 )
 def test_a_test_repurposed_after_packing_makes_the_kit_unusable(lab, kits, test, change):
-    """K2-1: the kit says water; the same test row now means something else."""
+    """The kit says water; the same test row now means something else."""
     from catalog.models import TestDefinition
 
     kit = kits["a"]
@@ -799,7 +799,7 @@ def test_nothing_in_the_draft_comes_from_the_current_catalog_or_template(lab, ki
 def test_a_long_packed_container_type_is_carried_whole_into_the_draft_and_the_declaration(
     lab, kits
 ):
-    """K2-2: a 160-character container type is never cut with an ellipsis."""
+    """A 160-character container type is never cut with an ellipsis."""
     long_type = "X" * 152 + "POLYMERX"
     assert len(long_type) == 160
     long_bottle = bottle(lab, "LONG-TYPE", [lab["tests"]["lead"]], volume="500.125", unit="mL")
@@ -847,7 +847,7 @@ def test_the_declared_bottle_facts_are_the_packed_ones_and_reach_the_frozen_vers
     assert frozen["bottle"]["container_type"] == "Amber glass"
 
 
-# --------------------------------------------------- ownership in the first lookup (K2-4, K2-5)
+# --------------------------------------------------- ownership in the first lookup
 
 
 def _shapes(queries):
@@ -910,7 +910,7 @@ def test_the_reference_input_has_no_maxlength_and_a_long_text_is_a_validation_er
     assert kit_custody.startable_kit(lab["a"]["user"], code)  # the real code is fine
 
 
-# --------------------------------------------- durable identity of the packed test (K2-1, round 2)
+# --------------------------------------------- durable identity of the packed test
 
 
 def _legacy_pack(monkeypatch, lab, kits, name):
@@ -1030,7 +1030,7 @@ def test_a_catalog_edit_before_a_legacy_kit_was_packed_does_not_matter(lab, kits
     assert kit_custody.startable_kit(lab["a"]["user"], legacy.number) == legacy
 
 
-# ----------------------------------------------- the packed volume on every display (K2-R1)
+# ----------------------------------------------- the packed volume on every display
 
 LONG_TYPE = ("Polymer container for sample storage " * 5)[:152] + "POLYMERX"
 
@@ -1134,7 +1134,7 @@ def _label_text(labels):
 
 
 def test_a_label_prints_the_longest_allowed_volume_and_unit_without_clipping(lab, kits):
-    """K2-R1, round 3: 21 digits of volume and a 40-character unbroken unit fit the label width."""
+    """21 digits of volume and a 40-character unbroken unit fit the label width."""
     unit = "W" * 40
     wide = bottle(lab, "WIDE-UNIT", [lab["tests"]["lead"]], volume="123456789012.12345678")
     BottleType.objects.filter(pk=wide.pk).update(volume_unit=unit)
@@ -1178,7 +1178,7 @@ def test_the_widest_label_content_still_fits_one_page(lab, kits):
 
 
 def test_a_draft_description_that_already_starts_with_the_volume_shows_it_once(lab, kits):
-    """K2-R1, round 3: with packed facts the text is built from them, not the stored description."""
+    """With packed facts the text is built from them, not the stored description."""
     from commercial import field_device_views
     from commercial.labels import container_display
 
