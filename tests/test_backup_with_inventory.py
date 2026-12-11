@@ -665,8 +665,8 @@ def test_a_backup_with_calibration_reviews_restores_and_keeps_its_guards(
                     with transaction.atomic(), connection.cursor() as cursor:
                         cursor.execute(
                             "INSERT INTO laboratory_failurereviewitem "
-                            "(review_id, batch_id, source, used_at) "
-                            "SELECT review_id, batch_id, 'batch_equipment', now() "
+                            "(review_id, batch_id, source, used_at, assignment) "
+                            "SELECT review_id, batch_id, 'batch_equipment', now(), 'late:1' "
                             "FROM laboratory_failurereviewitem LIMIT 1"
                         )
             finally:

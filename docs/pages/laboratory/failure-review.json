@@ -29,7 +29,7 @@
     }
   ],
   "good_to_know": [
-    "The list is fixed when the review opens. It covers the days from the last accepted passing calibration through the day of the failure, both included.",
+    "The list is fixed when the review opens: one item per assignment of the equipment to a batch in the window (both days included), so a batch can appear more than once.",
     "Each choice's evidence or the record of the equipment on the batch dates its use. A record naming only an asset ID several instruments carried is listed as uncertain.",
     "A decision records the review; it does not amend a report or change a result. Use the existing workflows for that.",
     "The equipment returns to service only when the review is closed and a later passing calibration is accepted."
@@ -93,6 +93,9 @@
           "label": "Close review",
           "description": "Available when every batch has a decision. Closing ends decisions and is final."
         }
+      ],
+      "paragraphs": [
+        "Each row is one assignment of the equipment to a batch, decided on its own: a batch with a certain assignment and an uncertain one, or two assignments at different times, appears once for each. The review closes only when every row has a decision. A reassignment of a batch in progress while the review opens waits and lands after the list is fixed."
       ]
     },
     {

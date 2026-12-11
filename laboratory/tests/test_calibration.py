@@ -838,18 +838,18 @@ def test_an_unchecked_assignment_in_the_window_is_found_beside_older_evidence(
     analytical.set_batch_equipment(actor=people["analyst"], batch_id=batch.pk, equipment=asset)
     # the checked choice is outside the window, this assignment (checks off) is inside
     found = calibration.use_candidates(asset, today() - timedelta(days=3), today())
-    assert [(pk, source) for pk, source, _ in found] == [(batch.pk, "batch_equipment")]
+    assert [(pk, source) for pk, source, *_ in found] == [(batch.pk, "batch_equipment")]
     # and the older choice is found when the window covers it
     older = calibration.use_candidates(
         asset, today() - timedelta(days=9), today() - timedelta(days=7)
     )
-    assert [(pk, source) for pk, source, _ in older] == [(batch.pk, "use_evidence")]
+    assert [(pk, source) for pk, source, *_ in older] == [(batch.pk, "use_evidence")]
     # a batch whose equipment later changed is still found by the assignment that used it
     other = Equipment.objects.create(
         asset_id="PH-1", name="pH meter", location="Bench", created_by=people["admin"]
     )
     analytical.set_batch_equipment(actor=people["analyst"], batch_id=batch.pk, equipment=other)
-    assert [pk for pk, _, _ in calibration.use_candidates(asset, today(), today())] == [batch.pk]
+    assert [pk for pk, *_ in calibration.use_candidates(asset, today(), today())] == [batch.pk]
 
 
 def test_a_renamed_asset_is_still_found_by_its_earlier_assignments(people, lab_records, asset):
@@ -868,7 +868,7 @@ def test_a_renamed_asset_is_still_found_by_its_earlier_assignments(people, lab_r
         location=asset.location,
     )
     asset.refresh_from_db()
-    assert [pk for pk, _, _ in calibration.use_candidates(asset, today(), today())] == [batch.pk]
+    assert [pk for pk, *_ in calibration.use_candidates(asset, today(), today())] == [batch.pk]
 
 
 # ------------------------------------------------------------------ one due date
@@ -1106,7 +1106,7 @@ def test_a_label_two_instruments_carried_is_an_uncertain_item_in_both_and_certai
     batch = label_only_assignment(people, lab_records, "BAL-01")
     for owner in (asset, second):
         found = calibration.use_candidates(owner, *window())
-        assert [(pk, source) for pk, source, _ in found] == [(batch.pk, "uncertain_label")]
+        assert [(pk, source) for pk, source, *_ in found] == [(batch.pk, "uncertain_label")]
     # a review lists it as its own kind of item, needing a decision like any other
     accepted(people, asset, on=today() - timedelta(days=5))
     failed = record(people, asset, outcome="not_acceptable")
@@ -1128,14 +1128,14 @@ def test_a_label_only_assignment_that_is_the_latest_follows_the_batchs_current_e
     )
     raw_assignment(batch, "BAL-01", timezone.now())  # label-only, the batch's latest assignment
     first = calibration.use_candidates(asset, *window())
-    assert [(pk, source) for pk, source, _ in first] == [(batch.pk, "batch_equipment")]
+    assert [(pk, source) for pk, source, *_ in first] == [(batch.pk, "batch_equipment")]
     assert calibration.use_candidates(second, *window()) == []
 
 
 def test_a_label_that_only_one_equipment_has_carried_belongs_to_it(people, lab_records, asset):
     batch = label_only_assignment(people, lab_records, "BAL-01")
     found = calibration.use_candidates(asset, *window())
-    assert [(pk, source) for pk, source, _ in found] == [(batch.pk, "batch_equipment")]
+    assert [(pk, source) for pk, source, *_ in found] == [(batch.pk, "batch_equipment")]
     elsewhere = Equipment.objects.create(
         asset_id="PH-1", name="pH meter", location="Bench", created_by=people["admin"]
     )
@@ -1183,7 +1183,7 @@ def test_an_assignment_that_carries_an_equipment_id_is_attributed_by_it(people, 
     raw_assignment(
         batch, "BAL-01-OLD", timezone.now() - timedelta(minutes=2), equipment_id=second.pk
     )
-    assert [pk for pk, _, _ in calibration.use_candidates(second, *window())] == [batch.pk]
+    assert [pk for pk, *_ in calibration.use_candidates(second, *window())] == [batch.pk]
     assert calibration.use_candidates(asset, *window()) == []
 
 
@@ -1226,3 +1226,34 @@ def test_a_failure_corrected_to_an_earlier_date_still_needs_an_acceptance_after_
     assert check_use(asset, today=today()).passed
     Equipment.objects.filter(pk=asset.pk).update(status="out_of_service")
     assert back().status == "in_service"
+
+
+def test_each_assignment_is_its_own_item_and_none_hides_another(people, lab_records, asset):
+    """A batch that has an uncertain assignment under a reused label and a later certain one in
+    the same review gets two items; the review cannot close until both are decided."""
+    from analytical import services as analytical
+
+    asset, second = two_instruments(people, asset)
+    batch = analytical.create_batch(
+        actor=people["analyst"], method=lab_records["method"], matrix="water"
+    )
+    raw_assignment(
+        batch, "BAL-01", timezone.now() - timedelta(minutes=5)
+    )  # label-only, reused label
+    analytical.set_batch_equipment(actor=people["analyst"], batch_id=batch.pk, equipment=asset)
+    failed = record(people, asset, outcome="not_acceptable")
+    review = failed.failure_review
+    items = list(review.items.all())
+    assert sorted((i.batch_id, i.source) for i in items) == [
+        (batch.pk, "batch_equipment"),
+        (batch.pk, "uncertain_label"),
+    ]
+    assert len({i.assignment for i in items}) == 2
+    decide(people, review, items[0])
+    with pytest.raises(ValidationError, match="1 item still need"):
+        close_review(actor=people["reviewer"], review_id=review.pk)
+    decide(people, review, items[1])
+    close_review(actor=people["reviewer"], review_id=review.pk)
+    # the second instrument's review holds the same uncertain assignment, and nothing certain
+    other = record(people, second, outcome="not_acceptable").failure_review
+    assert [(i.batch_id, i.source) for i in other.items.all()] == [(batch.pk, "uncertain_label")]

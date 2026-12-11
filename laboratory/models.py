@@ -429,7 +429,8 @@ class FailureReview(models.Model):
 
 
 class FailureReviewItem(models.Model):
-    """One batch that used the equipment inside the window. Written with its review."""
+    """One assignment of the equipment to a batch inside the window, decided on its own. Written
+    with its review."""
 
     class Source(models.TextChoices):
         USE_EVIDENCE = "use_evidence", "Use check evidence"
@@ -445,11 +446,17 @@ class FailureReviewItem(models.Model):
     )
     source = models.CharField(max_length=15, choices=Source.choices)
     used_at = models.DateTimeField()
+    # Which assignment of the equipment to the batch this item is: "evidence:<id>" for a passing
+    # use check, "audit:<id>" for an audit event that recorded the equipment on the batch, or
+    # "batch:<id>" for a batch dated by its creation. A batch can have several items.
+    assignment = models.CharField(max_length=60)
 
     class Meta:
         ordering = ["used_at", "pk"]
         constraints = [
-            models.UniqueConstraint(fields=["review", "batch"], name="lab_failure_review_item_once")
+            models.UniqueConstraint(
+                fields=["review", "assignment"], name="lab_failure_review_item_once"
+            )
         ]
 
 

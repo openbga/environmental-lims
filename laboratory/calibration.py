@@ -262,11 +262,13 @@ ASSIGNMENTS = ("batch.created", "batch.equipment_set")
 
 
 def use_candidates(equipment, start, end):
-    """(batch id, source, instant of use) of the batches that used the equipment on a laboratory
-    day from `start` to `end`, both inclusive (`start` None: from the beginning).
+    """(batch id, source, instant of use, assignment key) of every assignment of the equipment to
+    a batch on a laboratory day from `start` to `end`, both inclusive (`start` None: from the
+    beginning). An item is one assignment, not one batch: each certain and each uncertain
+    assignment inside the window is its own item and is decided on its own.
 
-    Each assignment of equipment to a batch is a certain item in at most one review, attributed by
-    the first rule that applies:
+    Each assignment is a certain item in at most one review, attributed by the first rule that
+    applies:
 
     1. use-check evidence names the equipment id and says when the choice passed;
     2. an audit event that carries an equipment id is attributed by it (every one written since
@@ -281,20 +283,23 @@ def use_candidates(equipment, start, end):
        carried the ID, never as a certain attribution.
 
     A batch that names the equipment but has neither an assignment event nor evidence is dated by
-    its creation."""
+    its creation. Call it with the equipment row locked: every change of which equipment a batch
+    names locks the equipment it leaves and the one it takes, so the history and the batches'
+    equipment read here are one consistent state."""
     from analytical.models import Batch, BatchEquipmentCheck
 
     def inside(instant):
         day = timezone.localdate(instant)
         return (start is None or day >= start) and day <= end
 
-    certain, uncertain, evidenced = {}, {}, set()
+    items = {}  # assignment key -> (batch id, source, instant)
     Source = FailureReviewItem.Source
+    evidenced = set()
     checks = BatchEquipmentCheck.objects.filter(equipment=equipment).order_by("checked_at", "pk")
-    for batch_id, checked_at in checks.values_list("batch_id", "checked_at"):
+    for pk, batch_id, checked_at in checks.values_list("pk", "batch_id", "checked_at"):
         evidenced.add(batch_id)
         if inside(checked_at):
-            certain.setdefault(batch_id, (Source.USE_EVIDENCE, checked_at))
+            items[f"evidence:{pk}"] = (batch_id, Source.USE_EVIDENCE, checked_at)
 
     spans = _label_timeline()
     current_labels = dict(Equipment.objects.values_list("pk", "asset_id"))
@@ -333,20 +338,23 @@ def use_candidates(equipment, start, end):
                 attributed = next(iter(carriers))
             elif len(carriers) > 1 and equipment.pk in carriers:  # rule 5
                 if inside(event.occurred_at):
-                    uncertain.setdefault(batch_id, (Source.UNCERTAIN_LABEL, event.occurred_at))
+                    items[f"audit:{event.pk}"] = (
+                        batch_id,
+                        Source.UNCERTAIN_LABEL,
+                        event.occurred_at,
+                    )
                 continue
             else:
                 attributed = None
         if attributed == equipment.pk and inside(event.occurred_at):
-            certain.setdefault(batch_id, (Source.BATCH_EQUIPMENT, event.occurred_at))
+            items[f"audit:{event.pk}"] = (batch_id, Source.BATCH_EQUIPMENT, event.occurred_at)
     undated = Batch.objects.filter(equipment=equipment).exclude(pk__in=assigned | evidenced)
     for batch in undated.only("pk", "created_at"):
         if inside(batch.created_at):
-            certain.setdefault(batch.pk, (Source.BATCH_EQUIPMENT, batch.created_at))
-    found = {**uncertain, **certain}  # a certain attribution wins over an uncertain one
+            items[f"batch:{batch.pk}"] = (batch.pk, Source.BATCH_EQUIPMENT, batch.created_at)
     return sorted(
-        ((pk, source, instant) for pk, (source, instant) in found.items()),
-        key=lambda row: (row[2], row[0]),
+        ((batch_id, source, instant, key) for key, (batch_id, source, instant) in items.items()),
+        key=lambda row: (row[2], row[0], row[3]),
     )
 
 
@@ -367,8 +375,10 @@ def open_failure_review(*, actor, equipment, failed_event):
         opened_by=actor,
     )
     FailureReviewItem.objects.bulk_create(
-        FailureReviewItem(review=review, batch_id=batch_id, source=source, used_at=instant)
-        for batch_id, source, instant in candidates
+        FailureReviewItem(
+            review=review, batch_id=batch_id, source=source, used_at=instant, assignment=key
+        )
+        for batch_id, source, instant, key in candidates
     )
     FailureReview.objects.filter(pk=review.pk).update(sealed=True)
     review.sealed = True
@@ -383,7 +393,8 @@ def open_failure_review(*, actor, equipment, failed_event):
             "last_accepted_event": good.pk if good else None,
             "window_start": start.isoformat() if start else None,
             "window_end": end.isoformat(),
-            "batches": [batch_id for batch_id, _, _ in candidates],
+            "batches": sorted({batch_id for batch_id, *_ in candidates}),
+            "items": len(candidates),
         },
         reason="",
     )

@@ -386,6 +386,7 @@ class Migration(migrations.Migration):
                     ),
                 ),
                 ("used_at", models.DateTimeField()),
+                ("assignment", models.CharField(max_length=60)),
                 (
                     "batch",
                     models.ForeignKey(
@@ -516,7 +517,7 @@ class Migration(migrations.Migration):
         migrations.AddConstraint(
             model_name="failurereviewitem",
             constraint=models.UniqueConstraint(
-                fields=("review", "batch"), name="lab_failure_review_item_once"
+                fields=("review", "assignment"), name="lab_failure_review_item_once"
             ),
         ),
         migrations.AddConstraint(

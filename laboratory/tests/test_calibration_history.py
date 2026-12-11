@@ -467,3 +467,92 @@ def test_independence_is_checked_again_at_commit_when_the_whole_chain_exists(peo
                 "ENABLE TRIGGER calibration_acceptance_insert_immutable"
             )
     assert not CalibrationAcceptance.objects.exists()
+
+
+# ------------------------------------------------- a reassignment while a review opens
+
+
+def _label_only_batch(people, lab_records, asset):
+    """A batch naming the asset whose only assignment record is an older, label-only one."""
+    import json
+    import uuid
+
+    from analytical.models import Batch
+
+    batch = Batch.objects.create(
+        method=lab_records["method"], matrix="water", created_by=people["analyst"], equipment=asset
+    )
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO core_auditevent (id, occurred_at, actor_id, action, object_type, "
+            "object_id, before, after, reason) VALUES (%s, now() - interval '5 minutes', %s, "
+            "'batch.equipment_set', 'analytical.batch', %s, '{}', %s, '')",
+            [
+                str(uuid.uuid4()),
+                people["analyst"].pk,
+                str(batch.pk),
+                json.dumps({"equipment": asset.asset_id}),
+            ],
+        )
+    return batch
+
+
+def _failing(people, asset):
+    return lambda: record(people, asset, outcome="not_acceptable")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_reassignment_in_flight_waits_for_the_review_that_is_opening(
+    monkeypatch, people, lab_records, asset
+):
+    """The review is held open after it took the equipment: the reassignment away waits for it
+    and lands after the review was sealed, which lists the batch (rule 3: the latest record is
+    label-only, so the batch's equipment at that moment decides)."""
+    from analytical import services as analytical
+    from laboratory.models import Equipment
+
+    batch = _label_only_batch(people, lab_records, asset)
+    elsewhere = Equipment.objects.create(
+        asset_id="PH-1", name="pH meter", location="Bench", created_by=people["admin"]
+    )
+    first, second = race(
+        Hold(monkeypatch, service),
+        _failing(people, asset),
+        lambda: analytical.set_batch_equipment(
+            actor=people["analyst"], batch_id=batch.pk, equipment=elsewhere
+        ),
+    )
+    assert isinstance(first, EquipmentEvent), first
+    assert not isinstance(second, Exception), second  # no deadlock, the reassignment landed
+    review = first.failure_review
+    assert [i.batch_id for i in review.items.all()] == [batch.pk]
+    batch.refresh_from_db()
+    assert batch.equipment_id == elsewhere.pk
+
+
+@pytest.mark.django_db(transaction=True)
+def test_a_review_waits_for_a_reassignment_in_flight_and_still_lists_the_batch(
+    monkeypatch, people, lab_records, asset
+):
+    """The reassignment away is held open after it took the equipment rows: the review waits, the
+    reassignment commits first, and the review lists the batch by rule 4 (the label-only record
+    is no longer the latest, and only this asset ever carried the label)."""
+    from analytical import services as analytical
+    from laboratory.models import Equipment
+
+    batch = _label_only_batch(people, lab_records, asset)
+    elsewhere = Equipment.objects.create(
+        asset_id="PH-1", name="pH meter", location="Bench", created_by=people["admin"]
+    )
+    first, second = race(
+        Hold(monkeypatch, analytical),
+        lambda: analytical.set_batch_equipment(
+            actor=people["analyst"], batch_id=batch.pk, equipment=elsewhere
+        ),
+        _failing(people, asset),
+    )
+    assert not isinstance(first, Exception), first
+    assert isinstance(second, EquipmentEvent), second  # no deadlock
+    assert [i.batch_id for i in second.failure_review.items.all()] == [batch.pk]
+    batch.refresh_from_db()
+    assert batch.equipment_id == elsewhere.pk

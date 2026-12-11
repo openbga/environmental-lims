@@ -155,13 +155,19 @@ def _lock_method_for_new_batch(method):
         )
 
 
-def _check_equipment_use(equipment):
+def _check_equipment_use(equipment, leaving_id=None):
     """Decide whether `equipment` may be chosen for a batch. Returns the passing use check, the
     setting it was made under, the instant of the check and the equipment as read under the lock,
     or (None, None, None, locked equipment) when the laboratory's setting is off, where only the
     long-standing rule applies and no evidence is kept. Every write (the batch, the evidence, the
     audit event with its asset ID and equipment id) takes the equipment from that locked
     instance, never from the possibly stale one the caller held.
+
+    `leaving_id` is the equipment the batch names now. Changing which equipment a batch names
+    locks the one it leaves as well as the one it takes, both in id order after the batch and the
+    setting, so a review of a failed calibration, which holds the equipment row while it reads
+    the batches' assignments, waits for a reassignment in flight and a reassignment waits for the
+    review, never the other way round.
 
     Locks are taken in the order method, batch (by the caller), setting, equipment. The setting
     is read under a shared lock, so turning it on or off waits for choices in flight. With the
@@ -174,9 +180,16 @@ def _check_equipment_use(equipment):
     from laboratory.models import Equipment, EquipmentSetting
 
     if equipment is None:
+        if leaving_id is not None:
+            Equipment.objects.select_for_update().get(pk=leaving_id)
         return None, None, None, None
     setting = EquipmentSetting.current_locked()
-    locked = Equipment.objects.select_for_update().get(pk=equipment.pk)
+    rows = (
+        Equipment.objects.select_for_update()
+        .filter(pk__in={equipment.pk, leaving_id} - {None})
+        .order_by("pk")
+    )
+    locked = {row.pk: row for row in rows}[equipment.pk]
     if not setting.use_checks:
         _check_equipment(locked)
         return None, None, None, locked
@@ -281,7 +294,9 @@ def set_batch_equipment(*, actor, batch_id, equipment):
     if (equipment.pk if equipment else None) == batch.equipment_id:
         batch.equipment_check = None
         return batch  # nothing changes, nothing is recorded
-    use_check, setting, checked_at, locked = _check_equipment_use(equipment)
+    use_check, setting, checked_at, locked = _check_equipment_use(
+        equipment, leaving_id=batch.equipment_id
+    )
     if locked is not None:
         equipment = locked  # the instance read under the lock, for every write
     before = batch.equipment.asset_id if batch.equipment_id else None

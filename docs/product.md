@@ -1129,7 +1129,9 @@ Assumptions of this build, for the owner to confirm:
 - **Window of a review.** From the day of the last accepted passing calibration before the failure
   (a corrected calibration does not count; a calibration recorded before acceptance existed does) to
   the day of the failure, both days included, in laboratory days. With none earlier, from the start of
-  the records. The batch list is fixed when the review opens. Each assignment of equipment to a batch is a certain item in at most one
+  the records. The batch list is fixed when the review opens. Review items are per assignment, not per batch: each certain and each uncertain
+  assignment of equipment to a batch inside the window is its own item with its own decision, and a
+  review cannot close until all are decided. Each assignment is a certain item in at most one
   review, attributed by the first rule that applies: (1) use-check evidence, by its equipment id;
   (2) an audit event that carries an equipment id, by that id (every one written from now on carries
   the id of the equipment row read under the lock); (3) an older event that carries only an asset ID
@@ -1139,7 +1141,10 @@ Assumptions of this build, for the owner to confirm:
   attributed, so it is listed in the review of each equipment that carried the ID as an item of its
   own kind (recorded under an asset ID more than one instrument has carried), needing a decision like
   any other and never presented as a certain attribution. A batch naming the equipment with neither
-  evidence nor an assignment event is dated by its creation.
+  evidence nor an assignment event is dated by its creation. A review reads the history and the
+  batches' equipment while holding the equipment row, and every change of which equipment a batch
+  names locks the equipment it leaves and the one it takes, so a reassignment in flight waits for the
+  review and lands after it is sealed.
 - **Decisions.** Two choices, results not affected or affected (follow-up needed), each with a reason;
   several may be recorded before closing and the latest stands; closing needs every item decided and
   ends decisions. Amending a report or repeating an analysis stays in the existing workflows.
