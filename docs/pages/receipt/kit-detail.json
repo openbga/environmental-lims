@@ -1,0 +1,129 @@
+{
+  "id": "receipt-kit-detail",
+  "routes": [
+    "receipt:kit-detail"
+  ],
+  "title": "Kit",
+  "purpose": "Review exactly what one packed kit contains and print its planned bottle labels.",
+  "summary": "The bottles and tests a kit was packed with, its planned bottle label codes and its history. Print the labels for the bottles that go in the box.",
+  "tasks": [
+    {
+      "title": "Print the bottle labels",
+      "steps": [
+        "Select [[Print labels]].",
+        "Print the PDF: one 4 by 2 inch label for each planned bottle."
+      ]
+    },
+    {
+      "title": "Pack another kit like this one",
+      "steps": [
+        "Select [[Pack another]].",
+        "Check the bottles, type an order number and select [[Pack kit]]."
+      ]
+    },
+    {
+      "title": "Check what was packed",
+      "steps": [
+        "Read [[Bottles in this kit]] for the specification and tests of each line.",
+        "Compare the label codes in [[Planned bottle labels]] with the bottles."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "A kit cannot be edited. Its lines and codes stay exactly as packed, even if the template or catalog changes.",
+    "Labels say PLANNED and are not laboratory IDs. They do not show that anything was received, collected or preserved.",
+    "Label codes are unique across all kits and can be read as barcodes."
+  ],
+  "sections": [
+    {
+      "title": "Access and navigation",
+      "paragraphs": [
+        "Active staff with a laboratory role can read this page. Client portal accounts cannot open it. Pack another is for custodians, project managers and admin."
+      ],
+      "items": [
+        {
+          "label": "Print labels",
+          "description": "Opens a PDF in a new tab with one label per planned bottle, in kit order. Each shows the kit number, bottle number, bottle type, volume, preservative, tests and a barcode of the code."
+        },
+        {
+          "label": "Pack another",
+          "description": "Open the packing form with this kit's template selected."
+        }
+      ]
+    },
+    {
+      "title": "Kit details",
+      "items": [
+        {
+          "label": "Client, Project and Project number",
+          "description": "Who the kit was packed for."
+        },
+        {
+          "label": "Packed from",
+          "description": "The template and the revision of it that was copied. Select the name to open the template as it is now."
+        },
+        {
+          "label": "Order number",
+          "description": "The reference typed when packing."
+        },
+        {
+          "label": "Packed by",
+          "description": "Who packed the kit and when, in the header."
+        }
+      ]
+    },
+    {
+      "title": "Bottles in this kit",
+      "items": [
+        {
+          "label": "Bottle type",
+          "description": "The catalog code and name as packed."
+        },
+        {
+          "label": "Container and Preservative",
+          "description": "As recorded in the catalog when the kit was packed."
+        },
+        {
+          "label": "Nominal volume",
+          "description": "The exact capacity and unit as packed."
+        },
+        {
+          "label": "Quantity",
+          "description": "Bottles of this type in the kit."
+        },
+        {
+          "label": "Tests",
+          "description": "The tests the line is for, as packed."
+        }
+      ]
+    },
+    {
+      "title": "Planned bottle labels",
+      "items": [
+        {
+          "label": "Label code",
+          "description": "The unique code of one planned bottle, for example KIT-000012-001."
+        },
+        {
+          "label": "Bottle type and Preservative",
+          "description": "The line the bottle belongs to."
+        },
+        {
+          "label": "History",
+          "description": "The packing event with who packed the kit and when."
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "receipt/urls.py",
+    "receipt/kit_views.py",
+    "receipt/kit_labels.py",
+    "receipt/kit_models.py",
+    "receipt/kits.py",
+    "receipt/tests/test_kits.py",
+    "templates/receipt/kit_detail.html",
+    "templates/receipt/_kit_lines_table.html",
+    "receipt/templates/receipt/pdf/labels.html"
+  ]
+}

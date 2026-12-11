@@ -10,6 +10,16 @@ The same list is shown in the application under What's new.
 
 ### High impact
 
+- **Added:** Define kit templates and pack bottle kits for client projects (2026-12-10, Bottle kits)
+
+  Project managers can define a kit template for a client project: which bottle types, how many of each and which tests each is for. Custodians and project managers pack a kit from a template, with an optional order number typed as a reference. Each kit keeps its own number and a copy of its bottles and tests, and prints planned bottle labels with unique barcodes.
+
+  Technical notes:
+
+  > Receipt migration 0015 adds kit templates, packed kits and their planned bottle codes. Packed kits, their lines and their codes are protected from changes and deletion in PostgreSQL, and a kit is sealed in the transaction that packs it: PostgreSQL refuses new lines or codes for a kit that is not open in the current transaction, refuses to commit a kit that was left unsealed, and allows no update to a kit except sealing it. Reversing the migration works on an empty database and refuses once a template or kit exists, before anything is dropped. No setting is added and nothing calls another system.
+
+  > `verify_backup_records` now also records packed kits, kit lines and kit bottles. A summary saved by an earlier version still compares: the groups it lacks are reported as not recorded, not as a difference. The history trigger inventory now lists the packed kit protections and the bottle catalog delete guard (`bottle_type_delete_immutable`).
+
 - **Added:** Email client users when samples arrive, a receipt problem needs their decision, and a report is issued or amended (2026-12-10, Client notices)
 
   The laboratory can now email its client portal users about received samples, a sample held for the client's decision, and reports issued or amended. Messages carry no results and link to the portal. Each kind is off until an admin turns it on in Client notice settings, clients can switch kinds off for themselves under Email notices, and project managers and admins can follow delivery and send a failed notice again from Client notices.
@@ -17,6 +27,14 @@ The same list is shown in the application under What's new.
   Technical notes:
 
   > Migration `core.0007_client_notices` adds four switches to the laboratory record (all off) and the notice table. It refuses to reverse once a notice exists or a kind is switched on (the check locks the settings and notice tables first and waits up to five seconds for writers); to return to an earlier release, roll the application code back and leave the migration applied (the earlier code ignores the additive schema). Reverse any migration only with the application stopped: on a running system the reversal may stop with a lock timeout or a deadlock error, or a request in flight may fail, and no recorded data is lost (see "Stop the application before reversing any migration" in `docs/operations.md`). Set `EMAIL_BACKEND` to a real backend and `PUBLIC_BASE_URL` to the portal address; without both nothing is recorded. `CLIENT_NOTICE_INLINE_SECONDS` (default 5, 0 turns it off) is the total time a receipt or release request may spend sending its notices right after it commits: it limits when a new message may start and the request's total wait for database locks, and a mail-server operation already in progress may run to its own timeout. There is no background worker: schedule `python manage.py send_client_notices` to send pending and failed notices. Delivery is at least once. See "Client email notices" in `docs/operations.md`.
+
+- **Added:** Maintain the bottle types the laboratory supplies (2026-12-10, Catalog)
+
+  Staff can find a bottle by code, container type or preservative and check its nominal volume and the tests it serves on the Bottle types tab in Catalog. Administrators can add, edit, retire and reactivate bottle types, and choose the tests each bottle serves, with a history of each change.
+
+  Technical notes:
+
+  > Catalog migration 0003 adds the bottle type table and the table of tests each type serves, and protects bottle type records from deletion. Reversing the migration works on an empty database and refuses once a bottle type exists.
 
 - **Added:** Confirm a sampler’s direct handover at laboratory intake (2026-12-09, Client submissions)
 

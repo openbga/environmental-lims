@@ -1,0 +1,157 @@
+{
+  "id": "catalog-bottle-type-list",
+  "routes": [
+    "catalog:bottle-type-list"
+  ],
+  "title": "Catalog: bottle types",
+  "purpose": "Look up the bottle types the laboratory supplies to clients.",
+  "summary": "Find a bottle by its code, container or preservative and check its capacity and availability. Staff can read the list. Administrators maintain it.",
+  "tasks": [
+    {
+      "title": "Find a bottle the lab supplies",
+      "steps": [
+        "Type part of its code or name in [[Search]].",
+        "Choose Active under [[Status]] and select [[Apply]]."
+      ]
+    },
+    {
+      "title": "Find bottles with a particular preservative",
+      "steps": [
+        "Open [[More filters]].",
+        "Choose a [[Preservative]] and select [[Apply]]."
+      ]
+    },
+    {
+      "title": "Maintain a bottle type as an administrator",
+      "steps": [
+        "Select a bottle code to edit it, or select [[New bottle type]] to add one."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "The list includes retired bottle types until you filter by status.",
+    "Nominal volume is the stated capacity of one bottle. The list shows the unit recorded by the lab.",
+    "The preservative describes the supplied bottle. Staff record what arrives separately at receipt."
+  ],
+  "sections": [
+    {
+      "title": "Access and navigation",
+      "paragraphs": [
+        "Active staff with a laboratory role can read the lists. Client portal accounts cannot. Only the admin role creates or edits catalog records."
+      ],
+      "items": [
+        {
+          "label": "Tests",
+          "description": "Combinations of analyte, method version and matrix available for requesting work."
+        },
+        {
+          "label": "Methods",
+          "description": "Laboratory method versions that tests and batches refer to."
+        },
+        {
+          "label": "Analytes",
+          "description": "Substances or properties measured by tests."
+        },
+        {
+          "label": "Bottle types",
+          "description": "Containers the lab supplies to clients, with preservative, nominal volume and availability."
+        }
+      ]
+    },
+    {
+      "title": "Search and filters",
+      "items": [
+        {
+          "label": "Search",
+          "description": "Matches part of the code, name, container type, preservative or notes, ignoring case."
+        },
+        {
+          "label": "Status",
+          "description": "Show all types, only active types or only retired types."
+        },
+        {
+          "label": "Container type",
+          "description": "Choose an exact description used in the catalog, including custom entries."
+        },
+        {
+          "label": "More filters",
+          "description": "Open to filter by an exact preservative used in the catalog."
+        },
+        {
+          "label": "Apply and Clear all",
+          "description": "Apply combines the criteria and starts at the first page. Remove one filter using its chip or clear all criteria. Correct or clear an invalid filter to see results."
+        }
+      ]
+    },
+    {
+      "title": "Columns and actions",
+      "items": [
+        {
+          "label": "Code",
+          "description": "Unique lab identifier. Administrators can select a code to edit the bottle type. Other staff see the code as text."
+        },
+        {
+          "label": "Name",
+          "description": "The name used by the laboratory for this type of bottle."
+        },
+        {
+          "label": "Container type",
+          "description": "The container description recorded for this bottle."
+        },
+        {
+          "label": "Preservative",
+          "description": "The recorded preservative, including None when the bottle has none."
+        },
+        {
+          "label": "Nominal volume",
+          "description": "Capacity in the recorded unit. Sorting compares the entered numbers without converting units."
+        },
+        {
+          "label": "Tests served",
+          "description": "How many tests from the tests catalog the bottle type is recorded as serving. Open the bottle type to see which."
+        },
+        {
+          "label": "Status",
+          "description": "Active means currently supplied. Retired keeps the record and its code in the catalog."
+        },
+        {
+          "label": "Notes",
+          "description": "Optional lab instructions or description. Use Columns to show this column."
+        },
+        {
+          "label": "New bottle type",
+          "description": "Administrators can add a type from the header or from the empty catalog. If no records match a search, clear or change the filters."
+        }
+      ]
+    },
+    {
+      "title": "Using the table",
+      "items": [
+        {
+          "label": "Column headings",
+          "description": "Select a linked heading to sort all matching records, then select it again to reverse the order. The initial order is by code."
+        },
+        {
+          "label": "Columns",
+          "description": "Show, hide or move optional columns. Code stays visible. Reset columns restores the default layout and Done closes the dialog."
+        },
+        {
+          "label": "Rows per page and pagination",
+          "description": "Choose 25, 50 or 100 rows. First, Previous, Next and Last keep the current filters and sort. Your column layout, sort and page size are saved for your account."
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "catalog/urls.py",
+    "catalog/views.py",
+    "catalog/forms.py",
+    "catalog/models.py",
+    "catalog/services.py",
+    "catalog/tests/test_bottle_types.py",
+    "catalog/templates/catalog/bottle_type_list.html",
+    "core/grids.py",
+    "core/preferences.py",
+    "core/templatetags/navigation.py"
+  ]
+}

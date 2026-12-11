@@ -58,6 +58,10 @@
         {
           "label": "Analytes",
           "description": "Substances or properties measured by tests."
+        },
+        {
+          "label": "Bottle types",
+          "description": "Containers the lab supplies to clients, with preservative, nominal volume and availability."
         }
       ]
     },
@@ -236,6 +240,7 @@
     "core/grids.py",
     "templates/includes/grid_columns_dialog.html",
     "static/js/grid.js",
-    "dataimport/importing.py"
+    "dataimport/importing.py",
+    "core/templatetags/navigation.py"
   ]
 }

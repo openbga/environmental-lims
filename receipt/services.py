@@ -395,7 +395,7 @@ def receive_order_sample(
     tests = list(tests)
     if not tests:
         raise ValidationError("Select at least one requested test.")
-    if any(t.matrix != data["matrix"] or not t.is_active or not t.method.is_active for t in tests):
+    if any(t.matrix != data["matrix"] or not t.is_available for t in tests):
         raise ValidationError("Requested tests must be active and match the sample matrix.")
     if data["collected_at"] > data["received_at"] or data["received_at"] > timezone.now():
         raise ValidationError("Collection must precede receipt; receipt cannot be in the future.")
