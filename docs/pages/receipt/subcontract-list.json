@@ -44,6 +44,10 @@
         {
           "label": "State",
           "description": "All subcontracts includes cancelled records. Awaiting source result means active with no source versions; Awaiting source review means latest active source lacks a decision. Accepted source and Rejected source use only the latest source decision. Cancelled dispatch shows cancelled records."
+        },
+        {
+          "label": "Review",
+          "description": "Under More filters. Anyone (the default) lists every record. Awaiting your review keeps the active records whose latest source result still has no decision and that you may review: it is empty for an account without the reviewer role, leaves out results you entered yourself (nobody reviews their own entry), and drops a record once anyone accepts or returns it, whatever State is chosen. It is what the dashboard’s Review figure for external source results counts."
         }
       ]
     },
@@ -136,6 +140,7 @@
     "receipt/templates/receipt/subcontract/status.html",
     "core/grids.py",
     "templates/includes/grid_columns_dialog.html",
-    "static/js/grid.js"
+    "static/js/grid.js",
+    "core/dashboard_figures.py"
   ]
 }

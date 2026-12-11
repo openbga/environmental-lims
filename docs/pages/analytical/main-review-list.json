@@ -43,6 +43,10 @@
         {
           "label": "Matrix",
           "description": "Any matrix, Water, Wastewater or Soil."
+        },
+        {
+          "label": "Show",
+          "description": "All awaiting review (the default) lists every batch with submitted results, including batches that hold only results you entered, submitted or recorded calibration evidence for. Batches you may review keeps the batches with at least one result you may review; it is empty for an account without the reviewer role. It is what the dashboard’s Review figure counts."
         }
       ]
     },
@@ -171,6 +175,7 @@
     "analytical/calibration_views.py",
     "analytical/templates/analytical/calibration_detail.html",
     "analytical/tests/test_calibration.py",
-    "analytical/tests/test_calibration_views.py"
+    "analytical/tests/test_calibration_views.py",
+    "core/dashboard_figures.py"
   ]
 }

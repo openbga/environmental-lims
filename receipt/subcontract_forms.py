@@ -127,3 +127,8 @@ class SubcontractFilter(SearchFilter):
             ("cancelled", "Cancelled dispatch"),
         ],
     )
+    actionable = forms.ChoiceField(
+        label="Review",
+        required=False,
+        choices=[("", "Anyone"), ("you", "Awaiting your review")],
+    )

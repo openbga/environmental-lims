@@ -576,6 +576,13 @@ def test_upgrade_evidence_preserves_issued_files_and_laboratory_history(monkeypa
         ),
     ):
         with transaction.atomic():
+            if records.model is EquipmentEvent:  # tamper below the history protection
+                with connection.cursor() as cursor:
+                    cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
+                    cursor.execute(
+                        "ALTER TABLE laboratory_equipmentevent "
+                        "DISABLE TRIGGER equipment_event_immutable"
+                    )
             records.update(**changes)
             with pytest.raises(SystemExit, match=rf"{label}: 0 missing, 0 added, and 1 changed"):
                 run("verify")

@@ -57,6 +57,7 @@ ENTRANCE_ROUTES = {
 # Not pages: POST-only actions that redirect, and downloads, PDFs, archives and probes.
 NON_PAGE_ROUTES = {
     "announcement-withdraw",
+    "client-notice-resend",
     "lab-logo-remove",
     "lab-logo-image",
     "lab-certificate-remove",
@@ -296,6 +297,7 @@ ROLE_MENUS = {
         "schedule",
         "subcontracts",
         "reports",
+        "client-notices",
         "spreadsheet-import",
     },
     "admin": STAFF_KEYS - {"accounts-roles"},

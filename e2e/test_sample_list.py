@@ -22,8 +22,9 @@ def test_sort_search_filters_paging_and_columns_work_on_the_full_dataset(
 ):
     total = dataset["total"]
     sign_in_as("analyst")
-    # Analysts follow related sample links; receipt destinations are absent from their menu.
-    page.get_by_role("link", name="All samples", exact=True).click()
+    # Receipt destinations are absent from an analyst's menu and only the Receipt page lists the
+    # newest samples with an All samples link, so this journey opens the list by its address.
+    page.goto("/samples/")
     expect(page.get_by_role("heading", level=1, name="Samples")).to_be_visible()
     expect(page.get_by_text(re.compile(rf"Showing 1–25\s+of {total} samples"))).to_be_visible()
     assert "ZZ-EARLIEST" not in column_values(page, "Client sample ID")  # last page by default

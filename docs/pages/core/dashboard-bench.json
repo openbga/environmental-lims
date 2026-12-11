@@ -1,0 +1,173 @@
+{
+  "id": "core-dashboard-bench",
+  "routes": [
+    "dashboard",
+    "dashboard-page"
+  ],
+  "match": {
+    "page": "bench"
+  },
+  "title": "Bench",
+  "purpose": "See what to pick up next at the bench, which holding times are running out and what came back for correction.",
+  "summary": "Your analytical work in order: tests to batch, enter or submit, results returned to you, holding times at risk and QC failures waiting for a decision.",
+  "tasks": [
+    {
+      "title": "Pick up the next tests to batch",
+      "steps": [
+        "Under Work, find [[Tests not yet in a batch]]. Overdue and due today tell you which orders are late.",
+        "Select the label to open the worklist, then add the tests to a batch."
+      ]
+    },
+    {
+      "title": "Correct a returned result",
+      "steps": [
+        "Select [[Results returned for correction]]; the earliest return comes first.",
+        "On the worklist, expand [[Return reason]] and select the analyte to open its result."
+      ]
+    },
+    {
+      "title": "Check holding times",
+      "steps": [
+        "Under Risk, read [[Nearest holding deadlines]], soonest first, with the time left or the time past.",
+        "Select [[All at risk or expired]] for the whole list, or a Lab ID to open the sample."
+      ]
+    },
+    {
+      "title": "Clear a QC failure",
+      "steps": [
+        "Select the open analytical or preparation batches line with a QC failure.",
+        "Open the batch and record the corrective action for the failing control."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "Every figure links to a list with the same count. A part such as [[overdue]] links to the same list narrowed to that part.",
+    "Overdue and due today use the order’s delivery target, not the holding time. Due today can include a target earlier today that has passed.",
+    "A test with no delivery target is shown separately in words; it cannot be counted as overdue or on time.",
+    "Holding-time warnings use each rule’s own warning window, which your laboratory sets. The product adds no default.",
+    "Rejected samples are left out of tests not yet in a batch; their tests cannot be batched."
+  ],
+  "sections": [
+    {
+      "title": "Page",
+      "items": [
+        {
+          "label": "Announcements",
+          "description": "Current notices the laboratory’s administrators posted for staff appear first, newest first, each marked Notice or Important with a title and a plain-text message. They are the same on every page, cannot be dismissed, and disappear when they end or are withdrawn. Administrators manage them under Setup, Announcements."
+        },
+        {
+          "label": "Page links (Bench, Receipt, Review, Release, Clients and projects, Laboratory)",
+          "description": "Shown at the top under the Dashboard title: one link for each page your roles give you, the open one marked current (with a single page, it names that page). Each page has its own address, so you can bookmark it. Selecting a page opens it and remembers it for your account: the next time you open the dashboard it opens that page. Until you choose one, the first page you hold opens, in the order Bench, Receipt, Review, Release, Clients and projects, Laboratory; administrators start on Laboratory. A remembered page you no longer hold is ignored."
+        },
+        {
+          "label": "Figures calculated",
+          "description": "The time the page’s figures were counted, in the laboratory time zone. Figures are counted again each time the page loads and nothing is saved between visits, so reload to see the current numbers."
+        },
+        {
+          "label": "Receive samples",
+          "description": "Opens a new chain of custody for actual receipt. Available to custodians and project managers, including the admin role’s operational access."
+        },
+        {
+          "label": "Work, Risk panels and their lines",
+          "description": "Each panel holds lines, one per group of related figures. Work is what you act on; Risk is what is about to go wrong. A line shows its total; each figure on it shows a status, the age of its oldest item and any parts, then its count. The line colour only marks the area; the words and icon state the status. A figure’s label opens the list it counts while the count is above zero; a figure at 0 is muted and has no link. “Nothing is waiting for you right now” appears when every figure is 0."
+        },
+        {
+          "label": "A section that could not be calculated",
+          "description": "If counting one section fails, that section says it could not be calculated and the rest of the page still shows. Reload; if it persists, tell an administrator."
+        },
+        {
+          "label": "Assigned to you",
+          "description": "Two figures that follow you to every staff page: Nonconformances assigned to me (records you own that are not Closed) and My training records expired or expiring within 30 days (your own records that no renewal has replaced and that are expired, or current with an expiry in the next 30 days)."
+        }
+      ]
+    },
+    {
+      "title": "Bench work",
+      "items": [
+        {
+          "label": "Tests not yet in a batch",
+          "description": "Requested tests whose result is awaiting entry and that are in no batch, excluding tests on rejected samples and tests sent to an external laboratory. Oldest is the earliest sample receipt among them. Opens the worklist filtered to Not in a batch."
+        },
+        {
+          "label": "overdue / due today / with no delivery target",
+          "description": "Parts of Tests not yet in a batch, each its own link. Overdue: the order’s delivery target has passed. Due today: the target falls on today’s date in the laboratory time zone, including an earlier time today that has already passed, so it can overlap Overdue. With no delivery target: the order has no target, so these tests are counted in neither part above. Each opens the worklist with the Delivery target filter set the same way."
+        },
+        {
+          "label": "In a batch, awaiting entry",
+          "description": "Tests assigned to a batch whose result has not been entered. Opens the worklist filtered to In batch, awaiting entry."
+        },
+        {
+          "label": "Entered, not submitted",
+          "description": "Tests whose current result revision is entered and not yet submitted for review. Opens the worklist filtered to Entered."
+        },
+        {
+          "label": "Results returned for correction",
+          "description": "Tests whose current result revision a reviewer returned. Oldest is the earliest return time. Opens the worklist filtered to Returned, earliest return first. Saving a corrected revision removes the test."
+        }
+      ]
+    },
+    {
+      "title": "Holding time",
+      "items": [
+        {
+          "label": "Holding time at risk or expired",
+          "description": "Tests not yet in a batch, awaiting entry or returned whose holding deadline (collection time plus the shortest applicable rule) has passed, or is inside that rule’s warning window. The expired part counts those already past the deadline and opens the worklist filtered to Expired. Opens the worklist filtered to At risk or expired. Where no running test has a holding-time rule, the figure says “No holding-time rules apply to these tests” instead of 0. Rejected samples’ tests are listed like the worklist lists them."
+        },
+        {
+          "label": "Nearest holding deadlines",
+          "description": "The five tests from that list with the nearest deadline, in the worklist’s deadline order: Lab ID (opens the sample), method, analyte, matrix, the deadline, and either the time left (At risk) or the time past (Expired). The table is the first five rows of the linked list sorted by holding deadline."
+        }
+      ]
+    },
+    {
+      "title": "QC failures",
+      "items": [
+        {
+          "label": "Open analytical batches with a QC failure",
+          "description": "Open analytical batches with a current QC measurement that fails its configured limits and no corrective action recorded for that finding. A shortfall or a missing measurement is not counted. Oldest is the earliest batch creation. Opens the batch list filtered to Open with the QC filter set."
+        },
+        {
+          "label": "Open preparation batches with a QC failure",
+          "description": "The same for preparation batches, evaluated against the preparation limits. Opens the preparation list filtered to Open membership with the QC filter set. A batch whose measurements could not be evaluated because an applicable measure has no active limit is not a failure and is not counted; a note on the figure says how many batches could not be checked, so a 0 is never read as passing."
+        }
+      ]
+    },
+    {
+      "title": "Equipment and materials",
+      "items": [
+        {
+          "label": "Equipment calibration or maintenance overdue",
+          "description": "Equipment, other than retired assets, whose calibration or maintenance due date has passed. Opens the equipment list filtered to Overdue."
+        },
+        {
+          "label": "Standards and reagents expired but still on hand",
+          "description": "Active lots past their expiry date with a quantity on hand above zero. Opens the lot list filtered to Expired."
+        }
+      ]
+    },
+    {
+      "title": "Access and records",
+      "paragraphs": [
+        "Only internal accounts with a laboratory role open these pages, and each page appears only for the roles it belongs to. A client account is sent to its own portal and is refused a staff page. A figure counts the same records its list opens for you, so every count equals the list’s count at the moment the page loaded. Counts are never saved tasks, rankings of people or comparisons between people."
+      ]
+    }
+  ],
+  "sources": [
+    "core/views.py",
+    "core/dashboards.py",
+    "core/dashboard_figures.py",
+    "core/preferences.py",
+    "templates/core/dashboard.html",
+    "accounts/roles.py",
+    "tests/test_dashboard.py",
+    "core/announcements.py",
+    "core/templatetags/announcements.py",
+    "templates/includes/announcements.html",
+    "tests/test_announcements.py",
+    "core/templatetags/navigation.py",
+    "tests/test_navigation.py",
+    "analytical/selectors.py",
+    "analytical/qc.py",
+    "receipt/scheduling.py"
+  ]
+}

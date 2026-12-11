@@ -444,7 +444,7 @@ Every download returns the PDF stored at issue, including after later source edi
 void. An order can have one active draft or issued invoice. A reasoned void retains the
 issuer, original document and history, and permits a new draft from the order's current
 sources. Staff keep responsibility for sending invoices, handling corrections with clients
-and recording payments in their ledger. The application sends no email and exposes no
+and recording payments in their ledger. The application emails no invoice and exposes no
 invoice through the portal.
 
 Finalization and voiding follow an established invoice workflow. The roles, identifiers,
@@ -540,6 +540,54 @@ reports. The permittee checks the applicable averaging rule, coverage, represent
 each measurement, units and rounding before filing.
 [US EPA, permit GEG460000, pp. 99–102](https://www.epa.gov/system/files/documents/2024-03/geg460000-2024-finalsigned.pdf#page=99)
 and [pp. 158–159, checked 2026-11-19](https://www.epa.gov/system/files/documents/2024-03/geg460000-2024-finalsigned.pdf#page=159).
+
+### Client email notices
+
+Added 2026-12-10. The laboratory can email its client users when samples are received, when a
+receipt problem needs the client's decision, and when a report is issued or amended. All four are
+off until the admin role turns each on (Client notice settings), and nothing is recorded while the
+deployment has no email backend or no public web address (`EMAIL_BACKEND`, `PUBLIC_BASE_URL`). The
+laboratory's email provider and operating policy remain its own choice.
+
+- **Triggers.** Samples received: one notice per order and lab-local receipt day, however many
+  samples arrive that day; the message lists the client sample IDs received that day as of sending.
+  Receipt decision: a sample put on hold, at receipt or by a later disposition change; qualify and
+  reject send nothing. Report issued: version 1. Report amended: a later version.
+- **Recorded with the event, sent after it.** The notice is written in the transaction of the
+  receipt, disposition change or release, one per kind, event and recipient, so a repeat or a
+  concurrent request cannot add a second. The request then tries to send its new notices under one
+  total time budget (`CLIENT_NOTICE_INLINE_SECONDS`, default 5, 0 turns it off); the first failure,
+  the end of the budget, or a notice whose rows are locked by someone else (never waited for)
+  leaves the rest waiting. A failed or slow mail server never fails receipt or release. The budget
+  limits when a new message may start and the request's total wait for database locks; a mail-server
+  operation already in progress may run to its own timeout, and a notice that could not be handed
+  back stays claimed until the ten-minute limit, then goes out through the command. Each notice keeps its status,
+  attempts, last error, the address used and times. A notice counts as sent only when the backend
+  reports it accepted the message.
+- **Claim before sending.** A sender locks the notice and its recipient, rechecks everything that
+  decides delivery (kind on, recipient active, still of that client, has an address, not opted out;
+  for a receipt decision, the hold it announced is still the sample's current hold), copies the
+  address and marks the notice Sending, then sends outside any transaction and records the outcome.
+  One claimant at a time: the request, the command and Send again exclude each other. An account
+  change after the claim counts as after the send. Delivery is at least once: a claim older than ten
+  minutes is taken again, so a message can arrive twice, either because the sender died mid-send or
+  because recording the outcome of a message the mail server had accepted did not finish within its
+  two-second allowance.
+- **Retries are explicit.** The Client notices page (project manager and admin roles) lists notices,
+  filters them, and sends a failed one again as an attributed action; `manage.py send_client_notices`
+  sends what is pending or failed so a deployer can schedule it. There is no background worker.
+- **Content.** The laboratory's name, the client's own identifiers (order reference, client sample
+  IDs, report number and version), what happened and when in the laboratory's time zone, and a link
+  to a portal page that needs sign-in and applies the client ownership rules. Never a result, limit,
+  amendment reason, discrepancy text or attachment. Plain text only: the project has no email
+  template pattern to follow.
+- **Recipients (assumption, no owner policy).** The active portal users of the client who have an
+  email address and have not switched that notice off for themselves on their Email notices page
+  (stored with their per-account preferences). The list is chosen when the event commits and checked
+  again when the message is sent: a user deactivated, moved to another client or opted out in
+  between receives nothing and the notice is marked Not sent. No address typed on a client or
+  contact record is mailed (the "receives reports" flag on a contact stays information only), and
+  staff are not notified by email.
 
 Deliverable and reporting targets for milestones 2 to 4. All are exploratory. A recipient accepts an EDD only against its own current specification and reference values, so no format here is claimed as accepted until tested against one named recipient's spec.
 
@@ -957,12 +1005,10 @@ Rules:
   check, the offline form and the server prepare the typed text identically: leading and trailing
   spaces and tabs (U+0020, U+0009) are removed and nothing else, so a no-break space or a
   zero-width or byte-order character is an error and never silently dropped; an empty result means
-  no reading was entered; every limit counts the prepared text. The raw text is bounded first, so
-  padding cannot inflate a record: more than 80 characters typed in a value (240 in an instrument,
-  320 in a preservative) is an inline error on both sides and the text controls stop typing at
-  that number. Instrument and preservative text are prepared the same way. The saved copy on
-  the device, its printout, the recovery check and the delivery hold the prepared text, never the
-  padding. The text is kept as prepared, the unit, the time measured (in the
+  no reading was entered; every limit counts the prepared text, so padding of any length around a value is
+  never an error and is never kept. Instrument and preservative text are prepared the same way. The
+  saved copy on the device, its printout, the recovery check and the delivery hold the prepared
+  text, never the padding; the controls enforce no maximum themselves. The text is kept as prepared, the unit, the time measured (in the
   collection's site time zone, with the same repeated-time choice as the collection time) and the
   instrument as free text, because equipment records are staff-only. A sample has at most one
   reading of each parameter. The sampler can also record the time of field filtration, and the
@@ -1079,8 +1125,8 @@ Rules:
   that need it state the datum the device reports.
 - **Sending the record to the client.** After sending, the server renders the custody record as a
   stored PDF the client downloads in the portal. Offline, the app shows a read-only summary the
-  sampler can print or share from the device; the server PDF is the record. Email follows the
-  notifications work.
+  sampler can print or share from the device; the server PDF is the record. Email of the custody
+  record is not built; the client notices above cover receipt only.
 
 ### Bottle kits and pickups with OpenBGA Lab Ops
 
@@ -1206,10 +1252,66 @@ pickups from another product is under its Exploring. Lab Ops owns that API's def
 
 Compared 2026-12-01 with QM LIMS at its default branch. Built here: `laboratory.Equipment` and
 `EquipmentEvent` (calibration and maintenance, stored certificate, external performer, correction
-chain, laboratory-set next due date, retired status), a due-state queue, `Batch.equipment` as
-information, and run calibration curves in `analytical` that QM LIMS does not have. QM LIMS adds
-database triggers on equipment evidence, calibration that counts only after independent signed
-acceptance, a use check that records its evidence, and impact assessments after a failure.
+chain, laboratory-set next due date, retired status), a due-state queue, `Batch.equipment`, and
+run calibration curves in `analytical` that QM LIMS does not have. Built 2026-12-10 (steps 1 and 2
+of the roadmap card, ported from the QM LIMS design at its default branch): PostgreSQL refuses
+updates and deletions on equipment events (`equipment_event_immutable`) and a use check on batch
+equipment, off until an admin turns it on (`laboratory.EquipmentSetting`, a single row; absent
+means off), with its evidence in `analytical.BatchEquipmentCheck` (also append-only,
+`batch_equipment_check_immutable`). The check runs under the equipment row lock that recording
+a calibration or a status change also takes. Built 2026-12-11 (steps 3 and 4): a passing calibration
+counts for the use check only once someone else accepts it (`CalibrationAcceptance`, its own
+append-only row; the use-check evidence names the acceptance), and a failed calibration takes the
+equipment out of service at once and opens a `FailureReview` listing the batches that used it. Signed
+acceptance is not adopted.
+
+Assumptions of this build, for the owner to confirm:
+
+- **Who accepts and decides.** The reviewer and admin roles accept calibrations and decide and close
+  review items; analysts record. No new role. Acceptance is refused for the person who recorded the
+  calibration and for the staff member named as having performed it (an outside provider cannot
+  log in), and for the same people across the whole correction chain: nobody who recorded or
+  performed any event a calibration corrects may accept the correction. One predicate serves the
+  queue scope, the service (under lock) and PostgreSQL, which checks it at insert (refusing a chain whose parent is not there yet) and again at commit, when the whole chain exists.
+- **What counts.** The latest uncorrected calibration among failures and accepted passing ones, by
+  date performed, then order recorded. A newer passing calibration still awaiting acceptance does not
+  displace an older accepted one; the use check says it awaits acceptance. The calibration due date,
+  the equipment list, its Overdue filter, Lab overview and the dashboard queue read the same counted
+  calibration as the gate; a pending calibration's date is shown separately.
+- **Window of a review.** From the day of the last accepted passing calibration before the failure
+  (a corrected calibration does not count; a calibration recorded before acceptance existed does) to
+  the day of the failure, both days included, in laboratory days. With none earlier, from the start of
+  the records. The batch list is fixed when the review opens. Review items are per assignment, not per batch: each certain and each uncertain
+  assignment of equipment to a batch inside the window is its own item with its own decision, and a
+  review cannot close until all are decided. Each assignment is a certain item in at most one
+  review, attributed by the first rule that applies: (1) use-check evidence, by its equipment id;
+  (2) an audit event that carries an equipment id, by that id (every one written from now on carries
+  the id of the equipment row read under the lock); (3) an older event that carries only an asset ID
+  and is the batch's latest assignment, by the batch's current equipment, ignoring the label; (4) any
+  other label-only event whose asset ID has only ever belonged to one equipment, to that equipment;
+  (5) any other label-only event whose asset ID more than one equipment has carried cannot be
+  attributed, so it is listed in the review of each equipment that carried the ID as an item of its
+  own kind (recorded under an asset ID more than one instrument has carried), needing a decision like
+  any other and never presented as a certain attribution. A batch naming the equipment with neither
+  evidence nor an assignment event is dated by its creation. A review reads the history and the
+  batches' equipment while holding the equipment row, and every change of which equipment a batch
+  names locks the equipment it leaves and the one it takes, so a reassignment in flight waits for the
+  review and lands after it is sealed.
+- **Decisions.** Two choices, results not affected or affected (follow-up needed), each with a reason;
+  several may be recorded before closing and the latest stands; closing needs every item decided and
+  ends decisions. Amending a report or repeating an analysis stays in the existing workflows.
+- **Return to service.** Refused while any review is open, while the latest counted calibration is a
+  failure, or while a failure has not been followed by an accepted passing calibration, judged on the failed
+  calibration chains themselves, with or without a review (failures from before reviews existed are
+  held to it, without creating a review): an accepted passing calibration must be later than the
+  latest date any failed event in the chain carries, original or correction (an acceptance from before the failure never substitutes,
+  and the use check agrees). Equipment that never
+  failed returns as before. A status cannot be changed through the equipment edit.
+- **Before acceptance existed.** Migration `laboratory.0003` gave each earlier passing calibration a
+  legacy acceptance and an audit entry saying so; PostgreSQL refuses any new legacy acceptance, and
+  reversing the migration is refused while any acceptance exists. Earlier failures get no review.
+- **Concurrency.** A decision carries the latest decision of its batch as the form saw it and the
+  closing carries the decisions of every batch; both are required and checked under lock.
 
 - **Decision: port the design.** Extend the existing tables and services; copy code from QM LIMS
   with a note of its source commit (same AGPL-3.0-only licence and copyright notice, BGASoft Inc.
@@ -1239,15 +1341,37 @@ Added 2026-12-09 at the owner's request: a dashboard for each role, built from r
 product already keeps. The [roadmap](../website/about/roadmap/index.html#role-dashboards) lists
 the eight increments in order. This section holds the rules and the definition of every figure.
 
-What exists today: `/` (`core.views.dashboard`) shows staff one page of work queues, grouped as
-lines by laboratory area, for the union of the account's effective roles, followed by the ten
-newest received samples. An `admin` therefore sees every queue. Each queue's count is the count
-of the list it links to, and `tests/test_dashboard.py` checks that and bounds the page at 70
-queries. The approver group sees draft reports and issued reports with changed results but no
-list of reports ready to release. `laboratory:overview` (Lab overview) counts expiring lots,
-equipment due, open nonconformances and training. The client portal home
+What exists today: `/` (`core.views.dashboard`) opens a role page (`core/dashboards.py` registers
+each page once: key and URL `/dashboard/<key>/`, who holds it, and its sections), the last one
+chosen or the first the account holds. Bench is built to this section. The pages for Receipt,
+Review, Release, Clients and projects and Laboratory carry over the queues their roles had on the
+single page that preceded them (the union of the account's effective roles, grouped as lines),
+each count the count of the list it links to, until their own increment replaces the sections of
+one page. "Assigned to you" (nonconformances and training) and the time of calculation are on every
+page, and a section that fails shows that it could not be calculated while the rest renders.
+`tests/test_dashboard.py` proves every figure equals its list (the `figures_match_lists`
+fixture) and bounds each page at 30 queries, not counting the two savepoint statements that
+isolate each section. The approver group sees draft reports and issued reports with changed
+results but no list of reports ready to release. `laboratory:overview` (Lab overview) counts
+expiring lots, equipment due, open nonconformances and training. The client portal home
 (`reporting.portal_views.home`) shows the latest five reports, samples by status and held or
 rejected samples. Registered field samplers start from Field work.
+
+A figure that counts what a person may act on opens a list with that same filter: Review's
+technical-review and external-result figures leave out the reviewer's own work and open Technical
+review and Subcontracted tests with an `actionable` filter, while those lists, unfiltered, still
+show everything. A figure that could not be evaluated because limits are not configured (QC
+failures) is not counted as a failure and says so in a note.
+
+Choices made building the Bench page (2026-12-10): "due today" is a delivery target on today's
+date in the laboratory time zone, the delivery schedule's own reading, so a target earlier today
+that has passed is in both the overdue and the due-today part. The worklist's Not in a batch view
+leaves out rejected samples, so its count is the figure. "Open batches" are batches with status
+Open, analytical and preparation each with its own list and its own figure. A QC failure is a
+current measurement the batch's evaluator marks failed (`analytical.qc`), and "no corrective
+action recorded for that target" means no action of any disposition under the key that binds a
+disposition to the measurement and its limits; shortfalls and missing measurements are not
+counted here.
 
 ### Rules for every dashboard
 
@@ -1262,8 +1386,12 @@ rejected samples. Registered field samplers start from Field work.
   give it every page, but Laboratory opens first.
 - **Order on the page.** Work first (queues the role acts on), then risk (what is about to go
   wrong), then performance, which only Clients and projects and Laboratory performance have.
-  At most seven items per page; a line of related queues counts as one item. Announcements stay
-  above the queues as today. "Recently received" moves to Receipt only.
+  At most seven items per page as rendered; a line of related queues counts as one item, and
+  every panel the page renders for itself is an item: each section, each table panel a section
+  renders on its own (the nearest holding deadlines) and the "Assigned to you" line every staff
+  page carries, so a page declares at most six sections and table panels (checked when the page
+  is registered). Announcements stay above the queues as today. "Recently received" moves to
+  Receipt only.
 - **A queue is a link to a list.** Every figure opens an existing list with the filter that
   produces it, and the list's count equals the figure at the moment of reading. Where a list
   lacks the filter, the increment adds it to that list (and to its page help) rather than
@@ -1489,6 +1617,7 @@ The project wants clean, reusable code, standard libraries and components, a pro
 | 9 | Lab Ops link: clients matched by account code; client samplers may match a pickup from the field app; Environmental LIMS only reads Lab Ops tickets and writes links; Lab Ops address and token are deployment settings | Working default; the API is Lab Ops' to define | Opening pickups from the field app would need Lab Ops to accept new pickups through its API |
 | 10 | Equipment checks: port the QM LIMS design into the existing tables rather than share a package or read over an API; earlier calibrations count as accepted; use checks off until turned on; a calibration without a due date passes the use check | Working default; shared package stays open | A shared package later would relabel apps and add migrations in both products |
 | 11 | Role dashboards: one page per role; the last page chosen opens next, otherwise the first held in the order Bench, Receipt, Review, Release, Clients and projects, Laboratory, with Laboratory first for `admin`; project managers start on their own projects; Laboratory performance for `admin` only, by calendar month in calendar time; certificates flagged 60 days ahead; no stored figures | Working default, owner to confirm | Whether a reviewer or another role also reads Laboratory performance is laboratory policy; a working calendar changes turnaround (Later, management view) |
+| 12 | Client email notices: off until the admin role turns each kind on; recipients are the client's active portal users who have not opted out; no typed address and no staff are mailed; no result in any message | Working default, owner to confirm | Mailing a contact's typed address, notifying staff or adding a digest needs an owner decision on whose addresses and consent count |
 
 ## Evidence and limits
 

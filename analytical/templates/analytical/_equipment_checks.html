@@ -1,0 +1,19 @@
+{% load ui %}
+{% comment %}Equipment use checks kept with a batch. Context: batch, equipment_checks (newest first, at most 50), equipment_check_count, use_checks_on.{% endcomment %}
+{% panel title="Equipment use checks" heading_id="equipment-checks-heading" id="equipment-checks" count=equipment_check_count table=True class="mb-3" %}
+  {% panel_section %}<p class="vr-form-note">{% if use_checks_on %}The laboratory checks equipment when it is chosen for a batch. Each choice that passed keeps the evidence below as it stood at that moment, and it cannot be changed.{% else %}The laboratory has not turned on use checks, so equipment chosen for a batch is recorded for information only and no evidence is kept. Evidence recorded while checks were on stays here.{% endif %}</p>{% endpanel_section %}
+  {% list_results items=equipment_checks noun="checks" empty_title="No equipment use checks recorded" empty_body="A check is recorded each time equipment passes the use check when it is chosen for this batch." %}
+  <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="equipment-checks-heading">
+    <thead><tr><th scope="col">Checked</th><th scope="col">Equipment</th><th scope="col">Status</th><th scope="col">Calibration relied on</th><th scope="col">Result</th><th scope="col">Due</th><th scope="col">Checked by</th></tr></thead>
+    <tbody>{% for check in equipment_checks %}<tr>
+      <th scope="row" class="vr-nowrap"><time datetime="{{ check.checked_at|date:'c' }}" title="{{ check.checked_at|date:'Y-m-d H:i T' }}">{{ check.checked_at|date:"Y-m-d H:i" }}</time></th>
+      <td><a class="vr-row-link vr-id" href="{% url 'laboratory:equipment-detail' check.equipment_id %}">{{ check.asset_id }}</a> {{ check.equipment_name }}</td>
+      <td>{{ check.get_equipment_status_display }}</td>
+      <td class="vr-nowrap">Performed {{ check.calibration_performed_on|date:"Y-m-d" }}</td>
+      <td>{{ check.get_calibration_outcome_display }}</td>
+      <td class="vr-nowrap">{% if check.calibration_due_on %}{{ check.calibration_due_on|date:"Y-m-d" }}{% else %}<span class="vr-muted">No due date recorded</span>{% endif %}</td>
+      <td>{{ check.checked_by.get_full_name|default:check.checked_by.get_username }}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% endlist_results %}
+{% endpanel %}

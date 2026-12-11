@@ -53,7 +53,7 @@
         },
         {
           "label": "Instrument or equipment",
-          "description": "Optional non-retired equipment, ordered by asset ID. Not recorded is allowed. It is primary equipment attribution for information, not an approval or release condition."
+          "description": "Optional non-retired equipment, ordered by asset ID. Not recorded is allowed. It is primary equipment attribution for information, not an approval or release condition. When the laboratory has turned on use checks, equipment that is out of service or retired, has no calibration, failed its latest calibration or is past its due date is refused beside this field, and nothing is created."
         },
         {
           "label": "Notes",
@@ -83,6 +83,7 @@
     "analytical/models.py",
     "analytical/tests/test_preparation_views.py",
     "analytical/tests/test_preparation.py",
-    "analytical/forms.py"
+    "analytical/forms.py",
+    "analytical/tests/test_batch_equipment_checks.py"
   ]
 }

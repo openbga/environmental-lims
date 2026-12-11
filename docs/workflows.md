@@ -459,6 +459,18 @@ become shared demonstration accounts: whoever signs in to one cannot open its pa
 address or two-factor pages, and no password-reset link is mailed for it. Nothing else sets that
 restriction, and no page removes it.
 
+
+### Client email notices
+
+The admin role turns on the emails to client users (Client notice settings); all start off. A
+receipt, a hold, a report release or an amendment then writes one notice for each of the client's
+active portal users who have an address and have not switched that notice off. The email goes out
+just after the event commits and holds no results; its link opens the portal after sign-in. When the
+mail server fails, the receipt or release stands, the notice shows Failed on the Client notices page
+and a project manager or admin sends it again; a deployer can also schedule
+`send_client_notices`. Recipients are checked again at send time. Rules and assumptions are in
+`docs/product.md` (Client email notices).
+
 ## Tables and page help
 
 Table search, filters, sorting and pagination run on the server. DataTables/ColReorder enhance

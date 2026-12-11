@@ -6,6 +6,7 @@ from django.db.models import (
     BooleanField,
     Case,
     Count,
+    Exists,
     OuterRef,
     Q,
     Subquery,
@@ -16,10 +17,12 @@ from django.utils import timezone
 
 from core.due import due_state  # noqa: F401  (re-exported: laboratory's due dates use it)
 
+from .calibration import counted_calibrations
 from .common import history  # re-exported for views
 from .models import (
     Equipment,
     EquipmentEvent,
+    FailureReview,
     MaterialLot,
     Nonconformance,
     StockMovement,
@@ -84,23 +87,66 @@ def _latest_event(kind, field):
     return Subquery(valid.values(field)[:1])
 
 
+def _latest_counted(field):
+    """The calibration facts the use check decides on: the latest uncorrected failure or accepted
+    passing calibration (`laboratory.calibration.counted_calibrations`, the one definition)."""
+    counted = counted_calibrations(OuterRef("pk")).order_by("-performed_on", "-pk")
+    return Subquery(counted.values(field)[:1])
+
+
+def _latest_pending(field):
+    pending = EquipmentEvent.objects.filter(
+        equipment=OuterRef("pk"),
+        kind=EquipmentEvent.Kind.CALIBRATION,
+        outcome=EquipmentEvent.Outcome.ACCEPTABLE,
+        corrected_by__isnull=True,
+        acceptance__isnull=True,
+    ).order_by("-performed_on", "-pk")
+    return Subquery(pending.values(field)[:1])
+
+
 def equipment_with_due(queryset=None):
-    """Latest uncorrected calibration and maintenance date, outcome and lab-set due date."""
+    """Latest counted calibration (a failure, or a passing one a second person accepted) and
+    latest uncorrected maintenance: date, outcome and lab-set due date. A passing calibration
+    still awaiting acceptance does not set the calibration due date; its date is
+    `pending_calibrated_on`."""
     queryset = Equipment.objects.all() if queryset is None else queryset
     cal, mnt = EquipmentEvent.Kind.CALIBRATION, EquipmentEvent.Kind.MAINTENANCE
     return queryset.annotate(
-        calibrated_on=_latest_event(cal, "performed_on"),
-        calibration_outcome=_latest_event(cal, "outcome"),
-        calibration_due=_latest_event(cal, "next_due_on"),
+        calibrated_on=_latest_counted("performed_on"),
+        calibration_outcome=_latest_counted("outcome"),
+        calibration_due=_latest_counted("next_due_on"),
+        pending_calibrated_on=_latest_pending("performed_on"),
         maintained_on=_latest_event(mnt, "performed_on"),
         maintenance_outcome=_latest_event(mnt, "outcome"),
         maintenance_due=_latest_event(mnt, "next_due_on"),
+        awaits_acceptance=Exists(
+            EquipmentEvent.objects.filter(
+                equipment=OuterRef("pk"),
+                kind=cal,
+                outcome=EquipmentEvent.Outcome.ACCEPTABLE,
+                corrected_by__isnull=True,
+                acceptance__isnull=True,
+            )
+        ),
+        has_open_review=Exists(
+            FailureReview.objects.filter(equipment=OuterRef("pk"), closure__isnull=True)
+        ),
     )
 
 
-def equipment_due(queryset, due, today, days):
-    """Filter annotated equipment by attention category. Retired assets are never due."""
+def equipment_due(queryset, due, today, days, user=None):
+    """Filter annotated equipment by attention category. Retired assets are never due.
+    `accept` is "has a calibration this person may accept", the scope the action itself uses."""
     horizon = today + timedelta(days=days)
+    if due == "accept":
+        from .calibration import acceptable_by
+
+        return queryset.filter(pk__in=acceptable_by(user).values("equipment_id"))
+    if due == "awaiting":
+        return queryset.filter(awaits_acceptance=True).exclude(status="retired")
+    if due == "review":
+        return queryset.filter(has_open_review=True)
     if due == "failed":
         return queryset.filter(
             Q(calibration_outcome="not_acceptable") | Q(maintenance_outcome="not_acceptable")

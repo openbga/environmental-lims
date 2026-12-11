@@ -18,6 +18,19 @@ def make_user(name, *roles):
     return user
 
 
+def accept(event):
+    """Accept a passing calibration as a second person (a reviewer who recorded and performed
+    nothing)."""
+    from laboratory import calibration
+
+    acceptor = User.objects.filter(username="acceptor1").first() or make_user(
+        "acceptor1", "reviewer"
+    )
+    return calibration.accept_calibration(
+        actor=acceptor, equipment_id=event.equipment_id, event_id=event.pk
+    )
+
+
 @pytest.fixture
 def analyst(db):
     return make_user("analyst1", "analyst")

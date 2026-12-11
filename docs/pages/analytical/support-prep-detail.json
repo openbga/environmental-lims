@@ -73,6 +73,12 @@
       ]
     },
     {
+      "title": "Equipment use checks",
+      "paragraphs": [
+        "Shown to every staff role beneath the batch record. Lists the evidence kept when the batch's equipment passed the laboratory's use check as the batch was created, newest first, up to 50 rows with the total in the heading: Checked, Equipment, Status, Calibration relied on, Result, Due (No due date recorded when none was set) and Checked by. With use checks off no evidence is kept. The evidence cannot be changed or deleted."
+      ]
+    },
+    {
       "title": "Actions",
       "items": [
         {
@@ -220,6 +226,9 @@
     "analytical/tests/test_preparation.py",
     "analytical/templates/analytical/preparation_qc.html",
     "analytical/qc.py",
-    "core/grids.py"
+    "core/grids.py",
+    "analytical/templates/analytical/_equipment_checks.html",
+    "analytical/selectors.py",
+    "analytical/tests/test_batch_equipment_checks.py"
   ]
 }

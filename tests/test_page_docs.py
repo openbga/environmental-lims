@@ -35,6 +35,7 @@ NON_PAGE_ROUTES = {
     "admin:core_lab_add": "Creation disabled by LabAdmin",
     "admin:core_lab_delete": "Deletion disabled by LabAdmin",
     "announcement-withdraw": "POST action on the announcement list",
+    "client-notice-resend": "POST action on the client notices list",
     "lab-logo-remove": "POST action on the laboratory profile",
     "lab-logo-image": "Logo image previewed on the laboratory profile",
     "lab-certificate-remove": "POST action on the laboratory profile",

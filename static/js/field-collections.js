@@ -1681,14 +1681,6 @@
     return String(text ?? "").replace(/^[ \t]+|[ \t]+$/g, "");
   }
 
-  // A bound on the raw text before preparation, so a short value cannot be padded with an unbounded
-  // run of blanks: twice the prepared limit. The same numbers as RAW_LIMITS on the server, and the
-  // text controls carry them as maxlength. Over the bound is a format error.
-  const RAW_LIMITS = { value: 80, instrument: 240, preservative: 320 };
-  const rawMessage = (limit) => `Enter at most ${limit} characters, including spaces.`;
-  const tooLongRaw = (text, limit) => Array.from(String(text ?? "")).length > limit;
-  const entered = (text, limit) => Boolean(prepared(text)) || tooLongRaw(text, limit);
-
   // One strict grammar for a reading value, the same on the server (commercial/field_readings.py):
   // an optional sign, ASCII digits 0-9, and an optional fraction with digits. No exponent, no
   // trailing or leading point. At most 40 characters, 10 decimal places (trailing zeros do not
@@ -1735,17 +1727,12 @@
 
   // What typed text becomes: "none" (nothing entered), a refusal kind, or "saved" (kept as prepared).
   function readingValueOutcome(typed, key) {
-    if (!entered(typed, RAW_LIMITS.value)) {
-      return "none";
-    }
-    if (tooLongRaw(typed, RAW_LIMITS.value)) {
-      return "format";
-    }
-    return readingValueProblem(prepared(typed), key)?.kind ?? "saved";
+    const text = prepared(typed);
+    return text ? (readingValueProblem(text, key)?.kind ?? "saved") : "none";
   }
 
   // For the parity test: window.vrFieldReadings.valueOutcome(typed, parameterKey).
-  window.vrFieldReadings = { valueOutcome: readingValueOutcome, prepared, rawLimits: RAW_LIMITS };
+  window.vrFieldReadings = { valueOutcome: readingValueOutcome, prepared };
 
   function requiredFieldDataTime(name, fields) {
     const parameter = FIELD_DATA_PARAMETERS.find(({ key }) => name === `reading_${key}_measured_at`);
@@ -1781,39 +1768,28 @@
           setters.get(target)(message);
           first ||= target;
         };
-        // The raw text is read from the control: the saved fields hold the prepared text.
-        const typed = (name) => control(name)?.value ?? fields[name] ?? "";
         for (const { key } of FIELD_DATA_PARAMETERS) {
           const text = (part) => prepared(fields[`reading_${key}_${part}`]);
-          const rawValue = typed(`reading_${key}_value`);
-          const rawInstrument = typed(`reading_${key}_instrument`);
-          if (!entered(rawValue, RAW_LIMITS.value) && !text("measured_at") &&
-              !entered(rawInstrument, RAW_LIMITS.instrument)) {
+          const value = text("value");
+          const instrument = text("instrument");
+          if (!value && !text("measured_at") && !instrument) {
             continue;
           }
-          const value = prepared(rawValue);
-          const problem = tooLongRaw(rawValue, RAW_LIMITS.value) ? rawMessage(RAW_LIMITS.value) :
-            value ? readingValueProblem(value, key)?.message : "";
+          const problem = value ? readingValueProblem(value, key)?.message : "";
           if (problem) {
             flag(`reading_${key}_value`, problem);
           } else if (complete && !value) {
             flag(`reading_${key}_value`, "Enter the value.");
           }
-          const instrument = prepared(rawInstrument);
-          if (tooLongRaw(rawInstrument, RAW_LIMITS.instrument)) {
-            flag(`reading_${key}_instrument`, rawMessage(RAW_LIMITS.instrument));
-          } else if (Array.from(instrument).length > INSTRUMENT_LENGTH) {
+          if (Array.from(instrument).length > INSTRUMENT_LENGTH) {
             flag(`reading_${key}_instrument`, `Instrument must be at most ${INSTRUMENT_LENGTH} characters.`);
           }
           if (complete && !text("unit")) {
             flag(`reading_${key}_unit`, "Choose a unit.");
           }
         }
-        const rawPreservative = typed("preservation_added");
-        const preservative = prepared(rawPreservative);
-        if (tooLongRaw(rawPreservative, RAW_LIMITS.preservative)) {
-          flag("preservation_added", rawMessage(RAW_LIMITS.preservative));
-        } else if (Array.from(preservative).length > PRESERVATIVE_LENGTH) {
+        const preservative = prepared(fields.preservation_added);
+        if (Array.from(preservative).length > PRESERVATIVE_LENGTH) {
           flag("preservation_added", `Preservative must be at most ${PRESERVATIVE_LENGTH} characters.`);
         } else if (complete && prepared(fields.preservation_added_at) && !preservative) {
           flag("preservation_added", "Enter what was added.");

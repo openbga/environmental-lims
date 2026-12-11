@@ -40,6 +40,19 @@ def test_inventory_matches_and_includes_auto_created_through_table(reference):
         ("commercial_dispatchphoto", "dispatch_photo_immutable"),
         ("core_auditevent", "audit_immutable"),
         ("receipt_custodyevent", "custody_immutable"),
+        ("laboratory_equipmentevent", "equipment_event_immutable"),
+        ("analytical_batchequipmentcheck", "batch_equipment_check_immutable"),
+        ("laboratory_calibrationacceptance", "calibration_acceptance_immutable"),
+        ("laboratory_calibrationacceptance", "calibration_acceptance_insert_immutable"),
+        ("laboratory_calibrationacceptance", "calibration_acceptance_chain_immutable"),
+        ("laboratory_failurereview", "failure_review_immutable"),
+        ("laboratory_failurereview", "failure_review_sealed_immutable"),
+        ("laboratory_failurereviewitem", "failure_review_item_immutable"),
+        ("laboratory_failurereviewitem", "failure_review_item_insert_immutable"),
+        ("laboratory_failurereviewdecision", "failure_review_decision_immutable"),
+        ("laboratory_failurereviewdecision", "failure_review_decision_insert_immutable"),
+        ("laboratory_failurereviewclosure", "failure_review_closure_immutable"),
+        ("laboratory_failurereviewclosure", "failure_review_closure_insert_immutable"),
         ("receipt_kit", "kit_immutable"),
         ("receipt_kitbottle", "kit_bottle_immutable"),
         ("receipt_kitbottle", "kit_bottle_insert_immutable"),
@@ -55,6 +68,29 @@ def test_inventory_matches_and_includes_auto_created_through_table(reference):
         assert re.fullmatch(r"[0-9a-f]{64}", row["function_sha256"])
     assert "Historical records cannot be updated or deleted" not in output
     assert "History trigger inventory matches." in _capture("--compare", reference)
+
+
+@pytest.mark.parametrize(
+    ("table", "trigger"),
+    [
+        ("laboratory_equipmentevent", "equipment_event_immutable"),
+        ("analytical_batchequipmentcheck", "batch_equipment_check_immutable"),
+        ("laboratory_calibrationacceptance", "calibration_acceptance_insert_immutable"),
+        ("laboratory_calibrationacceptance", "calibration_acceptance_chain_immutable"),
+        ("laboratory_failurereview", "failure_review_sealed_immutable"),
+        ("laboratory_failurereviewitem", "failure_review_item_insert_immutable"),
+        ("laboratory_failurereviewdecision", "failure_review_decision_insert_immutable"),
+        ("laboratory_failurereviewclosure", "failure_review_closure_insert_immutable"),
+    ],
+)
+def test_a_restore_missing_an_equipment_history_protection_is_reported(reference, table, trigger):
+    """The saved inventory names both equipment protections; a database without one fails."""
+    saved = json.loads(open(reference, encoding="utf-8").read())
+    assert trigger in {row["trigger"] for row in saved["triggers"]}
+    _execute(f"DROP TRIGGER {trigger} ON {table}")
+    with pytest.raises(CommandError) as error:
+        call_command("verify_history_triggers", "--compare", reference, stdout=StringIO())
+    assert f'Missing "public"."{table}" trigger "{trigger}".' in str(error.value)
 
 
 @pytest.mark.parametrize(

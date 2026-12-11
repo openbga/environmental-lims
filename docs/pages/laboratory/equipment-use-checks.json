@@ -1,0 +1,111 @@
+{
+  "id": "laboratory-equipment-use-checks",
+  "routes": [
+    "laboratory:equipment-use-checks"
+  ],
+  "title": "Equipment use checks",
+  "purpose": "Turn on or off the check that refuses unfit equipment when it is chosen for a batch.",
+  "summary": "Turn the use check for batch equipment on or off. Only the admin role can change it. It is off until an admin turns it on.",
+  "tasks": [
+    {
+      "title": "Turn use checks on",
+      "steps": [
+        "Tick [[Check equipment when it is chosen for a batch]].",
+        "Explain why in [[Reason]] and select [[Save setting]]."
+      ]
+    },
+    {
+      "title": "Turn use checks off",
+      "steps": [
+        "Clear [[Check equipment when it is chosen for a batch]], give a [[Reason]] and select [[Save setting]]."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "With checks on, an analyst cannot choose equipment that is out of service or retired, has no calibration, failed its latest calibration or is past its due date.",
+    "A calibration with no due date passes. The batch keeps that missing date in its evidence.",
+    "Each passing choice keeps its evidence with the batch, and that evidence cannot be changed or deleted.",
+    "Turning checks off or on does not change batches that already have equipment or the evidence already kept."
+  ],
+  "sections": [
+    {
+      "title": "Access",
+      "paragraphs": [
+        "Only the admin laboratory role can open this page or change the setting, and the server refuses everyone else. All staff roles see on the Equipment list whether use checks are on, and the batch and equipment pages show the evidence. A missing setting means off."
+      ]
+    },
+    {
+      "title": "What the check does",
+      "paragraphs": [
+        "With the setting on, choosing equipment for a batch, when the batch is created or when its equipment is changed on the batch page, is refused with a message that says which rule applies. Equipment that is out of service or retired is refused; so is equipment with no calibration recorded, equipment whose latest calibration was Not acceptable and equipment whose latest calibration is past its due date. A date is past due only after that day has passed. The latest calibration is the latest one by date performed that has not been corrected; a correction replaces the event it corrects. Every rule that applies is listed.",
+        "A calibration without a next due date passes the check. The evidence records that no due date was held.",
+        "The check runs with the equipment record locked, so a calibration or status change recorded at the same moment either appears in the check or comes after the choice. The choice, its evidence and its audit event are saved together. A refused choice saves nothing.",
+        "With the setting off, equipment is recorded for information as before: only retired equipment is refused as a new choice, and no evidence is kept."
+      ]
+    },
+    {
+      "title": "Fields and action",
+      "items": [
+        {
+          "label": "Check equipment when it is chosen for a batch",
+          "description": "Tick to turn the check on, clear to turn it off. Shows the current state when the page opens."
+        },
+        {
+          "label": "Reason",
+          "description": "Required when you change the setting; kept in the history with the change. Not needed when nothing changes."
+        },
+        {
+          "label": "Save setting",
+          "description": "Saves the setting and an audit event together, then returns to the Equipment list. Saving the state it already has records nothing."
+        }
+      ]
+    },
+    {
+      "title": "Saving and errors",
+      "paragraphs": [
+        "An asterisk marks required fields. Cancel returns to the parent record or list without saving. Success opens the saved record with a confirmation. Validation errors appear above the form and beside affected fields; correct them and submit again. Text input remains after validation errors; select an evidence file again if necessary. Dates use year-month-day; date and time fields use the deployment time zone."
+      ]
+    },
+    {
+      "title": "Form dialog controls",
+      "paragraphs": [
+        "With enhancement enabled, the form opens in a dialog, including when its URL is opened directly. Without enhancement it remains a normal page. While loading or saving, controls are disabled to avoid duplicate submissions; focus moves to the first invalid field or first editable field when ready. Saving successfully navigates to the resulting record."
+      ],
+      "items": [
+        {
+          "label": "Maximize / Restore size",
+          "description": "Expand the dialog to full screen or restore its normal size. Small screens use a full-screen layout."
+        },
+        {
+          "label": "Cancel / Close form / Escape",
+          "description": "Close an unchanged form. When opened over another page, return focus to its opening control; when opened directly, return to the Cancel destination. Clicking outside the dialog does not close it."
+        },
+        {
+          "label": "Keep editing / Discard changes",
+          "description": "After an input change, attempting to leave asks Discard your unsaved changes? Keep editing retains the form; Discard changes closes or follows the requested destination without saving. Escape during that prompt keeps editing."
+        },
+        {
+          "label": "Try again",
+          "description": "Shown after a failed initial load. Retry loading the form. Save/connection errors keep the current input and show an error so you can retry the submission. Validation errors replace the form with its submitted values and field messages; files may need selecting again."
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "laboratory/urls.py",
+    "laboratory/forms.py",
+    "laboratory/models.py",
+    "laboratory/permissions.py",
+    "laboratory/equipment_views.py",
+    "laboratory/equipment.py",
+    "analytical/services.py",
+    "laboratory/templates/laboratory/form.html",
+    "laboratory/tests/test_equipment_history.py",
+    "analytical/tests/test_batch_equipment_checks.py",
+    "core/form_surfaces.py",
+    "core/form_dialog.py",
+    "templates/includes/form_dialog.html",
+    "static/js/form-dialog.js",
+    "tests/test_form_dialog.py"
+  ]
+}

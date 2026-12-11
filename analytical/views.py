@@ -207,6 +207,7 @@ def worklist(request):
         matrix=data.get("matrix", ""),
         status=data.get("status", ""),
         holding=data.get("holding", ""),
+        deadline=data.get("deadline", ""),
         client=data.get("client"),
         batch_id=int(match.group(1)) if match else None,
         received_from=data.get("received_from"),
@@ -225,7 +226,7 @@ def worklist(request):
     ctx = _filter_context(
         request,
         form,
-        advanced=("matrix", "client", "batch", "received_from", "received_to"),
+        advanced=("deadline", "matrix", "client", "batch", "received_from", "received_to"),
         grid="analytical.worklist",
         placeholder="Lab ID, client, project, chain of custody or analyte",
     )
@@ -298,6 +299,9 @@ def batch_list(request):
         qs = qs.filter(matrix=data["matrix"])
     if data.get("attention") == "awaiting":
         qs = qs.filter(review_count__gt=0)
+    if data.get("qc") == "failed":
+        failing = selectors.qc_failure_batches(Batch.Kind.ANALYTICAL, status=data.get("status"))
+        qs = qs.filter(pk__in=list(failing))
     if data.get("created_from"):
         qs = qs.filter(created_at__date__gte=data["created_from"])
     if data.get("created_to"):
@@ -309,7 +313,7 @@ def batch_list(request):
     ctx = _filter_context(
         request,
         form,
-        advanced=("matrix", "attention", "created_from", "created_to"),
+        advanced=("matrix", "attention", "qc", "created_from", "created_to"),
         grid="analytical.batches",
         placeholder="Batch, method, sample ID or analyte",
     )
@@ -457,6 +461,7 @@ def batch_detail(request, pk):
                 initial={"prepared_at": _local_value(batch.prepared_at)}
             ),
             "equipment_form": f.BatchEquipmentForm(batch=batch),
+            **selectors.equipment_check_context(batch),
             "batch_equipment": [batch.equipment] if batch.equipment_id else [],
             "open": batch.status == "open",
             "actions": qc.actions.values(),
@@ -581,13 +586,19 @@ def batch_equipment(request, pk):
     form = f.BatchEquipmentForm(request.POST, batch=batch)
     if form.is_valid():
         try:
-            services.set_batch_equipment(
+            saved = services.set_batch_equipment(
                 actor=request.user, batch_id=pk, equipment=form.cleaned_data["equipment"]
             )
         except ValidationError as exc:
             _report_errors(request, exc)
         else:
-            messages.success(request, "Equipment saved. It is shown for information only.")
+            # The message follows what the committed save kept, not the setting as it is now.
+            messages.success(
+                request,
+                "Equipment saved. It passed the use check and the evidence is kept below."
+                if saved.equipment_check is not None
+                else "Equipment saved. It is shown for information only.",
+            )
     else:
         for errors in form.errors.values():
             for msg in errors:
@@ -1330,7 +1341,10 @@ def review_list(request):
     form = f.ReviewListFilterForm(request.GET or None)
     data = _cleaned(form)
     qs = selectors.review_queue_queryset(
-        request.user, method=data.get("method"), matrix=data.get("matrix", "")
+        request.user,
+        method=data.get("method"),
+        matrix=data.get("matrix", ""),
+        actionable=data.get("actionable") == "you",
     )
     grid = _grid(request, selectors.REVIEW_SORTS, "oldest")
     qs = _scoped(form, qs).order_by(*selectors.ordering(selectors.REVIEW_SORTS, grid.sort))
