@@ -57,9 +57,6 @@ def lead_water():
     )
 
 
-# This test runs first on purpose: it measures request times against the full demonstration on a
-# database that holds as few rows rolled back by other tests as possible, so what it times is the
-# queries and not the dead rows an earlier test leaves behind.
 def test_the_demo_administrator_sees_the_laboratory_and_four_months_of_performance(
     password, client
 ):
@@ -82,14 +79,6 @@ def test_the_demo_administrator_sees_the_laboratory_and_four_months_of_performan
     assert Order.objects.filter(coc_reference__startswith="SYN-PERF-").count() == orders
 
     admin = User.objects.get(username="demo_admin")
-    # A freshly seeded database has no planner statistics (nothing here runs ANALYZE),
-    # like one just restored or reset. Every request below runs under a short statement timeout,
-    # so a query whose cost depends on the planner's luck fails here instead of hanging a page. (The
-    # test database also carries the dead rows of the tests rolled back before this one, which
-    # makes every scan slower than on a fresh database: that is why the limit is 20 seconds; the
-    # per-row subqueries this guards against ran for minutes.)
-    with connection.cursor() as cursor:
-        cursor.execute("SET LOCAL statement_timeout = 20000")
     client.force_login(admin)
     # The first visit after signing in also saves the dashboard page and the What's new marker
     # and updates the session: it must fit the 30-query ceiling too, not only repeat visits.
@@ -278,6 +267,9 @@ def test_full_seed_builds_a_working_week_once(password, monkeypatch):
     actions = set(AuditEvent.objects.values_list("action", flat=True))
     assert {"sample.received", "result.approved", "report.released", "report.amended"} <= actions
     assert not User.objects.exclude(email__endswith="@example.invalid").exists()
+    from receipt.kit_models import Kit, KitTemplate
+
+    assert KitTemplate.objects.count() == 1 and Kit.objects.count() == 1
 
     # A second run, even with another password, adds and changes nothing.
     before, hashes = row_counts(), passwords()
@@ -442,3 +434,56 @@ def test_role_pages_show_work_in_every_section_within_the_query_ceiling(password
                 q["sql"] for q in captured if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))
             ]
             assert len(reads) <= 30, (username, page.key, len(reads))
+
+
+def test_seeded_demo_has_planner_statistics_and_its_role_pages_answer_within_a_timeout(
+    password, client
+):
+    """`seed_demo` leaves statistics for the planner (a database just reset or filled has none, or
+    those of its empty tables, and plans for a handful of rows). Every figure of Receipt, Review,
+    Release and Laboratory, each of its parts and the list each opens, and Laboratory performance
+    with every link in its summary and trend tables, must then answer within seconds (20 s leaves
+    room on a busy machine). A query count is not a bound on time."""
+    from django.db import connection
+
+    call_command("seed_demo", full=True, verbosity=0)
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT reltuples FROM pg_class WHERE relname = %s", [RequestedTest._meta.db_table]
+        )
+        assert cursor.fetchone()[0] > 0
+        cursor.execute("SET LOCAL statement_timeout = '20s'")
+    figures = parts = 0
+    for username, page in (
+        ("demo_custodian", "receipt"),
+        ("demo_reviewer", "review"),
+        ("demo_approver", "release"),
+        ("demo_admin", "laboratory"),
+    ):
+        client.force_login(User.objects.get(username=username))
+        response = client.get(f"/dashboard/{page}/")
+        assert response.status_code == 200, page
+        assert all(not section["error"] for section in response.context["sections"]), page
+        for section in response.context["sections"]:
+            for queue in section["queues"]:
+                assert client.get(queue["url"]).status_code == 200, (page, queue["label"])
+                figures += 1
+                for part in queue["parts"]:
+                    assert client.get(part["url"]).status_code == 200, (page, part["label"])
+                    parts += 1
+    assert figures > 20 and parts > 10, (figures, parts)
+    # Laboratory performance: the last complete month with its trend, and every number's list.
+    client.force_login(User.objects.get(username="demo_admin"))
+    report = client.get("/dashboard/performance/")
+    assert report.status_code == 200 and "summary" in report.context
+    links = 0
+    for row in report.context["summary"]:
+        for key in ("current", "previous"):
+            for link in ("numerator_url", "denominator_url"):
+                assert client.get(row[key][link]).status_code == 200, (row["title"], link)
+                links += 1
+    for row in report.context["trend"]:
+        for cell in row["cells"].values():
+            assert client.get(cell["numerator_url"]).status_code == 200
+            links += 1
+    assert links > 50, links

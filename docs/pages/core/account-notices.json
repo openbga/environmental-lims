@@ -1,0 +1,69 @@
+{
+  "id": "core-account-notices",
+  "routes": [
+    "account_notices"
+  ],
+  "title": "Email notices",
+  "purpose": "See which of the laboratory's email notices you receive, and change your choice.",
+  "summary": "Shows the emails the laboratory sends you about your orders, samples and reports and whether you receive each. The page lists only the notices the laboratory currently sends. Change choices opens the form in a dialog.",
+  "tasks": [
+    {
+      "title": "Stop an email",
+      "steps": [
+        "Select [[Change choices]].",
+        "Untick it under [[Email me when]] and select [[Save choices]]."
+      ]
+    },
+    {
+      "title": "Start receiving one again",
+      "steps": [
+        "Select [[Change choices]], tick it and save."
+      ]
+    },
+    {
+      "title": "Read what an email contains",
+      "steps": [
+        "Each line on this page describes the email. None contains results; they link to this portal, where you sign in."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "Your choice applies to you only, not to others at your organization.",
+    "Emails go to the address on your account. If it has none, nothing can be sent and the page says so.",
+    "If the laboratory turns a notice off, it disappears from this page and your earlier choice for it is kept.",
+    "Staff accounts are never emailed, so this page is for client portal accounts only."
+  ],
+  "sections": [
+    {
+      "title": "Fields",
+      "items": [
+        {
+          "label": "Your notices",
+          "description": "One line for each notice the laboratory currently sends: samples received, a receipt problem that needs your decision, a report issued, a report amended. It says You receive this or Switched off by you."
+        },
+        {
+          "label": "Change choices",
+          "description": "Opens the form where you tick the notices you want. Shown only when the laboratory sends at least one notice."
+        }
+      ]
+    },
+    {
+      "title": "States",
+      "paragraphs": [
+        "When the laboratory sends no notices the page says so and has no button. When your account has no email address a warning says nothing can be sent to you. A staff account that opens the page is refused. The page is reached from the account menu in the portal."
+      ]
+    }
+  ],
+  "sources": [
+    "config/urls.py",
+    "core/form_surfaces.py",
+    "core/notice_forms.py",
+    "core/notice_views.py",
+    "core/notices.py",
+    "core/preferences.py",
+    "templates/core/account_notices.html",
+    "templates/core/account_notices_form.html",
+    "templates/includes/user_menu.html",
+    "tests/test_client_notices.py"
+  ]
+}

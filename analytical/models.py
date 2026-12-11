@@ -14,6 +14,7 @@ from django.db.models import F, Q
 from django.db.models.functions import Lower
 
 from catalog.models import TestDefinition
+from laboratory.models import Equipment, EquipmentEvent
 
 
 class QCType(models.TextChoices):
@@ -329,6 +330,62 @@ class Batch(models.Model):
 
     def __str__(self):
         return self.number
+
+
+class BatchEquipmentCheck(models.Model):
+    """Evidence that equipment passed the laboratory's use check when it was chosen for a batch.
+
+    One row per passing choice, written with the choice and its audit event, and never changed
+    or deleted (database trigger `batch_equipment_check_immutable`). A refused choice leaves no
+    row. Equipment identity, status and the calibration relied on are copied as they stood, so
+    the evidence does not move when the equipment record or its events later change. The
+    calibration is the event used; `calibration_due_on` is empty when the laboratory recorded no
+    due date, which still passes. The row names the equipment and the time it was checked, so
+    the batches that used a piece of equipment between two calibrations can be listed from it.
+    """
+
+    batch = models.ForeignKey(Batch, on_delete=models.PROTECT, related_name="equipment_checks")
+    equipment = models.ForeignKey(
+        "laboratory.Equipment", on_delete=models.PROTECT, related_name="batch_use_checks"
+    )
+    asset_id = models.CharField(max_length=40)
+    equipment_name = models.CharField(max_length=160)
+    equipment_status = models.CharField(max_length=14, choices=Equipment.Status.choices)
+    calibration = models.ForeignKey(
+        "laboratory.EquipmentEvent", on_delete=models.PROTECT, related_name="+"
+    )
+    calibration_performed_on = models.DateField()
+    calibration_outcome = models.CharField(max_length=14, choices=EquipmentEvent.Outcome.choices)
+    calibration_due_on = models.DateField(null=True, blank=True)
+    # The acceptance that made the calibration count. Empty on evidence kept before acceptance
+    # existed; calibrations from that time carry a legacy acceptance of their own.
+    calibration_acceptance = models.ForeignKey(
+        "laboratory.CalibrationAcceptance",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+    )
+    setting_on = models.BooleanField(default=True)
+    setting_revision = models.PositiveIntegerField()
+    checked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    checked_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ["-checked_at", "-pk"]
+        indexes = [
+            models.Index(fields=["equipment", "checked_at"]),
+            models.Index(fields=["batch", "checked_at"]),
+        ]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(equipment_status="in_service", calibration_outcome="acceptable"),
+                name="batch_equipment_check_passed",
+            ),
+            models.CheckConstraint(condition=Q(setting_on=True), name="batch_equipment_check_on"),
+        ]
 
 
 class ImportSourceFile(models.Model):

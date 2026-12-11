@@ -14,4 +14,7 @@ urlpatterns = [
     path("analytes/", views.analyte_list, name="analyte-list"),
     path("analytes/new/", views.analyte_edit, name="analyte-create"),
     path("analytes/<int:pk>/", views.analyte_edit, name="analyte-edit"),
+    path("bottle-types/", views.bottle_type_list, name="bottle-type-list"),
+    path("bottle-types/new/", views.bottle_type_edit, name="bottle-type-create"),
+    path("bottle-types/<int:pk>/", views.bottle_type_edit, name="bottle-type-edit"),
 ]

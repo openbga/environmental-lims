@@ -379,7 +379,9 @@ class BatchForm(forms.Form):
         help_text="Lab local time. Needed where a holding rule starts or ends at preparation.",
     )
     equipment = forms.ModelChoiceField(
-        queryset=Equipment.objects.exclude(status="retired").order_by("asset_id"),
+        # Every asset validates here; the lookup offers only active ones, and the service
+        # refuses a retired or unfit choice by name instead of "Select a valid choice".
+        queryset=Equipment.objects.order_by("asset_id"),
         widget=RemoteSelect("active-equipment"),
         required=False,
         label="Instrument or equipment",
@@ -406,9 +408,10 @@ class BatchEquipmentForm(forms.Form):
     def __init__(self, *args, batch, **kwargs):
         super().__init__(*args, **kwargs)
         keep = Q(pk=batch.equipment_id) if batch.equipment_id else Q(pk__in=[])
-        self.fields["equipment"].queryset = Equipment.objects.filter(
-            ~Q(status="retired") | keep
-        ).order_by("asset_id")
+        # The menu offers active assets and the current one. A submitted asset that has since
+        # been retired still validates, so the service refuses it by name.
+        offered = Q() if self.is_bound else ~Q(status="retired") | keep
+        self.fields["equipment"].queryset = Equipment.objects.filter(offered).order_by("asset_id")
         self.initial.setdefault("equipment", batch.equipment_id)
 
 

@@ -119,7 +119,11 @@ def lock_work_batches(batch_ids, *, aliquot_ids=(), definition_ids=()):
     list(Method.objects.select_for_update().filter(pk__in=methods).order_by("pk"))
     locked = {
         b.pk: b
-        for b in Batch.objects.select_for_update(of=("self",))
+        # NO KEY UPDATE: foreign keys to a batch (review items, results) take a key-share lock at
+        # commit, which this does not block, so a transaction that holds equipment and writes
+        # rows that point at a batch cannot deadlock with one that holds the batch and waits for
+        # the equipment.
+        for b in Batch.objects.select_for_update(of=("self",), no_key=True)
         .select_related("method")
         .filter(pk__in=batches)
         .order_by("pk")
@@ -154,9 +158,11 @@ def resolve_aliquot(reference):
 
 
 def validate_preparation(
-    *, sample, definition, aliquot, analysis_started_at=None, enforce_requirement=True
+    *, sample, definition, aliquot, analysis_started_at=None, enforce_requirement=True, members=None
 ):
-    """Enforce current policy for new work; always validate an existing preparation link."""
+    """Enforce current policy for new work; always validate an existing preparation link.
+    `members` is a set of (aliquot id, sample id, definition id) the caller has already read for
+    many results; without it the membership is looked up."""
     requirement = (
         PreparationRequirement.objects.filter(definition=definition, is_active=True).first()
         if enforce_requirement
@@ -174,9 +180,13 @@ def validate_preparation(
         )
     if aliquot.batch.kind != "preparation" or aliquot.cancelled_at:
         raise ValidationError({"prepared_aliquot_id": "Choose an available preparation aliquot."})
-    if not PreparedTest.objects.filter(
-        aliquot=aliquot, requested_test__sample=sample, requested_test__definition=definition
-    ).exists():
+    if (
+        (aliquot.pk, sample.pk, definition.pk) not in members
+        if members is not None
+        else not PreparedTest.objects.filter(
+            aliquot=aliquot, requested_test__sample=sample, requested_test__definition=definition
+        ).exists()
+    ):
         raise ValidationError(
             {"prepared_aliquot_id": "This test is not a member of that prepared aliquot."}
         )

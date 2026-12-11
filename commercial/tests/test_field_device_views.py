@@ -11,7 +11,7 @@ from django.test import Client
 from django.urls import reverse
 from psycopg.errors import LockNotAvailable
 
-from commercial import field_device_views, field_devices, submissions
+from commercial import field_device_views, field_devices, field_readings, submissions
 from commercial.field_collection_access import RECORDED_HEADER, SCOPE_HEADER, STATE_HEADER
 from commercial.field_device_views import BROWSER_COOKIE, BROWSER_COOKIE_MAX_AGE
 from commercial.labels import planned_labels
@@ -1197,9 +1197,10 @@ def test_prepare_shipment_lists_the_complete_uncollected_draft_at_one_revision(
     path = reverse("field:prepare-shipment", args=[draft.pk])
     detail = reverse("client_commercial:submission-detail", args=[draft.pk])
     assert f'href="{path}"'.encode() in client.get(detail).content
-    # Include six bulk declaration reads in the page budget, regardless of the sample count.
-    # General-list filters must leave both the declaration and preparation rows complete.
-    with django_assert_max_num_queries(26):
+    # Include seven bulk declaration reads in the page budget, regardless of the sample count
+    # (the seventh reads the kit bottles assigned to the samples). General-list filters must
+    # leave both the declaration and preparation rows complete.
+    with django_assert_max_num_queries(27):
         response = client.get(path, {"q": "Creek-01", "page": 2, "per_page": 25})
     assert response.status_code == 200 and "no-store" in response["Cache-Control"]
     assert response.context["shipment"] == draft
@@ -1319,7 +1320,7 @@ def test_planned_bottle_lookup_matches_the_printed_code_against_the_current_plan
         invalid = client.get(path, {"bottle_code": malformed})
         assert "bottle_code" in invalid.context["filter_form"].errors
         assert not list(invalid.context["page_obj"])
-        assert b"Enter the full PLN code" in invalid.content
+        assert b"Enter the full code" in invalid.content
 
 
 def test_planned_bottle_lookup_respects_registration_client_and_collection_state(client, lab):
@@ -1411,7 +1412,10 @@ def test_composite_collection_uses_lab_local_times_and_returns_to_list(client, l
     assert b"Enter the local date and time at the sampling site." in response.content
     assert b"Collection time zone" in response.content
     assert b'<option value="America/Chicago" selected' in response.content
-    assert response.content.count(b'data-vr-time-zone-field="time_zone"') == 2
+    # The two collection times, then the optional readings' and preservation steps' times.
+    assert response.content.count(b'data-vr-time-zone-field="time_zone"') == 2 + len(
+        field_readings.TIME_FIELDS
+    )
     assert response.context["form"]["collection_started_at"].value() is None
     assert response.context["form"]["collected_at"].value() is None
     assert response.context["form"]["collector_name"].value() == planned.collector_name

@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% load ui navigation %}
+{% comment %}
+Packed kits. Context (receipt.lists.list_response): page_obj (Kit, annotated bottle_count), filter_form
+(KitFilter), q, sort, per_page, active_filters and the toolbar context; can_pack, can_define. Section tabs: Bottle kits.
+{% endcomment %}
+{% block page_actions %}{% if can_pack %}<a class="btn btn-primary" href="{% url 'receipt:kit-create' %}">{% icon name="plus-lg" %}Pack a kit</a>{% endif %}{% endblock %}
+{% block content %}
+{% section_tabs "kits" %}
+{% if can_pack %}{% url 'receipt:kit-create' as create_url %}{% endif %}
+{% panel title="Packed kits" heading_id="kits-heading" table=True hidden_title=True %}
+  {% grid_toolbar label="Filter packed kits" grid="receipt.kits" invalid=filter_form.errors chips=active_filters sort=sort %}
+  {% list_results items=page_obj noun="kits" filtered=active_filters|default:q invalid=filter_form.errors clear_url=request.path error_body="Correct the highlighted filter above. No kits are hidden by an invalid filter." no_results_title="No kits match these filters" no_results_body="Check the kit or order number, widen the dates, or clear the filters." empty_title="No kits packed yet" empty_body="Define a kit template for a project, then pack a kit from it. Each kit gets its own number and planned bottle labels." action_url=create_url action_label="Pack a kit" %}
+  <div class="vr-table-wrap">
+    <table class="table table-hover vr-table" data-vr-grid="receipt.kits" data-vr-grid-version="1" aria-labelledby="kits-heading">
+      <thead>
+        <tr>
+          {% sort_header label="Kit" asc="number" desc="-number" col="number" locked=True %}
+          {% sort_header label="Client" asc="client" desc="-client" col="client" %}
+          {% sort_header label="Project" asc="project" desc="-project" col="project" %}
+          {% sort_header label="Template" asc="template" desc="-template" col="template" %}
+          {% sort_header label="Order number" asc="order_reference" desc="-order_reference" col="order_reference" %}
+          {% sort_header label="Bottles" asc="bottles" desc="-bottles" first="desc" col="bottles" class="text-end" %}
+          {% sort_header label="Packed" asc="packed_at" desc="-packed_at" first="desc" col="packed_at" %}
+          {% sort_header label="Packed by" asc="packed_by" desc="-packed_by" col="packed_by" %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for kit in page_obj %}
+        <tr>
+          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'receipt:kit-detail' kit.pk %}">{{ kit.number }}</a></th>
+          <td>{{ kit.project.client }}</td>
+          <td>{{ kit.project.name }}</td>
+          <td>{{ kit.template_name }}</td>
+          <td class="vr-id">{{ kit.order_reference|default:"—" }}</td>
+          <td class="text-end">{{ kit.bottle_count }}</td>
+          <td class="vr-nowrap"><time datetime="{{ kit.packed_at|date:'c' }}" title="{{ kit.packed_at|date:'Y-m-d H:i T' }}">{{ kit.packed_at|date:"Y-m-d H:i" }}</time></td>
+          <td>{{ kit.packed_by.get_full_name|default:kit.packed_by.get_username }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endlist_results %}
+{% endpanel %}
+{% endblock %}

@@ -250,6 +250,12 @@
         "An active client account hold shows a notice and its internal note above the page content. Check with the project manager before continuing. Project managers and administrators set or clear it on the client record with a reason; old and new values remain in the client history.",
         "The notice is informational. It does not block receipt or report release, alter sample disposition or replace existing analytical checks and release permission. The page reads the current hold when loaded. Hold notes are not included in the client portal, report snapshots, PDFs or deliverables; earlier issued reports remain unchanged."
       ]
+    },
+    {
+      "title": "Client email notices",
+      "paragraphs": [
+        "When the admin role has turned the report notices on and email is configured, a successful release records a Report issued notice (version 1) or Report amended notice (later versions) for the client's active portal users who have not switched it off. It is sent just after the release commits and names the report and version, with no results or amendment reason. A mail failure never undoes the release; follow it on Client notices."
+      ]
     }
   ],
   "sources": [
@@ -290,6 +296,7 @@
     "receipt/forms.py",
     "receipt/views.py",
     "templates/receipt/_account_hold.html",
-    "receipt/tests/test_account_hold.py"
+    "receipt/tests/test_account_hold.py",
+    "core/notices.py"
   ]
 }

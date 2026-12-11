@@ -121,12 +121,38 @@ def test_queue_keeps_held_work_and_exposes_rejected_only_when_requested(client, 
     )
 
 
+def test_a_specific_stage_leaves_out_rejected_samples_unless_a_disposition_is_chosen(
+    client, intake
+):
+    """Outstanding work and each specific in-house stage leave out work on a rejected sample;
+    All work, and choosing the disposition explicitly, show it."""
+    intake["sample"]()
+    intake["sample"](disposition="reject", disposition_note="Client cancelled")
+    client.force_login(intake["actor"])
+    for params, expected in (
+        ({}, 1),  # Outstanding work
+        ({"stage": "open"}, 1),
+        ({"stage": "unbatched"}, 1),  # a specific in-house stage
+        ({"stage": "unbatched", "deadline": "unscheduled"}, 1),
+        (
+            {"stage": "unbatched", "disposition": "reject"},
+            1,
+        ),  # chosen explicitly: only the rejected
+        ({"disposition": "reject"}, 1),
+        ({"stage": "all"}, 2),
+    ):
+        _, context = schedule_context(client, params)
+        assert context["page_obj"].paginator.count == expected, params
+    _, context = schedule_context(client, {"stage": "unbatched", "disposition": "reject"})
+    assert [item.sample.disposition for item in context["page_obj"]] == ["reject"]
+
+
 def test_queue_keeps_approved_work_until_issue_and_reopens_corrected_results(intake, monkeypatch):
     from django.contrib.auth.models import Permission
 
     from analytical import services as analytical
     from analytical.models import Result
-    from receipt.scheduling import scheduled_tests
+    from receipt.scheduling import stage_of, with_stage
     from reporting import services as reporting
     from reporting.content import assemble
     from reporting.tests.conftest import build_world, fake_pdf
@@ -145,7 +171,7 @@ def test_queue_keeps_approved_work_until_issue_and_reopens_corrected_results(int
     world = build_world(people)
     sample = world["sample_a"]
     requested = sample.requested_tests.get()
-    assert scheduled_tests().get(pk=requested.pk).stage == "approved"
+    assert stage_of(requested) == "approved"
     report = world["report_a"]
     monkeypatch.setattr(reporting, "render_pdf", fake_pdf)
     issued = reporting.release_report(
@@ -153,7 +179,7 @@ def test_queue_keeps_approved_work_until_issue_and_reopens_corrected_results(int
         report_id=report.pk,
         expected_fingerprint=assemble(report, actor=people["approver"]).fingerprint,
     )
-    assert scheduled_tests().get(pk=requested.pk).stage == "reported"
+    assert stage_of(requested) == "reported"
     result = Result.objects.get(requested_test=requested)
     analytical.enter_result(
         actor=people["analyst"],
@@ -164,7 +190,7 @@ def test_queue_keeps_approved_work_until_issue_and_reopens_corrected_results(int
         analysis_started_at=timezone.now() - timedelta(minutes=5),
         reason="Correct synthetic transcription",
     )
-    row = scheduled_tests().get(pk=requested.pk)
+    row = with_stage([requested])[0]
     assert row.stage == "draft" and not row.latest_reported
     assert issued.result_revisions.count() == 1
 

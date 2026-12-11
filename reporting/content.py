@@ -25,7 +25,7 @@ from analytical.preservation_services import preservation_blockers, preservation
 from analytical.qc import NEEDS_PARENT, BatchQC
 from core.lab_profile import report_identity
 from core.models import Lab
-from receipt.models import Sample
+from receipt.models import RequestedTest, Sample
 from receipt.subcontracts import external_reportable_results
 
 from .models import MAX_RESULTS, MAX_SAMPLES
@@ -200,6 +200,57 @@ def _scoped_qc(evidence, qc, client_id):
             }
         issues.append(issue)
     return {**evidence, "measurements": measurements, "issues": issues}
+
+
+def gate_blocked_reports(projects):
+    """The ids among `projects` ({report id: project id}) that `assemble` refuses for a reason that
+    does not depend on who is releasing: a sample with no requested tests, held or rejected at
+    receipt or from another project, a test the release eligibility gate holds
+    (analytical.eligibility: approval, corrections in progress, QC findings and shortfalls,
+    holding time, preservation, calibration evidence, preparation), an external source with
+    problems, and the report's size limits. `reportable_results` is the call `assemble` itself
+    makes, over every report's tests at once, so a report queue and the release service take the
+    same decisions in a bounded number of queries. What depends on the person (their own results
+    and entries) is read by the caller."""
+    found = {report_id: [] for report_id in projects}  # report id -> its samples
+    samples = {}  # sample id -> (disposition, project id)
+    for report_id, sample_id, disposition, project_id in Sample.objects.filter(
+        reports__in=list(projects)
+    ).values_list("reports", "pk", "disposition", "order__project_id"):
+        found[report_id].append(sample_id)
+        samples[sample_id] = (disposition, project_id)
+    items = reportable_results(requested_tests=RequestedTest.objects.filter(sample_id__in=samples))
+    external = external_reportable_results([item.requested_test.pk for item in items])
+    by_sample = {}
+    for item in items:
+        by_sample.setdefault(item.requested_test.sample_id, []).append(item)
+
+    def held(sample_id):
+        group = by_sample.get(sample_id, [])
+        if samples[sample_id][0] in UNREPORTABLE_DISPOSITIONS or not group:
+            return True
+        for item in group:
+            source = external.get(item.requested_test.pk)
+            if source is not None:
+                if source.problems or preservation_blockers(item.preservation):
+                    return True
+            elif not item.eligible:
+                return True
+        return False
+
+    blocked = set()
+    for report_id, project_id in projects.items():
+        in_report = found[report_id]
+        results = sum(len(by_sample.get(sample, [])) for sample in in_report)
+        if (
+            not in_report
+            or len(in_report) > MAX_SAMPLES
+            or results > MAX_RESULTS
+            or any(samples[sample][1] != project_id for sample in in_report)
+            or any(held(sample) for sample in in_report)
+        ):
+            blocked.add(report_id)
+    return blocked
 
 
 def assemble(report, *, actor=None):

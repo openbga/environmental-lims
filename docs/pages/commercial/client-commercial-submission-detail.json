@@ -71,6 +71,10 @@
           "description": "SUB number, current project and chain-of-custody reference identify the shipment."
         },
         {
+          "label": "Started from kit",
+          "description": "Shown when the draft was started from a kit the laboratory packed for you. The kit's bottle codes are the planned bottle codes of its samples, and the project stays the kit's project. The kit number is the starting chain of custody reference; you can change that reference. Deleting the draft before it is submitted frees the kit to start a new record; any other outcome keeps the kit with this record."
+        },
+        {
           "label": "Quote",
           "description": "If linked, opens the accepted quote for this work."
         },
@@ -157,7 +161,7 @@
         },
         {
           "label": "Containers",
-          "description": "Total individual containers across all declared types, including quantities."
+          "description": "Total individual containers across all declared types, including quantities. A sample started from a kit has the kit's containers, preservatives and planned bottle codes; edit its details, but not those."
         },
         {
           "label": "Lab status",
@@ -197,7 +201,7 @@
         },
         {
           "label": "Download paper custody sheet",
-          "description": "Download the PDF for that row. The first download saves a PDF of the frozen declaration, including any shipment seal numbers. If the version includes a device position for a sample, the sheet prints its latitude, longitude, reported accuracy in metres and capture time in UTC. Newer sheets show the submitted draft revision and list planned codes by container. A label printed before collection or a draft edit may show an earlier revision. A change to the plan can reassign a code. If the revisions differ, check the bottle description, quantity and preservative with the laboratory before relying on the label. Earlier versions omit the codes. Clients and intake staff get that same file on later downloads. When the version preserves the sampler’s site zone, the sheet prints that zone and each collection time with its UTC offset. You can print it after a return, resubmission, acceptance or cancellation. Use the paper spaces for collection details, the containers transferred and signatures. Printing creates no electronic receipt or custody event. If the sheet is too large to print, contact the laboratory to arrange a paper chain of custody. If generation temporarily fails, try again. If the saved file fails its integrity check, contact the laboratory."
+          "description": "Download the PDF for that row. The first download saves a PDF of the frozen declaration, including any shipment seal numbers. If the version includes a device position for a sample, the sheet prints its latitude, longitude, reported accuracy in metres and capture time in UTC. Field readings and preservation steps the sampler recorded print as field data, not laboratory results, with any 15-minute warning. Newer sheets show the submitted draft revision and list planned codes by container. A label printed before collection or a draft edit may show an earlier revision. A change to the plan can reassign a code. If the revisions differ, check the bottle description, quantity and preservative with the laboratory before relying on the label. Earlier versions omit the codes. Clients and intake staff get that same file on later downloads. When the version preserves the sampler’s site zone, the sheet prints that zone and each collection time with its UTC offset. You can print it after a return, resubmission, acceptance or cancellation. Use the paper spaces for collection details, the containers transferred and signatures. Printing creates no electronic receipt or custody event. If the sheet is too large to print, contact the laboratory to arrange a paper chain of custody. If generation temporarily fails, try again. If the saved file fails its integrity check, contact the laboratory."
         }
       ]
     },
@@ -328,6 +332,8 @@
     }
   ],
   "sources": [
+    "commercial/field_readings.py",
+    "commercial/templates/commercial/pdf/custody_sheet.html",
     "e2e/test_print_direct_handover.py",
     "commercial/portal_urls.py",
     "commercial/portal_views.py",

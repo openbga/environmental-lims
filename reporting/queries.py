@@ -22,13 +22,12 @@ from django.utils import timezone
 from accounts.roles import can_authorize_release
 from analytical.independence import own_work_q
 from analytical.models import Result, ResultRevision
-from analytical.selectors import qc_findings
 from core.grids import GridRequest
 from core.lookups import RemoteSelect
 from receipt.models import Client, Order, Project, RequestedTest, Sample
 from receipt.subcontract_models import Subcontract, SubcontractResult
 
-from .content import UNREPORTABLE_DISPOSITIONS
+from .content import gate_blocked_reports
 from .models import Report, ReportVersion
 
 PER_PAGE = (25, 50, 100)
@@ -251,24 +250,19 @@ def ready_reports(reports):
     return reports.filter(latest_version=0, tests_total__gt=0, tests_approved=F("tests_total"))
 
 
-def releasable_reports(reports, actor):
-    """The ready drafts `actor` could release: ready_reports narrowed by the release gates that
-    can be read in bulk, from the same predicates the release service enforces.
+def releasable_reports(reports, actor, authorized=None):
+    """The ready drafts `actor` could release: ready_reports narrowed by exactly what the release
+    service refuses, so the queue and the release agree.
 
     Release authority is the explicit permission (accounts.roles.can_authorize_release), as the
-    release POST checks it. Then, per assemble(): no sample held or rejected at receipt
-    (content.UNREPORTABLE_DISPOSITIONS), no current approved result the actor entered, submitted
-    or recorded calibration evidence for (analytical.independence), no accepted external source
-    they entered, and no test whose batch has a failing QC measurement with no disposition for
-    it. The preview also rechecks current QC shortfalls and preservation findings, which need each
-    batch's own evaluation and are not read here."""
-    if not can_authorize_release(actor):
+    release POST checks it. What depends on the person is read here in SQL from the predicates
+    assemble() uses (analytical.independence): no current approved result they entered, submitted
+    or recorded calibration evidence for, no accepted external source they entered. Everything
+    else is content.gate_blocked_reports, which runs the release eligibility gate itself over the
+    candidates' tests at once (receipt dispositions, QC findings and shortfalls, holding time,
+    preservation, calibration, preparation, external sources, size limits)."""
+    if not (can_authorize_release(actor) if authorized is None else authorized):
         return reports.none()
-    reports = ready_reports(reports).exclude(
-        Exists(
-            Sample.objects.filter(reports=OuterRef("pk"), disposition__in=UNREPORTABLE_DISPOSITIONS)
-        )
-    )
     current = ResultRevision.objects.filter(
         result__requested_test__sample__reports=OuterRef("pk"),
         status=ResultRevision.Status.APPROVED,
@@ -281,31 +275,16 @@ def releasable_reports(reports, actor):
         number=F("subcontract__latest_number"),
         entered_by=actor,
     )
-    reports = reports.exclude(Exists(current.filter(own_work_q(actor)))).exclude(
-        Exists(own_external)
+    reports = (
+        ready_reports(reports)
+        .exclude(Exists(current.filter(own_work_q(actor))))
+        .exclude(Exists(own_external))
     )
-    candidates = list(reports.values_list("pk", flat=True))
-    if candidates:
-        results = _current_results(candidates)
-        held = qc_findings(batch_ids={batch_id for _, batch_id, _ in results}).failing_targets
-        if blocked := {r for r, batch_id, test in results if (batch_id, test) in held}:
-            reports = reports.exclude(pk__in=blocked)
-    return reports
-
-
-def _current_results(report_ids):
-    """(report id, batch id, test definition id) of the current approved result of each test in
-    the given reports."""
-    return list(
-        ResultRevision.objects.filter(
-            result__requested_test__sample__reports__in=report_ids,
-            status=ResultRevision.Status.APPROVED,
-            number=F("result__latest_number"),
-        )
-        .order_by()
-        .values_list("result__requested_test__sample__reports", "batch_id", "definition_id")
-        .distinct()
-    )
+    # The candidates are read once and the gate runs over exactly those, so a draft committed
+    # after that read is not listed unchecked: the queue is the accepted ids, nothing else.
+    candidates = dict(reports.values_list("pk", "project_id"))
+    blocked = gate_blocked_reports(candidates) if candidates else set()
+    return reports.filter(pk__in=[pk for pk in candidates if pk not in blocked])
 
 
 def report_deadline_condition(deadline, now):
@@ -322,7 +301,7 @@ def report_deadline_condition(deadline, now):
     return None
 
 
-def staff_reports(params, actor=None):
+def staff_reports(params, actor=None, can_release=None):
     """(grid, form, queryset) for the staff report grid. Raises ValueError for a bad page size.
     Invalid filters return the bound form with errors and no rows, never a broader result."""
     grid = GridRequest.parse(params, REPORT_COLUMNS, "-released")
@@ -370,7 +349,9 @@ def staff_reports(params, actor=None):
         reports = ready_reports(reports)
     if data["actionable"] == "you":
         # With the actionable view: the drafts this person could release (releasable_reports).
-        reports = releasable_reports(reports, actor) if actor is not None else reports.none()
+        reports = (
+            releasable_reports(reports, actor, can_release) if actor is not None else reports.none()
+        )
     if condition := report_deadline_condition(data["deadline"], timezone.now()):
         reports = reports.filter(condition)
     if data["released_from"]:

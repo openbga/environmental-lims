@@ -361,8 +361,7 @@ class MonthForm(StyledForm, forms.Form):
 @login_required
 def performance_page(request):
     ctx = dashboards.Context(request.user)
-    ctx.require_staff()
-    if not ctx.has("admin"):
+    if not ctx.has("admin"):  # a client account holds no role, so it is refused here too
         raise PermissionDenied("Laboratory performance is for administrators.")
     pages = dashboards.pages_for(ctx)
     now = timezone.now()

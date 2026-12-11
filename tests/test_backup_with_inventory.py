@@ -7,6 +7,7 @@ import stat
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
+from datetime import timedelta
 from hashlib import sha256
 from io import StringIO
 from tempfile import TemporaryFile
@@ -16,6 +17,7 @@ import pytest
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connection, transaction
+from django.utils import timezone
 from psycopg import Connection
 from psycopg.conninfo import make_conninfo
 from psycopg.pq import ConnStatus, PGconn
@@ -454,3 +456,238 @@ def test_backup_leaves_no_output_when_inventory_verification_fails(staff, tmp_pa
     assert list(tmp_path.iterdir()) == [output]
     assert list(output.iterdir()) == []
     assert connection.get_autocommit()
+
+
+def _packed_kit(staff):
+    from decimal import Decimal
+
+    from catalog.models import Analyte, BottleType, BottleTypeTest, Method, TestDefinition
+    from receipt.kits import pack_kit, save_kit_template
+    from receipt.models import Client, Project
+
+    project = Project.objects.create(client=Client.objects.create(name="Restore"), name="P")
+    test = TestDefinition.objects.create(
+        method=Method.objects.create(code="RST", version="1", title="t"),
+        analyte=Analyte.objects.create(name="Restore analyte"),
+        matrix="water",
+        unit="mg/L",
+    )
+    bottle = BottleType.objects.create(
+        code="RST-1",
+        name="b",
+        container_type="c",
+        preservative="None",
+        nominal_volume=Decimal("500.125"),
+        volume_unit="mL",
+    )
+    BottleTypeTest.objects.create(bottle_type=bottle, test=test)
+    manager = staff("restore-kit-pm", "project_manager")
+    template, _ = save_kit_template(
+        actor=manager,
+        project=project,
+        name="T",
+        lines=[{"bottle_type": bottle, "quantity": 3, "tests": [test]}],
+    )
+    return pack_kit(actor=manager, template=template)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("jobs", [[], ["--jobs", "2"]], ids=["default-serial", "parallel"])
+def test_a_backup_with_packed_kits_restores_into_an_empty_database_and_verifies(
+    staff, tmp_path, pg_restore, jobs
+):
+    """The documented path: backup_with_inventory, restore into an empty database (the loaded
+    kits are sealed, their children load before the guards exist), then verify_paired_restore."""
+    import psycopg
+
+    from accounts.models import User
+    from commercial import kit_custody
+
+    kit = _packed_kit(staff)
+    # A client starts a custody record from the kit: the link and the assigned bottles are data
+    # a restore must bring back.
+    sampler = User.objects.create_user(
+        "restore-sampler", "restore-sampler@example.invalid", "x" * 14, client=kit.project.client
+    )
+    submission = kit_custody.start_custody_record(actor=sampler, reference=kit.number)
+    output = tmp_path / "backup"
+    call_command("backup_with_inventory", "--output", str(output), *jobs)
+
+    source = connection.settings_dict
+    restored = f"{source['NAME']}_restore"
+    endpoint = {"host": source["HOST"], "port": source["PORT"], "user": source["USER"]}
+    with psycopg.connect(
+        dbname="postgres", password=source["PASSWORD"], autocommit=True, **endpoint
+    ) as admin:
+        admin.execute(f'DROP DATABASE IF EXISTS "{restored}"')
+        admin.execute(f'CREATE DATABASE "{restored}"')
+        try:
+            subprocess.run(
+                [
+                    pg_restore,
+                    "--no-owner",
+                    "--exit-on-error",
+                    f"--host={endpoint['host']}",
+                    f"--port={endpoint['port']}",
+                    f"--username={endpoint['user']}",
+                    f"--dbname={restored}",
+                    *jobs,
+                    str(output / "database.dump"),
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=240,
+                env={**os.environ, "PGPASSWORD": source["PASSWORD"]},
+            )
+            original = source["NAME"]
+            connection.close()
+            source["NAME"] = restored
+            try:
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT count(*), bool_and(sealed) FROM receipt_kit")
+                    assert cursor.fetchone() == (1, True)
+                    cursor.execute("SELECT count(*) FROM receipt_kitline")
+                    assert cursor.fetchone() == (1,)
+                    cursor.execute("SELECT count(*) FROM receipt_kitbottle")
+                    assert cursor.fetchone() == (3,)
+                    cursor.execute("SELECT submission_id, kit_id FROM commercial_submissionkit")
+                    assert cursor.fetchall() == [(submission.pk, kit.pk)]
+                    cursor.execute(
+                        "SELECT array_agg(b.code ORDER BY b.code) "
+                        "FROM commercial_submissionbottle a "
+                        "JOIN receipt_kitbottle b ON b.id = a.kit_bottle_id"
+                    )
+                    assert cursor.fetchone()[0] == sorted(b.code for b in kit.bottles.all())
+                stdout = StringIO()
+                call_command("verify_paired_restore", "--inventory-dir", str(output), stdout=stdout)
+                assert "All eighteen recovery record groups match" in stdout.getvalue()
+                assert "History trigger inventory matches." in stdout.getvalue()
+                # The restored database still seals the kit and refuses an unsealed commit.
+                with pytest.raises(Exception, match="before it is sealed"):
+                    with transaction.atomic(), connection.cursor() as cursor:
+                        cursor.execute(
+                            "INSERT INTO receipt_kitbottle (kit_id, line_id, sequence, code) "
+                            "SELECT kit_id, line_id, 99, 'KIT-RESTORED-099' FROM receipt_kitbottle "
+                            "LIMIT 1"
+                        )
+            finally:
+                connection.close()
+                source["NAME"] = original
+        finally:
+            admin.execute(f'DROP DATABASE IF EXISTS "{restored}" WITH (FORCE)')
+    assert kit.pk
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("jobs", [[], ["--jobs", "2"]], ids=["default-serial", "parallel"])
+def test_a_backup_with_calibration_reviews_restores_and_keeps_its_guards(
+    staff, tmp_path, pg_restore, jobs
+):
+    """Acceptances, a closed failure review, its items and decisions load into an empty database
+    (their guards are created after the data) and the restored database still refuses a late
+    item or decision."""
+    import psycopg
+
+    from laboratory.tests.test_calibration import closed_review_scenario
+
+    review = closed_review_scenario(
+        staff("bk-analyst", "analyst"), staff("bk-reviewer", "reviewer"), staff("bk-admin", "admin")
+    )
+    # a calibration counted as accepted by the migration, as an upgraded database holds
+    from laboratory import equipment as equipment_service
+    from laboratory.tests.test_calibration import legacy_acceptance
+
+    legacy_acceptance(
+        equipment_service.record_equipment_event(
+            actor=review.opened_by,
+            equipment_id=review.equipment_id,
+            kind="calibration",
+            performed_on=timezone.localdate() - timedelta(days=30),
+            performed_by=review.opened_by,
+            outcome="acceptable",
+        )
+    )
+    output = tmp_path / "backup"
+    call_command("backup_with_inventory", "--output", str(output), *jobs)
+    source = connection.settings_dict
+    restored = f"{source['NAME']}_restore"
+    endpoint = {"host": source["HOST"], "port": source["PORT"], "user": source["USER"]}
+    with psycopg.connect(
+        dbname="postgres", password=source["PASSWORD"], autocommit=True, **endpoint
+    ) as admin:
+        admin.execute(f'DROP DATABASE IF EXISTS "{restored}"')
+        admin.execute(f'CREATE DATABASE "{restored}"')
+        try:
+            subprocess.run(
+                [
+                    pg_restore,
+                    "--no-owner",
+                    "--exit-on-error",
+                    f"--host={endpoint['host']}",
+                    f"--port={endpoint['port']}",
+                    f"--username={endpoint['user']}",
+                    f"--dbname={restored}",
+                    *jobs,
+                    str(output / "database.dump"),
+                ],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=240,
+                env={**os.environ, "PGPASSWORD": source["PASSWORD"]},
+            )
+            original = source["NAME"]
+            connection.close()
+            source["NAME"] = restored
+            try:
+                with connection.cursor() as cursor:
+                    for table, expected in (
+                        ("laboratory_failurereview", 1),
+                        ("laboratory_failurereviewitem", 1),
+                        ("laboratory_failurereviewdecision", 1),
+                        ("laboratory_failurereviewclosure", 1),
+                        ("laboratory_calibrationacceptance", 2),
+                    ):
+                        cursor.execute(f"SELECT count(*) FROM {table}")
+                        assert cursor.fetchone() == (expected,), table
+                stdout = StringIO()
+                call_command("verify_paired_restore", "--inventory-dir", str(output), stdout=stdout)
+                assert "All eighteen recovery record groups match" in stdout.getvalue()
+                assert "History trigger inventory matches." in stdout.getvalue()
+                with pytest.raises(Exception, match="Legacy acceptances were created"):
+                    with transaction.atomic(), connection.cursor() as cursor:
+                        cursor.execute(
+                            "INSERT INTO laboratory_calibrationacceptance "
+                            "(event_id, basis, accepted_by_id, accepted_at, note) "
+                            "SELECT id, 'legacy', NULL, now(), '' FROM laboratory_equipmentevent "
+                            "WHERE outcome = 'acceptable' LIMIT 1"
+                        )
+                with connection.cursor() as cursor:
+                    cursor.execute(
+                        "SELECT count(*) FROM laboratory_calibrationacceptance "
+                        "WHERE basis = 'legacy'"
+                    )
+                    assert cursor.fetchone() == (1,)  # the restored legacy row survived
+                with pytest.raises(Exception, match="no more decisions"):
+                    with transaction.atomic(), connection.cursor() as cursor:
+                        cursor.execute(
+                            "INSERT INTO laboratory_failurereviewdecision "
+                            "(item_id, decision, reason, decided_by_id, decided_at) "
+                            "SELECT id, 'affected', 'late', %s, now() "
+                            "FROM laboratory_failurereviewitem LIMIT 1",
+                            [review.opened_by_id],
+                        )
+                with pytest.raises(Exception, match="only in the transaction that opens it"):
+                    with transaction.atomic(), connection.cursor() as cursor:
+                        cursor.execute(
+                            "INSERT INTO laboratory_failurereviewitem "
+                            "(review_id, batch_id, source, used_at, assignment) "
+                            "SELECT review_id, batch_id, 'batch_equipment', now(), 'late:1' "
+                            "FROM laboratory_failurereviewitem LIMIT 1"
+                        )
+            finally:
+                connection.close()
+                source["NAME"] = original
+        finally:
+            admin.execute(f'DROP DATABASE IF EXISTS "{restored}" WITH (FORCE)')

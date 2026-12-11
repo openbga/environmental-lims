@@ -6,7 +6,7 @@
   <li>{% include "commercial/_field_device_status.html" with device=device plain=True only %}</li>
 {% endpage_meta %}{% endblock %}
 {% block page_actions %}
-{% if device and not device.revoked_at %}<a class="btn btn-primary" href="{% url 'field:planned-samples' %}">Planned samples</a>{% endif %}
+{% if device and not device.revoked_at %}<a class="btn btn-outline-secondary" href="{% url 'client_commercial:submission-from-kit' %}">{% icon name="box-seam" %}Start from a kit</a><a class="btn btn-primary" href="{% url 'field:planned-samples' %}">Planned samples</a>{% endif %}
 {% endblock %}
 {% block content %}
 {% if device %}

@@ -5,6 +5,7 @@ in lab intake; it never records receipt. Samples are received by `receive_expect
 runs the normal receipt service with values entered by the receiving user."""
 
 from datetime import UTC, datetime
+from functools import partial
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
@@ -17,11 +18,19 @@ from core.models import AuditEvent
 from receipt import services as receipt
 from receipt.models import Order, Project, Sample
 
-from . import field_collection_clock
-from .labels import planned_bottle_groups
+from . import field_collection_clock, field_readings
+from .labels import (
+    KIT_PREFETCH,
+    kit_links,
+    planned_bottle_groups,
+    sample_bottle_facts,
+    sample_kit_number,
+)
 from .models import (
     Submission,
+    SubmissionBottle,
     SubmissionContainer,
+    SubmissionKit,
     SubmissionSample,
     SubmissionSnapshot,
 )
@@ -127,6 +136,14 @@ def update_submission(*, actor, submission_id, expected_revision, project, quote
     _editable(submission)
     _check_project(actor.client_id, project)
     _check_quote(actor, quote)
+    link = SubmissionKit.objects.select_related("kit").filter(submission=submission).first()
+    if link is not None and link.kit.project_id != project.pk:
+        raise ValidationError(
+            {
+                "project": f"This record was started from kit {link.kit.number}, "
+                "so it stays with that kit's project."
+            }
+        )
     before = _state(submission)
     for name, value in header.items():
         if name in HEADER_FIELDS:
@@ -148,7 +165,9 @@ def _sample_state(sample):
     def when(value):
         return value.isoformat() if value else None
 
+    kit_codes = [link.kit_bottle.code for link in kit_links(sample)]
     return {
+        **({"kit_bottle_codes": kit_codes} if kit_codes else {}),
         "client_sample_id": sample.client_sample_id,
         "matrix": sample.matrix,
         "source_type": sample.source_type,
@@ -198,6 +217,19 @@ def save_sample(
     _editable(submission)
     check_revision(submission, expected_revision)
     tests = list(tests)
+    # Bottles taken from a packed kit keep the containers and codes the kit gave them. Their
+    # details are edited as usual, but whatever containers arrive with the form are ignored.
+    kit_bound = (
+        bool(sample_id)
+        and SubmissionBottle.objects.filter(
+            sample_id=sample_id, sample__submission=submission
+        ).exists()
+    )
+    if kit_bound:
+        containers = [
+            {"description": c.description, "preservation": c.preservation, "quantity": c.quantity}
+            for c in SubmissionContainer.objects.filter(sample_id=sample_id).order_by("pk")
+        ]
     containers = [c for c in containers if c.get("description")]
     if not tests:
         raise ValidationError({"tests": "Choose at least one test."})
@@ -236,7 +268,8 @@ def save_sample(
         for name, value in data.items():
             setattr(sample, name, value)
         sample.save()
-        sample.containers.all().delete()
+        if not kit_bound:
+            sample.containers.all().delete()
     else:
         if submission.samples.count() >= MAX_SAMPLES:
             raise ValidationError(f"A submission may have at most {MAX_SAMPLES} samples.")
@@ -245,9 +278,10 @@ def save_sample(
             submission=submission, position=submission.samples.count() + 1, **data
         )
     sample.tests.set(tests)
-    SubmissionContainer.objects.bulk_create(
-        SubmissionContainer(sample=sample, **c) for c in containers
-    )
+    if not kit_bound:
+        SubmissionContainer.objects.bulk_create(
+            SubmissionContainer(sample=sample, **c) for c in containers
+        )
     _bump(submission)
     record_event(
         actor=actor,
@@ -290,6 +324,20 @@ def discard_draft(*, actor, submission_id):
     record_event(
         actor=actor, action="submission.discarded", obj=submission, before=_state(submission)
     )
+    link = (
+        SubmissionKit.objects.select_for_update()
+        .select_related("kit")
+        .filter(submission=submission)
+        .first()
+    )
+    if link is not None:
+        # The draft goes, so the kit can start a new record: say so in the kit's history.
+        record_event(
+            actor=actor,
+            action="receipt.kit.custody_released",
+            obj=link.kit,
+            after={"submission": submission.number, "submission_id": submission.pk},
+        )
     for sample in submission.samples.all():
         sample.delete()
     submission.delete()
@@ -350,28 +398,38 @@ def _field_collection_zone(sample, details):
     return ZoneInfo(zone_key)
 
 
+def declared_time(value, site_zone):
+    """A time as a declaration shows it: ISO text and a display in the site zone or the lab's."""
+    if value is None:
+        return None
+    local = value.astimezone(site_zone or timezone.get_current_timezone())
+    iso = local.isoformat()
+    if site_zone is None:
+        display = local.strftime("%Y-%m-%d %H:%M %Z")
+    else:
+        wall_time = local.replace(tzinfo=None)
+        timespec = "auto" if wall_time.second or wall_time.microsecond else "minutes"
+        offset = iso.removeprefix(wall_time.isoformat())
+        display = f"{wall_time.isoformat(sep=' ', timespec=timespec)} UTC{offset}"
+    return {"iso": iso, "display": display}
+
+
+def _event_zone(details):
+    """The site zone a collection event recorded, whether or not the sample still matches it."""
+    from .field_devices import collection_time_zones, historical_zone_key
+
+    key = historical_zone_key(details.get("time_zone"))
+    return ZoneInfo(key) if key in collection_time_zones() else None
+
+
 def declaration_data(submission):
     """Read the shipment and its sample declarations while the caller holds its row lock."""
-    lab_zone = timezone.get_current_timezone()
-
-    def when(value, site_zone):
-        if value is None:
-            return None
-        local = value.astimezone(site_zone or lab_zone)
-        iso = local.isoformat()
-        if site_zone is None:
-            display = local.strftime("%Y-%m-%d %H:%M %Z")
-        else:
-            wall_time = local.replace(tzinfo=None)
-            timespec = "auto" if wall_time.second or wall_time.microsecond else "minutes"
-            offset = iso.removeprefix(wall_time.isoformat())
-            display = f"{wall_time.isoformat(sep=' ', timespec=timespec)} UTC{offset}"
-        return {"iso": iso, "display": display}
+    when = declared_time
 
     samples = []
     declared_samples = list(
         submission.samples.prefetch_related(
-            "containers", "tests__method", "tests__analyte"
+            "containers", KIT_PREFETCH, "tests__method", "tests__analyte"
         ).order_by("position", "pk")
     )
     field_collections = _latest_field_collections(submission, declared_samples)
@@ -383,6 +441,24 @@ def declaration_data(submission):
         position = None
         if site_zone and field_collection.get("collection_location") == sample.collection_location:
             position = field_collection.get("device_position")
+        # The sampler's readings stay with the version even when the collection time was
+        # corrected afterwards. Then they carry the time they were recorded against.
+        field_data = None
+        if field_collection.get("field_data"):
+            event_zone = _event_zone(field_collection)
+            field_data = field_readings.declaration(
+                field_collection["field_data"],
+                partial(when, site_zone=site_zone or event_zone),
+                corrected=None
+                if site_zone
+                else {
+                    "original_collected_at": when(
+                        _collection_instant(field_collection.get("collected_at")), event_zone
+                    )
+                },
+            )
+        kit = sample_kit_number(sample)
+        bottle = sample_bottle_facts(sample)
         samples.append(
             {
                 "id": sample.pk,
@@ -399,6 +475,7 @@ def declaration_data(submission):
                 "collected_at": when(sample.collected_at, site_zone),
                 **({"collection_time_zone": site_zone.key} if site_zone else {}),
                 **({"device_position": position} if position else {}),
+                **({"field_data": field_data} if field_data else {}),
                 "planned_collection_on": sample.planned_collection_on.isoformat()
                 if sample.planned_collection_on
                 else "",
@@ -415,6 +492,7 @@ def declaration_data(submission):
                         "preservation": container.preservation,
                         "quantity": container.quantity,
                         "bottle_codes": [code for _, code in bottles],
+                        **({"kit": kit, "bottle": bottle} if kit else {}),
                     }
                     for container, bottles in planned_bottle_groups(sample)
                 ],
@@ -765,6 +843,7 @@ def receipt_declaration_context(*, actor, submission, expected):
         "declared_seal_numbers": data.get("declared_seal_numbers") or "",
         "draft_revision": data.get("draft_revision"),
         "containers": containers,
+        "field_data": declaration.get("field_data") if declaration else None,
         "planned_bottle_codes": _planned_bottle_codes(containers),
         "collection_time_confirmation": (
             _receipt_clock_confirmation(submission, accepted, declaration) if declaration else None

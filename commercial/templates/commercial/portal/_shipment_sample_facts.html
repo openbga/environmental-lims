@@ -1,4 +1,4 @@
-{% load ui %}
+{% load ui commercial_extras %}
 <dl class="vr-facts">
   {% fact label="Matrix" %}{% matrix_tag matrix=sample.matrix source=sample.source_label %}{% endfact %}
   {% fact label="Sample type" value=sample.sample_type_label %}
@@ -6,6 +6,7 @@
   {% fact label="Collector" value=sample.collector_name empty="Not recorded" %}
   {% fact label="Collection location" value=sample.collection_location empty="Not recorded" %}
   {% if sample.device_position %}{% include "commercial/_field_position.html" with position=sample.device_position only %}{% endif %}
+  {% if sample.field_data %}{% include "commercial/_field_data_facts.html" with field_data=sample.field_data only %}{% endif %}
   {% if sample.collection_started_at %}
     {% fact label="Collection started" %}<time datetime="{{ sample.collection_started_at.iso }}">{{ sample.collection_started_at.display }}</time>{% endfact %}
   {% endif %}
@@ -25,7 +26,8 @@
       <ul class="list-unstyled mb-0">
         {% for container in sample.containers %}
           <li>
-            {{ container.quantity }} × {{ container.description }} · {{ container.preservation|default:"Preservative not stated" }}
+            {{ container.quantity }} × {{ container|container_display }} · {{ container.preservation|default:"Preservative not stated" }}
+            {% if container.kit %}<div class="vr-muted">From kit <span class="vr-id">{{ container.kit }}</span>{% if container.bottle %} · bottle <span class="vr-id">{{ container.bottle.code }}</span>{% endif %}</div>{% endif %}
             {% if container.bottle_codes %}<div class="vr-muted">Planned bottle codes
               {% for code in container.bottle_codes %}<span class="d-inline-block text-break">{{ code }}{% if not forloop.last %},{% endif %}</span> {% endfor %}
             </div>{% endif %}

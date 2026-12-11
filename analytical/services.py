@@ -9,7 +9,7 @@ from datetime import timedelta
 
 from django.conf import settings
 from django.core.exceptions import NON_FIELD_ERRORS, PermissionDenied, ValidationError
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Q
 from django.utils import timezone
 
@@ -23,6 +23,7 @@ from . import calibration, holding, worksheets
 from .independence import revision_conflict
 from .models import (
     Batch,
+    BatchEquipmentCheck,
     PreparedTest,
     QCCorrectiveAction,
     QCMeasurement,
@@ -88,12 +89,33 @@ def _qc_parent_samples(batch):
     )
 
 
-def _qc_preparation_errors(batch, prepared_at):
+def qc_parent_samples_many(states):
+    """{batch id: its QC parent samples} for the batches of `states` ({batch id: BatchQC}, whose
+    qc_samples are loaded): the same samples `_qc_parent_samples` gives each batch, in the same
+    order, in one query (none when no QC sample has a parent)."""
+    parents = {
+        batch_id: {s.parent_sample_id for s in state.qc_samples if s.parent_sample_id}
+        for batch_id, state in states.items()
+    }
+    wanted = set().union(*parents.values()) if parents else set()
+    found = {}
+    if wanted:
+        for sample in Sample.objects.filter(pk__in=wanted):  # the model's own ordering
+            for batch_id, ids in parents.items():
+                if sample.pk in ids:
+                    found.setdefault(batch_id, []).append(sample)
+    return {batch_id: found.get(batch_id, []) for batch_id in states}
+
+
+def _qc_preparation_errors(batch, prepared_at, parents=None):
+    """Messages for QC parent samples collected after `prepared_at`. `parents` is
+    qc_parent_samples_many's answer when the caller has already read it."""
     if prepared_at is None:
         return []
+    samples = _qc_parent_samples(batch) if parents is None else parents.get(batch.pk, [])
     return [
         f"QC parent: {message}"
-        for sample in _qc_parent_samples(batch)
+        for sample in samples
         if (message := holding.preparation_error(sample, prepared_at))
     ]
 
@@ -143,6 +165,83 @@ def _check_equipment(equipment):
         )
 
 
+def _lock_method_for_new_batch(method):
+    """A new batch takes a key-share lock on its method row, as its foreign key will at insert.
+    Taking it first keeps the order method, batch, setting, equipment that batch edits follow
+    (`lock_work_batches` locks the method `FOR UPDATE`), so creating a batch while another
+    session edits the equipment or batch cannot deadlock. Key-share locks do not block each
+    other."""
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f"SELECT 1 FROM {Method._meta.db_table} WHERE id = %s FOR KEY SHARE", [method.pk]
+        )
+
+
+def _check_equipment_use(equipment, leaving_id=None):
+    """Decide whether `equipment` may be chosen for a batch. Returns the passing use check, the
+    setting it was made under, the instant of the check and the equipment as read under the lock,
+    or (None, None, None, locked equipment) when the laboratory's setting is off, where only the
+    long-standing rule applies and no evidence is kept. Every write (the batch, the evidence, the
+    audit event with its asset ID and equipment id) takes the equipment from that locked
+    instance, never from the possibly stale one the caller held.
+
+    `leaving_id` is the equipment the batch names now. Changing which equipment a batch names
+    locks the one it leaves as well as the one it takes, both in id order after the batch and the
+    setting, so a review of a failed calibration, which holds the equipment row while it reads
+    the batches' assignments, waits for a reassignment in flight and a reassignment waits for the
+    review, never the other way round.
+
+    Locks are taken in the order method, batch (by the caller), setting, equipment. The setting
+    is read under a shared lock, so turning it on or off waits for choices in flight. With the
+    setting on, the equipment row is locked and its calibrations are read under that lock.
+    Recording a calibration or changing the status locks the same row, so one recorded at the
+    same moment is either seen by this check or comes after the choice. The time of the check is
+    taken only once the locks are held, and that one instant gives both the laboratory date a
+    calibration is compared with and the time the evidence carries."""
+    from laboratory.equipment import check_use
+    from laboratory.models import Equipment, EquipmentSetting
+
+    if equipment is None:
+        if leaving_id is not None:
+            Equipment.objects.select_for_update().get(pk=leaving_id)
+        return None, None, None, None
+    setting = EquipmentSetting.current_locked()
+    rows = (
+        Equipment.objects.select_for_update()
+        .filter(pk__in={equipment.pk, leaving_id} - {None})
+        .order_by("pk")
+    )
+    locked = {row.pk: row for row in rows}[equipment.pk]
+    if not setting.use_checks:
+        _check_equipment(locked)
+        return None, None, None, locked
+    now = timezone.now()
+    result = check_use(locked, today=timezone.localdate(now))
+    if not result.passed:
+        raise ValidationError({"equipment": " ".join(result.reasons)})
+    return result, setting, now, locked
+
+
+def _record_equipment_check(*, actor, batch, result, setting, now):
+    equipment, calibration = result.equipment, result.calibration
+    return BatchEquipmentCheck.objects.create(
+        batch=batch,
+        equipment=equipment,
+        asset_id=equipment.asset_id,
+        equipment_name=equipment.name,
+        equipment_status=equipment.status,
+        calibration=calibration,
+        calibration_performed_on=calibration.performed_on,
+        calibration_outcome=calibration.outcome,
+        calibration_due_on=calibration.next_due_on,
+        calibration_acceptance=result.acceptance,
+        setting_on=setting.use_checks,
+        setting_revision=setting.revision,
+        checked_by=actor,
+        checked_at=now,
+    )
+
+
 @transaction.atomic
 def create_batch(
     *,
@@ -156,7 +255,11 @@ def create_batch(
     completed_at=None,
 ):
     require_role(actor, ANALYST)
-    _check_equipment(equipment)
+    if equipment is not None:
+        _lock_method_for_new_batch(method)
+    use_check, setting, checked_at, locked = _check_equipment_use(equipment)
+    if locked is not None:
+        equipment = locked  # the instance read under the lock, for every write
     if not method.is_active:
         raise ValidationError("This method version is not active.")
     if matrix not in Sample.Matrix.values:
@@ -184,42 +287,61 @@ def create_batch(
         kind=kind,
         completed_at=completed_at,
     )
-    record_event(
-        actor=actor,
-        action="batch.created",
-        obj=batch,
-        after={
-            "number": batch.number,
-            "kind": kind,
-            "method": str(method),
-            "matrix": matrix,
-            "prepared_at": prepared_at.isoformat() if prepared_at else None,
-            "equipment": equipment.asset_id if equipment else None,
-        },
-    )
+    after = {
+        "number": batch.number,
+        "kind": kind,
+        "method": str(method),
+        "matrix": matrix,
+        "prepared_at": prepared_at.isoformat() if prepared_at else None,
+        "equipment": equipment.asset_id if equipment else None,
+        "equipment_id": equipment.pk if equipment else None,
+    }
+    if use_check:
+        after["equipment_check"] = _record_equipment_check(
+            actor=actor, batch=batch, result=use_check, setting=setting, now=checked_at
+        ).pk
+    record_event(actor=actor, action="batch.created", obj=batch, after=after)
     return batch
 
 
 @transaction.atomic
 def set_batch_equipment(*, actor, batch_id, equipment):
     """Record or change the primary equipment of a batch, with before and after in the audit
-    trail. This is attribution for information: no approval, QC or release rule reads it, so it
-    stays editable, and a retired asset is only refused as a new choice."""
+    trail. No approval, QC or release rule reads it, so it stays editable, and a retired asset is
+    only refused as a new choice. When the laboratory has turned the use check on, a new choice
+    must also pass it and the batch keeps the evidence (`BatchEquipmentCheck`); the equipment row
+    is locked after the batch."""
     require_role(actor, ANALYST)
     batch = lock_batch(batch_id)
     if (equipment.pk if equipment else None) == batch.equipment_id:
+        batch.equipment_check = None
         return batch  # nothing changes, nothing is recorded
-    _check_equipment(equipment)
+    use_check, setting, checked_at, locked = _check_equipment_use(
+        equipment, leaving_id=batch.equipment_id
+    )
+    if locked is not None:
+        equipment = locked  # the instance read under the lock, for every write
     before = batch.equipment.asset_id if batch.equipment_id else None
     batch.equipment = equipment
     batch.save(update_fields=["equipment"])
+    after = {
+        "equipment": equipment.asset_id if equipment else None,
+        "equipment_id": equipment.pk if equipment else None,
+    }
+    check = None
+    if use_check:
+        check = _record_equipment_check(
+            actor=actor, batch=batch, result=use_check, setting=setting, now=checked_at
+        )
+        after["equipment_check"] = check.pk
     record_event(
         actor=actor,
         action="batch.equipment_set",
         obj=batch,
         before={"equipment": before},
-        after={"equipment": equipment.asset_id if equipment else None},
+        after=after,
     )
+    batch.equipment_check = check  # what this save kept, for the caller's message
     return batch
 
 
@@ -1142,13 +1264,13 @@ def enter_result(*, actor, result_id, **entry):
     return enter_result_locked(actor=actor, result=result, **entry)
 
 
-def _holding_blockers(revision):
+def _holding_blockers(revision, parents=None):
     # Impossible parent chronology is not an acceptable QC waiver. Recheck it alongside
     # the field sample's frozen preparation clock at submission, approval and release.
     actual_batch = preparation_batch(revision)
-    out = _qc_preparation_errors(actual_batch, revision.prepared_at)
+    out = _qc_preparation_errors(actual_batch, revision.prepared_at, parents)
     if revision.prepared_aliquot_id:
-        out += _qc_preparation_errors(revision.batch, revision.batch.prepared_at)
+        out += _qc_preparation_errors(revision.batch, revision.batch.prepared_at, parents)
     if message := holding.preparation_error(
         revision.result.requested_test.sample, revision.prepared_at
     ):
@@ -1216,10 +1338,15 @@ def issue_blocker_text(issue):
     return issue.message + suffix
 
 
-def approval_findings(revision, qc=None, preservation=None):
+def approval_findings(revision, qc=None, preservation=None, context=None):
     """(row_reasons, qc_issues): reasons specific to this result (holding time, preparation
-    time) and the blocking QC issues of its batch and test."""
-    row = _holding_blockers(revision) + calibration.calibration_blockers(revision)
+    time) and the blocking QC issues of its batch and test.
+
+    `context` (analytical.eligibility.GateContext) carries what the caller has already read for
+    many results at once (batch QC, QC parent samples, prepared-aliquot membership); the rules
+    are the same with or without it."""
+    parents = context.parents if context else None
+    row = _holding_blockers(revision, parents) + calibration.calibration_blockers(revision)
     if preservation is None:
         test = revision.result.requested_test
         preservation = preservation_summaries(test.sample)[test.pk]
@@ -1229,6 +1356,7 @@ def approval_findings(revision, qc=None, preservation=None):
             "The batch preparation time differs from the time this result was evaluated "
             "with. Enter the result again."
         )
+    qc = qc or (context.qc.get(revision.batch_id) if context else None)
     qc = qc or BatchQC.load(revision.batch)
     issues = [i for i in qc.issues(revision.definition) if i.blocking]
     try:
@@ -1238,18 +1366,20 @@ def approval_findings(revision, qc=None, preservation=None):
             aliquot=revision.prepared_aliquot,
             analysis_started_at=revision.analysis_started_at,
             enforce_requirement=revision.status != ResultRevision.Status.APPROVED,
+            members=context.members if context else None,
         )
     except ValidationError as exc:
         row.extend(exc.messages)
     if revision.prepared_aliquot_id:
-        prep_qc = BatchQC.load(preparation_batch(revision))
+        prep = preparation_batch(revision)
+        prep_qc = (context.qc.get(prep.pk) if context else None) or BatchQC.load(prep)
         issues += [i for i in prep_qc.issues(revision.definition) if i.blocking]
     return row, issues
 
 
-def approval_blockers(revision, qc=None, preservation=None):
+def approval_blockers(revision, qc=None, preservation=None, context=None):
     """Reasons a submitted revision cannot be approved or released now. Empty list means it can."""
-    row, issues = approval_findings(revision, qc, preservation)
+    row, issues = approval_findings(revision, qc, preservation, context)
     return row + [issue_blocker_text(i) for i in issues]
 
 

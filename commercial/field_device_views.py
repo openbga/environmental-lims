@@ -32,6 +32,7 @@ from . import (
     field_collection_recovery,
     field_devices,
     field_dispatch,
+    field_readings,
     submissions,
 )
 from .field_collection_access import (
@@ -55,7 +56,7 @@ from .field_device_forms import (
     FieldSampleCollectionForm,
 )
 from .forms import SubmissionActionForm, apply_errors
-from .labels import planned_bottle_groups
+from .labels import container_display, planned_bottle_groups, sample_bottle_facts
 from .lists import grid_response
 from .models import (
     MAX_DISPATCH_PHOTO_BYTES,
@@ -550,6 +551,9 @@ def planned_samples(request):
     def match_bottle(queryset, cleaned):
         if not (code := cleaned["bottle_code"]):
             return queryset
+        if code.upper().startswith("KIT-"):
+            # A packed kit's bottle belongs to the one sample it was assigned to.
+            return queryset.filter(kit_bottles__kit_bottle__code=code.upper())
         _, submission_id, sample_id, number = code.split("-")
         # Planned bottle numbers run across all container groups on the sample.
         return (
@@ -642,6 +646,7 @@ def _read_collection_plan(actor, submission_id, sample_id):
     sample = submission.samples.filter(pk=sample_id).first()
     if sample is None:
         return submission, None, None
+    bottle = sample_bottle_facts(sample)
     plan = {
         "planned_collection_on": sample.planned_collection_on.isoformat()
         if sample.planned_collection_on
@@ -651,7 +656,7 @@ def _read_collection_plan(actor, submission_id, sample_id):
         ),
         "containers": [
             {
-                "description": container.description,
+                "description": container_display(container.description, bottle),
                 "quantity": container.quantity,
                 "preservation": container.preservation,
                 "bottle_codes": [code for _, code in bottles],
@@ -800,6 +805,13 @@ def collect_sample(request, submission_id, sample_id):
                     if outcome == "replayed"
                     else "Collection recorded.",
                 )
+                if outcome == "recorded":
+                    for warning in field_readings.late_steps(
+                        values.get("field_data"),
+                        collection_type=sample.collection_type,
+                        collected_at=values["collected_at"],
+                    ):
+                        messages.warning(request, warning["text"])
             return response
     if saved_send:
         return HttpResponse(status=422, headers={STATE_HEADER: "collection-invalid"})

@@ -6,6 +6,9 @@ Keys and the values they accept:
   nav.collapsed           true | false, static/js/sidebar.js
   dashboard.page          "<page key>", the last role dashboard chosen (core.dashboards), written
                           only by that page's view; an unknown or no longer held key is ignored
+  notices.off             [notice kind, …] the client notices this user switched off; written by
+                          the portal's Email notices page, read by core.notices when sending.
+                          Unlike the rest it narrows what is sent rather than how a page looks.
   whats_new.seen          {"date": "YYYY-MM-DD", "ids": [entry id, …]}, set by the What's new
                           page (core.views.whats_new) for its unread indicator (core.changelog)
 
@@ -25,7 +28,7 @@ from django.views.decorators.http import require_POST
 
 from core.changelog import valid_marker
 from core.grids import PAGE_SIZES
-from core.models import UserPreference
+from core.models import ClientNotice, UserPreference
 
 MAX_PREFERENCES = 300  # per user: grids and pages are a bounded set
 MAX_BODY = 8_000  # bytes of one request
@@ -69,6 +72,12 @@ def clean(key, value):
         return value if isinstance(value, str) and DASHBOARD_PAGE.match(value) else None
     if key == WHATS_NEW_KEY:
         return value if valid_marker(value) else None
+    if key == "notices.off":
+        kinds = ClientNotice.Kind.values
+        listed = isinstance(value, list) and all(isinstance(item, str) for item in value)
+        if listed and value and len(set(value)) == len(value) and set(value) <= set(kinds):
+            return value
+        return None
     return None
 
 
@@ -140,7 +149,9 @@ def save(request, key, value):
         return
     if clean(key, value) != value:
         raise ValueError(f"Not a valid value for {key!r}.")
-    if prefs.get(key) == value:
+    # The session's copy of the notice opt-out can be older than storage (another session may have
+    # changed it), so that key is always written: delivery reads storage.
+    if prefs.get(key) == value and key != "notices.off":
         return
     if not _store(request.user, key, value):
         raise ValueError("Too many saved preferences.")

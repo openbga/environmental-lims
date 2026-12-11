@@ -10,6 +10,8 @@ from catalog.models import Analyte, Method, TestDefinition
 from commercial import pricing
 from receipt.models import Client, Project
 
+from .kit_helpers import bottle, pack
+
 PASSWORD = "test-password-729!"
 
 
@@ -92,3 +94,32 @@ def sample_data(lab, **overrides):
 
 
 CONTAINERS = [{"description": "250 mL HDPE", "preservation": "HNO3 to pH < 2", "quantity": 2}]
+
+
+@pytest.fixture
+def kits(lab):
+    tests = lab["tests"]
+    metals = bottle(
+        lab,
+        "HDPE-500",
+        [tests["lead"], tests["copper"]],
+        volume="500.125",
+        unit="mL",
+        preservative="Nitric acid to pH < 2",
+    )
+    nitrate = bottle(lab, "AMB-1L", [tests["nitrate"]])
+    soil = bottle(lab, "JAR-250", [tests["soil_lead"]], volume="250", unit="mL")
+    both = bottle(lab, "MIXED", [tests["lead"], tests["soil_lead"]])
+    lines = [
+        {"bottle_type": metals, "quantity": 2, "tests": [tests["lead"], tests["copper"]]},
+        {"bottle_type": nitrate, "quantity": 1, "tests": [tests["nitrate"]]},
+    ]
+    return {
+        "a": pack(lab, "a", lines),
+        "b": pack(lab, "b", lines),
+        "metals": metals,
+        "nitrate": nitrate,
+        "soil": soil,
+        "both": both,
+        "lines": lines,
+    }

@@ -4,6 +4,11 @@
   {% include "commercial/_field_position.html" with position=event.device_position only %}
 </dl>
 {% endif %}
+{% if event.field_data %}
+<dl class="vr-facts">
+  {% include "commercial/_field_data_facts.html" with field_data=event.field_data only %}
+</dl>
+{% endif %}
 {% if event.collection_clock_check %}
 <details>
   <summary>Collection device clock check</summary>

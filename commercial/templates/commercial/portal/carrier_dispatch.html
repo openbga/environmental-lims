@@ -1,5 +1,5 @@
 {% extends "layouts/portal.html" %}
-{% load l10n ui %}
+{% load l10n ui commercial_extras %}
 {% block extra_js %}
   {% if not form_dialog %}
     {% if form.has_choices %}{% include "includes/bottle_camera_scripts.html" only %}{% endif %}
@@ -39,7 +39,7 @@
         <dl class="vr-facts">
           {% for sample, container, codes in form.bottle_groups %}
             {% fact wide=True %}
-              {% fill label %}<span class="text-break">{{ sample.client_sample_id }} · {{ container.description }} · {{ container.preservation|default:"Preservative not stated" }}</span>{% endfill %}
+              {% fill label %}<span class="text-break">{{ sample.client_sample_id }} · {{ container|container_display }} · {{ container.preservation|default:"Preservative not stated" }}</span>{% endfill %}
               {% include "commercial/_dispatch_codes.html" with codes=codes only %}
             {% endfact %}
           {% endfor %}

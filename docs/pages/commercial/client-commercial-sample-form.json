@@ -123,7 +123,7 @@
       "items": [
         {
           "label": "Container type 1, 2, …",
-          "description": "Each group is one container type. Group identical bottles into one row; these are planned declarations, not verified receipt conditions."
+          "description": "Each group is one container type. Group identical bottles into one row; these are planned declarations, not verified receipt conditions. For a sample started from a kit this list is read-only: it shows the kit's containers, preservatives, quantities and planned bottle codes, and your changes to the other fields keep them. Delete the sample to leave its bottles out of the shipment."
         },
         {
           "label": "Container type",

@@ -10,17 +10,83 @@ The same list is shown in the application under What's new.
 
 ### High impact
 
+- **Added:** A passing calibration counts only after someone else accepts it (2026-12-11, Equipment)
+
+  A reviewer or admin can accept a passing calibration from the equipment record with Accept, unless they recorded or performed it. Until then the use check says the calibration awaits acceptance, and the evidence kept with a batch names the acceptance that made it count. The Equipment list marks calibrations awaiting acceptance and can list those you may accept. Calibrations recorded before this release count as accepted, with an audit entry saying so. The calibration due date and the overdue list now follow the calibration that counts. A failed calibration takes effect at once and the equipment goes out of service.
+
+  Technical notes:
+
+  > Migrations `laboratory.0003` (acceptances, with database checks, at insert and again at commit, that the accepting person recorded and performed nothing in the correction chain, and that no new legacy acceptance is made) and `analytical.0017` (the evidence names its acceptance). `laboratory.0003` gives every earlier passing calibration a legacy acceptance and an audit entry `equipment.calibration_accepted_legacy`, attributed to its recorder. `verify_backup_records` adds the groups `calibration_acceptances`, `failure_reviews`, `failure_review_items`, `failure_review_decisions` and `failure_review_closures` (summary generation 4; an earlier summary reads as not recorded). Stop the application before reversing a migration: `analytical.0017` reverses first and refuses, before anything is dropped, while use-check evidence, any acceptance (those counted as accepted at the upgrade included) or a failure review exists, or once the setting was acted on. Roll back the release and keep the schema.
+
 - **Added:** Review a calendar month of delivery, turnaround and quality figures in Laboratory performance (2026-12-11, Dashboard)
 
   Administrators can open Laboratory performance beside the Laboratory page. For a chosen month it shows on-time delivery and turnaround of orders, holding-time exceedances among approved results, batches needing reanalysis or with rejected data, results returned in review, receipt exceptions and report amendments, each with the month before, the change, and twelve months of trend as a chart with a table of the same numbers. Every figure shows what was counted and out of what, and opens the records behind it for that month. The figures say nothing about whether the laboratory meets a requirement.
+
+- **Added:** Review the batches that used equipment before it failed a calibration (2026-12-11, Equipment)
+
+  Recording a calibration as not acceptable now opens a review listing the batches that used the equipment from its last accepted passing calibration through the day of the failure, with their result revisions and issued reports. A reviewer or admin records a decision and reason for each batch and closes the review. The equipment returns to service only when the review is closed and a later passing calibration has been accepted by someone else. A batch recorded only under an asset ID that more than one instrument has carried is listed in each such instrument's review as an uncertain item, to be decided like any other. The Equipment list shows and filters open reviews.
+
+  Technical notes:
+
+  > Migration `laboratory.0003` adds the review tables, which PostgreSQL protects as history: a review is sealed when its batches are written (items cannot be added later, and a review left unsealed cannot commit), decisions and the closing are append-only, a decision cannot follow a closing and a closing needs every item decided. Reviews are not opened retroactively for failures recorded before this release, but return to service and the use check still require an accepted passing calibration after such a failure. New batch assignment audit events carry the equipment id. Reversal guidance as for the calibration acceptance entry.
 
 - **Added:** See work in house, overdue tests, holding times and quality records on the Laboratory page (2026-12-11, Dashboard)
 
   Administrators get a Laboratory page. It shows the tests in each stage of the delivery schedule with the overdue part and the oldest, tests past their delivery target or due today, holding times at risk, samples on hold, overdue nonconformances, overdue equipment, MDL studies past 13 months, staff training that has expired or ends within 30 days, and laboratory certificates that have expired or end within 60 days, with last month's on-time orders. Every figure opens the list it counts. Equipment overdue moved under Quality records; the expired lots figure is now on Lab overview, linked from the page.
 
+- **Added:** Start a chain of custody from a packed bottle kit (2026-12-11, Submissions)
+
+  A client user, including a registered sampler in Field work, can enter a kit number or any bottle code on Submissions → Start from a kit and get a draft chain of custody for the kit's project. Each bottle type in the kit becomes a planned sample with its tests, container type, preservative and exact volume filled in, and the kit's bottle codes are its planned bottle codes: they print on the draft's labels, find the sample in Planned samples (also offline on a prepared device and with the camera), appear in carrier and direct handovers and are matched at receipt. A kit has one record at a time; deleting the draft frees it. Staff see the record on the kit and the kit on the submission and at receipt.
+
+  Technical notes:
+
+  > Commercial migration 0018 adds the link between a submission and its kit (`commercial_submissionkit`, one per kit and one per submission) and the kit bottles assigned to each planned sample (`commercial_submissionbottle`). Stop the application before reversing a migration: the guard protects data, not live traffic, so on a running system a reversal may stop with a lock timeout or a deadlock error, or a request in flight may fail, and no recorded data is lost. Reversal works while neither the link table nor the assigned-bottle table holds a row and refuses once either does, before anything is dropped: it locks the kit, kit bottle, submission, link, sample and assigned-bottle tables in the order a start writes them, fails with a message after five seconds if they are in use, and leaves every table intact when it refuses. Discarding the draft removes the link and frees the kit.
+
+  > `verify_backup_records` records the links and assigned bottles as two more groups (`kit_custody_links`, `kit_custody_bottles`), a new generation of the summary after the one that added kits. A summary saved by an earlier version still compares and reports the groups it lacks as not recorded. The invalid-code message of the planned bottle lookup no longer says "PLN". No setting is added and nothing calls another system.
+
+  > Kits packed from now on record the analyte and method version of each test (as `analyte_id` and `method_id` in the packed line, which is data in an existing column, so no schema change). A record can be started only while each packed test is still that test with the same names, unit and matrix. A kit packed before this release has no identifiers, so it can be started only if its names still match and the audit trail shows no change to its test, analyte or method since it was packed.
+
+- **Added:** Check equipment when it is chosen for a batch (2026-12-10, Equipment)
+
+  An admin can turn on use checks from Equipment, under Use checks. Choosing equipment for a batch is then refused, with the reason, when it is out of service or retired, has no calibration recorded, failed its latest calibration or is past its calibration due date. A calibration without a due date passes. Each passing choice keeps its evidence on the batch under Equipment use checks and on the equipment record under Use in batches, and that evidence cannot be changed. Checks are off until an admin turns them on, and equipment on a batch stays informational while they are off.
+
+  Technical notes:
+
+  > Migrations `laboratory.0002` (the equipment setting, one row created off by default and recreated on demand if a reset removes it, plus the event trigger) and `analytical.0016` (`BatchEquipmentCheck` with the trigger `batch_equipment_check_immutable`, depending on `laboratory.0002`). Both refuse to reverse, before anything is dropped, once there is something to lose: while any evidence exists or once the setting was turned on or changed (`analytical.0016` checks both, because it is reversed first). A reversal takes its locks in the same order as the application (setting, then evidence) and gives up after 5 seconds with "Stop the application or wait for work in progress, then retry." when staff are working. Supported rollback: roll back the application release and keep the schema; the earlier release ignores the new tables and the trigger keeps protecting events. Reverse the migrations only on a database where checks were never turned on, or restore a backup taken before the upgrade. No setting or environment variable to configure.
+
+- **Added:** Define kit templates and pack bottle kits for client projects (2026-12-10, Bottle kits)
+
+  Project managers can define a kit template for a client project: which bottle types, how many of each and which tests each is for. Custodians and project managers pack a kit from a template, with an optional order number typed as a reference. Each kit keeps its own number and a copy of its bottles and tests, and prints planned bottle labels with unique barcodes.
+
+  Technical notes:
+
+  > Receipt migration 0015 adds kit templates, packed kits and their planned bottle codes. Packed kits, their lines and their codes are protected from changes and deletion in PostgreSQL, and a kit is sealed in the transaction that packs it: PostgreSQL refuses new lines or codes for a kit that is not open in the current transaction, refuses to commit a kit that was left unsealed, and allows no update to a kit except sealing it. Reversing the migration works on an empty database and refuses once a template or kit exists, before anything is dropped. No setting is added and nothing calls another system.
+
+  > `verify_backup_records` now also records packed kits, kit lines and kit bottles. A summary saved by an earlier version still compares: the groups it lacks are reported as not recorded, not as a difference. The history trigger inventory now lists the packed kit protections and the bottle catalog delete guard (`bottle_type_delete_immutable`).
+
+- **Added:** Email client users when samples arrive, a receipt problem needs their decision, and a report is issued or amended (2026-12-10, Client notices)
+
+  The laboratory can now email its client portal users about received samples, a sample held for the client's decision, and reports issued or amended. Messages carry no results and link to the portal. Each kind is off until an admin turns it on in Client notice settings, clients can switch kinds off for themselves under Email notices, and project managers and admins can follow delivery and send a failed notice again from Client notices.
+
+  Technical notes:
+
+  > Migration `core.0007_client_notices` adds four switches to the laboratory record (all off) and the notice table. It refuses to reverse once a notice exists or a kind is switched on (the check locks the settings and notice tables first and waits up to five seconds for writers); to return to an earlier release, roll the application code back and leave the migration applied (the earlier code ignores the additive schema). Reverse any migration only with the application stopped: on a running system the reversal may stop with a lock timeout or a deadlock error, or a request in flight may fail, and no recorded data is lost (see "Stop the application before reversing any migration" in `docs/operations.md`). Set `EMAIL_BACKEND` to a real backend and `PUBLIC_BASE_URL` to the portal address; without both nothing is recorded. `CLIENT_NOTICE_INLINE_SECONDS` (default 5, 0 turns it off) is the total time a receipt or release request may spend sending its notices right after it commits: it limits when a new message may start and the request's total wait for database locks, and a mail-server operation already in progress may run to its own timeout. There is no background worker: schedule `python manage.py send_client_notices` to send pending and failed notices. Delivery is at least once. See "Client email notices" in `docs/operations.md`.
+
+- **Added:** Maintain the bottle types the laboratory supplies (2026-12-10, Catalog)
+
+  Staff can find a bottle by code, container type or preservative and check its nominal volume and the tests it serves on the Bottle types tab in Catalog. Administrators can add, edit, retire and reactivate bottle types, and choose the tests each bottle serves, with a history of each change.
+
+  Technical notes:
+
+  > Catalog migration 0003 adds the bottle type table and the table of tests each type serves, and protects bottle type records from deletion. Reversing the migration works on an empty database and refuses once a bottle type exists.
+
 - **Changed:** Open a dashboard page for each of your roles (2026-12-10, Dashboard)
 
   The dashboard now has one page for each role you hold: Bench, Receipt, Review, Release, Clients and projects and Laboratory. Links at the top switch between your pages, the page you chose last opens next time, and each page shows when its figures were calculated. Administrators start on Laboratory. If one section cannot be counted, the rest of the page still shows. Recently received moved to Receipt, and the queues your role had before stay on its page.
+
+- **Added:** Record field readings and field preservation with a collection (2026-12-10, Field device)
+
+  Samplers can add pH, temperature, residual chlorine, dissolved oxygen and conductivity readings, with unit, time measured and instrument, and the time of field filtration and preservative addition, under Field readings and preservation on Record collection. This works on a prepared form without signal, and the saved copy, its printout and the delivery after reconnecting include them. The form warns, without stopping the record, when a step that 40 CFR 136.3 Table II sets at 15 minutes is entered later. Intake staff and the client see the sampler's field data, with any warning, in the shipment history, on the paper custody sheet and at receipt. It is never reported as a laboratory result.
 
 - **Added:** See what arrives and what needs a decision on the Receipt page (2026-12-10, Dashboard)
 
@@ -116,9 +182,17 @@ The same list is shown in the application under What's new.
 
   > No migration. New query parameters: `delivered`, `delivery` (orders), `received_month`, `at_receipt` (samples), `closed`, `rework` (batches), `reviewed`, `decision`, `approval`, `holding`, `method` (`/analytical/review/history/`) and `released`, `kind` (`/reports/versions/`). Months are written `YYYY-MM` in laboratory time.
 
+- **Changed:** Equipment calibration and maintenance history can no longer be changed (2026-12-10, Equipment)
+
+  Calibration and maintenance events on an equipment record, with their attached certificates, can no longer be edited or deleted, even outside the application. To fix a mistake, use Correct on the event, which records a new event that names the one it replaces.
+
+  Technical notes:
+
+  > Migration `laboratory.0002` (reversing it drops the trigger; no history rows are removed) adds the PostgreSQL trigger `equipment_event_immutable` to `laboratory_equipmentevent` and applies to a populated database without rewriting rows, audit events or stored certificates. `verify_history_triggers`, and therefore `verify_paired_restore` and the backup inventory, list the trigger, so a restore that lacks it is reported as missing. `verify_backup_records` adds the groups `equipment_events` and `batch_equipment_checks`; a record summary saved by an earlier version lacks them and reads as "not recorded" rather than as a difference. Tooling that edits or deletes equipment events directly (including test or repair scripts) must disable the trigger deliberately first.
+
 - **Added:** Filter the worklist by delivery target, batches by QC failures and review lists by what you may review (2026-12-10, Worklist)
 
-  The worklist has a Delivery target filter (overdue, due today, next seven days, no delivery target), read the same way as on the delivery schedule. Batches & QC and Preparation have a QC filter for open or closed batches with a failing QC measurement that has no recorded disposition. Technical review has a Show filter for the batches you may review, and Subcontracted tests an Review filter for the source results awaiting your review. The worklist's Not in a batch view now leaves out tests on rejected samples.
+  The worklist has a Delivery target filter (overdue, due today, next seven days, no delivery target), read the same way as on the delivery schedule. Batches & QC and Preparation have a QC filter for open or closed batches with a failing QC measurement that has no recorded disposition. Technical review has a Show filter for the batches you may review, and Subcontracted tests a Review filter for the source results awaiting your review. The worklist's Not in a batch view now leaves out tests on rejected samples.
 
 - **Added:** Print a saved direct handover to laboratory intake (2026-12-10, Submissions)
 
@@ -131,6 +205,14 @@ The same list is shown in the application under What's new.
 - **Added:** Save a photo with an offline handover to laboratory intake (2026-12-10, Field device)
 
   Samplers can save one original photo of a bottle label, seal or cooler when they hand a sample directly to laboratory intake without signal. After reconnection, Send handover delivers the photo and observations together. Intake staff can download the original while checking the bottles.
+
+- **Security:** Submitted versions of a custody record can no longer be changed in the database (2026-12-10, Client submissions)
+
+  Once a client sends a chain of custody, the laboratory database refuses any change to what was submitted or to who submitted it, and refuses to delete a submitted version. Intake, the paper custody sheet and receipt therefore always read what the client actually sent. Accepting or returning a version works as before.
+
+  Technical notes:
+
+  > Migration `commercial` 0017 adds a PostgreSQL trigger `submission_snapshot_immutable` on the submitted versions table. It allows only the review decision columns (outcome, decided at, decided by, decision note) to change and refuses every other update and any delete. It reads any populated database as it is and rewrites no row. Reversing the migration drops only the trigger and its function, so reversal stays allowed. The history-trigger inventory discovers the new trigger by its name (it ends in `_immutable`). Comparing an inventory saved before this release reports the trigger as Added, as for any release that adds one, so take a new inventory after upgrading.
 
 - **Changed:** Compare field handover evidence at sample receipt (2026-12-09, Submissions)
 
@@ -413,6 +495,14 @@ The same list is shown in the application under What's new.
 - **Changed:** Delivery schedule stages leave out work on rejected samples (2026-12-11, Delivery schedule)
 
   Choosing a stage on the Delivery schedule other than Reported or All work now leaves out tests on samples rejected at receipt, as Outstanding work already did, unless you choose a disposition. Laboratory counts each stage the same way, so its figure equals the list.
+
+- **Changed:** Demonstration data is ready for fast pages as soon as it is loaded (2026-12-11, Dashboard)
+
+  Seeding or resetting the demonstration now refreshes the database's planner statistics when it finishes, so the dashboard pages and their lists open at once on freshly loaded demonstration data.
+
+  Technical notes:
+
+  > `seed_demo` (and therefore `reset_demo`, which calls it) ends with `ANALYZE` on the application's tables. It runs inside the command's own transaction, takes seconds on the demonstration data and needs no setting.
 
 - **Added:** Show only the certificates that have expired or end soon on the laboratory profile (2026-12-11, Laboratory profile)
 

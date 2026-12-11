@@ -18,12 +18,12 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import cached_property
 
-from django.core.exceptions import ImproperlyConfigured, PermissionDenied
+from django.core.exceptions import ImproperlyConfigured
 from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 
-from accounts.roles import ROLES, can_authorize_release, effective_roles
+from accounts.roles import can_authorize_release, effective_roles
 
 from . import dashboard_figures as figures
 
@@ -71,12 +71,6 @@ class Context:
 
     def has(self, *roles):
         return bool(self.roles.intersection(roles))
-
-    def require_staff(self):
-        """The staff check of accounts.roles.require_staff, on the roles already read for this
-        request (one query, not two)."""
-        if not self.roles.intersection(ROLES):
-            raise PermissionDenied("Your role does not permit this action.")
 
     # Shared by the sections that need it: loaded once, on first use.
     @cached_property
@@ -181,8 +175,10 @@ def _is_review(ctx):
 
 
 def _is_release(ctx):
-    # Explicit release authority, exactly as the release POST checks it (a direct permission
-    # grant counts, a role bundle without the permission does not): accounts.roles.
+    # Staff (the page needs a laboratory role, as every dashboard page does) that hold explicit
+    # release authority, exactly as the release POST checks it: a direct permission grant counts,
+    # a role bundle without the permission does not (accounts.roles). An account with no staff
+    # role is refused before this is asked.
     return ctx.can_release
 
 

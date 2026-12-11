@@ -94,7 +94,7 @@ Rules that follow:
 
 - The analytical matrix stays water, wastewater or soil because tests, limits and holding rules are defined per matrix. The sample source is a descriptor inside it and must belong to it.
 - Field QC designation describes what the client sent. Laboratory QC samples stay in analytical batches.
-- Pick-lists for observations and containers are starter vocabularies with an "Other" entry, stored as text. They are not method requirements, and values recorded before a list existed stay valid. A lab-managed bottle catalog is not built; it is the first step of bottle kits and pickups under Next below.
+- Pick-lists for observations and containers are starter vocabularies with an "Other" entry, stored as text. They are not method requirements, and values recorded before a list existed stay valid. Receipt records the container and preservative observed for the sample independently of the lab’s bottle supply catalog.
 - Informational fields (payment terms, PO required, report instructions, delivery method) trigger no automatic invoicing, emailing or blocking.
 - New reports print the client mailing address and, when recorded, the sample source, field designation and coolant. Issued reports never change. New reports also print the laboratory's address, contact details, logo and marked certificates from the laboratory profile (see Laboratory identity on reports above).
 - Not recorded as structured data yet: field measurements, soil depth, field-filtered flag, QC deliverable level, quote link on the chain of custody.
@@ -444,7 +444,7 @@ Every download returns the PDF stored at issue, including after later source edi
 void. An order can have one active draft or issued invoice. A reasoned void retains the
 issuer, original document and history, and permits a new draft from the order's current
 sources. Staff keep responsibility for sending invoices, handling corrections with clients
-and recording payments in their ledger. The application sends no email and exposes no
+and recording payments in their ledger. The application emails no invoice and exposes no
 invoice through the portal.
 
 Finalization and voiding follow an established invoice workflow. The roles, identifiers,
@@ -540,6 +540,54 @@ reports. The permittee checks the applicable averaging rule, coverage, represent
 each measurement, units and rounding before filing.
 [US EPA, permit GEG460000, pp. 99–102](https://www.epa.gov/system/files/documents/2024-03/geg460000-2024-finalsigned.pdf#page=99)
 and [pp. 158–159, checked 2026-11-19](https://www.epa.gov/system/files/documents/2024-03/geg460000-2024-finalsigned.pdf#page=159).
+
+### Client email notices
+
+Added 2026-12-10. The laboratory can email its client users when samples are received, when a
+receipt problem needs the client's decision, and when a report is issued or amended. All four are
+off until the admin role turns each on (Client notice settings), and nothing is recorded while the
+deployment has no email backend or no public web address (`EMAIL_BACKEND`, `PUBLIC_BASE_URL`). The
+laboratory's email provider and operating policy remain its own choice.
+
+- **Triggers.** Samples received: one notice per order and lab-local receipt day, however many
+  samples arrive that day; the message lists the client sample IDs received that day as of sending.
+  Receipt decision: a sample put on hold, at receipt or by a later disposition change; qualify and
+  reject send nothing. Report issued: version 1. Report amended: a later version.
+- **Recorded with the event, sent after it.** The notice is written in the transaction of the
+  receipt, disposition change or release, one per kind, event and recipient, so a repeat or a
+  concurrent request cannot add a second. The request then tries to send its new notices under one
+  total time budget (`CLIENT_NOTICE_INLINE_SECONDS`, default 5, 0 turns it off); the first failure,
+  the end of the budget, or a notice whose rows are locked by someone else (never waited for)
+  leaves the rest waiting. A failed or slow mail server never fails receipt or release. The budget
+  limits when a new message may start and the request's total wait for database locks; a mail-server
+  operation already in progress may run to its own timeout, and a notice that could not be handed
+  back stays claimed until the ten-minute limit, then goes out through the command. Each notice keeps its status,
+  attempts, last error, the address used and times. A notice counts as sent only when the backend
+  reports it accepted the message.
+- **Claim before sending.** A sender locks the notice and its recipient, rechecks everything that
+  decides delivery (kind on, recipient active, still of that client, has an address, not opted out;
+  for a receipt decision, the hold it announced is still the sample's current hold), copies the
+  address and marks the notice Sending, then sends outside any transaction and records the outcome.
+  One claimant at a time: the request, the command and Send again exclude each other. An account
+  change after the claim counts as after the send. Delivery is at least once: a claim older than ten
+  minutes is taken again, so a message can arrive twice, either because the sender died mid-send or
+  because recording the outcome of a message the mail server had accepted did not finish within its
+  two-second allowance.
+- **Retries are explicit.** The Client notices page (project manager and admin roles) lists notices,
+  filters them, and sends a failed one again as an attributed action; `manage.py send_client_notices`
+  sends what is pending or failed so a deployer can schedule it. There is no background worker.
+- **Content.** The laboratory's name, the client's own identifiers (order reference, client sample
+  IDs, report number and version), what happened and when in the laboratory's time zone, and a link
+  to a portal page that needs sign-in and applies the client ownership rules. Never a result, limit,
+  amendment reason, discrepancy text or attachment. Plain text only: the project has no email
+  template pattern to follow.
+- **Recipients (assumption, no owner policy).** The active portal users of the client who have an
+  email address and have not switched that notice off for themselves on their Email notices page
+  (stored with their per-account preferences). The list is chosen when the event commits and checked
+  again when the message is sent: a user deactivated, moved to another client or opted out in
+  between receives nothing and the notice is marked Not sent. No address typed on a client or
+  contact record is mailed (the "receives reports" flag on a contact stays information only), and
+  staff are not notified by email.
 
 Deliverable and reporting targets for milestones 2 to 4. All are exploratory. A recipient accepts an EDD only against its own current specification and reference values, so no format here is claimed as accepted until tested against one named recipient's spec.
 
@@ -946,12 +994,66 @@ Rules:
   Chapter Nine 9.2.2.7 (reconcile labels and seals against the custody record) and EPA
   815-R-05-004 Chapter IV 6.2 and 6.4 (record arrival temperature; verify paperwork,
   preservatives, containers and holding times or reject).
-- **Field readings and preservation.** pH, temperature, residual chlorine, dissolved oxygen and
-  conductivity are readings with unit, time and instrument, kept exactly as entered. Field
-  filtration and preservative addition keep their times; Table II footnotes 2, 7 and 24 put those
-  steps within 15 minutes of collection, and pH, temperature, residual chlorine and dissolved oxygen
-  by probe are to be analyzed within 15 minutes. The app warns; it does not refuse a late entry. Readings print as the
-  sampler's field data, not as laboratory results, and are not reviewed as results.
+- **Field readings and preservation.** Implemented 2026-12-10. A registered client sampler can add
+  field readings and field preservation steps to a sample on its collection form, including a
+  prepared form used offline. Each reading is one of pH (pH units), temperature (°C or °F),
+  residual chlorine (mg/L), dissolved oxygen by probe (mg/L or % saturation) or conductivity
+  (µS/cm or mS/cm). It keeps the value exactly as typed (one strict grammar, checked the same way offline
+  and on the server: an optional sign, ASCII digits 0-9 and an optional fraction with digits, no
+  exponent, at most 40 characters, 14 integer digits and 10 decimal places, trailing zeros
+  allowed; anything else is an inline error rather than being rounded or reinterpreted). Before any
+  check, the offline form and the server prepare the typed text identically: leading and trailing
+  spaces and tabs (U+0020, U+0009) are removed and nothing else, so a no-break space or a
+  zero-width or byte-order character is an error and never silently dropped; an empty result means
+  no reading was entered; every limit counts the prepared text, so padding of any length around a value is
+  never an error and is never kept. Instrument and preservative text are prepared the same way. The
+  saved copy on the device, its printout, the recovery check and the delivery hold the prepared
+  text, never the padding; the controls enforce no maximum themselves. The text is kept as prepared, the unit, the time measured (in the
+  collection's site time zone, with the same repeated-time choice as the collection time) and the
+  instrument as free text, because equipment records are staff-only. A sample has at most one
+  reading of each parameter. The sampler can also record the time of field filtration, and the
+  time a preservative was added with what was added. The data is stored in the collection's
+  audit event, delivered and retried exactly like the collection (stored once; a different record
+  under a used identifier is refused and kept for staff, each distinct refused payload once) and
+  frozen when the submission is sent. If the client corrects the collection time after delivery and
+  before sending, the observations still go into the version, labelled with the collection time they
+  were recorded against and stating that any 15-minute note was evaluated against that original
+  time; the original collection event is not changed. Once sent, PostgreSQL refuses any change to a
+  submitted version's payload or identity and any deletion (only the laboratory's review decision
+  is written afterwards), so what intake reads at receipt and on the custody sheet is what was
+  sent. Intake staff see it in the shipment history, the
+  declared samples, the paper custody sheet and at receipt; the sampler sees it in Review shipment.
+  It is labelled as the sampler's field data. It is never copied into results, result revisions
+  or reports and creates no test result, and it does not change holding-time calculation.
+  The 15-minute warning, read from the eCFR text of 40 CFR 136.3 Table II on 2026-12-10 (current
+  to the 2026-12-08 issue): the Table II rows for Hydrogen ion (pH), Temperature, Chlorine, total
+  residual and Oxygen, Dissolved by probe say "Analyze within 15 minutes"; footnote 2 says to
+  preserve each grab sample within 15 minutes of collection, except where Table II or the method
+  says otherwise; footnote 7 says to filter grab samples for dissolved metals within 15 minutes of
+  collection and before adding preservatives, and an automatically collected composite within 15
+  minutes after completion of collection; footnote 24 and the Orthophosphate row say to filter
+  within 15 minutes of collection. The Specific conductance row has no 15-minute step. The app
+  therefore warns, and never refuses, when a pH, temperature, residual chlorine or probe dissolved
+  oxygen reading, a field filtration, or a preservative added to a grab sample is recorded more
+  than 15 minutes after collection, or after the end of a composite. Exactly 15 minutes does not
+  warn. The elapsed time is the real time between two instants, so a clock change counts correctly.
+  Not extended beyond the text: conductivity is not watched; preservation of a composite is not
+  watched (footnote 2 sets no composite limit after collection); the order "filter before
+  preservative" is not checked; and the residual chlorine warning is for total residual chlorine,
+  the Table II parameter. The app knows neither the analysis nor the method, so every warning
+  states its basis conditionally and stays advice. A pH, temperature, residual chlorine or probe
+  dissolved oxygen note says Table II lists that parameter as analyze within 15 minutes for an
+  analysis under 40 CFR 136.3. A grab filtration note says that if the filtration was for
+  dissolved metals or orthophosphate, footnotes 7 and 24 set 15 minutes of collection. A composite
+  filtration note says only that, for dissolved metals in a composite collected with an automated
+  sampler, footnote 7 sets 15 minutes after the end of collection, and says nothing about
+  orthophosphate. A grab preservation note says that if this was preservation of a grab sample,
+  footnote 2 sets 15 minutes of collection, except where Table II or the method for the parameter
+  says otherwise. Each note ends by saying to disregard it for any other analysis. The sampler sees the
+  warning beside the time while typing, also offline. The warning as the server worked it out is
+  saved with the record and shown to intake staff as advice to weigh at receipt. Source:
+  [40 CFR 136.3](https://www.ecfr.gov/current/title-40/part-136/section-136.3), Table II and
+  footnotes 2, 7 and 24.
 - **Signatures.** A hand-over is the signed-in person's attributed action stating who relinquished
   or received which containers, when and in what condition. The planned option for a person
   without an account is a drawn signature kept as an image with their typed name.
@@ -1023,10 +1125,98 @@ Rules:
   that need it state the datum the device reports.
 - **Sending the record to the client.** After sending, the server renders the custody record as a
   stored PDF the client downloads in the portal. Offline, the app shows a read-only summary the
-  sampler can print or share from the device; the server PDF is the record. Email follows the
-  notifications work.
+  sampler can print or share from the device; the server PDF is the record. Email of the custody
+  record is not built; the client notices above cover receipt only.
 
 ### Bottle kits and pickups with OpenBGA Lab Ops
+
+Built (usable without Lab Ops):
+
+- **Bottle types** (Catalog → Bottle types). Each has a unique code, name, container type,
+  preservative, exact nominal volume and unit, optional notes, and the tests from the laboratory's
+  own tests catalog it serves. Administrators maintain them and can retire or reactivate a type with
+  a reason. Retired types keep their codes and history. Container and preservative suggestions come
+  from receipt’s starter vocabularies and accept the laboratory’s own descriptions.
+- **Kit templates** (Bottle kits → Kit templates). A template belongs to one project and lists
+  bottle types, a quantity of each (1 to 50, a kit at most 200 bottles, the most labels one print
+  job takes) and the tests each line is for. A bottle type appears once per template, a line needs
+  at least one test, and a line can only use tests the bottle type serves. A project can have several
+  templates with different names. Every change needs a reason and records the whole template before
+  and after; the template keeps a revision number and a stale edit is refused.
+- **Packed kits** (Bottle kits → Packed kits). Packing copies a template into a kit with its own
+  number (`KIT-000012`), a snapshot of each line (bottle code, name, container, preservative,
+  exact volume and unit, quantity, tests) and one planned bottle code per bottle
+  (`KIT-000012-001`, unique, uppercase ASCII, at most 40 characters). The kit, its lines, its codes
+  and its audit event are written in one transaction and never change or delete afterwards
+  (PostgreSQL refuses it; a kit is sealed in the packing transaction, and a sealed kit takes no new
+  lines or codes). Later changes to the template or the catalog do not touch a packed kit.
+  Packing is refused, naming what is wrong, for an inactive template, project or client, a
+  retired bottle type or an inactive test; the rows are locked and rechecked. The optional order
+  number is typed text of up to 120 characters: it is not looked up and no setting configures a
+  connection. Labels (4 × 2 in, Code 128) say PLANNED and "not a lab ID" and claim nothing about
+  receipt, collection or preservation.
+- **Who may act** (assumption, from the existing roles): staff read. Project managers (and admin,
+  who holds the operational roles) define templates, because they prepare client work and manage
+  projects. Custodians and project managers (and admin) pack kits, as they receive client
+  samples. Bottle types stay with admin like the rest of the catalog. Client portal accounts have no
+  access.
+- **Kit codes.** A bottle code is the kit number and a three-digit sequence (`KIT-000012-001`):
+  uppercase ASCII, at most 40 characters, unique across all kits. Where a client submission's
+  planned labels carry generated `PLN-…` codes, a sample started from a kit carries the kit's
+  codes, and every place that reads a planned code reads both: the labels, the Planned samples
+  lookup and the camera, the offline lookup of prepared samples, carrier and direct handover and
+  receipt matching. The grammar is strict: surrounding blanks and letter case are ignored, nothing
+  else (`KIT-0000012` is not a kit).
+- **Start a custody record from a kit** (Submissions → Start from a kit, also linked from Field
+  work). A client user of the kit's client, including a registered sampler, enters a kit number
+  or any bottle code of the kit and gets a new draft chain of custody for the kit's project. No
+  general list of kits is shown to client users. Assumptions, chosen because a kit lists bottles and
+  not sampling points, and so that the existing draft editor works unchanged:
+  - Each line of the kit becomes one planned sample (a line with more than 20 bottles becomes
+    several, the most a sample holds), named from the kit number and the line (`KIT-000012-L1`,
+    `KIT-000012-L1A` when split). Its tests are the line's tests, its matrix is theirs, and its one
+    container group has the line's exact volume and unit, container type and preservative as
+    packed, with a quantity equal to the bottles. The kit's bottle codes, in kit order, are the
+    sample's planned bottle codes. The client does not get a sampling plan: the collector,
+    location and times start empty and are entered on each sample or when the collection is
+    recorded. The kit number is the starting chain of custody reference, which the client can
+    change.
+  - The kit as packed is authoritative. Packing records, for each test, the analyte and method
+    version rows as well as their names, unit and matrix, and the draft's matrix and tests come
+    from that. A kit is usable only if every packed test still exists, is offered and is still the
+    same: the same rows and the same names, unit and matrix. A renamed analyte, or another analyte
+    given the old name and pointed at the same test, makes the kit unusable. A kit packed before
+    the identifiers were recorded is usable only if its names still match and the audit trail shows
+    no change to its test, analyte or method since it was packed; where that cannot be shown it is
+    unusable. The container group keeps the full packed container type, never shortened. The
+    packed volume and unit, bottle type, container type and preservative are carried whole in
+    the submitted version (the "bottle" facts) and every display puts the volume and unit before
+    the full type: the collection plan, the draft worksheet, the custody sheet, the submitted
+    version and receipt. When packed bottle facts exist, the text is always built from them and
+    never from the stored description. Only a label, which has a fixed size, shortens the type;
+    it prints the volume and unit whole on a line of their own that wraps within the label (the
+    label's text is a little smaller to make room).
+  - The sample's containers and codes belong to the kit: the client can edit the other details and
+    delete the sample (its bottles then are not on the shipment) but cannot change or reassign its
+    containers. The draft's project stays the kit's project. Samples added by hand beside them
+    get generated codes as usual.
+  - A kit with a custody record can start another only after the draft was deleted (the existing
+    rule: only a draft never submitted can be deleted). A submitted, returned, accepted or
+    cancelled record keeps the kit, because bottles may already have been used. The link is saved
+    with its audit event in the transaction that creates the draft, rechecked under the client,
+    project, kit and catalog locks, and a second simultaneous start is refused. The kit page shows
+    the record and its history ("Custody record started", "…deleted, kit free again"); the
+    submission, for the client and staff, shows the kit; and at receipt a container group from a
+    kit says so.
+  - An unknown number or code, another client's kit and a kit that cannot be used (its project or
+    client is inactive, a test or method of a line is retired, or a line's tests do not share
+    one matrix) all give the same message to a client user, so nothing about other clients' kits
+    can be learned. Only a client's own started kit says that its record already exists, naming it.
+  - Not built: scanning with the camera on the start page, starting a record offline, merging
+    two kits into one record, and any link to pickups or orders.
+
+Not built: portal or field pages for kit stock, shipping, editing an order number after
+packing, and the Lab Ops connection.
 
 Lab Ops (checked 2026-12-01 at its default branch) records supply orders and one-time pickups as
 ticket forms. A supply order lists catalog items by code, name, unit and quantity, with needed-by,
@@ -1062,10 +1252,66 @@ pickups from another product is under its Exploring. Lab Ops owns that API's def
 
 Compared 2026-12-01 with QM LIMS at its default branch. Built here: `laboratory.Equipment` and
 `EquipmentEvent` (calibration and maintenance, stored certificate, external performer, correction
-chain, laboratory-set next due date, retired status), a due-state queue, `Batch.equipment` as
-information, and run calibration curves in `analytical` that QM LIMS does not have. QM LIMS adds
-database triggers on equipment evidence, calibration that counts only after independent signed
-acceptance, a use check that records its evidence, and impact assessments after a failure.
+chain, laboratory-set next due date, retired status), a due-state queue, `Batch.equipment`, and
+run calibration curves in `analytical` that QM LIMS does not have. Built 2026-12-10 (steps 1 and 2
+of the roadmap card, ported from the QM LIMS design at its default branch): PostgreSQL refuses
+updates and deletions on equipment events (`equipment_event_immutable`) and a use check on batch
+equipment, off until an admin turns it on (`laboratory.EquipmentSetting`, a single row; absent
+means off), with its evidence in `analytical.BatchEquipmentCheck` (also append-only,
+`batch_equipment_check_immutable`). The check runs under the equipment row lock that recording
+a calibration or a status change also takes. Built 2026-12-11 (steps 3 and 4): a passing calibration
+counts for the use check only once someone else accepts it (`CalibrationAcceptance`, its own
+append-only row; the use-check evidence names the acceptance), and a failed calibration takes the
+equipment out of service at once and opens a `FailureReview` listing the batches that used it. Signed
+acceptance is not adopted.
+
+Assumptions of this build, for the owner to confirm:
+
+- **Who accepts and decides.** The reviewer and admin roles accept calibrations and decide and close
+  review items; analysts record. No new role. Acceptance is refused for the person who recorded the
+  calibration and for the staff member named as having performed it (an outside provider cannot
+  log in), and for the same people across the whole correction chain: nobody who recorded or
+  performed any event a calibration corrects may accept the correction. One predicate serves the
+  queue scope, the service (under lock) and PostgreSQL, which checks it at insert (refusing a chain whose parent is not there yet) and again at commit, when the whole chain exists.
+- **What counts.** The latest uncorrected calibration among failures and accepted passing ones, by
+  date performed, then order recorded. A newer passing calibration still awaiting acceptance does not
+  displace an older accepted one; the use check says it awaits acceptance. The calibration due date,
+  the equipment list, its Overdue filter, Lab overview and the dashboard queue read the same counted
+  calibration as the gate; a pending calibration's date is shown separately.
+- **Window of a review.** From the day of the last accepted passing calibration before the failure
+  (a corrected calibration does not count; a calibration recorded before acceptance existed does) to
+  the day of the failure, both days included, in laboratory days. With none earlier, from the start of
+  the records. The batch list is fixed when the review opens. Review items are per assignment, not per batch: each certain and each uncertain
+  assignment of equipment to a batch inside the window is its own item with its own decision, and a
+  review cannot close until all are decided. Each assignment is a certain item in at most one
+  review, attributed by the first rule that applies: (1) use-check evidence, by its equipment id;
+  (2) an audit event that carries an equipment id, by that id (every one written from now on carries
+  the id of the equipment row read under the lock); (3) an older event that carries only an asset ID
+  and is the batch's latest assignment, by the batch's current equipment, ignoring the label; (4) any
+  other label-only event whose asset ID has only ever belonged to one equipment, to that equipment;
+  (5) any other label-only event whose asset ID more than one equipment has carried cannot be
+  attributed, so it is listed in the review of each equipment that carried the ID as an item of its
+  own kind (recorded under an asset ID more than one instrument has carried), needing a decision like
+  any other and never presented as a certain attribution. A batch naming the equipment with neither
+  evidence nor an assignment event is dated by its creation. A review reads the history and the
+  batches' equipment while holding the equipment row, and every change of which equipment a batch
+  names locks the equipment it leaves and the one it takes, so a reassignment in flight waits for the
+  review and lands after it is sealed.
+- **Decisions.** Two choices, results not affected or affected (follow-up needed), each with a reason;
+  several may be recorded before closing and the latest stands; closing needs every item decided and
+  ends decisions. Amending a report or repeating an analysis stays in the existing workflows.
+- **Return to service.** Refused while any review is open, while the latest counted calibration is a
+  failure, or while a failure has not been followed by an accepted passing calibration, judged on the failed
+  calibration chains themselves, with or without a review (failures from before reviews existed are
+  held to it, without creating a review): an accepted passing calibration must be later than the
+  latest date any failed event in the chain carries, original or correction (an acceptance from before the failure never substitutes,
+  and the use check agrees). Equipment that never
+  failed returns as before. A status cannot be changed through the equipment edit.
+- **Before acceptance existed.** Migration `laboratory.0003` gave each earlier passing calibration a
+  legacy acceptance and an audit entry saying so; PostgreSQL refuses any new legacy acceptance, and
+  reversing the migration is refused while any acceptance exists. Earlier failures get no review.
+- **Concurrency.** A decision carries the latest decision of its batch as the form saw it and the
+  closing carries the decisions of every batch; both are required and checked under lock.
 
 - **Decision: port the design.** Extend the existing tables and services; copy code from QM LIMS
   with a note of its source commit (same AGPL-3.0-only licence and copyright notice, BGASoft Inc.
@@ -1150,11 +1396,15 @@ calibration evidence, tested on the same current results for the batch count, th
 and the held part), `mdl_services.reviewable_study_ids` (the MDL review: not the calculator or an
 input contributor, newest calculation, unchanged data) and `receipt.subcontracts.reviewable_by`;
 what a person may release is `reporting.queries.releasable_reports` (explicit release permission,
-including a direct grant; no sample held or rejected at receipt; not their own results or external
-entries; no test with a QC failure that has no disposition; the preview also rechecks QC shortfalls
-and preservation). "Approved awaiting a report" reads history, not the current revision: a test
-never linked to an issued version, on a sample that can be reported. The Release page needs the
-explicit release permission, as the release POST does; an account whose roles give it no page of its
+including a direct grant; not their own results or external entries; and every other check the
+release service makes, which `reporting.content.gate_blocked_reports` runs over all candidate drafts
+at once through `analytical.eligibility.reportable_results`: receipt dispositions, approval, QC
+findings and shortfalls, holding time, preservation, calibration evidence, preparation, external
+sources and the size limits). "Approved awaiting a report" reads history, not the current revision: a test
+never linked to an issued version, on a sample that can be reported. The Release page is for staff
+accounts (an account with a laboratory role) that hold the explicit release permission, by role
+bundle or by a direct grant, as the release POST checks it; an account with no staff role is not
+staff anywhere in the application and gets no dashboard page, with or without a grant; an account whose roles give it no page of its
 own sees "Your work", its assigned records.
 
 Choices made building Laboratory and Laboratory performance (2026-12-11): the Laboratory page
@@ -1474,6 +1724,7 @@ The project wants clean, reusable code, standard libraries and components, a pro
 | 9 | Lab Ops link: clients matched by account code; client samplers may match a pickup from the field app; Environmental LIMS only reads Lab Ops tickets and writes links; Lab Ops address and token are deployment settings | Working default; the API is Lab Ops' to define | Opening pickups from the field app would need Lab Ops to accept new pickups through its API |
 | 10 | Equipment checks: port the QM LIMS design into the existing tables rather than share a package or read over an API; earlier calibrations count as accepted; use checks off until turned on; a calibration without a due date passes the use check | Working default; shared package stays open | A shared package later would relabel apps and add migrations in both products |
 | 11 | Role dashboards: one page per role; the last page chosen opens next, otherwise the first held in the order Bench, Receipt, Review, Release, Clients and projects, Laboratory, with Laboratory first for `admin`; project managers start on their own projects; Laboratory performance for `admin` only, by calendar month in calendar time; certificates flagged 60 days ahead; no stored figures | Working default, owner to confirm | Whether a reviewer or another role also reads Laboratory performance is laboratory policy; a working calendar changes turnaround (Later, management view) |
+| 12 | Client email notices: off until the admin role turns each kind on; recipients are the client's active portal users who have not opted out; no typed address and no staff are mailed; no result in any message | Working default, owner to confirm | Mailing a contact's typed address, notifying staff or adding a digest needs an owner decision on whose addresses and consent count |
 
 ## Evidence and limits
 

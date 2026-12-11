@@ -14,6 +14,7 @@ from receipt.models import Client, Project, Sample
 from receipt.vocabulary import CONTAINER_TYPES, PRESERVATIVES
 from receipt.widgets import RequestedTestsField
 
+from . import kit_custody
 from .models import PriceList, Quote, QuoteLine, Submission, SubmissionSample
 from .pricing import offered_tests, test_label
 from .quotes import MAX_QUANTITY
@@ -763,3 +764,46 @@ class ReturnForm(StyledForm, forms.Form):
     reason = forms.CharField(
         label="What the client should correct", widget=forms.Textarea(attrs={"rows": 3})
     )
+
+
+REFERENCE_LIMIT = 40
+
+
+class StartFromKitForm(StyledForm, forms.Form):
+    """The kit number, or any bottle code of the kit, typed or scanned."""
+
+    reference = forms.CharField(
+        label="Kit number or bottle code",
+        # No max_length: Django would render maxlength, and a browser silently drops what does not
+        # fit, so a longer paste would become a different, valid-looking code. The limit is a
+        # validation message instead (clean_reference).
+        widget=forms.TextInput(
+            attrs={
+                "autocomplete": "off",
+                "autocapitalize": "characters",
+                "spellcheck": "false",
+                "autofocus": True,
+                "placeholder": "KIT-000012 or KIT-000012-001",
+            }
+        ),
+        help_text="Printed on the kit and on every bottle label. Type it, or scan a label with "
+        "a scanner that types.",
+    )
+    token = forms.UUIDField(widget=forms.HiddenInput, required=False)
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+        self.initial.setdefault("token", uuid.uuid4())
+
+    def clean_reference(self):
+        reference = self.cleaned_data["reference"].strip()
+        if len(reference) > REFERENCE_LIMIT:
+            raise forms.ValidationError(
+                f"Enter at most {REFERENCE_LIMIT} characters. "
+                "A kit number or bottle code is shorter."
+            )
+        # The same predicate the service uses; every reason it fails reads the same.
+        if kit_custody.startable_kit(self.user, reference) is None:
+            raise forms.ValidationError(kit_custody.UNAVAILABLE)
+        return reference
