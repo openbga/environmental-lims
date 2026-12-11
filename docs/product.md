@@ -444,7 +444,7 @@ Every download returns the PDF stored at issue, including after later source edi
 void. An order can have one active draft or issued invoice. A reasoned void retains the
 issuer, original document and history, and permits a new draft from the order's current
 sources. Staff keep responsibility for sending invoices, handling corrections with clients
-and recording payments in their ledger. The application sends no email and exposes no
+and recording payments in their ledger. The application emails no invoice and exposes no
 invoice through the portal.
 
 Finalization and voiding follow an established invoice workflow. The roles, identifiers,
@@ -540,6 +540,54 @@ reports. The permittee checks the applicable averaging rule, coverage, represent
 each measurement, units and rounding before filing.
 [US EPA, permit GEG460000, pp. 99–102](https://www.epa.gov/system/files/documents/2024-03/geg460000-2024-finalsigned.pdf#page=99)
 and [pp. 158–159, checked 2026-11-19](https://www.epa.gov/system/files/documents/2024-03/geg460000-2024-finalsigned.pdf#page=159).
+
+### Client email notices
+
+Added 2026-12-10. The laboratory can email its client users when samples are received, when a
+receipt problem needs the client's decision, and when a report is issued or amended. All four are
+off until the admin role turns each on (Client notice settings), and nothing is recorded while the
+deployment has no email backend or no public web address (`EMAIL_BACKEND`, `PUBLIC_BASE_URL`). The
+laboratory's email provider and operating policy remain its own choice.
+
+- **Triggers.** Samples received: one notice per order and lab-local receipt day, however many
+  samples arrive that day; the message lists the client sample IDs received that day as of sending.
+  Receipt decision: a sample put on hold, at receipt or by a later disposition change; qualify and
+  reject send nothing. Report issued: version 1. Report amended: a later version.
+- **Recorded with the event, sent after it.** The notice is written in the transaction of the
+  receipt, disposition change or release, one per kind, event and recipient, so a repeat or a
+  concurrent request cannot add a second. The request then tries to send its new notices under one
+  total time budget (`CLIENT_NOTICE_INLINE_SECONDS`, default 5, 0 turns it off); the first failure,
+  the end of the budget, or a notice whose rows are locked by someone else (never waited for)
+  leaves the rest waiting. A failed or slow mail server never fails receipt or release. The budget
+  limits when a new message may start and the request's total wait for database locks; a mail-server
+  operation already in progress may run to its own timeout, and a notice that could not be handed
+  back stays claimed until the ten-minute limit, then goes out through the command. Each notice keeps its status,
+  attempts, last error, the address used and times. A notice counts as sent only when the backend
+  reports it accepted the message.
+- **Claim before sending.** A sender locks the notice and its recipient, rechecks everything that
+  decides delivery (kind on, recipient active, still of that client, has an address, not opted out;
+  for a receipt decision, the hold it announced is still the sample's current hold), copies the
+  address and marks the notice Sending, then sends outside any transaction and records the outcome.
+  One claimant at a time: the request, the command and Send again exclude each other. An account
+  change after the claim counts as after the send. Delivery is at least once: a claim older than ten
+  minutes is taken again, so a message can arrive twice, either because the sender died mid-send or
+  because recording the outcome of a message the mail server had accepted did not finish within its
+  two-second allowance.
+- **Retries are explicit.** The Client notices page (project manager and admin roles) lists notices,
+  filters them, and sends a failed one again as an attributed action; `manage.py send_client_notices`
+  sends what is pending or failed so a deployer can schedule it. There is no background worker.
+- **Content.** The laboratory's name, the client's own identifiers (order reference, client sample
+  IDs, report number and version), what happened and when in the laboratory's time zone, and a link
+  to a portal page that needs sign-in and applies the client ownership rules. Never a result, limit,
+  amendment reason, discrepancy text or attachment. Plain text only: the project has no email
+  template pattern to follow.
+- **Recipients (assumption, no owner policy).** The active portal users of the client who have an
+  email address and have not switched that notice off for themselves on their Email notices page
+  (stored with their per-account preferences). The list is chosen when the event commits and checked
+  again when the message is sent: a user deactivated, moved to another client or opted out in
+  between receives nothing and the notice is marked Not sent. No address typed on a client or
+  contact record is mailed (the "receives reports" flag on a contact stays information only), and
+  staff are not notified by email.
 
 Deliverable and reporting targets for milestones 2 to 4. All are exploratory. A recipient accepts an EDD only against its own current specification and reference values, so no format here is claimed as accepted until tested against one named recipient's spec.
 
@@ -1023,8 +1071,8 @@ Rules:
   that need it state the datum the device reports.
 - **Sending the record to the client.** After sending, the server renders the custody record as a
   stored PDF the client downloads in the portal. Offline, the app shows a read-only summary the
-  sampler can print or share from the device; the server PDF is the record. Email follows the
-  notifications work.
+  sampler can print or share from the device; the server PDF is the record. Email of the custody
+  record is not built; the client notices above cover receipt only.
 
 ### Bottle kits and pickups with OpenBGA Lab Ops
 
@@ -1415,6 +1463,7 @@ The project wants clean, reusable code, standard libraries and components, a pro
 | 9 | Lab Ops link: clients matched by account code; client samplers may match a pickup from the field app; Environmental LIMS only reads Lab Ops tickets and writes links; Lab Ops address and token are deployment settings | Working default; the API is Lab Ops' to define | Opening pickups from the field app would need Lab Ops to accept new pickups through its API |
 | 10 | Equipment checks: port the QM LIMS design into the existing tables rather than share a package or read over an API; earlier calibrations count as accepted; use checks off until turned on; a calibration without a due date passes the use check | Working default; shared package stays open | A shared package later would relabel apps and add migrations in both products |
 | 11 | Role dashboards: one page per role; the last page chosen opens next, otherwise the first held in the order Bench, Receipt, Review, Release, Clients and projects, Laboratory, with Laboratory first for `admin`; project managers start on their own projects; Laboratory performance for `admin` only, by calendar month in calendar time; certificates flagged 60 days ahead; no stored figures | Working default, owner to confirm | Whether a reviewer or another role also reads Laboratory performance is laboratory policy; a working calendar changes turnaround (Later, management view) |
+| 12 | Client email notices: off until the admin role turns each kind on; recipients are the client's active portal users who have not opted out; no typed address and no staff are mailed; no result in any message | Working default, owner to confirm | Mailing a contact's typed address, notifying staff or adding a digest needs an owner decision on whose addresses and consent count |
 
 ## Evidence and limits
 

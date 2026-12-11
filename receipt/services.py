@@ -5,6 +5,7 @@ from django.db import connection, transaction
 from django.utils import timezone
 
 from accounts.roles import RECEIPT_ROLES, require_role
+from core import notices
 from core.audit import record_event, snapshot
 
 from .models import (
@@ -423,6 +424,7 @@ def receive_order_sample(
     order = (
         Order.objects.select_for_update(of=("self",))
         .select_related("project__client")
+        .annotate(notices_on=notices.any_kind_on())
         .get(pk=order_id)
     )
     if order.revision != expected_revision:
@@ -462,7 +464,7 @@ def receive_order_sample(
         received_by=custody_name(actor),
         reason="Initial sample receipt",
     )
-    record_event(
+    audit = record_event(
         actor=actor,
         action="sample.received",
         obj=sample,
@@ -477,6 +479,11 @@ def receive_order_sample(
         },
         reason=sample.disposition_note,
     )
+    notices.raise_samples_received(
+        order=order, received_at=sample.received_at, known=order.notices_on
+    )
+    if sample.disposition == Sample.Disposition.HOLD:
+        notices.raise_receipt_decision(sample=sample, audit_event=audit, known=order.notices_on)
     return sample
 
 
@@ -537,7 +544,11 @@ def transfer_sample(
 def change_disposition(*, actor, sample_id, expected_revision, disposition, reason):
     require_role(actor, *RECEIPT_ROLES)
     reason = _reason(reason)
-    sample = Sample.objects.select_for_update().get(pk=sample_id)
+    sample = (
+        Sample.objects.select_for_update()
+        .annotate(notices_on=notices.any_kind_on())
+        .get(pk=sample_id)
+    )
     if SampleStorage.objects.filter(sample=sample, disposed_at__isnull=False).exists():
         raise ValidationError("Disposed samples cannot be changed.")
     if sample.revision != expected_revision:
@@ -555,7 +566,7 @@ def change_disposition(*, actor, sample_id, expected_revision, disposition, reas
     sample.disposition_note = reason
     sample.revision += 1
     sample.save(update_fields=["disposition", "disposition_note", "revision"])
-    record_event(
+    audit = record_event(
         actor=actor,
         action="sample.disposition_changed",
         obj=sample,
@@ -563,4 +574,6 @@ def change_disposition(*, actor, sample_id, expected_revision, disposition, reas
         after={"disposition": disposition, "disposition_note": reason, "revision": sample.revision},
         reason=reason,
     )
+    if disposition == Sample.Disposition.HOLD:
+        notices.raise_receipt_decision(sample=sample, audit_event=audit, known=sample.notices_on)
     return sample

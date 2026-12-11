@@ -1,0 +1,67 @@
+{
+  "id": "core-account-notices",
+  "routes": [
+    "account_notices"
+  ],
+  "title": "Email notices",
+  "purpose": "Choose which of the laboratory's email notices you receive.",
+  "summary": "Choose which emails you receive from the laboratory about your orders, samples and reports. The page lists only the notices the laboratory currently sends.",
+  "tasks": [
+    {
+      "title": "Stop an email",
+      "steps": [
+        "Untick it under [[Email me when]].",
+        "Select [[Save choices]]."
+      ]
+    },
+    {
+      "title": "Start receiving one again",
+      "steps": [
+        "Tick it and save."
+      ]
+    },
+    {
+      "title": "Read what an email contains",
+      "steps": [
+        "Each line describes the email. None contains results; they link to this portal, where you sign in."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "Your choice applies to you only, not to others at your organization.",
+    "Emails go to the address on your account. If it has none, nothing can be sent and the page says so.",
+    "If the laboratory turns a notice off, it disappears from this page and your earlier choice for it is kept.",
+    "Staff accounts are never emailed, so this page is for client portal accounts only."
+  ],
+  "sections": [
+    {
+      "title": "Fields",
+      "items": [
+        {
+          "label": "Email me when",
+          "description": "One checkbox for each notice the laboratory currently sends: samples received, a receipt problem that needs your decision, a report issued, a report amended. Ticked means you receive it. New choices apply to events after you save."
+        },
+        {
+          "label": "Save choices",
+          "description": "Stores your choice. Notices already waiting to be sent are checked against it when they go out."
+        }
+      ]
+    },
+    {
+      "title": "States",
+      "paragraphs": [
+        "When the laboratory sends no notices the page says so and has no form. A staff account that opens the page is refused. The page is reached from the account menu in the portal."
+      ]
+    }
+  ],
+  "sources": [
+    "config/urls.py",
+    "core/notice_views.py",
+    "core/notice_forms.py",
+    "core/notices.py",
+    "core/preferences.py",
+    "templates/core/account_notices.html",
+    "templates/includes/user_menu.html",
+    "tests/test_client_notices.py"
+  ]
+}

@@ -23,6 +23,7 @@ from django.urls import NoReverseMatch, reverse
 
 from accounts.roles import RECEIPT_ROLES, ROLES, can_authorize_release, effective_roles
 from commercial.permissions import PRICING_ROLES, QUOTE_ROLES
+from core.notices import NOTICE_ROLES
 from laboratory.permissions import EQUIPMENT_ROLES, INVENTORY_ROLES
 
 register = template.Library()
@@ -273,6 +274,13 @@ STAFF_NAV = (
             "reporting:nysdec-qualifier",
         ),
     ),
+    NavItem(
+        "client-notices",
+        "Client notices",
+        "client-notice-list",
+        "envelope",
+        ("client-notice-settings",),
+    ),
     # Laboratory
     NavItem("lab-overview", "Lab overview", "laboratory:overview", "clipboard-data"),
     NavItem(
@@ -461,7 +469,7 @@ STAFF_SECTIONS = (
         "Bench",
         ("schedule", "worklist", "prep", "batches", "subcontracts", "mdl", "charts"),
     ),
-    ("release", "Release", ("review", "reports")),
+    ("release", "Release", ("review", "reports", "client-notices")),
     (
         "lab",
         "Laboratory",
@@ -503,6 +511,7 @@ STAFF_MENU_ROLES = {
     "charts": ("analyst", "reviewer"),
     "review": ("reviewer",),
     "reports": ("project_manager", "approver"),
+    "client-notices": NOTICE_ROLES,
     "lab-overview": (*INVENTORY_ROLES, *EQUIPMENT_ROLES),
     "inventory": INVENTORY_ROLES,
     "equipment": EQUIPMENT_ROLES,
@@ -555,6 +564,7 @@ ACCOUNT_ROUTES = frozenset(
     {
         "whats-new",
         "account_password",
+        "account_notices",
         "account_change_password",
         "account_set_password",
         "account_email",
