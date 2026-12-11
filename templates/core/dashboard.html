@@ -13,7 +13,7 @@ parts}, each count the count of the linked list. A section that could not be cal
 `error` and nothing else, so the rest of the page renders. Queues with count 0 still show, so an
 empty queue reads as "nothing waiting" rather than missing; a label links to its list only while
 its count is above zero. `table` is the five nearest holding deadlines; `recent` the newest
-received samples (Receipt).
+received samples (Receipt); `links` plain links on a line ([{label, url}]).
 {% endcomment %}
 {% block page_dateline %}{% include "includes/dateline.html" %}{% endblock %}
 {% block page_actions %}{% if can_receive %}<a class="btn btn-primary" href="{% url 'receipt:order-create' %}">{% icon name="plus-lg" %}Receive samples</a>{% endif %}{% endblock %}
@@ -78,6 +78,12 @@ received samples (Receipt).
             {% if queue.note %}<span class="vr-station-old">{{ queue.note }}</span>{% endif %}
           </div>
           <span class="vr-station-count">{{ queue.count|floatformat:"0g" }}</span>
+        </li>
+        {% endfor %}
+        {% for link in section.links %}
+        <li class="vr-station" data-state="zero">
+          <span class="vr-station-dot" aria-hidden="true"></span>
+          <div class="vr-station-body"><a class="vr-queue-link" href="{{ link.url }}">{{ link.label }}</a></div>
         </li>
         {% endfor %}
       </ol>

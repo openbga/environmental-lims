@@ -66,6 +66,18 @@ def submissions_with_counts(queryset=None):
     )
 
 
+def expected_shipments(submissions, arrival, today):
+    """Narrow annotated submissions (`submissions_with_counts`) to accepted ones with planned
+    samples not yet received. `due`: expected arrival today or earlier; `late`: before today.
+    One definition for the submission list's Expected arrival filter and the Receipt figure."""
+    if arrival not in ("due", "late"):
+        return submissions
+    submissions = submissions.filter(status=Submission.Status.ACCEPTED, pending_count__gt=0)
+    if arrival == "late":
+        return submissions.filter(expected_arrival__lt=today)
+    return submissions.filter(expected_arrival__lte=today)
+
+
 def history(obj):
     from core.models import AuditEvent
 

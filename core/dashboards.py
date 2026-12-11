@@ -72,14 +72,15 @@ class Context:
     # Shared by the sections that need it: loaded once, on first use.
     @cached_property
     def qc_findings(self):
-        return figures.open_qc_findings()
+        return figures.page_qc_findings()
 
 
 @dataclass(frozen=True)
 class Section:
     """One item of a page. `build(ctx)` returns a dict with `queues` (a list of figures from
-    core.dashboard_figures.queue), optionally `table` (a five-row table) and `recent` (rows
-    for the recently received list). `family` is the line's accent: a laboratory area."""
+    core.dashboard_figures.queue), optionally `table` (a five-row table), `recent` (rows for
+    the recently received list) and `links` ([{label, url}]: a plain link on the line, for a
+    list that has no figure here). `family` is the line's accent: a laboratory area."""
 
     key: str
     title: str
@@ -167,9 +168,11 @@ def _is_review(ctx):
 
 
 def _is_release(ctx):
-    # The approver bundle holds the release permission; the role itself keeps the page if the
-    # permission was taken away, so its draft-report queues stay reachable.
-    return ctx.can_release or ctx.has("approver")
+    # Staff (the page needs a laboratory role, as every dashboard page does) that hold explicit
+    # release authority, exactly as the release POST checks it: a direct permission grant counts,
+    # a role bundle without the permission does not (accounts.roles). An account with no staff
+    # role is refused before this is asked.
+    return ctx.can_release
 
 
 def _is_projects(ctx):
@@ -216,7 +219,7 @@ PAGES = (
     Page(
         "receipt",
         "Receipt",
-        "Samples on hold, client submissions and deliveries running late.",
+        "What arrives today, which samples need a decision and which holding times have started.",
         _is_receipt,
         (
             Section(
@@ -224,39 +227,48 @@ PAGES = (
                 "Intake",
                 "work",
                 "intake",
-                _lines("samples_on_hold", "submissions_to_accept"),
+                _lines("submissions_to_accept", "expected_shipments_due", "samples_on_hold"),
             ),
-            Section("late", "Delivery targets", "risk", "bench", _lines("past_target")),
-            Section("holding", "Holding time", "risk", "bench", _lines("holding_at_risk")),
+            Section(
+                "holding",
+                "Holding time",
+                "risk",
+                "bench",
+                _section_of("holding_not_batched"),
+                table=True,
+            ),
+            Section(
+                "storage",
+                "Sample storage",
+                "risk",
+                "intake",
+                _lines("retention_elapsed_samples"),
+            ),
             Section("recent", "Recently received", "recent", "intake", _recent),
         ),
     ),
     Page(
         "review",
         "Review",
-        "Batches and external results waiting for technical review.",
+        "Which batch to review next, what QC or holding time holds and what is due to clients.",
         _is_review,
         (
             Section(
-                "review",
-                "Review",
+                "technical",
+                "Technical review",
                 "work",
                 "release",
-                _lines("batches_for_review", "external_for_review"),
+                _lines("review_batches", "review_due", "external_for_review"),
             ),
-            Section(
-                "materials",
-                "Equipment and materials",
-                "risk",
-                "lab",
-                _lines("equipment_overdue", "lots_expired"),
-            ),
+            Section("mdl", "MDL studies", "work", "bench", _lines("mdl_awaiting_review")),
+            Section("qc", "QC failures", "risk", "bench", _section_of("qc_failure_queues")),
+            Section("records", "Quality records", "risk", "lab", _section_of("quality_records")),
         ),
     ),
     Page(
         "release",
         "Release",
-        "Draft reports and issued reports whose results changed.",
+        "Which report to release next, which issued report needs an amendment and what is due.",
         _is_release,
         (
             Section(
@@ -264,8 +276,9 @@ PAGES = (
                 "Reports",
                 "work",
                 "release",
-                _lines("draft_reports", "changed_reports"),
+                _lines("ready_reports", "changed_reports", "approved_awaiting_report"),
             ),
+            Section("blocked", "Not ready", "risk", "release", _lines("unapproved_reports")),
         ),
     ),
     Page(
@@ -309,7 +322,16 @@ PAGES = (
         ),
     ),
 )
-BY_KEY = {page.key: page for page in PAGES}
+# An internal account with a role but no role page (an approver whose release permission was
+# removed) still gets the frame: its Assigned to you line, under this page.
+YOU = Page(
+    "you",
+    "Your work",
+    "Records assigned to you.",
+    lambda ctx: False,
+    (),
+)
+BY_KEY = {page.key: page for page in (*PAGES, YOU)}
 
 # On every staff page, after the sections, in the account's own words: short and personal.
 ASSIGNED = Section(
@@ -322,8 +344,8 @@ ASSIGNED = Section(
 
 
 def pages_for(ctx):
-    """The pages this account holds, in the documented order."""
-    return [page for page in PAGES if page.allowed(ctx)]
+    """The pages this account holds, in the documented order (YOU alone when it holds none)."""
+    return [page for page in PAGES if page.allowed(ctx)] or [YOU]
 
 
 def default_page(pages, ctx, chosen=None):
@@ -350,6 +372,7 @@ def calculate(page, ctx):
             "queues": [],
             "table": None,
             "recent": None,
+            "links": [],
             "error": "",
         }
         try:
@@ -359,7 +382,7 @@ def calculate(page, ctx):
                     raise ImproperlyConfigured(f"{section.key} rendered an undeclared table")
         except Exception:
             logger.exception("Dashboard section %s/%s failed", page.key, section.key)
-            result.update(queues=[], table=None, recent=None, error=COULD_NOT_CALCULATE)
+            result.update(queues=[], table=None, recent=None, links=[], error=COULD_NOT_CALCULATE)
         result["total"] = sum(queue["count"] for queue in result["queues"])
         results.append(result)
     return results

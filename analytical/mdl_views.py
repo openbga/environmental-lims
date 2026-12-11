@@ -3,7 +3,6 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.db.models import OuterRef, Subquery
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse
@@ -30,29 +29,6 @@ from .views import (
 # ------------------------------------------------------------------------------ MDL list
 
 
-def _recalculation_due(performed_at):
-    """The latest date to recalculate: thirteen calendar months after the calculation was
-    performed, on the laboratory's calendar (Appendix B II.4(a)). Review does not restart it."""
-    return mdl.months_after(timezone.localtime(performed_at), mdl.RECALCULATE_MONTHS)
-
-
-def _calculations_for(definition_ref, **conditions):
-    return MDLCalculation.objects.filter(
-        study__definition=definition_ref, status="calculated", **conditions
-    ).order_by("-calculated_at", "-pk")
-
-
-def _with_recalculation_basis(queryset):
-    """Annotate studies with when the calculation behind the test's adopted or retained MDL was
-    actually performed, and any newer calculation still awaiting independent review."""
-    accepted = _calculations_for(OuterRef("definition"), decision__in=["adopted", "retained"])
-    waiting = _calculations_for(OuterRef("definition"), decision="")
-    return queryset.annotate(
-        basis_calculated_at=Subquery(accepted.values("calculated_at")[:1]),
-        pending_calculated_at=Subquery(waiting.values("calculated_at")[:1]),
-    )
-
-
 @login_required
 def mdl_list(request):
     _staff(request)
@@ -62,7 +38,7 @@ def mdl_list(request):
     now = timezone.now()
     due = data.get("due", "")
     qs = selectors.filter_mdl_studies(
-        _with_recalculation_basis(selectors.mdl_study_queryset()),
+        selectors.mdl_studies_with_basis(),
         q=(data.get("q") or "").strip(),
         method=data.get("method"),
         matrix=data.get("matrix", ""),
@@ -70,20 +46,18 @@ def mdl_list(request):
         state=data.get("state", ""),
         status=data.get("status", ""),
     )
+    if data.get("actionable") == "you":
+        qs = qs.filter(pk__in=mdl_services.reviewable_study_ids(request.user))
     if due == "overdue":
         # The same due date the rows and detail page show (calendar months, month-end clamped).
-        qs = qs.filter(
-            pk__in=[
-                pk
-                for pk, basis in qs.values_list("pk", "basis_calculated_at")
-                if basis and _recalculation_due(basis) < now
-            ]
-        )
+        qs = selectors.past_recalculation(qs, now)
     qs = _scoped(form, qs).order_by(*selectors.ordering(selectors.MDL_SORTS, grid.sort))
     page = _paginate(grid, qs)
     for study in page:
         study.due_at = (
-            _recalculation_due(study.basis_calculated_at) if study.basis_calculated_at else None
+            selectors.recalculation_due(study.basis_calculated_at)
+            if study.basis_calculated_at
+            else None
         )
         study.overdue = bool(study.due_at and study.due_at < now)
         study.pending_recalculation = bool(
@@ -94,7 +68,7 @@ def mdl_list(request):
     ctx = _filter_context(
         request,
         form,
-        advanced=("kind", "status", "due"),
+        advanced=("kind", "status", "due", "actionable"),
         grid="analytical.mdl_studies",
         placeholder="Analyte, method or study number",
     )
@@ -158,10 +132,12 @@ def mdl_detail(request, pk):
     ready_status, ready_reasons = (
         mdl_services.preview(study) if study.status == "open" else ("closed", [])
     )
-    basis = _calculations_for(study.definition_id, decision__in=["adopted", "retained"]).first()
-    due_at = _recalculation_due(basis.calculated_at) if basis else None
+    basis = selectors.calculations_for(
+        study.definition_id, decision__in=["adopted", "retained"]
+    ).first()
+    due_at = selectors.recalculation_due(basis.calculated_at) if basis else None
     newer = (
-        _calculations_for(study.definition_id, decision="")
+        selectors.calculations_for(study.definition_id, decision="")
         .filter(calculated_at__gt=basis.calculated_at)
         .first()
         if basis

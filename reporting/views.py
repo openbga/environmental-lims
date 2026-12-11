@@ -100,7 +100,7 @@ def _versions(report):
 def report_list(request):
     require_staff(request.user)
     try:
-        grid, form, reports = staff_reports(request.GET)
+        grid, form, reports = staff_reports(request.GET, actor=request.user)
     except ValueError as exc:
         return HttpResponseBadRequest(str(exc))
     page = grid.page(reports, REPORT_COLUMNS)
@@ -129,7 +129,7 @@ def report_list(request):
             **toolbar_fields(
                 form,
                 ("status", "client", "attention"),
-                ("project", "released_from", "released_to"),
+                ("project", "actionable", "deadline", "released_from", "released_to"),
             ),
         },
     )

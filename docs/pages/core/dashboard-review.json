@@ -8,30 +8,44 @@
     "page": "review"
   },
   "title": "Review",
-  "purpose": "See the batches and external results waiting for technical review and the laboratory records that are overdue.",
-  "summary": "Batches and external source results awaiting your review, with equipment and materials that are overdue or expired.",
+  "purpose": "See which batches and results await your review, what QC or holding time holds back, what is due to clients and which quality records are overdue.",
+  "summary": "Batches and external results you may review, what is due to clients, MDL calculations to review, QC failures with no disposition, MDL studies past 13 months and overdue equipment.",
   "tasks": [
     {
       "title": "Review the next batch",
       "steps": [
-        "Select [[Batches awaiting technical review]] to open the review list, oldest submission first.",
+        "Select [[Batches awaiting technical review]], oldest submission first.",
         "Open a batch and approve or return its results."
       ]
     },
     {
-      "title": "Review an external result",
+      "title": "Review what is due to clients",
       "steps": [
-        "Select [[External source results awaiting review]].",
-        "Open the external-laboratory result and accept or reject it."
+        "Select [[Awaiting review and due today or overdue]]; the parts split overdue from due today.",
+        "Open the batch and decide its results."
+      ]
+    },
+    {
+      "title": "Record a QC disposition",
+      "steps": [
+        "Select the open analytical or preparation batches with a QC failure.",
+        "Open the batch and record the corrective action for the failing control."
+      ]
+    },
+    {
+      "title": "Review an MDL calculation",
+      "steps": [
+        "Select [[MDL calculations awaiting review]].",
+        "Open the study and record the decision."
       ]
     }
   ],
   "good_to_know": [
-    "A note counts batches that hold only results you entered. Another reviewer must review them; they are not in the figure.",
-    "Equipment and materials figures link to lists that show the same count.",
-    "Counts are live and count batches, results or records. Do not add them across figures.",
+    "A batch counts only if it holds a result you may review. Results you entered or submitted are never yours to review, and a note counts batches holding only those.",
+    "Held means a QC failure with no disposition or a submitted result whose holding time was exceeded or could not be evaluated. The batch page can hold approval for more reasons.",
+    "Due today can include a target earlier today that has already passed, so it can overlap overdue.",
     "Every figure links to a list with the same count.",
-    "This page keeps the queues your role had on the single dashboard page that came before role pages. Nothing your role had is missing."
+    "Lab overview covers lots, nonconformances and training."
   ],
   "sections": [
     {
@@ -68,23 +82,58 @@
       ]
     },
     {
-      "title": "Figures",
+      "title": "Technical review",
       "items": [
         {
           "label": "Batches awaiting technical review",
-          "description": "Batches with at least one submitted result this reviewer may review (not their own work). Opens Technical review filtered to Batches you may review, so the list shows the same count. A note counts further batches that hold only the reviewer’s own results, which the unfiltered list also shows; another reviewer must review those. Oldest is the earliest submission."
+          "description": "Batches with at least one current submitted result you may review: not one you entered, submitted or recorded calibration evidence for, and only for an account with the reviewer role. Oldest is the earliest submission. Opens Technical review filtered to Batches you may review. The held part counts those among them that QC or holding time holds: a QC failure with no disposition, or a submitted result whose holding time was exceeded or could not be evaluated; it opens the list with Held set. A note counts batches holding only results you entered, which the unfiltered list also shows."
+        },
+        {
+          "label": "Awaiting review and due today or overdue",
+          "description": "The same batches that also hold a result you may review whose order's delivery target has passed or falls on today's date in the laboratory time zone (a batch whose only overdue result is your own does not count). The overdue and due today parts split them (an earlier time today that has passed is in both). A note counts the batches awaiting you whose results have no delivery target. Opens Technical review with Delivery target set to Due today or overdue."
         },
         {
           "label": "External source results awaiting review",
-          "description": "Latest external-laboratory results not yet reviewed, excluding those the signed-in reviewer entered. Opens Subcontracted tests filtered to Awaiting source review and Awaiting your review, so the list shows the same count. A note counts the reviewer’s own entries, which the unfiltered list also shows."
+          "description": "External-laboratory results still awaiting a decision, excluding those you entered; empty for an account without the reviewer role. A note counts your own entries, which the unfiltered list also shows. Opens Subcontracted tests filtered to Awaiting source review and Awaiting your review."
+        }
+      ]
+    },
+    {
+      "title": "MDL studies",
+      "items": [
+        {
+          "label": "MDL calculations awaiting review",
+          "description": "MDL studies whose newest calculation you may review now: you hold the reviewer role, it is calculated and not decided, no observation changed after it ran, and you did not run it, enter an input it used or exclude an input. Oldest is the earliest of those calculations. Opens MDL studies filtered to Awaiting review and Awaiting your review."
+        }
+      ]
+    },
+    {
+      "title": "QC failures",
+      "items": [
+        {
+          "label": "Open analytical batches with a QC failure",
+          "description": "Open analytical batches with a current QC measurement outside its configured limits and no corrective action recorded for that finding. Reviewers also record these dispositions. A batch whose measurements could not be evaluated because a measure has no active limit is not counted; a note says how many could not be checked. Opens the batch list filtered to Open with the QC filter set."
+        },
+        {
+          "label": "Open preparation batches with a QC failure",
+          "description": "The same for preparation batches, evaluated against the preparation limits. Opens the preparation list filtered to Open membership with the QC filter set."
+        }
+      ]
+    },
+    {
+      "title": "Quality records",
+      "items": [
+        {
+          "label": "MDL studies past 13 months",
+          "description": "MDL studies whose adopted or retained calculation is more than thirteen calendar months old (40 CFR 136 Appendix B). Opens MDL studies filtered to Past 13 months since calculation."
         },
         {
           "label": "Equipment calibration or maintenance overdue",
           "description": "Equipment, other than retired assets, whose calibration or maintenance due date has passed. Opens the equipment list filtered to Overdue."
         },
         {
-          "label": "Standards and reagents expired but still on hand",
-          "description": "Active lots past their expiry date with a quantity on hand above zero. Opens the lot list filtered to Expired."
+          "label": "Lab overview",
+          "description": "A link to Lab overview, which counts lots, nonconformances and training."
         }
       ]
     },
@@ -108,6 +157,12 @@
     "templates/includes/announcements.html",
     "tests/test_announcements.py",
     "core/templatetags/navigation.py",
-    "tests/test_navigation.py"
+    "tests/test_navigation.py",
+    "analytical/selectors.py",
+    "analytical/views.py",
+    "analytical/forms.py",
+    "analytical/mdl_views.py",
+    "receipt/subcontracts.py",
+    "receipt/scheduling.py"
   ]
 }

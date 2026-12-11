@@ -17,13 +17,17 @@ from django.db.models import (
     Value,
 )
 from django.db.models.functions import Coalesce
+from django.utils import timezone
 
-from analytical.models import Result
+from accounts.roles import can_authorize_release
+from analytical.independence import own_work_q
+from analytical.models import Result, ResultRevision
 from core.grids import GridRequest
 from core.lookups import RemoteSelect
-from receipt.models import Client, Project, RequestedTest, Sample
+from receipt.models import Client, Order, Project, RequestedTest, Sample
 from receipt.subcontract_models import Subcontract, SubcontractResult
 
+from .content import gate_blocked_reports
 from .models import Report, ReportVersion
 
 PER_PAGE = (25, 50, 100)
@@ -191,10 +195,18 @@ class ReportFilterForm(forms.Form):
         ("issued", "Issued, v1"),
         ("amended", "Amended"),
     ]
+    ACTIONABLE = [("", "Any"), ("you", "Draft reports you could release")]
     ATTENTION = [
         ("", "Any"),
         ("changed", "Results or samples changed since issue"),
         ("unapproved", "Draft with unapproved tests"),
+        ("ready", "Draft with every test approved"),
+    ]
+    DEADLINES = [
+        ("", "Any"),
+        ("overdue", "Overdue"),
+        ("today", "Due today"),
+        ("unscheduled", "No delivery target"),
     ]
 
     q = forms.CharField(required=False, label="Search")
@@ -212,6 +224,10 @@ class ReportFilterForm(forms.Form):
         widget=RemoteSelect("projects"),
     )
     attention = forms.ChoiceField(required=False, choices=ATTENTION, label="Needs attention")
+    deadline = forms.ChoiceField(
+        required=False, choices=DEADLINES, label="Earliest delivery target"
+    )
+    actionable = forms.ChoiceField(required=False, choices=ACTIONABLE, label="Release")
     released_from = forms.DateField(
         required=False, label="Released from", widget=forms.DateInput(attrs={"type": "date"})
     )
@@ -227,15 +243,79 @@ class ReportFilterForm(forms.Form):
         return data
 
 
-def staff_reports(params):
+def ready_reports(reports):
+    """Draft reports never issued whose tests are all approved or accepted from an external
+    source (and that have at least one test). Shared by the report list's `ready` attention and
+    the Release dashboard figure."""
+    return reports.filter(latest_version=0, tests_total__gt=0, tests_approved=F("tests_total"))
+
+
+def releasable_reports(reports, actor, authorized=None):
+    """The ready drafts `actor` could release: ready_reports narrowed by exactly what the release
+    service refuses, so the queue and the release agree.
+
+    Release authority is the explicit permission (accounts.roles.can_authorize_release), as the
+    release POST checks it. What depends on the person is read here in SQL from the predicates
+    assemble() uses (analytical.independence): no current approved result they entered, submitted
+    or recorded calibration evidence for, no accepted external source they entered. Everything
+    else is content.gate_blocked_reports, which runs the release eligibility gate itself over the
+    candidates' tests at once (receipt dispositions, QC findings and shortfalls, holding time,
+    preservation, calibration, preparation, external sources, size limits)."""
+    if not (can_authorize_release(actor) if authorized is None else authorized):
+        return reports.none()
+    current = ResultRevision.objects.filter(
+        result__requested_test__sample__reports=OuterRef("pk"),
+        status=ResultRevision.Status.APPROVED,
+        number=F("result__latest_number"),
+    )
+    own_external = SubcontractResult.objects.filter(
+        subcontract__requested_test__sample__reports=OuterRef("pk"),
+        subcontract__cancelled_at__isnull=True,
+        review_decision=SubcontractResult.Decision.ACCEPTED,
+        number=F("subcontract__latest_number"),
+        entered_by=actor,
+    )
+    reports = (
+        ready_reports(reports)
+        .exclude(Exists(current.filter(own_work_q(actor))))
+        .exclude(Exists(own_external))
+    )
+    # The candidates are read once and the gate runs over exactly those, so a draft committed
+    # after that read is not listed unchecked: the queue is the accepted ids, nothing else.
+    candidates = dict(reports.values_list("pk", "project_id"))
+    blocked = gate_blocked_reports(candidates) if candidates else set()
+    return reports.filter(pk__in=[pk for pk in candidates if pk not in blocked])
+
+
+def report_deadline_condition(deadline, now):
+    """Q on `earliest_due_at`, the earliest delivery target among the orders of a report's
+    samples: `overdue` (already passed) or `today` (on today's date in the laboratory time
+    zone, an earlier time today that has passed included) or `unscheduled` (none of its orders
+    has a target). None for no filter."""
+    if deadline == "overdue":
+        return Q(earliest_due_at__lt=now)
+    if deadline == "today":
+        return Q(earliest_due_at__date=timezone.localdate(now))
+    if deadline == "unscheduled":
+        return Q(earliest_due_at__isnull=True)
+    return None
+
+
+def staff_reports(params, actor=None, can_release=None):
     """(grid, form, queryset) for the staff report grid. Raises ValueError for a bad page size.
     Invalid filters return the bound form with errors and no rows, never a broader result."""
     grid = GridRequest.parse(params, REPORT_COLUMNS, "-released")
     data = params.copy()
     data["q"] = grid.query
     form = ReportFilterForm(data)
+    earliest_target = (
+        Order.objects.filter(samples__reports=OuterRef("pk"), due_at__isnull=False)
+        .order_by("due_at")
+        .values("due_at")[:1]
+    )
     reports = report_rows(Report.objects.all()).annotate(
-        released_order=Coalesce("released_at", Value(NEVER))
+        released_order=Coalesce("released_at", Value(NEVER)),
+        earliest_due_at=Subquery(earliest_target),
     )
     if not form.is_valid():
         return grid, form, reports.none()
@@ -265,6 +345,15 @@ def staff_reports(params):
         reports = reports.filter(results_changed=True)
     elif data["attention"] == "unapproved":
         reports = reports.filter(latest_version=0, tests_approved__lt=F("tests_total"))
+    elif data["attention"] == "ready":
+        reports = ready_reports(reports)
+    if data["actionable"] == "you":
+        # With the actionable view: the drafts this person could release (releasable_reports).
+        reports = (
+            releasable_reports(reports, actor, can_release) if actor is not None else reports.none()
+        )
+    if condition := report_deadline_condition(data["deadline"], timezone.now()):
+        reports = reports.filter(condition)
     if data["released_from"]:
         reports = reports.filter(released_at__date__gte=data["released_from"])
     if data["released_to"]:

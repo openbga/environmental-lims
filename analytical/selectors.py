@@ -28,7 +28,9 @@ from core.models import AuditEvent
 from receipt.models import RequestedTest, Subcontract
 from receipt.scheduling import deadline_condition
 
+from . import mdl
 from .holding import for_analyte
+from .independence import own_work_q
 from .models import (
     Batch,
     BatchEquipmentCheck,
@@ -409,16 +411,19 @@ def batch_results(batch):
 
 @dataclass(frozen=True)
 class QCFindings:
-    """Open QC findings of batches, each {batch id: (kind, created_at)}: `failing` has a current
+    """QC findings of batches, each {batch id: (kind, created_at, status)}: `failing` has a current
     measurement outside its configured limits with no corrective action recorded for that
     finding; `unconfigured` has a current measurement that could not be evaluated because an
     applicable measure has no active limit (and no failing one). The two can share a batch."""
 
     failing: dict
     unconfigured: dict
+    # (batch id, test definition id) of each failing measurement with no disposition: what holds
+    # the results of that test in that batch.
+    failing_targets: frozenset = frozenset()
 
 
-def qc_findings(kind=None, *, status=None):
+def qc_findings(kind=None, *, status=None, batch_ids=None, scope=None):
     """The QC findings for batches of one kind (or both) and, when given, one batch status.
 
     Evaluated with the evaluator the batch page and review use (analytical.qc), in three queries
@@ -430,6 +435,10 @@ def qc_findings(kind=None, *, status=None):
         measurements = measurements.filter(qc_sample__batch__kind=kind)
     if status:
         measurements = measurements.filter(qc_sample__batch__status=status)
+    if batch_ids is not None:
+        measurements = measurements.filter(qc_sample__batch_id__in=list(batch_ids))
+    if scope is not None:  # any other batch scope, as a Q on QCMeasurement
+        measurements = measurements.filter(scope)
     measurements = list(measurements)
     definitions = {m.definition_id for m in measurements}
     limits = {}
@@ -444,23 +453,25 @@ def qc_findings(kind=None, *, status=None):
             batch__in={m.qc_sample.batch_id for m in measurements}
         ).values_list("batch_id", "target_key")
     )
-    failing, unconfigured = {}, {}
+    failing, unconfigured, targets = {}, {}, set()
     for m in measurements:
         batch = m.qc_sample.batch
         evaluation = evaluate_stored(m, limits)
         if evaluation.status == FAIL:
             if (batch.pk, measurement_issue_key(m, evaluation)) not in recorded:
-                failing[batch.pk] = (batch.kind, batch.created_at)
+                failing[batch.pk] = (batch.kind, batch.created_at, batch.status)
+                targets.add((batch.pk, m.definition_id))
         elif evaluation.status == NOT_EVALUATED:
             phase = "preparation" if batch.kind == "preparation" else "analysis"
             configured = limits[(m.definition_id, m.qc_sample.qc_type, phase)]
             if set(APPLICABLE_MEASURES[m.qc_sample.qc_type]) - set(configured):
-                unconfigured[batch.pk] = (batch.kind, batch.created_at)
-    return QCFindings(failing, unconfigured)
+                unconfigured[batch.pk] = (batch.kind, batch.created_at, batch.status)
+    return QCFindings(failing, unconfigured, frozenset(targets))
 
 
 def qc_failure_batches(kind=None, *, status=None):
-    """{batch id: (kind, created_at)} of the batches the QC filter of the batch lists keeps."""
+    """{batch id: (kind, created_at, status)} of the batches the QC filter of the batch lists
+    keeps."""
     return qc_findings(kind, status=status).failing
 
 
@@ -491,18 +502,27 @@ def batch_decision_summaries(batches, statuses=("draft", "submitted")):
     return batches
 
 
-def review_queue_queryset(user, *, method=None, matrix="", actionable=False):
+def review_queue_queryset(
+    user,
+    *,
+    method=None,
+    matrix="",
+    actionable=False,
+    state="",
+    deadline="",
+    now=None,
+    can_review=None,
+):
     """Batches with submitted results: awaiting count, how many the user may review, and the
-    oldest submission. All of it is computed in SQL, so every column can sort. `actionable`
-    keeps the batches with at least one result this user may review (not their own work); a user
-    without the reviewer role has none."""
+    oldest submission. All of it is computed in SQL, so every column can sort.
+
+    `actionable` keeps the batches with at least one result this user may review (not their own
+    work); a user without the reviewer role has none (`can_review` passes a role already
+    known). `state="held"` keeps the batches a reviewer cannot yet approve
+    (review_held_batch_ids). `deadline` (due, overdue, today, unscheduled) keeps the batches with
+    a submitted result whose order's delivery target reads that way (receipt.scheduling)."""
     submitted = Q(revisions__status="submitted")
-    mine = submitted & (
-        Q(revisions__entered_by=user)
-        | Q(revisions__submitted_by=user)
-        | Q(revisions__calibration_evidence__calibration__created_by_id=user.pk)
-        | Q(revisions__calibration_evidence__verification__entered_by_id=user.pk)
-    )
+    mine = submitted & own_work_q(user, "revisions__")
     qs = (
         Batch.objects.select_related("method")
         .annotate(
@@ -519,8 +539,64 @@ def review_queue_queryset(user, *, method=None, matrix="", actionable=False):
         qs = qs.filter(matrix=matrix)
     if actionable:
         # Only a reviewer may act on a batch (the review page and decisions refuse other roles).
-        qs = qs.filter(reviewable__gt=0) if has_role(user, "reviewer") else qs.none()
+        if can_review is None:
+            can_review = has_role(user, "reviewer")
+        qs = qs.filter(reviewable__gt=0) if can_review else qs.none()
+    # An actionable view tests deadline and holding on the same revisions the person may review.
+    scope = user if actionable else None
+    if exists := review_deadline_exists(deadline, now or timezone.now(), scope):
+        qs = qs.filter(exists)
+    if state == "held":
+        ids = list(qs.values_list("pk", flat=True))
+        qs = qs.filter(pk__in=review_held_batch_ids(ids, scope))
     return qs
+
+
+def _not_own_work(revisions, user):
+    """Leave out the revisions `user` may not review (analytical.independence)."""
+    own = ResultRevision.objects.filter(pk=OuterRef("pk")).filter(own_work_q(user))
+    return revisions.exclude(Exists(own))
+
+
+def review_deadline_exists(deadline, now, user=None):
+    """An Exists on a batch: a submitted result whose order's delivery target reads `deadline`
+    (receipt.scheduling.deadline_condition). With `user`, only results that user may review
+    count. None for no deadline."""
+    condition = deadline_condition(deadline, now, "result__requested_test__sample__order__due_at")
+    if condition is None:
+        return None
+    revisions = ResultRevision.objects.filter(
+        batch=OuterRef("pk"), status="submitted", number=F("result__latest_number")
+    ).filter(condition)
+    return Exists(_not_own_work(revisions, user) if user is not None else revisions)
+
+
+def review_held_batch_ids(batch_ids, user=None, findings=None):
+    """The batches among `batch_ids` held for a reviewer: a QC failure with no disposition (the
+    dashboard and the batch lists' QC reading) or a submitted result whose holding time was
+    exceeded or could not be evaluated. A bounded number of queries however many batches. The
+    batch page also holds approval for QC shortfalls and missing measurements; those need the
+    batch's own evaluation and are not part of this reading.
+
+    With `user`, only what holds a result that user may review holds the batch for them: the
+    holding-time branch reads their reviewable current revisions, and a QC failure counts when it
+    is on a test definition that has such a revision in the batch (the failure holds that test's
+    results). Without `user`, any QC failure of the batch and any submitted result counts."""
+    batch_ids = list(batch_ids)
+    findings = findings or qc_findings(batch_ids=batch_ids)
+    submitted = ResultRevision.objects.filter(
+        batch_id__in=batch_ids, status="submitted", number=F("result__latest_number")
+    )
+    if user is not None:
+        submitted = _not_own_work(submitted, user)
+    rows = list(submitted.values_list("batch_id", "definition_id", "holding_status"))
+    held = {batch for batch, _, status in rows if status in BAD_HOLDING}
+    if user is None:
+        return held | set(findings.failing)
+    reviewable = {(batch, definition) for batch, definition, _ in rows}
+    return held | {
+        batch for batch, definition in findings.failing_targets if (batch, definition) in reviewable
+    }
 
 
 REVIEW_SORTS = {
@@ -682,3 +758,40 @@ def filter_import_profiles(qs, *, q="", layout="", state=""):
     if state:
         qs = qs.filter(is_active=state == "active")
     return qs
+
+
+def recalculation_due(performed_at):
+    """The latest date to recalculate an MDL: thirteen calendar months after the calculation
+    was performed, on the laboratory's calendar (40 CFR 136 Appendix B II.4(a)). Review does not
+    restart it."""
+    return mdl.months_after(timezone.localtime(performed_at), mdl.RECALCULATE_MONTHS)
+
+
+def calculations_for(definition_ref, **conditions):
+    return MDLCalculation.objects.filter(
+        study__definition=definition_ref, status="calculated", **conditions
+    ).order_by("-calculated_at", "-pk")
+
+
+def mdl_studies_with_basis(queryset=None):
+    """MDL studies annotated with when the calculation behind the test's adopted or retained MDL
+    was actually performed, and any newer calculation still awaiting independent review."""
+    accepted = calculations_for(OuterRef("definition"), decision__in=["adopted", "retained"])
+    waiting = calculations_for(OuterRef("definition"), decision="")
+    return (mdl_study_queryset() if queryset is None else queryset).annotate(
+        basis_calculated_at=Subquery(accepted.values("calculated_at")[:1]),
+        pending_calculated_at=Subquery(waiting.values("calculated_at")[:1]),
+    )
+
+
+def past_recalculation(studies, now):
+    """The annotated studies (mdl_studies_with_basis) whose recalculation date has passed: the
+    same due date the rows and the detail page show, so the MDL list filter and the Review
+    dashboard figure agree."""
+    return studies.filter(
+        pk__in=[
+            pk
+            for pk, basis in studies.values_list("pk", "basis_calculated_at")
+            if basis and recalculation_due(basis) < now
+        ]
+    )

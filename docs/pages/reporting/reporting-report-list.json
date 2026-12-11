@@ -68,15 +68,23 @@
         },
         {
           "label": "Needs attention",
-          "description": "Any; Results or samples changed since issue; or Draft with unapproved tests. Changed detects current result/source revision and sample-scope differences, not narrative, QC or catalog changes. Unapproved compares approved/accepted count to requested count and is not a full readiness check."
+          "description": "Any; Results or samples changed since issue; Draft with unapproved tests; or Draft with every test approved. Changed detects current result/source revision and sample-scope differences, not narrative, QC or catalog changes. Unapproved compares approved/accepted count to requested count and is not a full readiness check. Every test approved keeps drafts never issued that have at least one test and whose tests are all approved or accepted from an external source: the reports ready to release."
+        },
+        {
+          "label": "Release",
+          "description": "Draft reports you could release keeps the ready drafts the release service would accept from you: you hold the explicit release permission; no sample was held or rejected at receipt; no test is held by the release checks (approval, a correction in progress, QC findings and shortfalls, holding time, preservation, calibration evidence, preparation, an external source with problems); and none of the current approved results or accepted external results was entered, submitted or supported with calibration evidence by you. The report's preview still shows each blocker in words. The Release dashboard page counts these."
         },
         {
           "label": "More filters",
-          "description": "Reveal Project and release-date bounds; opens when a value or filter error is present."
+          "description": "Reveal Project, Release, Earliest delivery target and release-date bounds; opens when a value or filter error is present."
         },
         {
           "label": "Project",
           "description": "One project. When Client is set, it must own the project; mismatches show errors and no rows."
+        },
+        {
+          "label": "Earliest delivery target",
+          "description": "Reads the earliest delivery target among the orders of the report's samples: Overdue (already passed), Due today (today's date in the laboratory time zone, an earlier time today that has passed included) or No delivery target (none of its orders has one). The Release dashboard page opens it with Draft with every test approved."
         },
         {
           "label": "Released from / Released to",
@@ -176,6 +184,8 @@
     "templates/includes/pagination.html",
     "templates/includes/grid_columns_dialog.html",
     "static/js/grid.js",
-    "reporting/tests/test_grids.py"
+    "reporting/tests/test_grids.py",
+    "core/dashboard_figures.py",
+    "analytical/independence.py"
   ]
 }

@@ -4,6 +4,7 @@ from datetime import date, datetime
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from accounts.roles import RECEIPT_ROLES, require_role
@@ -13,6 +14,18 @@ from core.audit import record_event, snapshot
 
 from .models import CustodyEvent, Sample, Subcontract
 from .storage_models import SampleStorage
+
+
+def retention_elapsed(samples, today):
+    """Stored samples whose retention date has passed, not yet disposed and without a disposal
+    hold (a hold on the storage record or a Hold disposition at receipt). One definition for the
+    storage list's Retention elapsed state and the Receipt dashboard figure."""
+    held = Q(storage_record__disposal_hold=True) | Q(disposition=Sample.Disposition.HOLD)
+    return (
+        samples.filter(storage_record__disposed_at__isnull=True)
+        .exclude(held)
+        .filter(storage_record__retention_until__lt=today)
+    )
 
 
 def _reason(value):
