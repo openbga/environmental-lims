@@ -197,6 +197,7 @@ def _record_equipment_check(*, actor, batch, result, setting, now):
         calibration_performed_on=calibration.performed_on,
         calibration_outcome=calibration.outcome,
         calibration_due_on=calibration.next_due_on,
+        calibration_acceptance=result.acceptance,
         setting_on=setting.use_checks,
         setting_revision=setting.revision,
         checked_by=actor,

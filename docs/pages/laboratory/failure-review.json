@@ -1,0 +1,116 @@
+{
+  "id": "laboratory-failure-review",
+  "routes": [
+    "laboratory:failure-review"
+  ],
+  "title": "Failure review",
+  "purpose": "See the batches that used equipment between its last accepted passing calibration and a failed calibration, and record a decision on each.",
+  "summary": "The review that follows a failed calibration: the batches that used the equipment since its last accepted passing calibration, each needing a decision before the review can close.",
+  "tasks": [
+    {
+      "title": "Decide a batch",
+      "steps": [
+        "Select [[Decide]] on the batch row.",
+        "Choose a decision, explain it in [[Reason]] and select [[Record decision]]."
+      ]
+    },
+    {
+      "title": "Close the review",
+      "steps": [
+        "Once every batch has a decision, select [[Close review]].",
+        "Add a [[Note]] if you want one kept and select [[Close review]]."
+      ]
+    },
+    {
+      "title": "Check what a batch produced",
+      "steps": [
+        "Read Result revisions and Issued reports on the batch row, or open the batch number."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "The list is fixed when the review opens. It covers the days from the last accepted passing calibration through the day of the failure, both included.",
+    "Where use checks were on, each passing choice's evidence says when it was made; a choice made while checks were off is read from when the equipment was recorded on the batch.",
+    "A decision records the review; it does not amend a report or change a result. Use the existing workflows for that.",
+    "The equipment returns to service only when the review is closed and a later passing calibration is accepted."
+  ],
+  "sections": [
+    {
+      "title": "Access",
+      "paragraphs": [
+        "Every staff role can read this page. Only the reviewer and admin roles see Decide and Close review, and the server refuses everyone else. Client accounts cannot open it."
+      ]
+    },
+    {
+      "title": "Window",
+      "items": [
+        {
+          "label": "Failed calibration",
+          "description": "The calibration recorded as not acceptable. Recording it took the equipment out of service at once and opened this review."
+        },
+        {
+          "label": "Last accepted passing calibration",
+          "description": "The latest passing calibration before the failure, by date performed and then order recorded, that had been accepted (or counted as accepted, for calibrations recorded before acceptance existed) when the review opened. A corrected calibration does not count. None recorded means the window begins at the start of the records. A failed calibration that a correction changed to a pass keeps its review; the equipment still needs an accepted passing calibration after the failure and its correction."
+        },
+        {
+          "label": "Batches used between",
+          "description": "Laboratory days, both ends included."
+        },
+        {
+          "label": "Opened",
+          "description": "When the review opened and by whom: the person who recorded the failure."
+        }
+      ]
+    },
+    {
+      "title": "Batches that used the equipment",
+      "items": [
+        {
+          "label": "Source",
+          "description": "Use check evidence: the evidence says when the batch chose the equipment. Equipment recorded on the batch: the choice was made while checks were off, so the time the equipment was recorded on the batch is used. Each choice is judged on its own, so a later unchecked choice inside the window is listed even when older evidence for the same batch lies outside it."
+        },
+        {
+          "label": "Used",
+          "description": "When the equipment was chosen for the batch."
+        },
+        {
+          "label": "Result revisions",
+          "description": "How many result revisions exist now for the batch."
+        },
+        {
+          "label": "Issued reports",
+          "description": "The issued report versions that contain results of the batch; each opens its report."
+        },
+        {
+          "label": "Decision",
+          "description": "The latest decision, who made it and when, and the reason. Results not affected, or Results affected: follow-up needed. Several decisions may be recorded for a batch while the review is open; the latest stands and all stay in the history."
+        },
+        {
+          "label": "Decide",
+          "description": "Opens the decision form for the batch. Not shown once the review is closed."
+        },
+        {
+          "label": "Close review",
+          "description": "Available when every batch has a decision. Closing ends decisions and is final."
+        }
+      ]
+    },
+    {
+      "title": "States",
+      "paragraphs": [
+        "Open: batches still need a decision, or the review has not been closed. Closed: every batch had a decision and the review was closed by the person shown. With no batches in the window the review can be closed at once."
+      ]
+    }
+  ],
+  "sources": [
+    "laboratory/urls.py",
+    "laboratory/models.py",
+    "laboratory/permissions.py",
+    "laboratory/equipment_views.py",
+    "laboratory/calibration.py",
+    "laboratory/templates/laboratory/failure_review.html",
+    "laboratory/tests/test_calibration.py",
+    "laboratory/tests/test_calibration_history.py",
+    "templates/includes/history_panel.html"
+  ]
+}

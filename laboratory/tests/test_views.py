@@ -9,9 +9,9 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client
 from django.urls import reverse
 
+from laboratory import calibration, training
 from laboratory import equipment as equipment_service
 from laboratory import nonconformance as nc_service
-from laboratory import training
 from laboratory.models import (
     Equipment,
     EquipmentEvent,
@@ -44,6 +44,7 @@ def world(people, lab_records, lot, asset):
         next_due_on=today() + timedelta(days=30),
         evidence=SimpleUploadedFile("cal.pdf", b"%PDF-1.4 synthetic"),
     )
+    calibration.accept_calibration(actor=people["admin"], equipment_id=asset.pk, event_id=event.pk)
     record = training.record_training(
         actor=people["reviewer"],
         staff=people["analyst"],

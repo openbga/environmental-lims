@@ -1,11 +1,12 @@
 {% extends "base.html" %}
 {% load ui %}
 {% load laboratory_extras %}
-{% comment %}Equipment. Context: use_checks_on, can_set_use_checks, page_obj (equipment_with_due), filter_form, q, sort, per_page, active_filters, filtered, today, can_manage_equipment.{% endcomment %}
+{% comment %}Equipment. Context: accept_count, use_checks_on, can_set_use_checks, page_obj (equipment_with_due), filter_form, q, sort, per_page, active_filters, filtered, today, can_manage_equipment.{% endcomment %}
 {% block page_actions %}{% if can_set_use_checks %}<a class="btn btn-outline-secondary" href="{% url 'laboratory:equipment-use-checks' %}">Use checks</a>{% endif %}{% if can_manage_equipment %}<a class="btn btn-primary" href="{% url 'laboratory:equipment-create' %}">{% icon name="plus-lg" %}New equipment</a>{% endif %}{% endblock %}
 {% block content %}
 {% if use_checks_on %}{% notice tone="info" label="Use checks on" %}Equipment chosen for a batch is refused when it is out of service or retired, has no calibration recorded, failed its latest calibration or is past its calibration due date. Each choice that passes keeps its evidence with the batch.{% endnotice %}{% endif %}
 {% if can_manage_equipment %}{% url 'laboratory:equipment-create' as create_url %}{% endif %}
+{% if accept_count %}{% notice tone="info" label="Awaiting your acceptance" %}{{ accept_count }} asset{{ accept_count|pluralize }} with a passing calibration you may accept. <a href="?due=accept">Show {{ accept_count|pluralize:"it,them" }}</a>{% endnotice %}{% endif %}
 {% panel title="Equipment" heading_id="eq-heading" table=True hidden_title=True %}
   {% grid_toolbar label="Filter equipment" q=q placeholder="Asset ID, name, model or serial number" inline=inline more=more more_open=more_open grid="laboratory.equipment" %}
   {% list_results items=page_obj noun="assets" filtered=filtered invalid=filter_form.errors clear_url=request.path error_body="Correct the highlighted filter above." no_results_title="No equipment matches these filters" no_results_body="Check the asset ID or clear the filters." empty_title="No equipment registered" empty_body="Add each asset, then record its calibration and maintenance with the dates the lab sets." action_url=create_url action_label="New equipment" %}
@@ -29,8 +30,8 @@
           <td>{{ eq.equipment_type|default:"—" }}</td>
           <td>{{ eq.model|default:"—" }}{% if eq.serial_number %} <span class="vr-muted small">S/N {{ eq.serial_number }}</span>{% endif %}</td>
           <td>{{ eq.location }}</td>
-          <td>{% include "laboratory/_status.html" with kind="equipment" value=eq.status label=eq.get_status_display plain=True %}</td>
-          <td class="vr-nowrap">{% if eq.status == "retired" %}<span class="vr-muted">—</span>{% else %}{% if eq.calibration_due %}{{ eq.calibration_due|date:"Y-m-d" }} {% due_pill due=eq.calibration_due today=today plain=True %}{% else %}<span class="vr-muted">Not scheduled</span>{% endif %}{% endif %}{% if eq.calibration_outcome == "not_acceptable" %} {% status label="Last not acceptable" tone="danger" plain=True %}{% endif %}</td>
+          <td>{% include "laboratory/_status.html" with kind="equipment" value=eq.status label=eq.get_status_display plain=True %}{% if eq.awaits_acceptance and eq.status != "retired" %} {% status label="Awaiting acceptance" tone="info" plain=True %}{% endif %}{% if eq.has_open_review %} {% status label="Review open" tone="warning" plain=True %}{% endif %}</td>
+          <td class="vr-nowrap">{% if eq.status == "retired" %}<span class="vr-muted">—</span>{% else %}{% if eq.calibration_due %}{{ eq.calibration_due|date:"Y-m-d" }} {% due_pill due=eq.calibration_due today=today plain=True %}{% else %}<span class="vr-muted">Not scheduled</span>{% endif %}{% endif %}{% if eq.calibration_outcome == "not_acceptable" %} {% status label="Last not acceptable" tone="danger" plain=True %}{% endif %}{% if eq.pending_calibrated_on and eq.status != "retired" %}<div class="vr-muted small">Calibration of {{ eq.pending_calibrated_on|date:"Y-m-d" }} awaits acceptance</div>{% endif %}</td>
           <td class="vr-nowrap">{% if eq.status == "retired" %}<span class="vr-muted">—</span>{% else %}{% if eq.maintenance_due %}{{ eq.maintenance_due|date:"Y-m-d" }} {% due_pill due=eq.maintenance_due today=today plain=True %}{% else %}<span class="vr-muted">Not scheduled</span>{% endif %}{% endif %}</td>
         </tr>
         {% endfor %}

@@ -11,11 +11,13 @@
 {% due_state equipment.calibration_due as cal %}{% due_state equipment.maintenance_due as mnt %}
 {% if equipment.status == "out_of_service" %}{% notice tone="hold" label="Out of service" %}Record why and when it returns to service in the history below.{% endnotice %}{% endif %}
 {% if cal.kind == "overdue" or mnt.kind == "overdue" %}{% if equipment.status != "retired" %}{% notice tone="danger" label="Overdue" %}{% if cal.kind == "overdue" %}Calibration was due {{ equipment.calibration_due|date:"Y-m-d" }}. {% endif %}{% if mnt.kind == "overdue" %}Maintenance was due {{ equipment.maintenance_due|date:"Y-m-d" }}.{% endif %}{% endnotice %}{% endif %}{% endif %}
+{% if return_blockers %}{% notice tone="warning" label="Cannot return to service yet" %}<ul class="mb-0 ps-3">{% for blocker in return_blockers %}<li>{{ blocker }}</li>{% endfor %}</ul>{% endnotice %}{% endif %}
+{% for review, state, undecided in reviews %}{% if state == "open" %}{% notice tone="danger" label="Failure review open" %}The calibration performed on {{ review.failed_event.performed_on|date:"Y-m-d" }} failed. {{ undecided }} batch{{ undecided|pluralize:",es" }} still need{{ undecided|pluralize:"s," }} a decision. <a href="{% url 'laboratory:failure-review' review.pk %}">Review the batches</a>{% endnotice %}{% endif %}{% endfor %}
 {% panel title="Due dates" heading_id="eq-due" class="mb-3" %}
   <dl class="vr-facts">
-    {% fact label="Calibration due" %}{% if equipment.calibration_due %}{{ equipment.calibration_due|date:"Y-m-d" }} {% due_pill due=equipment.calibration_due %}{% else %}<span class="vr-muted">Not scheduled</span>{% endif %}{% if equipment.calibrated_on %}<div class="vr-muted small">Last {{ equipment.calibrated_on|date:"Y-m-d" }}</div>{% endif %}{% endfact %}
+    {% fact label="Calibration due" %}{% if equipment.calibration_due %}{{ equipment.calibration_due|date:"Y-m-d" }} {% due_pill due=equipment.calibration_due %}{% else %}<span class="vr-muted">Not scheduled</span>{% endif %}{% if equipment.calibrated_on %}<div class="vr-muted small">Last counted {{ equipment.calibrated_on|date:"Y-m-d" }}</div>{% endif %}{% if equipment.pending_calibrated_on %}<div class="vr-muted small">Calibration of {{ equipment.pending_calibrated_on|date:"Y-m-d" }} awaits acceptance</div>{% endif %}{% endfact %}
     {% fact label="Maintenance due" %}{% if equipment.maintenance_due %}{{ equipment.maintenance_due|date:"Y-m-d" }} {% due_pill due=equipment.maintenance_due %}{% else %}<span class="vr-muted">Not scheduled</span>{% endif %}{% if equipment.maintained_on %}<div class="vr-muted small">Last {{ equipment.maintained_on|date:"Y-m-d" }}</div>{% endif %}{% endfact %}
-  </dl><p class="vr-muted small">Due dates come from the latest uncorrected event. The lab sets them; no interval is assumed.</p>
+  </dl><p class="vr-muted small">The calibration due date comes from the latest calibration that counts: a failure, or a passing one accepted by someone else. The maintenance due date comes from the latest uncorrected event. The lab sets them; no interval is assumed.</p>
 {% endpanel %}
 {% panel title="Asset" heading_id="eq-id" class="mb-3" %}
   <dl class="vr-facts">
@@ -28,7 +30,7 @@
 {% panel title="Calibration and maintenance" heading_id="events-heading" table=True flush=True class="mb-3" %}
   {% fill count %}{{ events|length }}{% if events|length >= 200 %}, newest 200 shown{% endif %}, newest first; earlier records are kept{% endfill %}
   {% list_results items=events empty_title="No calibration or maintenance recorded" empty_body="Record the first event and the date the lab wants it repeated." %}
-  <div class="vr-table-wrap"><table class="table vr-table"><thead><tr><th scope="col">Performed</th><th scope="col">Kind</th><th scope="col">Outcome</th><th scope="col">By</th><th scope="col">Reference</th><th scope="col">Next due</th><th scope="col">Evidence</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+  <div class="vr-table-wrap"><table class="table vr-table"><thead><tr><th scope="col">Performed</th><th scope="col">Kind</th><th scope="col">Outcome</th><th scope="col">By</th><th scope="col">Reference</th><th scope="col">Next due</th><th scope="col">Acceptance</th><th scope="col">Evidence</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
   <tbody>{% for e in events %}
     <tr>
       <th scope="row" class="vr-nowrap">{{ e.performed_on|date:"Y-m-d" }}</th>
@@ -37,10 +39,25 @@
       <td>{% if e.performed_by %}{{ e.performed_by.get_full_name|default:e.performed_by.get_username }}{% else %}{{ e.performed_by_external }}{% endif %}</td>
       <td>{{ e.reference|default:"—" }}{% if e.description %}<div class="vr-muted small">{{ e.description }}</div>{% endif %}{% if e.correction_reason %}<div class="vr-muted small">Correction: {{ e.correction_reason }}</div>{% endif %}</td>
       <td class="vr-nowrap">{{ e.next_due_on|date:"Y-m-d"|default:"—" }}</td>
+      <td>{% if e.kind != "calibration" %}<span class="vr-muted">—</span>{% elif e.acceptance %}{% if e.acceptance.basis == "legacy" %}Counted as accepted<div class="vr-muted small">Recorded before acceptance existed</div>{% else %}{{ e.acceptance.accepted_by.get_full_name|default:e.acceptance.accepted_by.get_username }}<div class="vr-muted small">{{ e.acceptance.accepted_at|date:"Y-m-d H:i" }}</div>{% endif %}{% elif e.outcome == "not_acceptable" %}{% status label="Failed: out of use at once" tone="danger" plain=True %}{% elif e.corrected_by %}<span class="vr-muted">Corrected</span>{% else %}{% status label="Awaiting acceptance" tone="info" plain=True %}{% endif %}</td>
       <td>{% include "laboratory/_evidence.html" with item=e kind="equipment" %}</td>
-      <td class="text-end">{% if can_record_equipment and not e.corrected_by and equipment.status != "retired" %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'laboratory:event-correct' equipment.pk e.pk %}">Correct<span class="visually-hidden"> event of {{ e.performed_on|date:"Y-m-d" }}</span></a>{% endif %}</td>
+      <td class="text-end">{% if e.pk in acceptable_ids %}<a class="btn btn-sm btn-primary" href="{% url 'laboratory:event-accept' equipment.pk e.pk %}">Accept<span class="visually-hidden"> calibration of {{ e.performed_on|date:"Y-m-d" }}</span></a> {% endif %}{% if can_record_equipment and not e.corrected_by and equipment.status != "retired" %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'laboratory:event-correct' equipment.pk e.pk %}">Correct<span class="visually-hidden"> event of {{ e.performed_on|date:"Y-m-d" }}</span></a>{% endif %}</td>
     </tr>{% endfor %}
   </tbody></table></div>
+  {% endlist_results %}
+{% endpanel %}
+{% panel title="Failure reviews" heading_id="eq-reviews-heading" id="failure-reviews" count=reviews|length table=True flush=True class="mb-3" %}
+  {% panel_section %}<p class="vr-form-note">A failed calibration takes the equipment out of use at once and opens a review of the batches that used it since its last accepted passing calibration. The equipment returns to service when the review is closed and a later passing calibration is accepted.</p>{% endpanel_section %}
+  {% list_results items=reviews noun="reviews" empty_title="No failed calibration reviews" empty_body="A review opens when a calibration is recorded as not acceptable." %}
+  <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="eq-reviews-heading">
+    <thead><tr><th scope="col">Failed calibration</th><th scope="col">Window</th><th scope="col">Batches</th><th scope="col">State</th></tr></thead>
+    <tbody>{% for review, state, undecided in reviews %}<tr>
+      <th scope="row" class="vr-nowrap"><a class="vr-row-link" href="{% url 'laboratory:failure-review' review.pk %}">{{ review.failed_event.performed_on|date:"Y-m-d" }}</a></th>
+      <td class="vr-nowrap">{% if review.window_start %}{{ review.window_start|date:"Y-m-d" }}{% else %}Before records began{% endif %} to {{ review.window_end|date:"Y-m-d" }}</td>
+      <td>{{ review.items.count }}</td>
+      <td>{% if state == "closed" %}{% status label="Closed" tone="success" plain=True %}{% else %}{% status label="Open" tone="warning" plain=True %}{% if undecided %} <span class="vr-muted small">{{ undecided }} to decide</span>{% endif %}{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
   {% endlist_results %}
 {% endpanel %}
 {% panel title="Use in batches" heading_id="eq-use-heading" id="use-checks" count=use_check_count table=True flush=True class="mb-3" %}

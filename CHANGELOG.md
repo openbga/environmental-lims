@@ -6,9 +6,25 @@ What was added or changed in OpenBGA Environmental LIMS, newest first. Changes a
 grouped by the calendar month they were merged in and ranked from high to low impact.
 The same list is shown in the application under What's new.
 
-## December 2026 (2026-12-01 to 2026-12-10)
+## December 2026 (2026-12-01 to 2026-12-11)
 
 ### High impact
+
+- **Added:** A passing calibration counts only after someone else accepts it (2026-12-11, Equipment)
+
+  A reviewer or admin can accept a passing calibration from the equipment record with Accept, unless they recorded or performed it. Until then the use check says the calibration awaits acceptance, and the evidence kept with a batch names the acceptance that made it count. The Equipment list marks calibrations awaiting acceptance and can list those you may accept. Calibrations recorded before this release count as accepted, with an audit entry saying so. The calibration due date and the overdue list now follow the calibration that counts. A failed calibration takes effect at once and the equipment goes out of service.
+
+  Technical notes:
+
+  > Migrations `laboratory.0003` (acceptances, with database checks that the accepting person recorded and performed nothing in the correction chain and that no new legacy acceptance is made) and `analytical.0017` (the evidence names its acceptance). `laboratory.0003` gives every earlier passing calibration a legacy acceptance and an audit entry `equipment.calibration_accepted_legacy`, attributed to its recorder. `verify_backup_records` adds the groups `calibration_acceptances`, `failure_reviews`, `failure_review_items`, `failure_review_decisions` and `failure_review_closures` (summary generation 4; an earlier summary reads as not recorded). Stop the application before reversing a migration: `analytical.0017` reverses first and refuses, before anything is dropped, while use-check evidence, any acceptance (those counted as accepted at the upgrade included) or a failure review exists, or once the setting was acted on. Roll back the release and keep the schema.
+
+- **Added:** Review the batches that used equipment before it failed a calibration (2026-12-11, Equipment)
+
+  Recording a calibration as not acceptable now opens a review listing the batches that used the equipment from its last accepted passing calibration through the day of the failure, with their result revisions and issued reports. A reviewer or admin records a decision and reason for each batch and closes the review. The equipment returns to service only when the review is closed and a later passing calibration has been accepted by someone else. The Equipment list shows and filters open reviews.
+
+  Technical notes:
+
+  > Migration `laboratory.0003` adds the review tables, which PostgreSQL protects as history: a review is sealed when its batches are written (items cannot be added later, and a review left unsealed cannot commit), decisions and the closing are append-only, a decision cannot follow a closing and a closing needs every item decided. Reviews are not opened retroactively for failures recorded before this release. Reversal guidance as for the calibration acceptance entry.
 
 - **Added:** Check equipment when it is chosen for a batch (2026-12-10, Equipment)
 

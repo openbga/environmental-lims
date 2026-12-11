@@ -37,6 +37,20 @@ urlpatterns = [
         equipment_views.event_edit,
         name="event-correct",
     ),
+    path(
+        "equipment/<int:pk>/events/<int:event_pk>/accept/",
+        equipment_views.event_accept,
+        name="event-accept",
+    ),
+    path("failure-reviews/<int:pk>/", equipment_views.failure_review, name="failure-review"),
+    path(
+        "failure-reviews/<int:pk>/items/<int:item_pk>/decide/",
+        equipment_views.review_decide,
+        name="failure-review-decide",
+    ),
+    path(
+        "failure-reviews/<int:pk>/close/", equipment_views.review_close, name="failure-review-close"
+    ),
     # training
     path("training/", training_views.training_list, name="training-list"),
     path("training/new/", training_views.training_edit, name="training-create"),

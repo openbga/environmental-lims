@@ -19,7 +19,7 @@ from .test_batch_equipment_checks_concurrency import choose, ready  # noqa: F401
 pytestmark = pytest.mark.django_db(transaction=True)
 
 ANALYTICAL_ONLY = [("analytical", "0015_import_source_files")]
-MIGRATION = "analytical.migrations.0016_equipment_use_checks"
+MIGRATION = "analytical.migrations.0017_use_check_names_acceptance"
 
 
 def reverse():

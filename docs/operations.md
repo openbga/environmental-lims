@@ -400,6 +400,18 @@ without a hold. Keep the additive schema on a code rollback. Older code does not
 notices, so staff must check account instructions separately until compatible code returns.
 No normal deployment or migration changes an existing client's hold or resets demo data.
 
+Equipment history and checks add `laboratory.0002`, `analytical.0016`, `laboratory.0003` and
+`analytical.0017`: protected calibration and maintenance events, the equipment use-check setting and
+its evidence, calibration acceptances and failure reviews. Stop the application before reversing a
+migration; on a running system the reversal may stop with a lock timeout or a deadlock error, or a
+request in flight may fail, and no recorded data is lost. The reversal of `analytical.0017` runs first
+and refuses, before anything is dropped, while any use-check evidence, any acceptance (those counted as accepted at the upgrade included), any
+failure review exists, or once the setting was turned on or changed. Roll back application code and
+keep the schema: the earlier release ignores the new tables, and PostgreSQL keeps protecting the
+history. Calibrations recorded before acceptance existed were given a legacy acceptance and an audit
+entry by `laboratory.0003`; PostgreSQL refuses any new legacy acceptance, and these rows also stop a
+reversal, so the history is never dated again.
+
 Draft invoices add two tables in `commercial.0005`. Reversing refuses once a draft exists;
 keep them during a code rollback. Older code can continue running but cannot show or edit
 these drafts. Return to compatible code to

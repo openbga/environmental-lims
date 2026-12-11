@@ -362,6 +362,125 @@ class EquipmentSetting(models.Model):
         return cls(use_checks=use_checks, revision=revision)
 
 
+class CalibrationAcceptance(models.Model):
+    """A second person's acceptance of a passing calibration. Append-only: an event is never
+    updated, so acceptance is its own row, one per event.
+
+    A calibration counts for the use check only once it has one. `legacy` rows were created
+    by the migration for calibrations recorded before acceptance existed; they count as accepted
+    and have no accepting person, and an audit entry says so."""
+
+    class Basis(models.TextChoices):
+        INDEPENDENT = "independent", "Accepted by a second person"
+        LEGACY = "legacy", "Recorded before acceptance existed"
+
+    event = models.OneToOneField(
+        EquipmentEvent, on_delete=models.PROTECT, related_name="acceptance"
+    )
+    basis = models.CharField(max_length=11, choices=Basis.choices)
+    accepted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    accepted_at = models.DateTimeField()
+    note = models.TextField(blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(basis="legacy", accepted_by__isnull=True)
+                | Q(basis="independent", accepted_by__isnull=False),
+                name="lab_calibration_acceptance_basis",
+            )
+        ]
+
+
+class FailureReview(models.Model):
+    """The review that follows a failed calibration: which batches used the equipment between
+    its last accepted passing calibration before the failure and the failure, each needing a
+    recorded decision. Opened by the service that records the failure, in the same transaction.
+
+    The window is kept as the two dates and the accepted calibration they came from. The review
+    is sealed once its items are written (a flag that only goes from false to true), and later
+    history is appended as decisions and one closure, never changed."""
+
+    equipment = models.ForeignKey(
+        Equipment, on_delete=models.PROTECT, related_name="failure_reviews"
+    )
+    failed_event = models.OneToOneField(
+        EquipmentEvent, on_delete=models.PROTECT, related_name="failure_review"
+    )
+    last_accepted_event = models.ForeignKey(
+        EquipmentEvent, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    window_start = models.DateField(null=True, blank=True)
+    window_end = models.DateField()
+    opened_by = _actor()
+    opened_at = models.DateTimeField(auto_now_add=True)
+    sealed = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["-opened_at", "-pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(window_start__isnull=True) | Q(window_start__lte=F("window_end")),
+                name="lab_failure_review_window",
+            )
+        ]
+
+
+class FailureReviewItem(models.Model):
+    """One batch that used the equipment inside the window. Written with its review."""
+
+    class Source(models.TextChoices):
+        USE_EVIDENCE = "use_evidence", "Use check evidence"
+        BATCH_EQUIPMENT = "batch_equipment", "Equipment recorded on the batch"
+
+    review = models.ForeignKey(FailureReview, on_delete=models.PROTECT, related_name="items")
+    batch = models.ForeignKey(
+        "analytical.Batch", on_delete=models.PROTECT, related_name="failure_review_items"
+    )
+    source = models.CharField(max_length=15, choices=Source.choices)
+    used_at = models.DateTimeField()
+
+    class Meta:
+        ordering = ["used_at", "pk"]
+        constraints = [
+            models.UniqueConstraint(fields=["review", "batch"], name="lab_failure_review_item_once")
+        ]
+
+
+class FailureReviewDecision(models.Model):
+    """A recorded decision on one item. Several may be appended for an item before the review
+    is closed; the latest stands."""
+
+    class Decision(models.TextChoices):
+        NOT_AFFECTED = "not_affected", "Results not affected"
+        AFFECTED = "affected", "Results affected: follow-up needed"
+
+    item = models.ForeignKey(FailureReviewItem, on_delete=models.PROTECT, related_name="decisions")
+    decision = models.CharField(max_length=12, choices=Decision.choices)
+    reason = models.TextField()
+    decided_by = _actor()
+    decided_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-pk"]
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(reason__regex=r"^\s*$"), name="lab_failure_review_decision_reason"
+            )
+        ]
+
+
+class FailureReviewClosure(models.Model):
+    """The review is closed when every item has a decision. One per review; ends decisions."""
+
+    review = models.OneToOneField(FailureReview, on_delete=models.PROTECT, related_name="closure")
+    closed_by = _actor()
+    closed_at = models.DateTimeField(auto_now_add=True)
+    note = models.TextField(blank=True)
+
+
 # ------------------------------------------------------------------ training
 
 
