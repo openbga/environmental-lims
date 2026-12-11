@@ -3,8 +3,9 @@
   "use strict";
 
   const BOTTLE_BARCODE_FORMAT = "code_128";
-  // Match the complete printed code accepted by FieldPlannedSampleFilter.
-  const BOTTLE_BARCODE = /^PLN-[1-9][0-9]{0,18}-[1-9][0-9]{0,18}-(?:0[1-9]|[1-9][0-9]{1,18})$/;
+  // Match the complete printed code accepted by FieldPlannedSampleFilter: a planned label of a
+  // client submission, or one bottle of a packed kit (receipt.kits.bottle_code).
+  const BOTTLE_BARCODE = /^(?:PLN-[1-9][0-9]{0,18}-[1-9][0-9]{0,18}-(?:0[1-9]|[1-9][0-9]{1,18})|KIT-[0-9]{6,18}-[0-9]{3})$/;
   const CAMERA_FALLBACK = "Type the bottle code or use a keyboard scanner.";
   let bundledDetector;
 

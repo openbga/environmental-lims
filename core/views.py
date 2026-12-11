@@ -25,16 +25,15 @@ def _render_dashboard(request, ctx, pages, page):
         {
             "page_title": "Dashboard",
             "dashboard": page,
-            "page_tabs": [
-                {"label": item.title, "url": item.url, "current": item.key == page.key}
-                for item in pages
-            ],
+            "page_tabs": dashboards.tabs(pages, ctx, page.key),
             "scope_links": dashboards.scope_links(page, ctx),
             "tiers": tiers,
             "sections": sections,
             "figures": dashboards.flat_figures(sections),
             "calculated_at": ctx.now,
-            "queue_total": sum(group["total"] for group in tiers if group["key"] != "recent"),
+            "queue_total": sum(
+                group["total"] for group in tiers if group["key"] not in dashboards.NOT_WAITING
+            ),
             "queues_clear": dashboards.all_clear(sections),
         },
     )

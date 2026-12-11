@@ -40,6 +40,7 @@
     </dl>
     <p class="vr-form-note">Closing membership freezes the aliquots and QC samples in this batch. Actual preparation start and completion are recorded separately.</p>
 {% endpanel %}
+{% include "analytical/_equipment_checks.html" %}
 {% if can_enter and open %}{% url 'analytical:prep-aliquot-add' batch.pk as add_url %}{% endif %}
 {% panel title="Aliquots" heading_id="aliquots-heading" count=aliquot_count table=True flush=True class="mb-3" %}
   {% fill actions %}{% if add_url %}<a class="btn btn-outline-secondary btn-sm" href="{{ add_url }}">{% icon name="plus-lg" %}Add aliquot</a>{% endif %}{% grid_columns_button grid="analytical.preparation_aliquots" %}{% endfill %}

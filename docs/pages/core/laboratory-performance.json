@@ -1,0 +1,173 @@
+{
+  "id": "core-laboratory-performance",
+  "routes": [
+    "laboratory-performance"
+  ],
+  "title": "Laboratory performance",
+  "purpose": "See how the laboratory did in a calendar month: on-time delivery, turnaround, holding-time exceedances, rework, review returns, receipt exceptions and report amendments, with the month before and the last twelve months.",
+  "summary": "A monthly report for administrators: each figure for the month you choose, set against the month before and the last twelve months, with every number linked to the records behind it.",
+  "tasks": [
+    {
+      "title": "Read last month's figures",
+      "steps": [
+        "Open the page. It shows the last complete month with the month before beside it.",
+        "Read each row of the first table: the share, what was counted out of what, and the change from the month before."
+      ]
+    },
+    {
+      "title": "Look at another month",
+      "steps": [
+        "Pick a month in [[Month]] and select [[Show month]].",
+        "The month in progress is listed but its figures are incomplete."
+      ]
+    },
+    {
+      "title": "See the records behind a number",
+      "steps": [
+        "Select any linked number in the tables. The first number opens what was counted, the second what it was counted out of.",
+        "The list that opens is already filtered to that month."
+      ]
+    },
+    {
+      "title": "Compare the last twelve months",
+      "steps": [
+        "Read the two charts under [[Last twelve months]] and the [[Trend table]] beneath them, newest month first."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "Only administrators can open this page. The figures say nothing about whether the laboratory meets a requirement.",
+    "A share is the records counted out of the records considered. A month with few records moves a share sharply, and a month with none shows No records.",
+    "Months are calendar months in laboratory time, counted from midnight on the first day.",
+    "Figures are worked out each time the page loads and are not saved, so a late entry changes the month it belongs to.",
+    "On-time delivery uses the delivery target in effect when the order was delivered. A later change to the target does not count."
+  ],
+  "sections": [
+    {
+      "title": "Page",
+      "items": [
+        {
+          "label": "Page links",
+          "description": "Under the title, the dashboard pages your roles give you and Laboratory performance, the open one marked current. Select a dashboard page to return to it."
+        },
+        {
+          "label": "Month",
+          "description": "The calendar month to report, in laboratory time. The list offers the current month, marked in progress, and the 35 before it, newest first. The page opens on the last complete month. Select Show month to apply the choice; the address keeps it, so a month can be bookmarked. A month that is not in the list shows “That month cannot be shown” and nothing is calculated."
+        },
+        {
+          "label": "Figures calculated",
+          "description": "The time the figures were counted, in the laboratory time zone, with the month shown. Figures are counted again on every load and nothing is saved between visits. The month in progress is incomplete, so its shares can still change."
+        },
+        {
+          "label": "Page introduction",
+          "description": "States that every figure shows what was counted and out of what, opens the records behind it, and says nothing about whether the laboratory meets a requirement."
+        }
+      ]
+    },
+    {
+      "title": "At a glance",
+      "paragraphs": [
+        "One row for each figure, for the chosen month and the month before it. Each month shows the share, then Counted: the records counted out of the records considered, with a number that links to the list it comes from when it is above zero. Change is the difference from the month before in percentage points (days for turnaround), or Not available when either month has no figure.",
+        "A share is a percentage to one decimal. With nothing to count it reads No records, never 0%."
+      ],
+      "items": [
+        {
+          "label": "On-time delivery",
+          "description": "Of the orders delivered in the month that had a delivery target, the share delivered by it. Counted is orders delivered on time out of orders delivered with a target. The first number opens the chains of custody list for the month at Delivery On time; the second at With a delivery target. An order delivered exactly at its target is on time. Cancelled orders are left out. Orders delivered with no target are not in the share and are counted separately in the delivery detail. An order is delivered at the first report release at which every test requested by then has been delivered, counting a test added to a received sample from the time it was added. A test added after that release is new work: it does not reopen the order, does not move it to a later month and is not counted in its turnaround. A test added before it holds the order open. A withdrawn test is left out, so an order whose last outstanding test is withdrawn counts as delivered at its last release, in that month."
+        },
+        {
+          "label": "Turnaround, median and Turnaround, 90th percentile",
+          "description": "For the same orders (delivered in the month, with a target), the time from the first sample received on the order to its delivery, in days, always to one decimal (2.0 days, not 2). The 90th percentile is the time that 90 percent of those orders were at or under; both are found by linear interpolation between neighbouring orders. Orders with no target are not included. Counted is the number of orders, linking to the same list as On-time delivery’s denominator. Shows No orders when there are none."
+        },
+        {
+          "label": "Holding-time exceedances",
+          "description": "Of the results first approved in the month whose approved revision was checked against a holding-time rule (stored as Met or Exceeded), the share stored as Exceeded. A correction approved later is not counted again. Results with no rule, or that could not be evaluated, are not in the share and are counted separately. Opens Reviewed results for the month, first approvals only, at Exceeded (numerator) and at Evaluated against a rule (denominator)."
+        },
+        {
+          "label": "Batches needing reanalysis or rejected data",
+          "description": "Of the analytical batches closed in the month, the share with at least one QC target whose latest recorded disposition is reanalysis required or reject affected data. Opens Batches & QC filtered to Closed in the month, with Corrective action set for the numerator."
+        },
+        {
+          "label": "Results returned in review",
+          "description": "Of the result revisions approved or returned in review in the month, the share returned. Each revision counts once, so a result returned twice counts twice. Opens Reviewed results for the month, at Returned for the numerator."
+        },
+        {
+          "label": "Receipt exceptions",
+          "description": "Of the samples received in the month that have a receipt event, the share whose disposition at receipt was hold, qualify or reject, or that had a discrepancy recorded. It reads the disposition recorded when the sample was received, not its disposition now. Samples with no receipt event are not counted either way and are shown separately. Opens the samples list for the month at Received in, with At receipt set to exceptions (numerator) or to a receipt event recorded (denominator)."
+        },
+        {
+          "label": "Report amendments",
+          "description": "Of the report versions released in the month, the share that amend an earlier version. Opens Issued report versions for the month, at Amendments of an earlier version (numerator) or any version (denominator)."
+        }
+      ]
+    },
+    {
+      "title": "Last twelve months",
+      "items": [
+        {
+          "label": "Shares of records, percent",
+          "description": "A line chart of the six shares (on-time delivery, holding-time exceedances, batches needing reanalysis or rejected data, results returned in review, receipt exceptions and report amendments) for the twelve months ending with the chosen month. A gap in a line is a month with nothing to count. Each line has its own marker and dash so colour is not the only cue."
+        },
+        {
+          "label": "Turnaround of orders, days",
+          "description": "A line chart of the median and 90th percentile turnaround for the same twelve months."
+        },
+        {
+          "label": "Trend table",
+          "description": "The same numbers as the charts, one row per month, newest first, with the chosen month marked current. Each share shows what was counted out of what, with links to the records. Columns: Month, On-time delivery, Median turnaround, 90th percentile turnaround, Holding-time exceedances, Reanalysis or rejected data, Returned in review, Receipt exceptions and Report amendments. The charts only draw the values; the table is the reading."
+        }
+      ]
+    },
+    {
+      "title": "Detail for the month",
+      "items": [
+        {
+          "label": "On-time delivery and turnaround",
+          "description": "Orders delivered (linking to the month’s delivered orders), Delivered late, Delivered with no target, and the on-time share and counts for Standard and Rush, labelled by current priority: the orders are grouped by the turnaround choice they have now, which can be changed after delivery, so these two lines are not the priority at the time of delivery. Their counts link to the delivered orders of that month with the same priority filter. An order is delivered when the first report version citing each of its requested tests, or its accepted external result, has been released; its delivery time is the latest of those, on non-rejected samples only. The target in effect is read from the order’s recorded changes to its delivery target: the last change on or before delivery counts, and a change after delivery does not. An order never changed uses its current target."
+        },
+        {
+          "label": "Holding-time exceedances (detail)",
+          "description": "A table by method with Counted (exceeded), Of (evaluated) and Share, each count linking to the results first approved that month for that method, then Approved with no rule or not evaluable out of the results first approved, linking to those results."
+        },
+        {
+          "label": "Batches needing reanalysis or rejected data (detail)",
+          "description": "A table by method with batches needing it, batches closed and the share; each count links to the batches closed that month for that method. Shows No batches to count when none closed."
+        },
+        {
+          "label": "Results returned in review (detail)",
+          "description": "A table by method with revisions returned, revisions reviewed and the share; each count links to those revisions for that method and month."
+        },
+        {
+          "label": "Receipt exceptions (detail)",
+          "description": "Counts of samples received at Hold, Qualify, Reject and Discrepancy recorded, each linking to the samples. A sample with both a discrepancy and a hold is in both lines. No receipt event recorded counts samples received in the month that have no receipt event; they are outside the share."
+        },
+        {
+          "label": "Report amendments (detail)",
+          "description": "The latest five amendments released in the month, newest first: the report number and version (opening the report), the release date and the reason stated for the amendment. All amendments of the month opens the full list in Issued report versions. With none, it says no report was amended in the month."
+        }
+      ]
+    },
+    {
+      "title": "Access and limits",
+      "paragraphs": [
+        "Only administrators open this page; other staff roles are refused and client accounts are sent to their portal. Counts always equal the list they open at the moment the page loads.",
+        "The figures are the project’s own definitions of counts and shares. They say nothing about whether the laboratory meets a requirement, and they are not a ranking of people. A working calendar is not applied: turnaround is calendar time."
+      ]
+    }
+  ],
+  "sources": [
+    "config/urls.py",
+    "core/performance_views.py",
+    "core/performance.py",
+    "core/months.py",
+    "core/dashboards.py",
+    "templates/core/performance.html",
+    "templates/core/_performance_methods.html",
+    "static/js/performance-trend.js",
+    "receipt/views.py",
+    "receipt/filters.py",
+    "analytical/views.py",
+    "reporting/version_views.py",
+    "tests/test_dashboard.py"
+  ]
+}

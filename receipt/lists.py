@@ -76,7 +76,7 @@ def list_response(
     extra=None,
     refine=None,
 ):
-    """`refine(queryset, cleaned)` applies filters that need more than one lookup."""
+    """`refine(queryset, cleaned)` applies filters that are not a plain field lookup."""
     try:
         grid = GridRequest.parse(request.GET, columns, default_sort)
     except ValueError as exc:

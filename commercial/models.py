@@ -615,6 +615,39 @@ class SubmissionContainer(models.Model):
         ]
 
 
+class SubmissionKit(models.Model):
+    """The packed kit a draft chain of custody was started from. A kit has at most one: the row
+    goes when the draft is discarded, which frees the kit, and stays for every other outcome."""
+
+    submission = models.OneToOneField(Submission, on_delete=models.CASCADE, related_name="kit_link")
+    kit = models.OneToOneField("receipt.Kit", on_delete=models.PROTECT, related_name="custody_link")
+    started_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    started_at = models.DateTimeField(auto_now_add=True)
+
+
+class SubmissionBottle(models.Model):
+    """One packed bottle assigned to a planned sample. Its code is that bottle's planned code, in
+    the order of `position`, spread across the sample's containers by their quantities."""
+
+    sample = models.ForeignKey(
+        SubmissionSample, on_delete=models.CASCADE, related_name="kit_bottles"
+    )
+    kit_bottle = models.OneToOneField(
+        "receipt.KitBottle", on_delete=models.PROTECT, related_name="custody_bottle"
+    )
+    position = models.PositiveSmallIntegerField()
+
+    class Meta:
+        ordering = ["sample_id", "position"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["sample", "position"], name="submission_bottle_position"
+            )
+        ]
+
+
 class SubmissionSnapshot(models.Model):
     """Exactly what the client submitted, frozen, with the laboratory's decision on it."""
 

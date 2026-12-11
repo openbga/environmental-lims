@@ -4,6 +4,7 @@ import hashlib
 import json
 import uuid
 from collections import Counter
+from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -25,6 +26,7 @@ from .models import (
     InvoiceDraftLine,
     IssuedInvoice,
     PriceList,
+    PriceListItem,
     Quote,
     QuoteLine,
     QuoteVersion,
@@ -145,7 +147,207 @@ def checked_quote_lines(lines, tests):
     return by_test, adjustments
 
 
-def _quote_source(order, quote_version_id, tests):
+# ----------------------------------------------------------------------------- planning a draft
+#
+# One pure function plans a draft invoice for an order: the pricing source, one line for every
+# requested test, the fee and discount lines of a quote, the amounts and the total, and every check
+# on them. It returns the plan or raises the blocker. `create_invoice_draft` calls it and then only
+# locks, rechecks that nothing changed and writes; the billing backlog calls it for every order of
+# the backlog, so "cannot be invoiced yet" is the action's own refusal, never a second opinion.
+
+
+@dataclass(frozen=True)
+class DraftInputs:
+    """What a plan needs of one order: the order (with its project and client), its requested
+    tests, one row per test in line order, and the status of its active invoice, if any."""
+
+    order: Order
+    tests: list
+    invoice_status: str | None = None
+
+
+@dataclass(frozen=True)
+class PriceSource:
+    """An active price list and its prices by test definition."""
+
+    price_list: PriceList
+    prices: dict
+
+
+@dataclass(frozen=True)
+class QuoteSource:
+    """An accepted quote version (with its quote) and its lines, at most MAX_LINES + 1 read."""
+
+    version: QuoteVersion
+    lines: list
+
+
+@dataclass
+class DraftPlan:
+    """The unsaved draft and its lines, checked."""
+
+    draft: InvoiceDraft
+    lines: list
+
+
+def check_order(inputs):
+    """The refusals that depend only on the order and its tests, whatever the pricing source."""
+    order, tests = inputs.order, inputs.tests
+    if order.is_cancelled:
+        raise ValidationError("This chain of custody is cancelled; a draft cannot be created.")
+    if inputs.invoice_status == InvoiceDraft.Status.DRAFT:
+        raise ValidationError(
+            "This order already has an active draft invoice. Open that draft instead."
+        )
+    if inputs.invoice_status == InvoiceDraft.Status.ISSUED:
+        raise ValidationError(
+            "This order already has an issued invoice. Open that invoice instead."
+        )
+    if not tests:
+        raise ValidationError(
+            "Receive samples with requested tests before creating a draft invoice."
+        )
+    if len(tests) > MAX_LINES:
+        raise ValidationError(f"A draft invoice may have at most {MAX_LINES} received tests.")
+
+
+def plan_draft(inputs, source):
+    """The checked plan for a draft of `inputs.order` from `source` (a PriceSource, a QuoteSource
+    or a function returning one, called only after the order's own checks), or a ValidationError
+    saying what stops it. Reads nothing and writes nothing."""
+    check_order(inputs)
+    order, tests = inputs.order, inputs.tests
+    if callable(source):
+        source = source()
+    quote_lines, adjustments = {}, []
+    if isinstance(source, QuoteSource):
+        version = source.version
+        quote_lines, adjustments = checked_quote_lines(source.lines, tests)
+        quote = version.quote
+        pricing_source = {
+            "price_list": None,
+            "price_list_name": "",
+            "price_list_revision": None,
+            "quote_version": version,
+            "quote_snapshot": {
+                "number": quote.number,
+                "version": version.number,
+                "title": version.presented_title,
+                "accepted_at": quote.decided_at.isoformat() if quote.decided_at else None,
+                "accepted_by_id": quote.decided_by_id,
+                "accepted_by": (
+                    quote.decided_by.get_full_name() or quote.decided_by.get_username()
+                    if quote.decided_by_id
+                    else ""
+                ),
+            },
+        }
+        prices = {test_id: line.unit_price for test_id, line in quote_lines.items()}
+    else:
+        price_list, prices = source.price_list, source.prices
+        if not price_list.is_active:
+            raise ValidationError({"price_list": "Choose an active price list."})
+        missing = [t for t in tests if t.definition_id not in prices]
+        if missing:
+            raise ValidationError(
+                {
+                    "price_list": "This price list has no price for: "
+                    + "; ".join(f"{t.sample.lab_id}: {test_label(t.definition)}" for t in missing)
+                    + ". Choose another active list or record those prices first."
+                }
+            )
+        pricing_source = {
+            "price_list": price_list,
+            "price_list_name": price_list.name,
+            "price_list_revision": price_list.revision,
+        }
+    project = order.project
+    draft = InvoiceDraft(
+        number=f"ID-{uuid.uuid4().hex[:16]}",
+        order=order,
+        **pricing_source,
+        order_reference=order.coc_reference,
+        project_name=project.name,
+        po_number=order.po_number or project.po_number,
+        **billing_snapshot(project.client),
+    )
+    lines = []
+    for position, requested in enumerate(tests, 1):
+        sample, definition = requested.sample, requested.definition
+        label = test_label(definition)
+        price = prices[definition.pk]
+        quote_line = quote_lines.get(definition.pk)
+        lines.append(
+            InvoiceDraftLine(
+                draft=draft,
+                position=position,
+                kind=InvoiceDraftLine.Kind.TEST,
+                source_requested_test_id=requested.pk,
+                source_quote_line=quote_line,
+                sample=sample,
+                definition=definition,
+                lab_id=sample.lab_id,
+                client_sample_id=sample.client_sample_id,
+                sample_disposition=sample.disposition,
+                test_description=label,
+                method_code=definition.method.code,
+                method_version=definition.method.version,
+                matrix=definition.matrix,
+                unit=definition.unit,
+                description=quote_line.description if quote_line else label,
+                quantity=1,
+                unit_price=price,
+                amount=_money(price, 1, position),
+            )
+        )
+    for position, adjustment in enumerate(adjustments, len(lines) + 1):
+        lines.append(
+            InvoiceDraftLine(
+                draft=draft,
+                position=position,
+                kind=adjustment.kind,
+                source_quote_line=adjustment,
+                description=adjustment.description,
+                quantity=adjustment.quantity,
+                unit_price=adjustment.unit_price,
+                amount=_money(
+                    adjustment.unit_price, adjustment.quantity, position, kind=adjustment.kind
+                ),
+            )
+        )
+    draft.total = _total(lines)
+    # The draft's own field checks. The related records exist (they were just read), so the
+    # references are not looked up again.
+    # (The table's check constraints are not run here: each is a query, and a new draft meets
+    # them by construction: a total checked above, a status of its own.)
+    draft.clean_fields(exclude=[f.name for f in InvoiceDraft._meta.fields if f.is_relation])
+    draft.clean()
+    return DraftPlan(draft, lines)
+
+
+def tests_of(order_ids, *, lock=False):
+    """{order id: [RequestedTest]} for the orders: one row for every requested test, with its
+    sample and definition, in line order (lab ID, then id). The one reading of what an order can
+    be invoiced for, shared by the draft action and the billing backlog."""
+    queryset = (
+        RequestedTest.objects.filter(sample__order_id__in=list(order_ids))
+        .select_related("sample", "definition__analyte", "definition__method")
+        .order_by("sample__lab_id", "pk")
+    )
+    if lock:
+        queryset = queryset.select_for_update(of=("self",))
+    found = {order_id: [] for order_id in order_ids}
+    for test in queryset:
+        found[test.sample.order_id].append(test)
+    return found
+
+
+def source_tests(order, *, lock=False):
+    return tests_of([order.pk], lock=lock)[order.pk][: MAX_LINES + 1]
+
+
+def _load_quote_source(order, quote_version_id):
+    """The chosen quote version with its quote and lines, locked."""
     error = {
         "quote_version": "Choose an accepted issued quote version for this client and project."
     }
@@ -163,79 +365,95 @@ def _quote_source(order, quote_version_id, tests):
     except Quote.DoesNotExist, QuoteVersion.DoesNotExist, ValueError, TypeError, ValidationError:
         raise ValidationError(error) from None
     version.quote = quote
-    lines = list(version.lines.select_for_update()[: MAX_LINES + 1])
-    by_test, adjustments = checked_quote_lines(lines, tests)
-    return version, by_test, adjustments
+    return QuoteSource(version, list(version.lines.select_for_update()[: MAX_LINES + 1]))
 
 
-def source_tests(order, *, lock=False):
-    qs = (
-        RequestedTest.objects.filter(sample__order=order)
-        .select_related("sample", "definition__analyte", "definition__method")
-        .order_by("sample__lab_id", "pk")
-    )
-    if lock:
-        qs = qs.select_for_update(of=("self",))
-    return list(qs[: MAX_LINES + 1])
+def _load_price_source(price_list_id):
+    """The chosen price list and its prices, locked."""
+    try:
+        price_list = PriceList.objects.select_for_update().get(pk=price_list_id)
+    except PriceList.DoesNotExist, ValueError, TypeError, ValidationError:
+        raise ValidationError({"price_list": "Choose an active price list."}) from None
+    if not price_list.is_active:
+        raise ValidationError({"price_list": "Choose an active price list."})
+    return PriceSource(price_list, dict(price_list.items.values_list("test_id", "unit_price")))
 
 
 def drafting_blockers(orders):
-    """For `orders`, rows of (order id, project id, client id, definition ids of every requested
-    test of the order), {order id: what stops a draft invoice} for those that
-    `create_invoice_draft` would refuse whichever pricing source is chosen. The same facts as the
-    action: the order has received tests, at most MAX_LINES of them, and an active price list that
-    prices every test definition or an accepted issued quote version that matches them exactly
-    (`checked_quote_lines`). Read for all the orders at once, in a fixed number of queries."""
-    from types import SimpleNamespace
-
-    from .models import PriceListItem
-
+    """For `orders` (with their project and client), {order id: what stops a draft invoice} for
+    those no pricing source can create a draft for, by `plan_draft`: the action's own checks on
+    every candidate source, an active price list or an accepted quote version of the order's
+    client and project. The inputs of all the orders are read at once, in a fixed number of
+    queries; an order with no active invoice is assumed (the backlog has none)."""
     orders = list(orders)
-    priced = {}
-    if orders:
-        for list_id, definition_id in PriceListItem.objects.filter(
-            price_list__is_active=True
-        ).values_list("price_list_id", "test_id"):
-            priced.setdefault(list_id, set()).add(definition_id)
+    if not orders:
+        return {}
+    tests = tests_of([order.pk for order in orders])
+    items = {}
+    for item in PriceListItem.objects.filter(price_list__is_active=True).select_related(
+        "price_list"
+    ):
+        entry = items.setdefault(item.price_list_id, (item.price_list, {}))
+        entry[1][item.test_id] = item.unit_price
+    prices = [PriceSource(price_list, found) for price_list, found in items.values()]
     versions = None
     blocked = {}
-    for order_id, project_id, client_id, definitions in orders:
-        found = [SimpleNamespace(definition_id=definition) for definition in definitions]
-        if not found:
-            blocked[order_id] = "No tests have been received for this order."
+    for order in orders:
+        inputs = DraftInputs(order, tests[order.pk])
+        try:
+            check_order(inputs)
+        except ValidationError as exc:
+            blocked[order.pk] = " ".join(exc.messages)
             continue
-        if len(found) > MAX_LINES:
-            blocked[order_id] = (
-                f"The order has more than {MAX_LINES} tests; a draft holds at most that."
-            )
-            continue
-        needed = set(definitions)
-        if any(needed <= covered for covered in priced.values()):
+        problem = None
+        for source in prices:
+            try:
+                plan_draft(inputs, source)
+            except ValidationError as exc:
+                problem = problem or exc
+            else:
+                problem = False
+                break
+        if problem is False:
             continue
         if versions is None:
             versions = list(
                 _accepted_issued_versions()
-                .filter(quote__client_id__in={row[2] for row in orders})
-                .select_related("quote")
+                .filter(quote__client_id__in={o.project.client_id for o in orders})
+                .select_related("quote__decided_by")
                 .prefetch_related("lines")
             )
         for version in versions:
-            if version.quote.client_id != client_id or version.quote.project_id not in (
-                project_id,
+            quote = version.quote
+            if quote.client_id != order.project.client_id or quote.project_id not in (
+                order.project_id,
                 None,
             ):
                 continue
+            source = QuoteSource(version, list(version.lines.all())[: MAX_LINES + 1])
             try:
-                checked_quote_lines(list(version.lines.all())[: MAX_LINES + 1], found)
-            except ValidationError:
-                continue
-            break
-        else:
-            blocked[order_id] = (
-                "No active price list prices every test of the order and no accepted quote "
-                "matches its tests."
-            )
+                plan_draft(inputs, source)
+            except ValidationError as exc:
+                problem = problem or exc
+            else:
+                problem = False
+                break
+        if problem is False:
+            continue
+        blocked[order.pk] = _blocker_text(problem, bool(prices or versions))
     return blocked
+
+
+def _blocker_text(problem, any_source):
+    """The words for an order no source can draft: the order's own refusal, or the first
+    source's, or that no source exists."""
+    if problem is None:
+        return (
+            "No active price list or accepted quote exists for this order."
+            if not any_source
+            else "No pricing source can create a draft for this order."
+        )
+    return " ".join(problem.messages)
 
 
 def source_state(order, tests=None):
@@ -330,8 +548,6 @@ def create_invoice_draft(
             "This order or its samples changed. "
             "Reload and review the current tests before creating a draft."
         )
-    if order.is_cancelled:
-        raise ValidationError("This chain of custody is cancelled; a draft cannot be created.")
     active_status = (
         InvoiceDraft.objects.filter(
             order=order, status__in=(InvoiceDraft.Status.DRAFT, InvoiceDraft.Status.ISSUED)
@@ -339,119 +555,16 @@ def create_invoice_draft(
         .values_list("status", flat=True)
         .first()
     )
-    if active_status == InvoiceDraft.Status.DRAFT:
-        raise ValidationError(
-            "This order already has an active draft invoice. Open that draft instead."
-        )
-    if active_status == InvoiceDraft.Status.ISSUED:
-        raise ValidationError(
-            "This order already has an issued invoice. Open that invoice instead."
-        )
-    if not tests:
-        raise ValidationError(
-            "Receive samples with requested tests before creating a draft invoice."
-        )
-    if len(tests) > MAX_LINES:
-        raise ValidationError(f"A draft invoice may have at most {MAX_LINES} received tests.")
-    quote_lines, adjustments = {}, []
+    inputs = DraftInputs(order, tests, active_status)
+    # Everything that decides whether a draft can be made, and what it holds, is `plan_draft`; the
+    # source is read (locked) only after the order's own checks, as before.
     if quote_version_id is not None:
-        version, quote_lines, adjustments = _quote_source(order, quote_version_id, tests)
-        quote = version.quote
-        pricing_source = {
-            "price_list": None,
-            "price_list_name": "",
-            "price_list_revision": None,
-            "quote_version": version,
-            "quote_snapshot": {
-                "number": quote.number,
-                "version": version.number,
-                "title": version.presented_title,
-                "accepted_at": quote.decided_at.isoformat() if quote.decided_at else None,
-                "accepted_by_id": quote.decided_by_id,
-                "accepted_by": (
-                    quote.decided_by.get_full_name() or quote.decided_by.get_username()
-                    if quote.decided_by_id
-                    else ""
-                ),
-            },
-        }
-        prices = {test_id: line.unit_price for test_id, line in quote_lines.items()}
+        source = lambda: _load_quote_source(order, quote_version_id)  # noqa: E731
     else:
-        try:
-            price_list = PriceList.objects.select_for_update().get(pk=price_list_id)
-        except PriceList.DoesNotExist, ValueError, TypeError, ValidationError:
-            raise ValidationError({"price_list": "Choose an active price list."}) from None
-        if not price_list.is_active:
-            raise ValidationError({"price_list": "Choose an active price list."})
-        prices = dict(price_list.items.values_list("test_id", "unit_price"))
-        missing = [t for t in tests if t.definition_id not in prices]
-        if missing:
-            raise ValidationError(
-                {
-                    "price_list": "This price list has no price for: "
-                    + "; ".join(f"{t.sample.lab_id}: {test_label(t.definition)}" for t in missing)
-                    + ". Choose another active list or record those prices first."
-                }
-            )
-        pricing_source = {
-            "price_list": price_list,
-            "price_list_name": price_list.name,
-            "price_list_revision": price_list.revision,
-        }
-    draft = InvoiceDraft(
-        number=f"ID-{uuid.uuid4().hex[:16]}",
-        order=order,
-        created_by=actor,
-        **pricing_source,
-        order_reference=order.coc_reference,
-        project_name=project.name,
-        po_number=order.po_number or project.po_number,
-        **billing_snapshot(client),
-    )
-    lines = []
-    for position, requested in enumerate(tests, 1):
-        sample, definition = requested.sample, requested.definition
-        label = test_label(definition)
-        price = prices[definition.pk]
-        quote_line = quote_lines.get(definition.pk)
-        lines.append(
-            InvoiceDraftLine(
-                draft=draft,
-                position=position,
-                kind=InvoiceDraftLine.Kind.TEST,
-                source_requested_test_id=requested.pk,
-                source_quote_line=quote_line,
-                sample=sample,
-                definition=definition,
-                lab_id=sample.lab_id,
-                client_sample_id=sample.client_sample_id,
-                sample_disposition=sample.disposition,
-                test_description=label,
-                method_code=definition.method.code,
-                method_version=definition.method.version,
-                matrix=definition.matrix,
-                unit=definition.unit,
-                description=quote_line.description if quote_line else label,
-                quantity=1,
-                unit_price=price,
-                amount=_money(price, 1, position),
-            )
-        )
-    for position, source in enumerate(adjustments, len(lines) + 1):
-        lines.append(
-            InvoiceDraftLine(
-                draft=draft,
-                position=position,
-                kind=source.kind,
-                source_quote_line=source,
-                description=source.description,
-                quantity=source.quantity,
-                unit_price=source.unit_price,
-                amount=_money(source.unit_price, source.quantity, position, kind=source.kind),
-            )
-        )
-    draft.total = _total(lines)
-    draft.full_clean()
+        source = lambda: _load_price_source(price_list_id)  # noqa: E731
+    plan = plan_draft(inputs, source)
+    draft, lines = plan.draft, plan.lines
+    draft.created_by = actor
     draft.save()
     draft.number = f"ID-{draft.pk:06d}"
     draft.save(update_fields=["number"])

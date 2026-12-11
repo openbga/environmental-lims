@@ -12,7 +12,14 @@ from django.utils.dateparse import parse_datetime
 from receipt.forms import StyledForm
 from receipt.labels import MAX_LABELS
 
-from . import dispatch_photos, field_collection_clock, field_devices, field_dispatch, field_position
+from . import (
+    dispatch_photos,
+    field_collection_clock,
+    field_devices,
+    field_dispatch,
+    field_position,
+    field_readings,
+)
 from .forms import DATETIME, FilterForm, SubmissionActionForm
 from .models import DispatchPhoto, FieldDevice, SubmissionSample
 
@@ -41,14 +48,16 @@ class FieldDeviceFilter(FilterForm):
 
 class FieldPlannedSampleFilter(FilterForm):
     bottle_code = forms.RegexField(
+        # A planned label of a client submission, or one bottle of a packed kit.
         re.compile(
-            r"\APLN-[1-9][0-9]{0,18}-[1-9][0-9]{0,18}-(?:0[1-9]|[1-9][0-9]{1,18})\Z",
+            r"\A(?:PLN-[1-9][0-9]{0,18}-[1-9][0-9]{0,18}-(?:0[1-9]|[1-9][0-9]{1,18})"
+            r"|KIT-[0-9]{6,18}-[0-9]{3})\Z",
             re.I | re.ASCII,
         ),
         required=False,
         label="Planned bottle code",
         widget=forms.TextInput(attrs={"placeholder": "Scan or type the full code"}),
-        error_messages={"invalid": "Enter the full PLN code printed on the bottle label."},
+        error_messages={"invalid": "Enter the full code printed on the bottle label."},
     )
 
 
@@ -221,7 +230,96 @@ def _occurrence_label(position, instant, zone):
     return f"{position} occurrence ({local.tzname()}, UTC{':'.join(offset_parts)})"
 
 
-class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
+def field_readings_unit_names():
+    """Unit controls start with a value for a single-unit parameter, so they never signal input."""
+    return {field_readings.reading_field(p.key, "unit") for p in field_readings.PARAMETERS}
+
+
+def _field_data_fields():
+    """The optional readings and preservation steps, as one block of named form fields."""
+    fields = {}
+    groups = []
+    for parameter in field_readings.PARAMETERS:
+        name = field_readings.reading_field
+        single_unit = len(parameter.units) == 1
+        fields[name(parameter.key, "value")] = forms.CharField(
+            required=False,
+            label="Value",
+            # Nothing runs before field_readings.prepare_text, which the offline form also applies:
+            # no stripping and no length limit here, so every limit counts the prepared text.
+            strip=False,
+            widget=forms.TextInput(
+                attrs={"inputmode": "decimal", "autocomplete": "off", "spellcheck": "false"}
+            ),
+        )
+        fields[name(parameter.key, "unit")] = forms.ChoiceField(
+            required=False,
+            label="Unit",
+            initial=parameter.units[0] if single_unit else "",
+            choices=[("", "Choose a unit"), *((unit, unit) for unit in parameter.units)],
+            error_messages={"invalid_choice": "Choose a unit from the list."},
+        )
+        fields[name(parameter.key, "measured_at")] = CollectionLocalTimeField(
+            required=False, label="Time measured", widget=DATETIME
+        )
+        fields[name(parameter.key, "instrument")] = forms.CharField(
+            required=False,
+            label="Instrument",
+            strip=False,
+            help_text="The meter or kit you used, with its serial number if you have it.",
+        )
+        groups.append(
+            (
+                parameter.label,
+                parameter.help_text,
+                [
+                    name(parameter.key, "value"),
+                    name(parameter.key, "unit"),
+                    name(parameter.key, "measured_at"),
+                    name(parameter.key, "measured_at") + "_occurrence",
+                    name(parameter.key, "instrument"),
+                ],
+                (name(parameter.key, "measured_at"),),
+            )
+        )
+    fields["preservation_filtered_at"] = CollectionLocalTimeField(
+        required=False, label="Time filtered", widget=DATETIME
+    )
+    fields["preservation_added_at"] = CollectionLocalTimeField(
+        required=False, label="Time preservative added", widget=DATETIME
+    )
+    fields["preservation_added"] = forms.CharField(
+        required=False,
+        label="Preservative added",
+        strip=False,
+        help_text="For example nitric acid to pH below 2.",
+    )
+    groups.append(
+        (
+            "Field preservation",
+            "",
+            [
+                "preservation_filtered_at",
+                "preservation_filtered_at_occurrence",
+                "preservation_added_at",
+                "preservation_added_at_occurrence",
+                "preservation_added",
+            ],
+            ("preservation_filtered_at", "preservation_added_at"),
+        )
+    )
+    return fields, groups
+
+
+FIELD_DATA_FIELDS, FIELD_DATA_GROUPS = _field_data_fields()
+FieldDataFields = type("FieldDataFields", (forms.Form,), dict(FIELD_DATA_FIELDS))
+_FIELD_DATA_ORDER = tuple(
+    name for _legend, _help, names, _times in FIELD_DATA_GROUPS for name in names
+)
+FIELD_DATA_NAMES = frozenset(_FIELD_DATA_ORDER) | FIELD_DATA_FIELDS.keys()
+
+
+class FieldSampleCollectionForm(StyledForm, SubmissionActionForm, FieldDataFields):
     field_scope = forms.CharField(required=False, widget=forms.HiddenInput)
     collection_clock_check = forms.CharField(required=False, widget=forms.HiddenInput)
     device_position = forms.CharField(required=False, widget=forms.HiddenInput, strip=False)
@@ -259,10 +357,12 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
         "collected_at_occurrence",
         "collector_name",
         "collection_location",
+        *_FIELD_DATA_ORDER,
     )
     _occurrence_labels = {
         "collection_started_at": "Collection start occurrence",
         "collected_at": "Collected time occurrence",
+        **{name: f"{label} occurrence" for name, label in field_readings.TIME_FIELDS.items()},
     }
 
     def __init__(
@@ -415,6 +515,47 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
                 )
         self.order_fields(self.field_order)
 
+    @property
+    def collection_fields(self):
+        """The visible fields of the collection itself, before the optional field data."""
+        return [field for field in self.visible_fields() if field.name not in FIELD_DATA_NAMES]
+
+    @property
+    def field_data_groups(self):
+        """Each reading or step as (legend, help text, its visible fields, its time fields)."""
+        return [
+            (
+                legend,
+                help_text,
+                [self[name] for name in names if name in self.fields],
+                [
+                    {
+                        "name": name,
+                        "label": field_readings.STEP_LABELS[step],
+                        "rule": field_readings.rule_text(step),
+                        "rule_composite": field_readings.rule_text(step, "composite"),
+                        "grab_only": step == field_readings.PRESERVATION,
+                    }
+                    for name in times
+                    if field_readings.watched(step := field_readings.TIME_STEPS[name], "grab")
+                ],
+            )
+            for legend, help_text, names, times in FIELD_DATA_GROUPS
+        ]
+
+    @property
+    def field_data_open(self):
+        """Open the optional section when it holds input or an error."""
+        if any(name in self.errors for name in FIELD_DATA_NAMES):
+            return True
+        if not self.is_bound:
+            return False
+        return any(
+            self.data.get(self.add_prefix(name))
+            for name in FIELD_DATA_NAMES
+            if name not in field_readings_unit_names()
+        )
+
     def clean_device_position(self):
         name = self.add_prefix(field_position.FIELD_NAME)
         if hasattr(self.data, "getlist") and len(self.data.getlist(name)) > 1:
@@ -442,7 +583,12 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
             if not occurrences:
                 self.add_error(
                     name,
-                    "The clock change skipped this local time. Enter the actual collection time.",
+                    "The clock change skipped this local time. "
+                    + (
+                        "Enter the actual time."
+                        if name in field_readings.TIME_FIELDS
+                        else "Enter the actual collection time."
+                    ),
                 )
             elif len(occurrences) == 1:
                 value, instant = next(iter(occurrences.items()))
@@ -461,6 +607,42 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm):
                     data[name] = instant
             elif selected := data.pop(f"{name}_occurrence", None):
                 data[name] = occurrences[selected]
+        self._clean_field_data(data)
         if self._legacy_zone:
             data["time_zone"] = None
         return data
+
+    def _clean_field_data(self, data):
+        """Gather the readings and steps into one value, naming the field of each problem."""
+        raw = {name: data.pop(name, None) for name in FIELD_DATA_NAMES}
+        for name in FIELD_DATA_NAMES:
+            data.pop(f"{name}_occurrence", None)
+        times = [raw[name] for name in field_readings.TIME_FIELDS]
+        if any(name in self.errors for name in FIELD_DATA_NAMES) or any(
+            value is not None and timezone.is_naive(value) for value in times
+        ):
+            return  # Fix the time or occurrence first. The rest is checked with the next try.
+        readings = []
+        for parameter in field_readings.PARAMETERS:
+            row = {
+                part: raw[field_readings.reading_field(parameter.key, part)]
+                for part in ("value", "unit", "measured_at", "instrument")
+            }
+            if (
+                field_readings.prepare_text(row["value"])
+                or row["measured_at"]
+                or field_readings.prepare_text(row["instrument"])
+            ):
+                readings.append({"parameter": parameter.key, **row})
+        steps = {
+            "filtered_at": raw["preservation_filtered_at"],
+            "preservative_added_at": raw["preservation_added_at"],
+            "preservative": raw["preservation_added"],
+        }
+        try:
+            data["field_data"] = field_readings.canonical(
+                {"readings": readings, "preservation": steps if any(steps.values()) else None}
+            )
+        except forms.ValidationError as exc:
+            for name, messages in exc.message_dict.items():
+                self.add_error(name if name in self.fields else None, messages)

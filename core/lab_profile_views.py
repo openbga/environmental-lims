@@ -65,7 +65,21 @@ def lab_profile(request):
     require_staff(request.user)
     lab = _lab()
     can_manage = lab is not None and service.can_manage(request.user)
-    certificates = service.certificates_with_state(timezone.localdate()) if lab else []
+    today = timezone.localdate()
+    certificates = service.certificates_with_state(today) if lab else []
+    # `?state=attention` lists the certificates the Laboratory dashboard flags: expired or ending
+    # within 60 days. Any other value is an invalid filter and shows no certificates.
+    state_filter = request.GET.get("state", "")
+    invalid_filter = state_filter not in ("", "attention")
+    if invalid_filter:
+        certificates = []
+    elif state_filter:
+        flagged = set(
+            LabCertificate.objects.filter(service.attention_condition(today)).values_list(
+                "pk", flat=True
+            )
+        )
+        certificates = [row for row in certificates if row.pk in flagged]
     for row in certificates:
         row.state_label, row.state_tone = service.CERTIFICATE_STATES[row.state]
         row.withheld = row.show_on_reports and row.state != "current"
@@ -79,6 +93,9 @@ def lab_profile(request):
             "lab": lab,
             "logo": service.logo_facts(lab),
             "certificates": certificates,
+            "certificate_filter": state_filter,
+            "certificate_filter_invalid": invalid_filter,
+            "warning_days": service.CERTIFICATE_WARNING_DAYS,
             "default_certificate_note": service.DEFAULT_CERTIFICATE_NOTE,
             "can_manage": can_manage,
             "lab_token": record_token(lab) if can_manage else "",

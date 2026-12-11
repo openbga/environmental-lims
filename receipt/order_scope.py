@@ -3,6 +3,8 @@ dashboard so a figure and the list it opens read the same rows."""
 
 from django.db.models import Count
 
+from core import performance
+from core.months import window_of
 from core.project_scope import apply_manager
 from reporting import delivery
 
@@ -28,32 +30,17 @@ def without_target(orders):
 
 
 def invoicing_backlog(orders):
-    """The fully reported orders without an invoice among `orders`, read once with what the draft
-    invoice action looks at: [(order id, project id, client id, definition ids of every requested
-    test, created_at)], one row per order."""
-    found = {}
-    for pk, project, client, created, definition in delivery.reported_uninvoiced(
-        orders
-    ).values_list(
-        "pk",
-        "project_id",
-        "project__client_id",
-        "created_at",
-        "samples__requested_tests__definition_id",
-    ):
-        row = found.setdefault(pk, (pk, project, client, [], created))
-        if definition is not None:
-            row[3].append(definition)
-    return list(found.values())
+    """The fully reported orders without an invoice among `orders`, read once with their project
+    and client (what the draft invoice action plans from): a list of Order."""
+    return list(delivery.reported_uninvoiced(orders).select_related("project__client"))
 
 
 def blocked_orders(backlog):
-    """{order id: reason} for the orders of `invoicing_backlog` that no draft invoice can be
-    created for now (`commercial.invoices.drafting_blockers`: no active price list prices every
-    test and no accepted quote matches them, or the order has no or too many tests)."""
+    """{order id: what stops it} for the orders of `invoicing_backlog` that no draft invoice can
+    be created for now: `commercial.invoices.drafting_blockers`, the draft action's own checks."""
     from commercial.invoices import drafting_blockers
 
-    return drafting_blockers(row[:4] for row in backlog)
+    return drafting_blockers(backlog)
 
 
 def cannot_be_invoiced(orders):
@@ -73,6 +60,10 @@ def refine_orders(queryset, cleaned, *, user, now):
     if cleaned.get("deadline") == "unscheduled":
         queryset = without_target(queryset)
     if period := cleaned.get("delivered"):
-        ids = delivery.delivered_order_ids(queryset, now, period, cleaned.get("outcome", ""))
+        # The orders Laboratory performance counts as delivered in the period, of these orders.
+        start, end = window_of(period, now)
+        ids = performance.delivery_order_ids_between(
+            start, end, cleaned.get("delivery", ""), queryset
+        )
         queryset = queryset.filter(pk__in=ids)
     return queryset

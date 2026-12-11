@@ -20,6 +20,10 @@ class Label:
     detail: str
     collected: str
     draft_revision: int | None = None
+    extra: str = ""
+    # The bottle's packed volume and unit, on a line of its own that wraps within the label
+    # (a unit can be 40 unbroken characters). Empty for every label that has none.
+    volume: str = ""
 
 
 def barcode_svg(code):

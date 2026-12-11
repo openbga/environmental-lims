@@ -6,6 +6,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from accounts.roles import RECEIPT_ROLES, require_role
+from core import notices
 from core.audit import record_event, snapshot
 
 from .models import (
@@ -111,6 +112,25 @@ def active_project_q(prefix="project"):
     `_active_project`, below) requires before it opens an order. The queue of submissions that
     could be accepted reads this predicate; the service still rechecks under its locks."""
     return Q(**{f"{prefix}__is_active": True, f"{prefix}__client__is_active": True})
+
+
+SHIPMENT_FIELDS = ("coc_reference", "carrier_tracking", "cooler_count")
+
+
+def shipment_problems(*, coc_reference, carrier_tracking="", cooler_count=None):
+    """What receipt would refuse in the shipment fields a client's submission hands over when it is
+    accepted: {Order field: messages}, empty when none. The fields' own validation, on an order
+    that is not saved, so the limits are the order's (reference, tracking, coolers / packages) and
+    a client is told when sending, not when the laboratory accepts."""
+    order = Order(
+        coc_reference=coc_reference, carrier_tracking=carrier_tracking, cooler_count=cooler_count
+    )
+    exclude = [f.name for f in Order._meta.fields if f.name not in SHIPMENT_FIELDS]
+    try:
+        order.clean_fields(exclude=exclude)
+    except ValidationError as exc:
+        return exc.message_dict
+    return {}
 
 
 def _active_project_client(client):
@@ -402,7 +422,7 @@ def receive_order_sample(
     tests = list(tests)
     if not tests:
         raise ValidationError("Select at least one requested test.")
-    if any(t.matrix != data["matrix"] or not t.is_active or not t.method.is_active for t in tests):
+    if any(t.matrix != data["matrix"] or not t.is_available for t in tests):
         raise ValidationError("Requested tests must be active and match the sample matrix.")
     if data["collected_at"] > data["received_at"] or data["received_at"] > timezone.now():
         raise ValidationError("Collection must precede receipt; receipt cannot be in the future.")
@@ -431,6 +451,7 @@ def receive_order_sample(
     order = (
         Order.objects.select_for_update(of=("self",))
         .select_related("project__client")
+        .annotate(notices_on=notices.any_kind_on())
         .get(pk=order_id)
     )
     if order.revision != expected_revision:
@@ -470,7 +491,7 @@ def receive_order_sample(
         received_by=custody_name(actor),
         reason="Initial sample receipt",
     )
-    record_event(
+    audit = record_event(
         actor=actor,
         action="sample.received",
         obj=sample,
@@ -485,6 +506,11 @@ def receive_order_sample(
         },
         reason=sample.disposition_note,
     )
+    notices.raise_samples_received(
+        order=order, received_at=sample.received_at, known=order.notices_on
+    )
+    if sample.disposition == Sample.Disposition.HOLD:
+        notices.raise_receipt_decision(sample=sample, audit_event=audit, known=order.notices_on)
     return sample
 
 
@@ -545,7 +571,11 @@ def transfer_sample(
 def change_disposition(*, actor, sample_id, expected_revision, disposition, reason):
     require_role(actor, *RECEIPT_ROLES)
     reason = _reason(reason)
-    sample = Sample.objects.select_for_update().get(pk=sample_id)
+    sample = (
+        Sample.objects.select_for_update()
+        .annotate(notices_on=notices.any_kind_on())
+        .get(pk=sample_id)
+    )
     if SampleStorage.objects.filter(sample=sample, disposed_at__isnull=False).exists():
         raise ValidationError("Disposed samples cannot be changed.")
     if sample.revision != expected_revision:
@@ -563,7 +593,7 @@ def change_disposition(*, actor, sample_id, expected_revision, disposition, reas
     sample.disposition_note = reason
     sample.revision += 1
     sample.save(update_fields=["disposition", "disposition_note", "revision"])
-    record_event(
+    audit = record_event(
         actor=actor,
         action="sample.disposition_changed",
         obj=sample,
@@ -571,4 +601,6 @@ def change_disposition(*, actor, sample_id, expected_revision, disposition, reas
         after={"disposition": disposition, "disposition_note": reason, "revision": sample.revision},
         reason=reason,
     )
+    if disposition == Sample.Disposition.HOLD:
+        notices.raise_receipt_decision(sample=sample, audit_event=audit, known=sample.notices_on)
     return sample

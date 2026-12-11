@@ -476,5 +476,6 @@ class CustodyEvent(models.Model):
         ordering = ["occurred_at", "recorded_at", "id"]
 
 
+from .kit_models import Kit, KitBottle, KitLine, KitTemplate, KitTemplateLine  # noqa: E402, F401
 from .storage_models import SampleStorage  # noqa: E402, F401
 from .subcontract_models import Subcontract, SubcontractResult  # noqa: E402, F401

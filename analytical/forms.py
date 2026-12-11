@@ -15,6 +15,8 @@ from django.db.models import Q
 
 from catalog.models import Analyte, Method, TestDefinition
 from core.lookups import RemoteSelect
+from core.months import MonthField
+from core.record_ids import record_id
 from laboratory.models import Equipment
 from receipt.models import Client, Sample
 from receipt.scheduling import DEADLINES
@@ -193,7 +195,13 @@ class WorklistFilterForm(GridFilterForm):
 class BatchFilterForm(GridFilterForm):
     q = _search("Batch, method, sample ID, analyte")
     status = forms.ChoiceField(required=False, choices=[("", "Any status"), *Batch.Status.choices])
-    method = _method_filter()
+    # Every method, inactive ones too: a batch closed under a method since retired is still history
+    # that Laboratory performance links to.
+    method = forms.ModelChoiceField(
+        queryset=Method.objects.order_by("code", "version"),
+        required=False,
+        empty_label="Any method",
+    )
     matrix = forms.ChoiceField(choices=MATRIX_FILTER, required=False)
     attention = forms.ChoiceField(
         label="Review",
@@ -203,6 +211,51 @@ class BatchFilterForm(GridFilterForm):
     qc = forms.ChoiceField(label="QC", required=False, choices=QC_FAILURE_CHOICES)
     created_from = date_field("Created from")
     created_to = date_field("Created to")
+    closed = MonthField(
+        label="Closed in",
+        help_text="Calendar month (YYYY-MM, laboratory time) the batch was closed.",
+    )
+    rework = forms.ChoiceField(
+        label="Corrective action",
+        required=False,
+        choices=[("", "Any"), ("yes", "Reanalysis required or data rejected")],
+        help_text="The latest disposition of at least one QC target is reanalysis or rejection.",
+    )
+
+
+class ReviewedFilterForm(GridFilterForm):
+    q = _search("Sample ID, client sample ID, analyte")
+    reviewed = MonthField(
+        label="Reviewed in",
+        help_text="Calendar month (YYYY-MM, laboratory time) the result revision was reviewed.",
+    )
+    decision = forms.ChoiceField(
+        required=False,
+        choices=[("", "Approved or returned"), ("approved", "Approved"), ("returned", "Returned")],
+    )
+    approval = forms.ChoiceField(
+        label="Approval",
+        required=False,
+        choices=[("", "Any"), ("first", "First approval of the result")],
+    )
+    holding = forms.ChoiceField(
+        label="Holding time",
+        required=False,
+        choices=[
+            ("", "Any"),
+            ("evaluated", "Evaluated against a rule (met or exceeded)"),
+            ("met", "Met"),
+            ("exceeded", "Exceeded"),
+            ("not_evaluable", "Not evaluable"),
+            ("not_evaluated", "No holding rule"),
+            ("unevaluated", "No rule or not evaluable"),
+        ],
+    )
+    method = forms.ModelChoiceField(
+        queryset=Method.objects.order_by("code", "version"),
+        required=False,
+        empty_label="Any method",
+    )
 
 
 class ResultsFilterForm(GridFilterForm):
@@ -327,7 +380,9 @@ class BatchForm(forms.Form):
         help_text="Lab local time. Needed where a holding rule starts or ends at preparation.",
     )
     equipment = forms.ModelChoiceField(
-        queryset=Equipment.objects.exclude(status="retired").order_by("asset_id"),
+        # Every asset validates here; the lookup offers only active ones, and the service
+        # refuses a retired or unfit choice by name instead of "Select a valid choice".
+        queryset=Equipment.objects.order_by("asset_id"),
         widget=RemoteSelect("active-equipment"),
         required=False,
         label="Instrument or equipment",
@@ -354,9 +409,10 @@ class BatchEquipmentForm(forms.Form):
     def __init__(self, *args, batch, **kwargs):
         super().__init__(*args, **kwargs)
         keep = Q(pk=batch.equipment_id) if batch.equipment_id else Q(pk__in=[])
-        self.fields["equipment"].queryset = Equipment.objects.filter(
-            ~Q(status="retired") | keep
-        ).order_by("asset_id")
+        # The menu offers active assets and the current one. A submitted asset that has since
+        # been retired still validates, so the service refuses it by name.
+        offered = Q() if self.is_bound else ~Q(status="retired") | keep
+        self.fields["equipment"].queryset = Equipment.objects.filter(offered).order_by("asset_id")
         self.initial.setdefault("equipment", batch.equipment_id)
 
 
@@ -1138,16 +1194,9 @@ class ReviewForm(forms.Form):
         return data
 
 
-MAX_ID = 2**63 - 1  # PostgreSQL bigint
-
-
 def parse_id(value):
-    """A record id from posted text, or None. Only ASCII digits within the bigint range count:
-    str.isdigit() also accepts characters such as '²' that int() rejects."""
-    text = str(value or "")
-    if text.isascii() and text.isdigit() and len(text) <= 19 and 0 < int(text) <= MAX_ID:
-        return int(text)
-    return None
+    """A record id from posted text, or None (`core.record_ids.record_id`)."""
+    return record_id(value)
 
 
 def posted_ids(request, name):

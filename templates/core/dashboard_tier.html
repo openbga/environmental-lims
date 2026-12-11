@@ -3,15 +3,14 @@ One tier of a dashboard page: a panel of lines, each line a section and each sta
 Read: `group` ({key, name, total, sections}; core.dashboards.tiers). Shared by the staff pages
 (core/dashboard.html) and the client portal home (reporting/portal/home.html). A section is
 {key, title, family, total, queues, links, error}; a queue is {label, count, url, oldest_at, tone,
-status, note, parts, rate}. `rate` (the performance figures) is {numerator, denominator, percent,
-before_numerator, before_denominator, before_percent}.
+status, note, parts}.
 {% endcomment %}
 {% load ui %}
-{% panel title=group.name heading_id="tier-"|add:group.key count=group.total|floatformat:"0g"|add:" waiting" flush=True class="mb-3" %}
+{% panel title=group.name heading_id="tier-"|add:group.key count=group.caption flush=True class="mb-3" %}
   <div class="vr-lines">
     {% for section in group.sections %}
     <section class="vr-line" data-family="{{ section.family }}" aria-labelledby="line-{{ group.key }}-{{ section.key }}">
-      <h3 class="vr-line-name" id="line-{{ group.key }}-{{ section.key }}"><span class="vr-line-roundel" aria-hidden="true"></span>{{ section.title }}{% if not section.error %}<span class="vr-line-total">{{ section.total|floatformat:"0g" }}</span>{% endif %}</h3>
+      <h3 class="vr-line-name" id="line-{{ group.key }}-{{ section.key }}"><span class="vr-line-roundel" aria-hidden="true"></span>{{ section.title }}{% if not section.error and section.tier != "performance" %}<span class="vr-line-total">{{ section.total|floatformat:"0g" }}</span>{% endif %}</h3>
       <ol class="vr-stations">
         {% if section.error %}
         <li class="vr-station" data-state="zero">
@@ -27,7 +26,6 @@ before_numerator, before_denominator, before_percent}.
             {% if queue.count %}<a class="vr-queue-link" href="{{ queue.url }}">{{ queue.label }}</a>{% status label=queue.status tone=queue.tone plain=True %}{% else %}<span class="vr-queue-label">{{ queue.label }}</span>{% endif %}
             {% if queue.oldest_at %}<span class="vr-station-old">Oldest <time datetime="{{ queue.oldest_at|date:'c' }}" title="{{ queue.oldest_at|date:'Y-m-d H:i T' }}">{{ queue.oldest_at|timesince }}</time></span>{% endif %}
             {% for part in queue.parts %}{% if part.count %}<span class="vr-station-old"><a href="{{ part.url }}">{{ part.count|floatformat:"0g" }} {{ part.label }}</a></span>{% endif %}{% endfor %}
-            {% if queue.rate %}<span class="vr-station-old">{{ queue.rate.numerator }} of {{ queue.rate.denominator }} orders with a delivery target were on time{% if queue.rate.percent %} ({{ queue.rate.percent }}){% endif %}; the 30 days before: {{ queue.rate.before_numerator }} of {{ queue.rate.before_denominator }}{% if queue.rate.before_percent %} ({{ queue.rate.before_percent }}){% endif %}.</span>{% endif %}
             {% if queue.note %}<span class="vr-station-old">{{ queue.note }}</span>{% endif %}
           </div>
           <span class="vr-station-count">{{ queue.count|floatformat:"0g" }}</span>

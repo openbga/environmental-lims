@@ -1,0 +1,150 @@
+{
+  "id": "core-client-notice-list",
+  "routes": [
+    "client-notice-list"
+  ],
+  "title": "Client notices",
+  "purpose": "See the emails the laboratory raised for client users, how each delivery went, and send a failed one again.",
+  "summary": "The emails sent to client users when samples arrive, a receipt problem needs their decision, or a report is issued or amended, with the outcome of each. Project managers and admins can send a failed one again.",
+  "tasks": [
+    {
+      "title": "Find out whether a client was told",
+      "steps": [
+        "Search for the client, the recipient's address, the order reference or the client sample ID.",
+        "Read [[Status]]: Sent means the mail server accepted it; Failed shows the error."
+      ]
+    },
+    {
+      "title": "Send a failed notice again",
+      "steps": [
+        "Filter [[Status]] to Failed.",
+        "Select [[Send again]] on the row. The result appears at the top, and the attempt is recorded under your name."
+      ]
+    },
+    {
+      "title": "Turn notices on or off",
+      "steps": [
+        "Select [[Settings]] (admin role only); it opens in a dialog over this list.",
+        "Tick the notices to send and save. You return here, and the change is listed under [[Settings history]]."
+      ]
+    },
+    {
+      "title": "Send everything that is waiting",
+      "steps": [
+        "Ask whoever runs the deployment to schedule the send_client_notices command; the application has no background worker."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "Every notice is off until the admin role turns it on in the settings, and nothing is recorded while the deployment has no email backend or public web address.",
+    "Emails carry no results, limits, amendment reasons or attachments: only the laboratory name, the client's own identifiers, what happened and a sign-in link to the portal.",
+    "The recipient list is checked again when a message is sent, so a deactivated user, a user who switched the notice off, or a user who left the client gets nothing and the row shows Not sent.",
+    "A mail failure never undoes a receipt or release. Delivery is at least once: a send that died midway, or whose outcome could not be saved within two seconds, is sent again after ten minutes.",
+    "Staff and addresses typed on client or contact records are never emailed."
+  ],
+  "sections": [
+    {
+      "title": "Access",
+      "paragraphs": [
+        "The project manager and admin roles can open this page and send a failed notice again. Other staff roles, client portal accounts and visitors who are not signed in are refused. Only the admin role sees Settings.",
+        "A notice is written for each recipient when the event commits: when a sample is received, when a sample is put on hold, and when a report version is issued or amended. The message is sent just after that commit. The request spends at most a short time budget on sending; a slow or failing mail server leaves the rest waiting for the command, so receipt and release are never held up."
+      ]
+    },
+    {
+      "title": "Actions",
+      "items": [
+        {
+          "label": "Settings",
+          "description": "Opens the switches for each kind of notice in a dialog over this list. Shown to the admin role only."
+        },
+        {
+          "label": "Send again",
+          "description": "Sends a Failed notice once more. The notice is claimed first: the recipient, the kind and, for a receipt decision, the hold are checked again and the address is copied, then the mail goes out. The attempt is audited with who made it. Refused when the notice changed since the list loaded, while another sender holds it, or while email is not configured. Other statuses have no button."
+        },
+        {
+          "label": "Settings history",
+          "description": "Below the table, for the admin role: the newest changes to the switches, with who made each and when. A saved change returns here."
+        }
+      ]
+    },
+    {
+      "title": "Filters",
+      "items": [
+        {
+          "label": "Search",
+          "description": "Matches the recipient's address or username, the client's name, the order reference, and a sample's client ID, lab ID or order reference."
+        },
+        {
+          "label": "Status",
+          "description": "Waiting to send, Sent, Failed or Not sent."
+        },
+        {
+          "label": "Notice",
+          "description": "Samples received, Receipt problem needs a decision, Report issued or Report amended."
+        },
+        {
+          "label": "Client",
+          "description": "One client. An unknown or malformed value shows the filter error and an empty table, never other rows."
+        }
+      ]
+    },
+    {
+      "title": "Columns",
+      "items": [
+        {
+          "label": "Recorded",
+          "description": "When the notice was written, which is when the receipt or release committed. Newest first by default."
+        },
+        {
+          "label": "Notice",
+          "description": "Which of the four kinds it is."
+        },
+        {
+          "label": "About",
+          "description": "The order, the sample or the report version, linking to its staff page."
+        },
+        {
+          "label": "Client",
+          "description": "The client the recipient belongs to."
+        },
+        {
+          "label": "Recipient",
+          "description": "The portal user's email address."
+        },
+        {
+          "label": "Status",
+          "description": "Waiting to send: not tried yet. Sending: a sender holds it now; one that is ten minutes old is taken again by the command. Sent: the mail server accepted it. Failed: the last attempt raised an error or the backend accepted nothing. Not sent: the recipient or the notice was no longer eligible, or a sample's hold had ended. A short line under Failed and Not sent gives the reason; hover it for the full text."
+        },
+        {
+          "label": "Attempts",
+          "description": "How many times a send was tried."
+        },
+        {
+          "label": "Last try",
+          "description": "When the last try, or the check that skipped it, happened."
+        },
+        {
+          "label": "Showing more columns",
+          "description": "Client, Attempts and Last try are hidden by default on screens narrower than 1366 pixels; show them with Columns."
+        }
+      ]
+    },
+    {
+      "title": "States",
+      "paragraphs": [
+        "When email is not configured a warning replaces the status line and no notice is queued. When the laboratory has turned no notice on, the page says so. An empty list is different from a filter that matches nothing, which offers to clear the filters.",
+        "Sort by linked column headings; paging, rows per page and the column chooser follow the shared table behaviour and are saved for your account."
+      ]
+    }
+  ],
+  "sources": [
+    "config/urls.py",
+    "core/notice_views.py",
+    "core/notice_forms.py",
+    "core/notices.py",
+    "core/models.py",
+    "core/grids.py",
+    "templates/core/client_notice_list.html",
+    "tests/test_client_notices.py"
+  ]
+}

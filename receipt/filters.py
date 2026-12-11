@@ -3,18 +3,12 @@
 from django import forms
 
 from core.lookups import RemoteSelect
+from core.months import MonthField, PeriodField
 from core.project_scope import MANAGER_CHOICES
 
 from .forms import StaffChoiceField, StyledForm
 from .models import Client, Order, Project, Sample
 from .vocabulary import US_STATES
-
-# The outcomes of reporting.delivery, in the words the Orders list shows.
-OUTCOME_CHOICES = [
-    ("on_time", "On time"),
-    ("late", "Late"),
-    ("no_target", "Delivered with no delivery target"),
-]
 
 
 class SearchFilter(StyledForm, forms.Form):
@@ -97,27 +91,32 @@ class OrderFilter(SearchFilter):
         label="Delivery target",
         choices=[("", "Any"), ("unscheduled", "None set, samples received")],
     )
-    delivered = forms.ChoiceField(
-        required=False,
-        label="Delivered",
-        choices=[
-            ("", "Any"),
-            ("last30", "In the last 30 days"),
-            ("prior30", "In the 30 days before"),
-        ],
-    )
-    outcome = forms.ChoiceField(
-        required=False,
-        label="Delivery outcome",
-        choices=[("", "Any"), *OUTCOME_CHOICES],
-    )
     created_from = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
     created_to = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    delivered = PeriodField(
+        label="Delivered in",
+        help_text=(
+            "Calendar month (YYYY-MM, laboratory time), or last30 or prior30 for the last 30 days "
+            "and the 30 days before, in which every test was first reported. "
+            "Cancelled orders and rejected samples are left out."
+        ),
+    )
+    delivery = forms.ChoiceField(
+        required=False,
+        label="Delivery",
+        choices=[
+            ("", "Any delivered order"),
+            ("on_time", "On time"),
+            ("late", "Late"),
+            ("with_target", "With a delivery target (on time or late)"),
+            ("no_target", "Delivered with no target"),
+        ],
+    )
 
     def clean(self):
         data = super().clean()
-        if data.get("outcome") and not data.get("delivered"):
-            self.add_error("delivered", "Choose the period to read the delivery outcome in.")
+        if data.get("delivery") and not data.get("delivered"):
+            self.add_error("delivered", "Enter the period delivered to filter by delivery.")
         return data
 
 
@@ -150,5 +149,30 @@ class SampleFilter(SearchFilter):
     )
     received_from = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
     received_to = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
+    received_month = MonthField(
+        label="Received in",
+        help_text="Calendar month (YYYY-MM, laboratory time) the sample was received.",
+    )
+    at_receipt = forms.ChoiceField(
+        required=False,
+        label="At receipt",
+        choices=[
+            ("", "Any"),
+            ("exception", "Hold, qualify, reject or a discrepancy"),
+            ("hold", "Hold"),
+            ("qualify", "Qualify"),
+            ("reject", "Reject"),
+            ("discrepancy", "Discrepancy recorded"),
+            ("recorded", "A receipt event is recorded"),
+            ("not_recorded", "No receipt event recorded"),
+        ],
+        help_text="Read from the receipt event, not the sample's current disposition.",
+    )
     collected_from = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
     collected_to = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
+
+    def clean(self):
+        data = super().clean()
+        if data.get("at_receipt") and not data.get("received_month"):
+            self.add_error("received_month", "Enter the month received to filter by receipt.")
+        return data

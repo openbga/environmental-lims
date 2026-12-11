@@ -15,10 +15,11 @@ from receipt.models import Client, Project, Sample
 from receipt.vocabulary import CONTAINER_TYPES, PRESERVATIVES
 from receipt.widgets import RequestedTestsField
 
+from . import kit_custody
 from .models import PriceList, Quote, QuoteLine, Submission, SubmissionSample
 from .pricing import offered_tests, test_label
 from .quotes import MAX_QUANTITY
-from .submissions import validate_planned_bottle_code
+from .submissions import shipment_problems, validate_planned_bottle_code
 
 MONEY_INPUT = {"inputmode": "decimal", "step": "0.01", "min": "0"}
 DATE = forms.DateInput(attrs={"type": "date"}, format="%Y-%m-%d")
@@ -380,14 +381,10 @@ class SubmissionFilter(FilterForm):
         ],
     )
     manager = forms.ChoiceField(required=False, label="Project manager", choices=MANAGER_CHOICES)
-    acceptance = forms.ChoiceField(
+    inactive = forms.ChoiceField(
         required=False,
-        label="Acceptance",
-        choices=[
-            ("", "Any"),
-            ("ready", "Ready to accept"),
-            ("blocked", "Submitted, blocked by an inactive project or client"),
-        ],
+        label="Project or client",
+        choices=[("", "Any"), ("yes", "On an inactive project or client")],
     )
 
 
@@ -465,6 +462,20 @@ class SubmissionForm(GroupedForm, StyledForm, forms.ModelForm):
 
     def clean_declared_seal_numbers(self):
         return self.cleaned_data["declared_seal_numbers"].replace("\r\n", "\n").replace("\r", "\n")
+
+    def clean(self):
+        data = super().clean()
+        # The shipment fields receipt opens an order from carry receipt's own limits, so the
+        # client is told on the field, not when the laboratory accepts.
+        problems = shipment_problems(
+            coc_reference=data.get("coc_reference") or "",
+            carrier=data.get("carrier") or "",
+            cooler_count=data.get("cooler_count"),
+        )
+        for name, messages in problems.items():
+            if name in self.fields and name not in self.errors:
+                self.add_error(name, messages)
+        return data
 
     def service_data(self):
         data = {
@@ -775,3 +786,46 @@ class ReturnForm(StyledForm, forms.Form):
     reason = forms.CharField(
         label="What the client should correct", widget=forms.Textarea(attrs={"rows": 3})
     )
+
+
+REFERENCE_LIMIT = 40
+
+
+class StartFromKitForm(StyledForm, forms.Form):
+    """The kit number, or any bottle code of the kit, typed or scanned."""
+
+    reference = forms.CharField(
+        label="Kit number or bottle code",
+        # No max_length: Django would render maxlength, and a browser silently drops what does not
+        # fit, so a longer paste would become a different, valid-looking code. The limit is a
+        # validation message instead (clean_reference).
+        widget=forms.TextInput(
+            attrs={
+                "autocomplete": "off",
+                "autocapitalize": "characters",
+                "spellcheck": "false",
+                "autofocus": True,
+                "placeholder": "KIT-000012 or KIT-000012-001",
+            }
+        ),
+        help_text="Printed on the kit and on every bottle label. Type it, or scan a label with "
+        "a scanner that types.",
+    )
+    token = forms.UUIDField(widget=forms.HiddenInput, required=False)
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.user = user
+        self.initial.setdefault("token", uuid.uuid4())
+
+    def clean_reference(self):
+        reference = self.cleaned_data["reference"].strip()
+        if len(reference) > REFERENCE_LIMIT:
+            raise forms.ValidationError(
+                f"Enter at most {REFERENCE_LIMIT} characters. "
+                "A kit number or bottle code is shorter."
+            )
+        # The same predicate the service uses; every reason it fails reads the same.
+        if kit_custody.startable_kit(self.user, reference) is None:
+            raise forms.ValidationError(kit_custody.UNAVAILABLE)
+        return reference

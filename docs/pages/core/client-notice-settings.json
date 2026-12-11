@@ -1,0 +1,83 @@
+{
+  "id": "core-client-notice-settings",
+  "routes": [
+    "client-notice-settings"
+  ],
+  "title": "Client notice settings",
+  "purpose": "Choose which emails the laboratory sends to its client users.",
+  "summary": "Turn each client email notice on or off, in a dialog opened from the Client notices list. All four are off until you turn them on. Only the admin role can change them.",
+  "tasks": [
+    {
+      "title": "Start sending a notice",
+      "steps": [
+        "On the Client notices list, select [[Settings]].",
+        "Tick the notice under [[Send an email to client users when]].",
+        "Select [[Save settings]]. It applies to events from then on; nothing earlier is sent."
+      ]
+    },
+    {
+      "title": "Stop a notice",
+      "steps": [
+        "Open the settings, untick the notice and save. Notices already waiting are marked Not sent instead of going out."
+      ]
+    },
+    {
+      "title": "Check why nothing is sent",
+      "steps": [
+        "Read the warning at the top: it says when the deployment has no email backend or no public web address."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "Switches are laboratory-wide. Each client user can also switch a notice off for themselves in the portal under Email notices.",
+    "Notices go to the active portal users of the client concerned who have an email address. Addresses typed on client records and staff are never emailed.",
+    "Saving is refused, with your input kept, if someone else changed the settings after you opened the dialog.",
+    "Deployers set the email backend and PUBLIC_BASE_URL and schedule send_client_notices. CLIENT_NOTICE_INLINE_SECONDS limits when a message may start after a save and the lock wait (0 turns it off)."
+  ],
+  "sections": [
+    {
+      "title": "Access",
+      "paragraphs": [
+        "Only the admin role can open this form. Project managers see the notice list but not the switches. Every change is audited with the values before and after and who made it. The Client notices list shows the most recent changes under Settings history. The form opens in the shared form dialog over the list; Cancel closes it, and a saved change returns to the list with a confirmation."
+      ]
+    },
+    {
+      "title": "Fields",
+      "items": [
+        {
+          "label": "Samples received",
+          "description": "One email per order and receipt day, naming the client sample IDs received that day as of sending. Further samples of that order on the same day add no second email."
+        },
+        {
+          "label": "A receipt problem needs a decision",
+          "description": "Sent when a sample is put on hold, at receipt or by a later change of disposition. It gives no detail of the problem and asks the client to contact the laboratory. Qualify and reject do not send it."
+        },
+        {
+          "label": "Report issued",
+          "description": "Sent when the first version of a report is issued."
+        },
+        {
+          "label": "Report amended",
+          "description": "Sent when a new version replaces an issued one. It does not give the amendment reason or changes."
+        }
+      ]
+    },
+    {
+      "title": "Content of every email",
+      "paragraphs": [
+        "The laboratory's name, the client's own identifiers (order, client sample IDs, report number and version), what happened and when in the laboratory's time zone, and a link to a portal page. The portal requires sign-in and shows only the client's own records. There are no results, limits, attachments or free-text notes."
+      ]
+    }
+  ],
+  "sources": [
+    "config/urls.py",
+    "core/notice_views.py",
+    "core/notice_forms.py",
+    "core/notices.py",
+    "core/concurrency.py",
+    "templates/core/client_notice_settings.html",
+    "tests/test_client_notices.py",
+    "core/form_surfaces.py",
+    "templates/core/client_notice_list.html"
+  ]
+}

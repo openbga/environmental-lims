@@ -7,20 +7,24 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+from core.record_ids import record_id
+from receipt.kit_models import kit_number
 from receipt.labels import MAX_LABELS
 
-from . import direct_handover, field_dispatch, quotes, submissions
+from . import direct_handover, field_dispatch, kit_custody, quotes, submissions
 from .forms import (
     AcceptForm,
     DeclineForm,
     PortalQuoteFilter,
     PortalSubmissionFilter,
+    StartFromKitForm,
     SubmissionActionForm,
     SubmissionContainerFormSet,
     SubmissionForm,
     SubmissionSampleForm,
     apply_errors,
 )
+from .labels import planned_bottle_groups, sample_bottle_facts, sample_kit_number
 from .lists import grid_response
 from .models import Quote, Submission, SubmissionSnapshot
 from .permissions import client_required
@@ -233,6 +237,33 @@ def submission_create(request):
 
 
 @client_required
+def submission_from_kit(request):
+    """Start a draft chain of custody from a packed bottle kit the client owns."""
+    form = StartFromKitForm(request.POST or None, user=request.user)
+    if request.method == "POST" and form.is_valid():
+        try:
+            submission = kit_custody.start_custody_record(
+                actor=request.user,
+                reference=form.cleaned_data["reference"],
+                token=form.cleaned_data["token"],
+            )
+        except ValidationError as exc:
+            form.add_error("reference", exc)
+        else:
+            messages.success(
+                request,
+                "Draft created from the kit. Add the collection details to each sample, "
+                "then print the labels or open Field work.",
+            )
+            return redirect("client_commercial:submission-detail", pk=submission.pk)
+    return render(
+        request,
+        "commercial/portal/kit_start.html",
+        {"page_title": "Start from a kit", "form": form},
+    )
+
+
+@client_required
 def submission_edit(request, pk):
     submission = get_object_or_404(_client_submissions(request.user), pk=pk)
     if submission.status not in submissions.EDITABLE:
@@ -266,7 +297,8 @@ def submission_edit(request, pk):
 @client_required
 def submission_detail(request, pk):
     submission = get_object_or_404(
-        _client_submissions(request.user).select_related("project", "quote", "order"), pk=pk
+        _client_submissions(request.user).select_related("project", "quote", "order", "kit_link"),
+        pk=pk,
     )
     snaps = list(submission.snapshots.select_related("decided_by"))
     editable = submission.status in submissions.EDITABLE
@@ -301,6 +333,9 @@ def submission_detail(request, pk):
         {
             "page_title": submission.number,
             "submission": submission,
+            "kit_number": kit_number(submission.kit_link.kit_id)
+            if hasattr(submission, "kit_link")
+            else "",
             "samples": samples,
             "uncollected": sum(1 for s in samples if not s.collected_at),
             "snapshots": snaps,
@@ -387,9 +422,8 @@ def _sample_initial(source):
 
 def _like_source(submission, raw):
     """The sample on this submission named by ?like= to copy from; anything else is ignored."""
-    if not (raw.isascii() and raw.isdigit()) or len(raw) > 18:  # fits a bigint primary key
-        return None
-    return submission.samples.filter(pk=int(raw)).first()
+    sample_id = record_id(raw)
+    return submission.samples.filter(pk=sample_id).first() if sample_id else None
 
 
 @client_required
@@ -409,10 +443,21 @@ def sample_edit(request, pk, sample_pk=None):
         initial["client_sample_id"] = ""
     initial["expected_revision"] = submission.revision
     form = SubmissionSampleForm(request.POST or None, instance=sample, initial=initial)
-    containers = SubmissionContainerFormSet(
-        request.POST or None, initial=None if request.POST else rows, prefix="containers"
+    # Bottles from a packed kit keep the containers and codes the kit gave them.
+    kit_containers = None
+    if sample is not None and sample.kit_bottles.exists():
+        kit_containers = [
+            {"container": container, "codes": [code for _, code in codes]}
+            for container, codes in planned_bottle_groups(sample)
+        ]
+    containers = (
+        None
+        if kit_containers is not None
+        else SubmissionContainerFormSet(
+            request.POST or None, initial=None if request.POST else rows, prefix="containers"
+        )
     )
-    if request.method == "POST" and form.is_valid() & containers.is_valid():
+    if request.method == "POST" and form.is_valid() & (containers is None or containers.is_valid()):
         data = {
             k: v for k, v in form.cleaned_data.items() if k not in {"tests", "expected_revision"}
         }
@@ -423,7 +468,7 @@ def sample_edit(request, pk, sample_pk=None):
                 expected_revision=form.cleaned_data["expected_revision"],
                 sample_id=sample.pk if sample else None,
                 tests=form.cleaned_data["tests"],
-                containers=containers.rows(),
+                containers=[] if containers is None else containers.rows(),
                 **data,
             )
         except Submission.DoesNotExist:
@@ -446,6 +491,9 @@ def sample_edit(request, pk, sample_pk=None):
             "sample": sample,
             "form": form,
             "container_formset": containers,
+            "kit_containers": kit_containers,
+            "kit_number": sample_kit_number(sample) if kit_containers else "",
+            "kit_bottle": sample_bottle_facts(sample) if kit_containers else None,
         },
     )
 

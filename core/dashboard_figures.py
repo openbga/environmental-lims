@@ -23,7 +23,10 @@ from analytical import selectors as analytical
 from analytical.models import ResultRevision
 from commercial.models import Quote, Submission
 from commercial.selectors import expected_shipments, quotes_with_latest, submissions_with_counts
-from commercial.submissions import acceptable_q
+from commercial.submissions import awaiting_decision_q
+from core import lab_profile, performance
+from core.models import LabCertificate
+from core.months import last_complete, window_of
 from core.project_scope import apply_manager
 from laboratory import training as training_service
 from laboratory.models import TrainingRecord
@@ -42,17 +45,18 @@ from receipt.order_scope import (
     without_target,
 )
 from receipt.scheduling import (
+    STAGES,
     deadline_condition,
     never_issued,
     outstanding_tests,
     scheduled_tests,
 )
+from receipt.services import active_project_q as active_account_q
 from receipt.storage import retention_elapsed
 from receipt.subcontracts import (
     filter_subcontracts_by_state,
     subcontracts_with_decision,
 )
-from reporting import delivery
 from reporting.queries import report_deadline_condition, staff_reports
 
 # The words of a queue's status pill while work is waiting, by tone.
@@ -78,6 +82,9 @@ class Part:
 
 def list_link(url, params):
     return f"{reverse(url)}?{urlencode(params)}" if params else reverse(url)
+
+
+_link = list_link  # the name the Laboratory figures use
 
 
 def _figure(label, count, url, params, *, oldest=None, tone="info", note="", status="", parts=()):
@@ -651,7 +658,7 @@ def reported_uninvoiced(ctx):
         len(rows),
         ORDER_LIST,
         {"billing": "uninvoiced", **_scope(ctx)},
-        oldest=min((row[4] for row in rows), default=None),
+        oldest=min((order.created_at for order in rows), default=None),
         tone="warning",
         status="Not invoiced",
         parts=[part],
@@ -766,50 +773,302 @@ def work_due(ctx):
     }
 
 
-def _percent(tally):
-    return None if tally.percent is None else f"{tally.percent}%"
+def _outcomes(records):
+    """The delivery records of one period as the counts the table shows."""
+    with_target = sum(1 for record in records if record.target is not None)
+    on_time = sum(1 for record in records if record.on_time)
+    return {
+        "delivered": len(records),
+        "with_target": with_target,
+        "on_time": on_time,
+        "late": with_target - on_time,
+        "no_target": len(records) - with_target,
+    }
 
 
 def on_time_delivery(ctx):
-    """Orders delivered in the last 30 days that were delivered by their delivery target (the one
-    in effect when they were delivered), over those that had a target, against the 30 days before
-    (reporting.delivery has the definitions). It opens the chains of custody list for the same
-    orders; orders delivered with no target are counted apart."""
+    """The Laboratory performance figure for the manager's scope over the last 30 days and the 30
+    days before, as the comparison table of that page (period, previous period, change). It is
+    history, so it is a table and not a queue: it stays out of the waiting total. One read of the
+    shared delivery definition (`core.performance.delivery_records`) covers both periods; every
+    number opens the Orders list for the same period and outcome, which reads the same function."""
+    from core.performance_views import share_text, signed
+
     scope = _scope(ctx)
     orders = _managed(ctx, Order.objects.all())
-    found = delivery.deliveries(orders, ctx.now - 2 * THIRTY_DAYS, ctx.now)
-    current = delivery.tally(found, *delivery.window("last30", ctx.now))
-    before = delivery.tally(found, *delivery.window("prior30", ctx.now))
+    start, end = window_of("prior30", ctx.now)[0], window_of("last30", ctx.now)[1]
+    split = window_of("last30", ctx.now)[0]
+    found = performance.delivery_records(start, end, orders, receipts=False)
+    periods = {
+        "last30": _outcomes([r for r in found if r.delivered_at >= split]),
+        "prior30": _outcomes([r for r in found if r.delivered_at < split]),
+    }
 
-    def part(label, count, period, outcome):
-        params = {"delivered": period, "outcome": outcome, **scope}
-        return {"label": label, "count": count, "url": list_link(ORDER_LIST, params)}
+    def cell(period, key, kind, text=None):
+        count = periods[period][key]
+        link = {"delivered": period, **scope}
+        return {
+            "text": text,
+            "numerator": count,
+            "numerator_url": list_link(ORDER_LIST, {**link, "delivery": kind}),
+        }
 
+    def share(period):
+        counts = periods[period]
+        value = performance.share(counts["on_time"], counts["with_target"])
+        link = {"delivered": period, **scope}
+        return {
+            "share": value,
+            "text": share_text(value),
+            "numerator": counts["on_time"],
+            "numerator_url": list_link(ORDER_LIST, {**link, "delivery": "on_time"}),
+            "denominator": counts["with_target"],
+            "denominator_url": list_link(ORDER_LIST, {**link, "delivery": "with_target"}),
+        }
+
+    now_share, before_share = share("last30"), share("prior30")
+    rows = [
+        {
+            "title": "On-time delivery",
+            "note": (
+                "Delivered by the target in effect at delivery, of the orders delivered with one"
+            ),
+            "current": now_share,
+            "previous": before_share,
+            "change": signed(
+                performance.change(now_share["share"], before_share["share"]), "points"
+            ),
+        }
+    ]
+    for title, key, kind in (
+        ("Delivered late", "late", "late"),
+        ("Delivered with no delivery target", "no_target", "no_target"),
+        ("All delivered orders", "delivered", ""),
+    ):
+        rows.append(
+            {
+                "title": title,
+                "count": True,
+                "current": cell("last30", key, kind),
+                "previous": cell("prior30", key, kind),
+                "change": "",
+            }
+        )
+    return {
+        "queues": [],
+        "table": {
+            "kind": "performance",
+            "title": "On-time delivery",
+            "url": list_link(ORDER_LIST, {"delivered": "last30", **scope}),
+            "link_label": "Orders delivered in the last 30 days",
+            "periods": ("Last 30 days", "The 30 days before"),
+            "rows": rows,
+            "empty_title": "No orders delivered",
+            "empty_body": "",
+        },
+    }
+
+
+# ---------------------------------------------------------------------------- Laboratory
+
+# The delivery schedule's stages of work still in the house: not the filters (outstanding, all)
+# and not the work already reported.
+IN_HOUSE_STAGES = [(key, label) for key, label in STAGES if key not in ("open", "all", "reported")]
+
+
+def _in_house():
+    """Tests not yet reported on samples that were not rejected: what the delivery schedule lists
+    for any one stage (and, as Outstanding work, together)."""
+    return scheduled_tests().exclude(stage="reported").exclude(sample__disposition="reject")
+
+
+def in_house_totals(ctx):
+    """Every in-house figure of the Laboratory page from one query: each stage's tests, overdue
+    part and oldest receipt, and the tests overdue and due today with their oldest target."""
+    overdue = deadline_condition("overdue", ctx.now)
+    today = deadline_condition("today", ctx.now)
+    totals = {
+        "overdue_count": Count("pk", filter=overdue),
+        "overdue_oldest": Min("sample__order__due_at", filter=overdue),
+        "today_count": Count("pk", filter=today),
+        "today_oldest": Min("sample__order__due_at", filter=today),
+    }
+    for key, _ in IN_HOUSE_STAGES:
+        here = Q(stage=key)
+        totals[f"{key}_count"] = Count("pk", filter=here)
+        totals[f"{key}_overdue"] = Count("pk", filter=here & overdue)
+        totals[f"{key}_oldest"] = Min("sample__received_at", filter=here)
+    return _in_house().aggregate(**totals)
+
+
+def work_in_house(ctx):
+    """One station per delivery-schedule stage: the tests in it, the overdue part by the order's
+    delivery target and the oldest by sample receipt."""
+    found = ctx.in_house
+    queues = []
+    for key, label in IN_HOUSE_STAGES:
+        late = found[f"{key}_overdue"]
+        figure = _figure(
+            label,
+            found[f"{key}_count"],
+            "receipt:schedule",
+            {"stage": key},
+            oldest=found[f"{key}_oldest"],
+            tone="danger" if late else "info",
+            status="Overdue" if late else "In house",
+        )
+        figure["parts"] = [
+            {
+                "label": "overdue",
+                "count": late,
+                "url": _link("receipt:schedule", {"stage": key, "deadline": "overdue"}),
+            }
+        ]
+        queues.append(figure)
+    return {"queues": queues}
+
+
+def deadline_figures(ctx):
+    """Tests past their delivery target and tests due today (not reported, not rejected): the
+    delivery schedule's `deadline=overdue` and `deadline=today`. A target earlier today that has
+    passed is in both."""
+    found = ctx.in_house
+    return {
+        "queues": [
+            _figure(
+                "Tests past their delivery target",
+                found["overdue_count"],
+                "receipt:schedule",
+                {"deadline": "overdue"},
+                oldest=found["overdue_oldest"],
+                tone="danger",
+            ),
+            _figure(
+                "Tests due today",
+                found["today_count"],
+                "receipt:schedule",
+                {"deadline": "today"},
+                oldest=found["today_oldest"],
+                tone="warning",
+                status="Due today",
+                note="A target earlier today that has passed is also counted as overdue.",
+            ),
+        ]
+    }
+
+
+def nonconformances_overdue(ctx):
+    return queue(
+        "Nonconformances overdue",
+        nonconformances_with_state(today=ctx.today).filter(is_overdue=True),
+        "laboratory:nc-list",
+        {"overdue": "yes"},
+        oldest="due_on",
+        tone="danger",
+    )
+
+
+def training_attention(ctx):
+    """Staff training records expired or expiring within 30 days (the training list's
+    `state=attention` for an account that sees every staff member's records)."""
+    horizon = ctx.today + timedelta(days=30)
+    rows = training_service.with_state(TrainingRecord.objects.all(), today=ctx.today)
+    return queue(
+        "Staff training records expired or expiring within 30 days",
+        rows.filter(is_renewed=False).filter(
+            Q(state="expired") | Q(state="current", expires_on__lte=horizon)
+        ),
+        "laboratory:training-list",
+        {"state": "attention"},
+        tone="warning",
+        status="Due",
+    )
+
+
+def laboratory_records(ctx):
+    """Nonconformances, equipment, MDL studies and staff training, with the link to Lab overview
+    for the lots and standards that used to be on this page as a figure."""
+    return {
+        "queues": [
+            nonconformances_overdue(ctx),
+            equipment_overdue(ctx),
+            mdl_past_recalculation(ctx),
+            training_attention(ctx),
+        ],
+        "links": [
+            {
+                "label": "Lab overview: lots and standards",
+                "url": reverse("laboratory:overview"),
+            }
+        ],
+    }
+
+
+def certificates_attention(ctx):
+    """Laboratory certificates expired or ending within 60 days (the laboratory profile's
+    `state=attention`). A certificate marked for printing that has expired is left off new
+    reports; the note counts those. With no certificates recorded the figure says so."""
+    found = queue(
+        "Laboratory certificates expired or ending within 60 days",
+        LabCertificate.objects.all(),
+        "lab-profile",
+        {"state": "attention"},
+        tone="warning",
+        status="Needs attention",
+        where=lab_profile.attention_condition(ctx.today),
+        counts={
+            "all": Q(),
+            "left_off": Q(show_on_reports=True, valid_until__lt=ctx.today),
+        },
+    )
+    if not found["counts"]["all"]:
+        found["note"] = "No certificates are recorded in the laboratory profile."
+    elif left_off := found["counts"]["left_off"]:
+        found["note"] = (
+            f"{left_off} marked for printing {'is' if left_off == 1 else 'are'} expired "
+            "and left off new reports."
+        )
+    return found
+
+
+def delivery_last_month(ctx):
+    """The Laboratory performance headline: the orders delivered on time in the last complete
+    month, which open the Orders list for that month and delivery, with the late and no-target
+    counts as parts. The page itself is Laboratory performance."""
+    month = last_complete(ctx.now)
+    cell = performance.last_month_on_time(month)
+    extra = cell.extra
+    key = month.key
     figure = _figure(
-        "On-time delivery, last 30 days",
-        current.on_time,
-        ORDER_LIST,
-        {"delivered": "last30", "outcome": "on_time", **scope},
-        tone="info",
-        status="Delivered",
+        f"Orders delivered on time in {month.label}",
+        cell.numerator,
+        "receipt:order-list",
+        {"delivered": key, "delivery": "on_time"},
+        status="On time",
         parts=[
-            part("late", current.late, "last30", "late"),
-            part("delivered with no delivery target", current.no_target, "last30", "no_target"),
-            part("on time in the 30 days before", before.on_time, "prior30", "on_time"),
-            part("late in the 30 days before", before.late, "prior30", "late"),
+            {
+                "label": "delivered late",
+                "count": extra["late"],
+                "url": _link("receipt:order-list", {"delivered": key, "delivery": "late"}),
+            },
+            {
+                "label": "delivered with no target",
+                "count": extra["no_target"],
+                "url": _link("receipt:order-list", {"delivered": key, "delivery": "no_target"}),
+            },
         ],
     )
-    figure["rate"] = {
-        "numerator": current.on_time,
-        "denominator": current.with_target,
-        "percent": _percent(current),
-        "before_numerator": before.on_time,
-        "before_denominator": before.with_target,
-        "before_percent": _percent(before),
+    if cell.denominator:
+        figure["note"] = f"{cell.numerator} of {cell.denominator} delivered with a target"
+        figure["note"] += f" ({cell.share}%)." if cell.share is not None else "."
+    elif extra["delivered"]:
+        figure["note"] = "No delivered order had a delivery target, so there is no share."
+    else:
+        figure["note"] = f"No order was delivered in {month.label}."
+    return {
+        "queues": [figure],
+        "links": [{"label": "Laboratory performance", "url": reverse("laboratory-performance")}],
     }
-    if not current.with_target:
-        figure["note"] = "No order with a delivery target was delivered in the last 30 days."
-    return figure
 
 
 # ------------------------------------------------------- queues the other pages carry over
@@ -838,22 +1097,35 @@ def _managed(ctx, rows, prefix="project"):
 
 
 def submissions_to_accept(ctx):
-    """Submissions Accept would accept now (`commercial.submissions.acceptable_q`), and a note on
-    the Submitted ones it would refuse: they stay in the ordinary Submitted list. One query."""
-    ready = acceptable_q()
-    found = queue(
+    """Receipt: the submissions sent and not yet decided (the Submitted list)."""
+    return queue(
         "Client submissions to accept",
+        Submission.objects.filter(status=Submission.Status.SUBMITTED),
+        "commercial:submission-list",
+        {"status": Submission.Status.SUBMITTED},
+        oldest="submitted_at",
+    )
+
+
+def submissions_awaiting_decision(ctx):
+    """Clients and projects: every Submitted submission with a current version to review (the
+    laboratory accepts it or returns it; both are decisions), in scope. The part counts those on
+    an inactive project or client, which the laboratory can return but cannot accept until the
+    project or client is reactivated; they stay in the Submitted list."""
+    awaiting = awaiting_decision_q()
+    found = queue(
+        "Client submissions awaiting a decision",
         _managed(ctx, Submission.objects.filter(status=Submission.Status.SUBMITTED)),
         "commercial:submission-list",
-        {"status": Submission.Status.SUBMITTED, "acceptance": "ready", **_scope(ctx)},
+        {"status": Submission.Status.SUBMITTED, **_scope(ctx)},
         oldest="submitted_at",
-        where=ready,
-        counts={"blocked": ~ready},
+        where=awaiting,
+        parts=[Part("on an inactive project or client", ~active_account_q(), {"inactive": "yes"})],
     )
-    if blocked := found["counts"]["blocked"]:
+    if inactive := found["parts"][0]["count"]:
         found["note"] = (
-            f"{blocked} more submitted but blocked: their project or client is inactive. "
-            "They stay in Client submissions with status Submitted."
+            f"{inactive} on an inactive project or client: they can be returned, and accepted "
+            "once the project or client is active again."
         )
     return found
 

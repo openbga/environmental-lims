@@ -408,6 +408,7 @@ def preparation_detail(request, pk):
             "requirements": requirements,
             "has_qc_requirements": bool(qc.requirements),
             "history": history,
+            **selectors.equipment_check_context(batch),
         },
     )
 

@@ -1,0 +1,154 @@
+{
+  "id": "receipt-kit-list",
+  "routes": [
+    "receipt:kit-list"
+  ],
+  "title": "Bottle kits: packed kits",
+  "purpose": "Find the bottle kits packed for client projects.",
+  "summary": "Every kit the laboratory has packed, with its number, project, template, order number and bottle count. Open a kit to see exactly what it holds and print its planned bottle labels.",
+  "tasks": [
+    {
+      "title": "Find a kit",
+      "steps": [
+        "Type the kit number, order number, template, project or client in [[Search]].",
+        "Select [[Apply]]."
+      ]
+    },
+    {
+      "title": "List the kits packed for one project",
+      "steps": [
+        "Choose a [[Client]] or open [[More filters]] and choose a [[Project]].",
+        "Select [[Apply]], then sort by [[Packed]]."
+      ]
+    },
+    {
+      "title": "Pack a new kit",
+      "steps": [
+        "Select [[Pack a kit]].",
+        "Choose the kit template and, if you have one, type the order number.",
+        "Select [[Pack kit]]."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "A packed kit never changes. It keeps the bottles and tests it was packed with, even if the template or the bottle catalog changes later.",
+    "The order number is text typed by staff. Nothing is looked up or sent anywhere.",
+    "Newest kits are listed first. Kit numbers are assigned in order and are never reused."
+  ],
+  "sections": [
+    {
+      "title": "Access and navigation",
+      "paragraphs": [
+        "Active staff with a laboratory role can read this page. Client portal accounts cannot open it. Custodians and project managers, and admin, can pack kits."
+      ],
+      "items": [
+        {
+          "label": "Packed kits",
+          "description": "This list: every kit packed so far."
+        },
+        {
+          "label": "Kit templates",
+          "description": "What a kit for each project contains. Kits are packed from a template."
+        },
+        {
+          "label": "Pack a kit",
+          "description": "Shown to custodians, project managers and admin, in the header and when no kit exists yet."
+        }
+      ]
+    },
+    {
+      "title": "Search and filters",
+      "items": [
+        {
+          "label": "Search",
+          "description": "Matches part of the kit number (for example KIT-000012), order number, template name, project name or number, or client name, ignoring case."
+        },
+        {
+          "label": "Client",
+          "description": "Show kits for projects of one client."
+        },
+        {
+          "label": "Project",
+          "description": "Under More filters. Show kits for one project. It must belong to the selected client."
+        },
+        {
+          "label": "Template",
+          "description": "Under More filters. Show kits packed from one template. The list offers every template, including retired ones and those of inactive projects."
+        },
+        {
+          "label": "Packed from and to",
+          "description": "Under More filters. Limit the list by the date the kit was packed, inclusive. The end date cannot be before the start date."
+        },
+        {
+          "label": "Apply and Clear all",
+          "description": "Apply combines the criteria and starts at the first page. Remove one filter using its chip, or clear them all. An invalid filter shows no kits until it is corrected."
+        }
+      ]
+    },
+    {
+      "title": "Columns",
+      "items": [
+        {
+          "label": "Kit",
+          "description": "The kit's own number. Select it to open the kit."
+        },
+        {
+          "label": "Client",
+          "description": "The client the project belongs to."
+        },
+        {
+          "label": "Project",
+          "description": "The project the kit was packed for."
+        },
+        {
+          "label": "Template",
+          "description": "The name of the template at the time the kit was packed."
+        },
+        {
+          "label": "Order number",
+          "description": "The reference typed when packing, or a dash when none was given."
+        },
+        {
+          "label": "Bottles",
+          "description": "Total planned bottle labels in the kit."
+        },
+        {
+          "label": "Packed",
+          "description": "When the kit was packed, in the laboratory time zone."
+        },
+        {
+          "label": "Packed by",
+          "description": "The staff member who packed it."
+        }
+      ]
+    },
+    {
+      "title": "Using the table",
+      "items": [
+        {
+          "label": "Column headings",
+          "description": "Select a linked heading to sort all matching records, then again to reverse the order."
+        },
+        {
+          "label": "Columns",
+          "description": "Show, hide or move optional columns. The first column stays visible. Reset columns restores the default layout."
+        },
+        {
+          "label": "Rows per page and pagination",
+          "description": "Choose 25, 50 or 100 rows. First, Previous, Next and Last keep the current filters and sort. Your layout, sort and page size are saved for your account."
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "receipt/urls.py",
+    "receipt/kit_views.py",
+    "receipt/kit_forms.py",
+    "receipt/kit_models.py",
+    "receipt/kits.py",
+    "receipt/tests/test_kits.py",
+    "templates/receipt/kit_list.html",
+    "core/templatetags/navigation.py",
+    "core/grids.py"
+  ]
+}

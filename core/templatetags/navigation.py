@@ -23,6 +23,7 @@ from django.urls import NoReverseMatch, reverse
 
 from accounts.roles import RECEIPT_ROLES, ROLES, can_authorize_release, effective_roles
 from commercial.permissions import PRICING_ROLES, QUOTE_ROLES
+from core.notices import NOTICE_ROLES
 from laboratory.permissions import EQUIPMENT_ROLES, INVENTORY_ROLES
 
 register = template.Library()
@@ -50,7 +51,13 @@ class TabSet:
 
 
 STAFF_NAV = (
-    NavItem("dashboard", "Dashboard", "dashboard", "house", ("dashboard-page",)),
+    NavItem(
+        "dashboard",
+        "Dashboard",
+        "dashboard",
+        "house",
+        ("dashboard-page", "laboratory-performance"),
+    ),
     # Sales
     NavItem(
         "quotes",
@@ -114,6 +121,20 @@ STAFF_NAV = (
         "receipt:project-list",
         "folder2",
         ("receipt:project-create", "receipt:project-edit"),
+    ),
+    NavItem(
+        "kits",
+        "Bottle kits",
+        "receipt:kit-list",
+        "box-seam",
+        (
+            "receipt:kit-create",
+            "receipt:kit-detail",
+            "receipt:kit-template-list",
+            "receipt:kit-template-create",
+            "receipt:kit-template-detail",
+            "receipt:kit-template-edit",
+        ),
     ),
     NavItem(
         "orders",
@@ -237,7 +258,7 @@ STAFF_NAV = (
         "Technical review",
         "analytical:review-list",
         "patch-check",
-        ("analytical:review-batch",),
+        ("analytical:review-batch", "analytical:reviewed-list"),
     ),
     NavItem(
         "reports",
@@ -246,6 +267,7 @@ STAFF_NAV = (
         "file-earmark-text",
         (
             "reporting:report-create",
+            "reporting:version-list",
             "reporting:report-detail",
             "reporting:report-edit",
             "reporting:report-preview",
@@ -258,6 +280,13 @@ STAFF_NAV = (
             "reporting:nysdec-test",
             "reporting:nysdec-qualifier",
         ),
+    ),
+    NavItem(
+        "client-notices",
+        "Client notices",
+        "client-notice-list",
+        "envelope",
+        ("client-notice-settings",),
     ),
     # Laboratory
     NavItem("lab-overview", "Lab overview", "laboratory:overview", "clipboard-data"),
@@ -291,6 +320,11 @@ STAFF_NAV = (
             "laboratory:equipment-detail",
             "laboratory:equipment-edit",
             "laboratory:equipment-status",
+            "laboratory:equipment-use-checks",
+            "laboratory:event-accept",
+            "laboratory:failure-review",
+            "laboratory:failure-review-decide",
+            "laboratory:failure-review-close",
             "laboratory:event-create",
             "laboratory:event-correct",
         ),
@@ -336,6 +370,9 @@ STAFF_NAV = (
             "catalog:analyte-list",
             "catalog:analyte-create",
             "catalog:analyte-edit",
+            "catalog:bottle-type-list",
+            "catalog:bottle-type-create",
+            "catalog:bottle-type-edit",
         ),
     ),
     NavItem(
@@ -400,6 +437,7 @@ PORTAL_NAV = (
         "",
         (
             "client_commercial:submission-create",
+            "client_commercial:submission-from-kit",
             "client_commercial:submission-detail",
             "client_commercial:submission-edit",
             "client_commercial:sample-create",
@@ -437,13 +475,13 @@ PORTAL_NAV = (
 STAFF_SECTIONS = (
     ("home", "", ("dashboard",)),
     ("sales", "Sales", ("quotes", "price-lists", "invoice-drafts", "client-submissions")),
-    ("intake", "Intake", ("clients", "projects", "orders", "samples", "storage")),
+    ("intake", "Intake", ("clients", "projects", "kits", "orders", "samples", "storage")),
     (
         "bench",
         "Bench",
         ("schedule", "worklist", "prep", "batches", "subcontracts", "mdl", "charts"),
     ),
-    ("release", "Release", ("review", "reports")),
+    ("release", "Release", ("review", "reports", "client-notices")),
     (
         "lab",
         "Laboratory",
@@ -472,6 +510,7 @@ STAFF_MENU_ROLES = {
     "client-submissions": RECEIPT_ROLES,
     "clients": ("project_manager",),
     "projects": ("project_manager",),
+    "kits": RECEIPT_ROLES,
     "orders": RECEIPT_ROLES,
     "samples": (*RECEIPT_ROLES, "reviewer"),  # reviewers assess preservation
     "storage": RECEIPT_ROLES,
@@ -484,6 +523,7 @@ STAFF_MENU_ROLES = {
     "charts": ("analyst", "reviewer"),
     "review": ("reviewer",),
     "reports": ("project_manager", "approver"),
+    "client-notices": NOTICE_ROLES,
     "lab-overview": (*INVENTORY_ROLES, *EQUIPMENT_ROLES),
     "inventory": INVENTORY_ROLES,
     "equipment": EQUIPMENT_ROLES,
@@ -536,6 +576,8 @@ ACCOUNT_ROUTES = frozenset(
     {
         "whats-new",
         "account_password",
+        "account_notices",
+        "account_notices_edit",
         "account_change_password",
         "account_set_password",
         "account_email",
@@ -551,12 +593,17 @@ ACCOUNT_ROUTES = frozenset(
 # Section tabs: one sidebar item whose content is two to six sibling lists (standard section 3,
 # rule 2). Every list in a set marks the same sidebar item.
 SECTION_TABS = {
+    "kits": TabSet(
+        "Bottle kit sections",
+        (Tab("Packed kits", "receipt:kit-list"), Tab("Kit templates", "receipt:kit-template-list")),
+    ),
     "catalog": TabSet(
         "Catalog sections",
         (
             Tab("Tests", "catalog:test-list"),
             Tab("Methods", "catalog:method-list"),
             Tab("Analytes", "catalog:analyte-list"),
+            Tab("Bottle types", "catalog:bottle-type-list"),
         ),
     ),
     "inventory": TabSet(

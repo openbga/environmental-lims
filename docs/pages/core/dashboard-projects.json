@@ -8,8 +8,8 @@
     "page": "projects"
   },
   "title": "Clients and projects",
-  "purpose": "See what waits on client paperwork, which reports to finish, which deliveries are late or have no target, and how on-time delivery is going.",
-  "summary": "Submissions to accept, draft quotes, reports to finish, orders reported but not invoiced, tests due, orders with no delivery target and on-time delivery, for your projects or all.",
+  "purpose": "See what waits on client paperwork, which reports to finish, which deliveries are late or have no target, and how on-time delivery compares with the period before.",
+  "summary": "Submissions awaiting a decision, draft quotes, reports to finish, orders reported but not invoiced, tests due, orders with no delivery target and an on-time delivery comparison, for your projects or all.",
   "tasks": [
     {
       "title": "Decide which deliveries need a call",
@@ -19,10 +19,10 @@
       ]
     },
     {
-      "title": "Accept a client submission",
+      "title": "Decide a client submission",
       "steps": [
-        "Select [[Client submissions to accept]].",
-        "Open one to review and accept it."
+        "Select [[Client submissions awaiting a decision]].",
+        "Open one to review it, then accept it or return it to the client."
       ]
     },
     {
@@ -42,7 +42,7 @@
   "good_to_know": [
     "The page opens on My projects when you are the project manager of any project. Selecting All projects shows every project.",
     "A delivery target is the date agreed with the client. Orders with no target cannot be counted as on time, so they are counted apart.",
-    "On-time delivery shows its numerator and denominator and opens the orders behind it. It never states that the laboratory meets a requirement.",
+    "On-time delivery compares the last 30 days with the 30 days before, as Laboratory performance does for your projects. Each number opens its orders. It never says the laboratory meets a requirement.",
     "Counts are live and count tests, orders, submissions, quotes or reports. Do not add them across figures.",
     "Holding time at risk or expired is on this page and opens the Worklist. Samples on hold at receipt are not counted here: open Samples and set Disposition to On hold."
   ],
@@ -55,8 +55,8 @@
           "description": "Current notices the laboratory’s administrators posted for staff appear first, newest first, each marked Notice or Important with a title and a plain-text message. They are the same on every page, cannot be dismissed, and disappear when they end or are withdrawn. Administrators manage them under Setup, Announcements."
         },
         {
-          "label": "Page links (Bench, Receipt, Review, Release, Clients and projects, Laboratory)",
-          "description": "Shown at the top under the Dashboard title: one link for each page your roles give you, the open one marked current (with a single page, it names that page). Each page has its own address, so you can bookmark it. Selecting a page opens it and remembers it for your account: the next time you open the dashboard it opens that page. Until you choose one, the first page you hold opens, in the order Bench, Receipt, Review, Release, Clients and projects, Laboratory; administrators start on Laboratory. A remembered page you no longer hold is ignored."
+          "label": "Page links (Bench, Receipt, Review, Release, Clients and projects, Laboratory; Laboratory performance for administrators)",
+          "description": "Shown at the top under the Dashboard title: one link for each page your roles give you, the open one marked current (with a single page, it names that page). Each page has its own address, so you can bookmark it. Selecting a page opens it and remembers it for your account: the next time you open the dashboard it opens that page. Until you choose one, the first page you hold opens, in the order Bench, Receipt, Review, Release, Clients and projects, Laboratory; administrators start on Laboratory. A remembered page you no longer hold is ignored. Administrators also see Laboratory performance at the end of the links. It is a report, not a role page: it is not one of the pages your roles give you, and opening it does not change the page remembered for your account."
         },
         {
           "label": "My projects / All projects",
@@ -88,8 +88,8 @@
       "title": "Figures",
       "items": [
         {
-          "label": "Client submissions to accept",
-          "description": "Client submissions the laboratory could accept now: status Submitted, on an active project of an active client, with a submitted version to review (what the Accept action requires). Oldest is the earliest submission time. When some submitted ones are blocked because their project or client is inactive, a note counts them; they stay in Client submissions with status Submitted (filter Acceptance to Blocked), and reactivating the project or client makes them acceptable again. Opens Client submissions filtered to Submitted and Ready to accept, and to My projects when the switch is on."
+          "label": "Client submissions awaiting a decision",
+          "description": "Every Submitted submission with a version to review, for your scope: the laboratory accepts it or returns it to the client. Oldest is the earliest submission time. The part on an inactive project or client counts those whose project or client is inactive: they can be returned, and accepted once the project or client is active again; a note says so. Opens Client submissions filtered to Submitted, and to My projects when the switch is on; the part adds the filter Project or client: On an inactive project or client."
         },
         {
           "label": "Draft quotes",
@@ -105,7 +105,7 @@
         },
         {
           "label": "Reported orders without an invoice",
-          "description": "The billing backlog: chains of custody not cancelled whose every requested test on a sample not rejected at receipt is cited by an issued report version, and that have no invoice draft other than a cancelled one. Oldest is the earliest creation time. The part cannot be invoiced yet counts those for which no draft invoice can be created now: no active price list prices every test of the order and no accepted quote matches its tests (or the order has no tests or more than a draft holds); price the tests or accept a matching quote, then create the draft invoice. It uses the same checks as the Draft invoices action. Opens Chains of custody filtered to Fully reported, no invoice, and the part to the same with cannot be invoiced yet."
+          "description": "The billing backlog: chains of custody not cancelled that are delivered (every test requested by the first release at which they were all reported, on samples not rejected at receipt, is cited by an issued report version) and have no invoice draft other than a cancelled one. Oldest is the earliest creation time. The part cannot be invoiced yet counts those for which the Draft invoices action would refuse a draft whatever source is chosen: the order has no tests or more than a draft holds, no active price list prices every test (one line per requested test, so two samples with the same test count twice), no accepted quote matches the tests and their quantities exactly, or an amount or the total would be out of range. The checks are the action's own, so price the tests or accept a matching quote, then create the draft invoice; a note says what blocks. Opens Chains of custody filtered to Fully reported, no invoice, and the part to the same with cannot be invoiced yet."
         },
         {
           "label": "Tests past their delivery target",
@@ -132,8 +132,8 @@
           "description": "A table of the five orders with outstanding work, earliest target first (the furthest past, then the closest), then orders with no target: chain of custody, client and project, target, tests outstanding and Overdue, Due today or No target. It is the first rows of Chains of custody filtered to Tests not yet reported, sorted by Delivery target. All orders with work outstanding opens that list."
         },
         {
-          "label": "On-time delivery, last 30 days",
-          "description": "Orders delivered in the last 30 days that were delivered at or before the delivery target in effect when they were delivered. The line under it says how many of the orders that had a target were on time (for example 12 of 15, 80%) and the same for the 30 days before. An order is delivered when every requested test on its samples not rejected at receipt is cited by an issued report version; the delivery time is when the latest of those first versions was released, and an amendment does not move it. The target is read from the order's recorded reschedules, so a change after delivery does not count. Orders delivered with no target are counted apart, as a part. Cancelled orders are excluded. The count opens Chains of custody delivered in the last 30 days and delivered on time; the parts open late, no target, and on time and late in the 30 days before."
+          "label": "On-time delivery",
+          "description": "A table with this period and the period before: the last 30 days against the 30 days before, counted back from now (not calendar months). On-time delivery is the share of the orders delivered in the period that had a delivery target and were delivered by the target in effect when they were delivered, shown with the count and the count it is out of; the change is in percentage points. Delivered late, Delivered with no delivery target (counted apart, neither on time nor late) and All delivered orders are counts. An order is delivered at the first release at which every test requested by then on its samples not rejected at receipt has been reported; a test added later is new work and does not reopen or move the delivery. It is the Laboratory performance definition, for your projects. Each number opens Chains of custody for the same period and outcome (Delivered in last30 or prior30, with Delivery), narrowed to your projects when the switch is on. This table is history, so it is not counted in what is waiting."
         }
       ]
     },
@@ -161,9 +161,12 @@
     "tests/test_navigation.py",
     "receipt/order_scope.py",
     "receipt/scheduling.py",
-    "reporting/delivery.py",
     "core/project_scope.py",
     "reporting/queries.py",
-    "commercial/selectors.py"
+    "commercial/selectors.py",
+    "core/performance.py",
+    "core/months.py",
+    "commercial/submissions.py",
+    "commercial/invoices.py"
   ]
 }

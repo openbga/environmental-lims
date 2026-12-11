@@ -25,6 +25,7 @@ from django.utils import timezone
 
 from accounts.roles import has_role
 from core.models import AuditEvent
+from core.sql import InSet
 from receipt.models import RequestedTest, Subcontract
 from receipt.scheduling import deadline_condition
 
@@ -33,6 +34,7 @@ from .holding import for_analyte
 from .independence import own_work_q
 from .models import (
     Batch,
+    BatchEquipmentCheck,
     HoldingTimeRule,
     ImportProfile,
     MDLCalculation,
@@ -52,6 +54,21 @@ from .qc import (
     evaluate_stored,
     measurement_issue_key,
 )
+
+EQUIPMENT_CHECKS_SHOWN = 50
+
+
+def equipment_check_context(batch):
+    """Template context for the batch's equipment use checks: the newest evidence rows, their
+    total and whether the laboratory's setting is on now. Staff pages only."""
+    from laboratory.models import EquipmentSetting
+
+    checks = BatchEquipmentCheck.objects.filter(batch=batch)
+    return {
+        "equipment_checks": list(checks.select_related("checked_by")[:EQUIPMENT_CHECKS_SHOWN]),
+        "equipment_check_count": checks.count(),
+        "use_checks_on": EquipmentSetting.current().use_checks,
+    }
 
 
 def batch_import_history(batch):
@@ -588,6 +605,11 @@ REVIEW_SORTS = {
     "batch": ("pk",),
     "awaiting": ("awaiting",),
 }
+REVIEWED_SORTS = {
+    "reviewed": ("reviewed_at",),
+    "sample": ("result__requested_test__sample__lab_id",),
+    "method": ("method_code",),
+}
 BATCH_SORTS = {
     "created": ("created_at",),
     "number": ("pk",),
@@ -778,4 +800,22 @@ def past_recalculation(studies, now):
             for pk, basis in studies.values_list("pk", "basis_calculated_at")
             if basis and recalculation_due(basis) < now
         ]
+    )
+
+
+REWORK = (QCCorrectiveAction.Disposition.REANALYZE, QCCorrectiveAction.Disposition.REJECT_DATA)
+
+
+def needing_rework():
+    """Condition on Batch: at least one QC target's latest corrective action (the highest id for
+    the batch and target, as actions are append-only) is reanalysis required or reject affected
+    data. Two uncorrelated sets, each read once, instead of a lookup for every batch."""
+    latest = (
+        QCCorrectiveAction.objects.values("batch_id", "target_key")
+        .annotate(last=Max("pk"))
+        .values("last")
+    )
+    return InSet(
+        "pk",
+        QCCorrectiveAction.objects.filter(pk__in=latest, disposition__in=REWORK).values("batch_id"),
     )

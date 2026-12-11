@@ -16,9 +16,11 @@ import io
 import os
 import threading
 from contextlib import contextmanager
+from datetime import timedelta
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
 from PIL import Image, ImageFile, ImageOps
 
 from accounts.roles import has_role, require_role
@@ -293,6 +295,17 @@ def remove_certificate(*, actor, pk, expected_state=None):
     record_event(actor=actor, action="lab.certificate_removed", obj=row, before=removed, after={})
     row.delete()
     return removed
+
+
+CERTIFICATE_WARNING_DAYS = 60  # a certificate is flagged this long before it ends
+
+
+def attention_condition(on):
+    """Q on LabCertificate: expired, or ending within CERTIFICATE_WARNING_DAYS of `on` (both days
+    included). The laboratory profile's `state=attention` filter and the Laboratory dashboard's
+    certificate figure both read it. A certificate with no end date never needs attention."""
+    horizon = on + timedelta(days=CERTIFICATE_WARNING_DAYS)
+    return Q(valid_until__isnull=False, valid_until__lte=horizon)
 
 
 def certificate_state(certificate, on):

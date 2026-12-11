@@ -1,0 +1,20 @@
+{% extends "layouts/portal.html" %}
+{% load ui %}
+{% comment %}
+Start a draft chain of custody from a packed bottle kit. Context: form (StartFromKitForm: reference,
+token). Nothing about the kit is shown before the draft exists; a refusal reads the same for every reason.
+{% endcomment %}
+{% block breadcrumbs %}{% url 'client_commercial:submission-list' as list_url %}{% breadcrumbs section="Submissions" section_url=list_url current="Start from a kit" %}{% endblock %}
+{% block page_intro %}<p class="vr-page-intro">The laboratory packed this kit for you. Starting from it creates a draft chain of custody with the kit's bottles, preservatives and tests filled in, and the kit's bottle codes as the planned codes. You then add where and when each sample is collected.</p>{% endblock %}
+{% block content %}
+{% url 'client_commercial:submission-list' as cancel_url %}
+{% form_page form=form cancel_url=cancel_url submit_label="Start custody record" no_required_note=True %}
+  <fieldset class="vr-form-section">
+    <legend>Kit</legend>
+    <div class="row g-3">
+      <div class="col-md-6">{{ form.reference.as_field_group }}</div>
+    </div>
+  </fieldset>
+  {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+{% endform_page %}
+{% endblock %}

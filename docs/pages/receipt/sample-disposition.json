@@ -70,6 +70,12 @@
           "description": "Returns to the sample without changing the decision."
         }
       ]
+    },
+    {
+      "title": "Client email notices",
+      "paragraphs": [
+        "Changing a disposition to Hold, when the admin role has turned on the receipt decision notice and email is configured, records an email to the client's active portal users asking them to contact the laboratory. It names the order and client sample ID but not your note. Other dispositions send nothing, and a mail failure never undoes the change. Follow delivery on Client notices."
+      ]
     }
   ],
   "sources": [
@@ -81,6 +87,7 @@
     "accounts/roles.py",
     "templates/receipt/disposition_form.html",
     "tests/test_receipt_workflow.py",
-    "receipt/storage.py"
+    "receipt/storage.py",
+    "core/notices.py"
   ]
 }

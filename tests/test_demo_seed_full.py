@@ -23,7 +23,7 @@ from analytical.models import (
 from analytical.qc import BatchQC
 from catalog.models import TestDefinition
 from commercial.models import Quote, Submission
-from core.models import AuditEvent, Lab
+from core.models import AuditEvent, Lab, UserPreference
 from laboratory.models import Material, Nonconformance
 from receipt.models import Client, RequestedTest, Sample
 from reporting.models import Report, ReportVersion
@@ -57,6 +57,87 @@ def lead_water():
     )
 
 
+def test_the_demo_administrator_sees_the_laboratory_and_four_months_of_performance(
+    password, client
+):
+    """The demonstration administrator's Laboratory page has something in every section and
+    every figure equals its list; Laboratory performance shows each figure in at least three
+    months (a late order, one with no target, one moved after delivery, one released exactly at
+    its target, a returned result, a holding-time exceedance, a batch needing reanalysis, a receipt
+    exception and an amendment) within the 40-query ceiling, and seeding again adds nothing."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+
+    from core import performance
+    from core.months import Month
+    from receipt.models import Order
+
+    call_command("seed_demo", full=True, verbosity=0)
+    orders = Order.objects.filter(coc_reference__startswith="SYN-PERF-").count()
+    assert orders >= 24
+    call_command("seed_demo", full=True, verbosity=0)  # idempotent
+    assert Order.objects.filter(coc_reference__startswith="SYN-PERF-").count() == orders
+
+    admin = User.objects.get(username="demo_admin")
+    client.force_login(admin)
+    # The first visit after signing in also saves the dashboard page and the What's new marker
+    # and updates the session: it must fit the 30-query ceiling too, not only repeat visits.
+    with CaptureQueriesContext(connection) as first:
+        response = client.get("/dashboard/laboratory/")
+    first_reads = [q for q in first if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))]
+    assert response.status_code == 200
+    assert len(first_reads) <= 30, len(first_reads)
+    assert UserPreference.objects.filter(user=admin).count() == 2  # it did initialize both
+    for section in response.context["sections"]:
+        assert not section["error"], section["key"]
+        if section["key"] in ("assigned",):
+            continue
+        assert section["total"] or section["key"] == "performance", section["key"]
+    for figure in response.context["figures"]:
+        listing = client.get(figure["url"])
+        counted = (
+            listing.context["page_obj"].paginator.count
+            if "page_obj" in listing.context
+            else len(listing.context["certificates"])
+        )
+        assert counted == figure["count"], figure["label"]
+
+    report = performance.compute(Month.current().previous)
+    months = [month for month in report.months if report.on_time[month.key].extra["delivered"]]
+    assert len(months) >= 3
+    for figure, cells in (
+        ("holding", report.holding),
+        ("rework", report.rework),
+        ("returned", report.returned),
+        ("receipt", report.receipt),
+        ("amendments", report.amendments),
+    ):
+        assert sum(cell.numerator for cell in cells.values()) >= 1, figure
+    assert sum(cell.extra["late"] for cell in report.on_time.values()) >= 3
+    assert sum(cell.extra["no_target"] for cell in report.on_time.values()) >= 3
+
+    url = "/dashboard/performance/"
+    populated = client.get(url)  # the last complete month, with its 12-month trend
+    assert populated.status_code == 200
+    for row in populated.context["summary"]:  # every number opens its list, same timeout
+        for key in ("current", "previous"):
+            for link in ("numerator_url", "denominator_url"):
+                assert client.get(row[key][link]).status_code == 200, (row["title"], link)
+    for row in populated.context["trend"]:
+        for cell in row["cells"].values():
+            assert client.get(cell["numerator_url"]).status_code == 200
+    client.get(url)
+    with CaptureQueriesContext(connection) as captured:
+        page = client.get(url)
+    reads = [q for q in captured if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))]
+    assert page.status_code == 200 and len(reads) <= 40, len(reads)
+    for page_url in ("/dashboard/laboratory/", url):
+        with CaptureQueriesContext(connection) as captured:
+            client.get(page_url)
+        reads = [q for q in captured if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))]
+        assert len(reads) <= (40 if page_url == url else 30), (page_url, len(reads))
+
+
 def test_full_seed_builds_a_working_week_once(password, monkeypatch):
     call_command("seed_demo", full=True, verbosity=0)
 
@@ -88,7 +169,10 @@ def test_full_seed_builds_a_working_week_once(password, monkeypatch):
     review = list(Batch.objects.filter(results__status="submitted").distinct())
     blocked = [b for b in review if any(i.blocking for i in BatchQC.load(b).all_issues())]
     assert blocked and len(blocked) < len(review)
-    assert not QCCorrectiveAction.objects.exists()
+    # the only dispositions are the performance history's closed batches (SYN-PERF-)
+    assert not QCCorrectiveAction.objects.exclude(
+        batch__method__code="DEMO-METALS-AQ", batch__status="closed"
+    ).exists()
     assert Batch.objects.filter(kind="preparation").exists()
 
     # A soil result worked from its extract reading to dry weight with the percent solids of
@@ -160,9 +244,11 @@ def test_full_seed_builds_a_working_week_once(password, monkeypatch):
     assert old.decision == "adopted" and old.calculated_at < timezone.now() - timedelta(days=396)
 
     # Reports: drafts, a released first version and an amendment, visible to the portal client.
-    versions = Counter(Report.objects.values_list("latest_version", flat=True))
+    # (the performance history's reports are titled "Synthetic YYYYMM ..." and have their own)
+    working_week = Report.objects.exclude(title__regex=r"^Synthetic [0-9]{6} ")
+    versions = Counter(working_week.values_list("latest_version", flat=True))
     assert versions[0] >= 1 and versions[1] >= 1 and versions[2] == 1
-    amendment = ReportVersion.objects.get(number=2)
+    amendment = ReportVersion.objects.get(number=2, report__in=working_week)
     assert amendment.amends.number == 1 and amendment.amendment_reason.startswith("Synthetic")
     assert bytes(amendment.file.pdf).startswith(b"%PDF")
     assert all(s["include_qc_summary"] for s in amendment.file.snapshot["content"]["samples"])
@@ -182,6 +268,9 @@ def test_full_seed_builds_a_working_week_once(password, monkeypatch):
     actions = set(AuditEvent.objects.values_list("action", flat=True))
     assert {"sample.received", "result.approved", "report.released", "report.amended"} <= actions
     assert not User.objects.exclude(email__endswith="@example.invalid").exists()
+    from receipt.kit_models import Kit, KitTemplate
+
+    assert KitTemplate.objects.count() == 1 and Kit.objects.count() == 1
 
     # A second run, even with another password, adds and changes nothing.
     before, hashes = row_counts(), passwords()
@@ -250,7 +339,10 @@ def test_the_demo_analysts_bench_has_work_in_the_holding_time_qc_and_delivery_qu
     assert count["Tests not yet in a batch: overdue"] >= 1
     assert count["Tests not yet in a batch: due today"] >= 1
     assert count["Tests not yet in a batch: with no delivery target"] >= 1
-    assert not QCCorrectiveAction.objects.exists()
+    # the only dispositions are the performance history's closed batches (SYN-PERF-)
+    assert not QCCorrectiveAction.objects.exclude(
+        batch__method__code="DEMO-METALS-AQ", batch__status="closed"
+    ).exists()
     assert QCMeasurement.objects.filter(qc_sample__batch__kind="preparation").exists()
     # Every figure still opens a list with the same count.
     for figure in response.context["figures"]:
@@ -374,8 +466,8 @@ def test_projects_and_portal_pages_show_work_in_every_section_within_the_query_c
         sections = response.context["sections"]
         assert all(not section["error"] for section in sections), url
         for section in sections:
-            if section["key"] in ("assigned", "recent"):
-                continue
+            if section["key"] in ("assigned", "recent") or not section["queues"]:
+                continue  # a table-only section (history) is checked by its rows
             assert any(q["count"] for q in section["queues"]), (url, section["key"])
         for figure in response.context["figures"]:
             listing = client.get(figure["url"])
@@ -390,13 +482,14 @@ def test_projects_and_portal_pages_show_work_in_every_section_within_the_query_c
     client.force_login(User.objects.get(username="demo_project_manager"))
     for scope in ("mine", "all"):
         response = check(f"/dashboard/projects/?scope={scope}")
-        figures = {f["label"]: f["count"] for f in response.context["figures"]}
-        label = "On-time delivery, last 30 days"
+        section = next(s for s in response.context["sections"] if s["key"] == "performance")
+        rows = {row["title"]: row for row in section["table"]["rows"]}
         # Delivered by the target, after it and with none, now and in the 30 days before.
-        assert figures[label] > 0 and figures[f"{label}: late"] > 0
-        assert figures[f"{label}: delivered with no delivery target"] > 0
-        assert figures[f"{label}: on time in the 30 days before"] > 0
-        assert figures[f"{label}: late in the 30 days before"] > 0
+        assert rows["On-time delivery"]["current"]["numerator"] > 0
+        assert rows["Delivered late"]["current"]["numerator"] > 0
+        assert rows["Delivered with no delivery target"]["current"]["numerator"] > 0
+        assert rows["On-time delivery"]["previous"]["numerator"] > 0
+        assert rows["Delivered late"]["previous"]["numerator"] > 0
 
     client.force_login(User.objects.get(username="demo_client"))
     response = check(reverse("portal:home"))
@@ -426,9 +519,10 @@ def test_seeded_demo_has_planner_statistics_and_its_role_pages_answer_within_a_t
 ):
     """`seed_demo` leaves statistics for the planner (a database just reset or filled has none, or
     those of its empty tables, and plans for a handful of rows). Every figure of Receipt, Review,
-    Release, Clients and projects and the client portal home, each of its parts and the list each
-    opens must then answer within seconds (20 s leaves room on a busy machine). A query count is
-    not a bound on time."""
+    Release, Clients and projects, Laboratory and the client portal home, each of its parts and
+    the list each opens, and Laboratory performance with every link in its summary and trend
+    tables, must then answer within seconds (20 s leaves room on a busy machine). A query count
+    is not a bound on time."""
     from django.db import connection
     from django.urls import reverse
 
@@ -448,6 +542,7 @@ def test_seeded_demo_has_planner_statistics_and_its_role_pages_answer_within_a_t
             "demo_project_manager",
             ["/dashboard/projects/?scope=mine", "/dashboard/projects/?scope=all"],
         ),
+        ("demo_admin", ["/dashboard/laboratory/"]),
         ("demo_client", [reverse("portal:home")]),
     ):
         client.force_login(User.objects.get(username=username))
@@ -455,3 +550,18 @@ def test_seeded_demo_has_planner_statistics_and_its_role_pages_answer_within_a_t
             opened[url] = open_every_link(client, url)
     assert all(figures > 3 and parts > 0 for figures, parts in opened.values()), opened
     assert sum(figures for figures, _ in opened.values()) > 30, opened
+    # Laboratory performance: the last complete month with its trend, and every number's list.
+    client.force_login(User.objects.get(username="demo_admin"))
+    report = client.get("/dashboard/performance/")
+    assert report.status_code == 200 and "summary" in report.context
+    links = 0
+    for row in report.context["summary"]:
+        for key in ("current", "previous"):
+            for link in ("numerator_url", "denominator_url"):
+                assert client.get(row[key][link]).status_code == 200, (row["title"], link)
+                links += 1
+    for row in report.context["trend"]:
+        for cell in row["cells"].values():
+            assert client.get(cell["numerator_url"]).status_code == 200
+            links += 1
+    assert links > 50, links

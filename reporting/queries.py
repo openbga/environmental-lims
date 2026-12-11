@@ -25,6 +25,7 @@ from analytical.models import Result, ResultRevision
 from core.grids import GridRequest
 from core.lookups import RemoteSelect
 from core.project_scope import MANAGER_CHOICES, apply_manager
+from core.record_ids import record_id
 from receipt.models import Client, Order, Project, RequestedTest, Sample
 from receipt.subcontract_models import Subcontract, SubcontractResult
 
@@ -266,11 +267,9 @@ class ReportFilterForm(forms.Form):
 
 def report_number(text):
     """The report number a search text names ("17", "RPT-000017"), or None when the text is
-    anything else (it is then only title and project text): ASCII digits only and at most nine of
-    them, so characters such as a superscript two, which `str.isdigit()` accepts and `int()`
-    rejects, never reach `int()`."""
-    digits = text.strip().upper().removeprefix("RPT-").lstrip("0")
-    return int(digits) if digits.isascii() and digits.isdigit() and len(digits) <= 9 else None
+    anything else (it is then only title and project text): `core.record_ids.record_id` of the
+    digits after an optional `RPT-` and leading zeros, so no printed report number is hidden."""
+    return record_id(text.strip().upper().removeprefix("RPT-").lstrip("0"))
 
 
 def ready_reports(reports):

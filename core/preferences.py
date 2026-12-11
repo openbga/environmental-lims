@@ -6,6 +6,9 @@ Keys and the values they accept:
   nav.collapsed           true | false, static/js/sidebar.js
   dashboard.page          "<page key>", the last role dashboard chosen (core.dashboards), written
                           only by that page's view; an unknown or no longer held key is ignored
+  notices.off             [notice kind, …] the client notices this user switched off; written by
+                          the portal's Email notices page, read by core.notices when sending.
+                          Unlike the rest it narrows what is sent rather than how a page looks.
   whats_new.seen          {"date": "YYYY-MM-DD", "ids": [entry id, …]}, set by the What's new
                           page (core.views.whats_new) for its unread indicator (core.changelog)
 
@@ -17,13 +20,15 @@ Presentation only: a preference never widens what a user may see.
 import json
 import re
 
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
+from django.db import connection, transaction
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.views.decorators.http import require_POST
 
 from core.changelog import valid_marker
 from core.grids import PAGE_SIZES
-from core.models import UserPreference
+from core.models import ClientNotice, UserPreference
 
 MAX_PREFERENCES = 300  # per user: grids and pages are a bounded set
 MAX_BODY = 8_000  # bytes of one request
@@ -67,6 +72,12 @@ def clean(key, value):
         return value if isinstance(value, str) and DASHBOARD_PAGE.match(value) else None
     if key == WHATS_NEW_KEY:
         return value if valid_marker(value) else None
+    if key == "notices.off":
+        kinds = ClientNotice.Kind.values
+        listed = isinstance(value, list) and all(isinstance(item, str) for item in value)
+        if listed and value and len(set(value)) == len(value) and set(value) <= set(kinds):
+            return value
+        return None
     return None
 
 
@@ -105,6 +116,29 @@ def _remember(request, prefs):
         request.session[SESSION_KEY] = {"user": request.user.pk, "prefs": dict(prefs)}
 
 
+def _store(user, key, value):
+    """Insert or update one preference, deciding the cap from the database: refused (False) when
+    the key is new and the user already holds MAX_PREFERENCES rows. The copy kept in the session
+    can be stale (another session may have saved since sign-in), so it is not trusted for this.
+    The user's row is locked for the statement's transaction so two sessions cannot both pass the
+    count; two queries in all."""
+    table = UserPreference._meta.db_table
+    with transaction.atomic():
+        get_user_model().objects.select_for_update(no_key=True).filter(pk=user.pk).first()
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"""
+                INSERT INTO {table} (user_id, key, value, updated_at)
+                SELECT %s, %s, %s::jsonb, now()
+                WHERE (SELECT COUNT(*) FROM {table} WHERE user_id = %s) < %s
+                   OR EXISTS (SELECT 1 FROM {table} WHERE user_id = %s AND key = %s)
+                ON CONFLICT (user_id, key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
+                """,
+                [user.pk, key, json.dumps(value), user.pk, MAX_PREFERENCES, user.pk, key],
+            )
+            return cursor.rowcount == 1
+
+
 def save(request, key, value):
     """Store (or, for None, remove) one preference of the signed-in user. Raises ValueError."""
     prefs = for_request(request)
@@ -115,12 +149,12 @@ def save(request, key, value):
         return
     if clean(key, value) != value:
         raise ValueError(f"Not a valid value for {key!r}.")
-    if prefs.get(key) == value:
+    # The session's copy of the notice opt-out can be older than storage (another session may have
+    # changed it), so that key is always written: delivery reads storage.
+    if prefs.get(key) == value and key != "notices.off":
         return
-    exists = UserPreference.objects.filter(user=request.user, key=key).exists()
-    if not exists and UserPreference.objects.filter(user=request.user).count() >= MAX_PREFERENCES:
+    if not _store(request.user, key, value):
         raise ValueError("Too many saved preferences.")
-    UserPreference.objects.update_or_create(user=request.user, key=key, defaults={"value": value})
     prefs[key] = value
     _remember(request, prefs)
 

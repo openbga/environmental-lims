@@ -7,7 +7,15 @@ from django.urls import include, path
 from django.views.decorators.cache import never_cache
 
 from accounts import views as account_views
-from core import announcement_views, lab_profile_views, lookups, preferences, views
+from core import (
+    announcement_views,
+    lab_profile_views,
+    lookups,
+    notice_views,
+    performance_views,
+    preferences,
+    views,
+)
 
 
 @never_cache
@@ -30,6 +38,9 @@ admin.site.login = admin_login
 
 urlpatterns = [
     path("", views.dashboard, name="dashboard"),
+    path(
+        "dashboard/performance/", performance_views.performance_page, name="laboratory-performance"
+    ),
     path("dashboard/<slug:page>/", views.dashboard_page, name="dashboard-page"),
     path("health/", views.health, name="health"),
     path("whats-new/", views.whats_new, name="whats-new"),
@@ -49,6 +60,17 @@ urlpatterns = [
         "lab/announcements/<int:pk>/withdraw/",
         announcement_views.announcement_withdraw,
         name="announcement-withdraw",
+    ),
+    path("lab/client-notices/", notice_views.client_notice_list, name="client-notice-list"),
+    path(
+        "lab/client-notices/settings/",
+        notice_views.client_notice_settings,
+        name="client-notice-settings",
+    ),
+    path(
+        "lab/client-notices/<int:pk>/resend/",
+        notice_views.client_notice_resend,
+        name="client-notice-resend",
     ),
     path("lab/profile/", lab_profile_views.lab_profile, name="lab-profile"),
     path("lab/profile/edit/", lab_profile_views.lab_profile_edit, name="lab-profile-edit"),
@@ -78,6 +100,8 @@ urlpatterns = [
     path("lookups/<slug:name>/", lookups.lookup, name="lookup"),
     path("preferences/", preferences.preference, name="preference"),
     path("accounts/password/", account_views.password, name="account_password"),
+    path("accounts/notices/", notice_views.account_notices, name="account_notices"),
+    path("accounts/notices/edit/", notice_views.account_notices_edit, name="account_notices_edit"),
     path("accounts/", include("allauth.urls")),
     path("admin/", admin.site.urls),
     path("", include("receipt.urls")),

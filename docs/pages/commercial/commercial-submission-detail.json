@@ -101,6 +101,10 @@
           "description": "Optional quote number linked by the client. Linking does not prove that every intended test or sample count is covered."
         },
         {
+          "label": "Started from kit",
+          "description": "Appears when the client started this record from a packed kit. It opens the kit. The history lists who started it and when."
+        },
+        {
           "label": "Chain of custody",
           "description": "Appears after acceptance; opens the linked intake order. Acceptance opens an order with no samples received and records no physical receipt; the declared carrier, coolers / packages and special instructions, and the accepted quote’s purchase order or reference, are carried onto it (see Accept into intake)."
         },
@@ -135,7 +139,7 @@
         },
         {
           "label": "Containers",
-          "description": "Declared quantity × description and optional preservation; not a verified condition or preservation check."
+          "description": "Declared quantity × description and optional preservation; not a verified condition or preservation check. Containers that came from a kit name the kit."
         }
       ]
     },
@@ -209,7 +213,7 @@
         },
         {
           "label": "Download paper custody sheet",
-          "description": "Download the PDF for the selected submitted version. The first download saves a PDF of the frozen declaration, including any shipment seal numbers. If the version includes a device position for a sample, the sheet prints its latitude, longitude, reported accuracy in metres and capture time in UTC. Newer sheets show the submitted draft revision and list planned codes by container. A label printed before collection or a draft edit may show an earlier revision. A change to the plan can reassign a code. If the revisions differ, check the bottle description, quantity and preservative with the laboratory before relying on the label. Earlier versions omit the codes. Clients and intake staff get that same file on later downloads. When the version preserves the sampler’s site zone, the sheet prints that zone and each collection time with its UTC offset. You can print it after a return, resubmission, acceptance or cancellation. Use the paper spaces for collection details, the containers transferred and signatures. Printing creates no electronic receipt or custody event. If the sheet is too large to print, contact the laboratory to arrange a paper chain of custody. If generation temporarily fails, try again. If the saved file fails its integrity check, contact the laboratory."
+          "description": "Download the PDF for the selected submitted version. The first download saves a PDF of the frozen declaration, including any shipment seal numbers. If the version includes a device position for a sample, the sheet prints its latitude, longitude, reported accuracy in metres and capture time in UTC. A sample’s field readings and preservation steps print under the label field data, not laboratory results, with any 15-minute warning. Newer sheets show the submitted draft revision and list planned codes by container. A label printed before collection or a draft edit may show an earlier revision. A change to the plan can reassign a code. If the revisions differ, check the bottle description, quantity and preservative with the laboratory before relying on the label. Earlier versions omit the codes. Clients and intake staff get that same file on later downloads. When the version preserves the sampler’s site zone, the sheet prints that zone and each collection time with its UTC offset. You can print it after a return, resubmission, acceptance or cancellation. Use the paper spaces for collection details, the containers transferred and signatures. Printing creates no electronic receipt or custody event. If the sheet is too large to print, contact the laboratory to arrange a paper chain of custody. If generation temporarily fails, try again. If the saved file fails its integrity check, contact the laboratory."
         }
       ]
     },
@@ -300,11 +304,12 @@
         "Shows recorded events in oldest-first order. Each event identifies action, time, actor and any reason. Changes and their audit event save together. The timeline does not display every stored before-and-after value.",
         "When a registered sampler sends a whole shipment from Field work, the submission event shows the version and registered browser name alongside the sending account and time.",
         "After a draft is sent, its history includes collection events recorded from a registered field browser. The actor identifies the signed-in account that entered the collection. The event shows the collection time zone when it was recorded.",
-        "Device position on the collection history entry shows the latitude and longitude in degrees, accuracy radius in metres and time the device took the reading in UTC. Use it alongside the sampler’s description of the site. The original reading stays here if the draft’s location or collection time later changes.",
+        "Device position on the collection history entry shows the latitude and longitude in degrees, accuracy radius in metres and time the device took the reading in UTC. Use it alongside the sampler’s description of the site.",
+        "Sampler’s field readings, field preservation and any Recorded more than 15 minutes after collection warning appear on the collection history entry and under Sampler’s field data in Declared samples. They are the sampler’s own readings with their unit, time and instrument, declared and not verified, and never laboratory results. The warning is a conditional note under 40 CFR 136.3 Table II. It is advice to weigh at receipt, not a rejection. If the client corrected the collection time after the sampler delivered the collection, the entry says so and shows the original collection time the observations and any warning refer to. A submitted version cannot be changed afterwards. The original reading stays here if the draft’s location or collection time later changes.",
         "Collection device clock check appears when the sampler included a usable check on the first successful delivery. Checked at (UTC) is when the laboratory server read its clock. Estimated clock difference gives the range in milliseconds at that moment, including an allowance for timer rounding. A range spanning zero means either clock could be ahead. Round trip is the time the browser measured from request to reply. Use the sampler’s declared site times for the collection itself.",
         "Open Field delivery clock comparison for the browser’s dispatch time in its reported UTC offset, the server’s receipt time in UTC and the difference in milliseconds. Earlier or later compares dispatch with receipt and includes network transit. For a save made offline, dispatch is the later send after reconnecting. The sampler enters the collection time separately.",
         "A retry preserves the first successful delivery’s times. The comparison is unavailable for older records and when the browser supplied no usable clock reading.",
-        "Field collection retry refused identifies a second delivery from a field browser that used the same identifier with different details. Compare Originally recorded with Refused retry for the client sample ID and each difference. The comparison shows collection instants in UTC and identifies changes to the coordinates, accuracy or position capture time. A change of named time zone can explain a refused retry even when the two entries describe the same instant. The original collection stays on record. If it belongs to another submission unavailable to intake staff, you see only the refused entry.",
+        "Field collection retry refused identifies a second delivery from a field browser that used the same identifier with different details. Compare Originally recorded with Refused retry for the client sample ID and each difference. The comparison shows collection instants in UTC and identifies changes to the coordinates, accuracy, position capture time or field readings and preservation steps. A change of named time zone can explain a refused retry even when the two entries describe the same instant. The original collection stays on record. If it belongs to another submission unavailable to intake staff, you see only the refused entry.",
         "When intake changes a declared collection detail, the receipt entry identifies the lab sample ID and accepted version. Each changed field shows its declared and received values. The reason, receiving staff member and time are recorded together. Earlier receipts have only the history recorded at the time.",
         "Collection time confirmed identifies a receipt where staff checked the collection time against the field record because the device clock was outside the laboratory’s limit. The receipt event identifies who confirmed it and when. The UTC check time and estimated difference come from the sample’s field check. The limit shown is the one used at receipt.",
         "Under Planned bottle links, each code the receiver entered appears beside the laboratory container label assigned to that bottle. Only matched bottles appear. Receipts without recorded links have no list.",
@@ -313,6 +318,10 @@
     }
   ],
   "sources": [
+    "commercial/field_readings.py",
+    "commercial/templates/commercial/_field_data_facts.html",
+    "commercial/tests/test_field_readings.py",
+    "commercial/templates/commercial/pdf/custody_sheet.html",
     "commercial/urls.py",
     "commercial/views.py",
     "commercial/models.py",

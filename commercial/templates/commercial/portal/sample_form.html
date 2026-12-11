@@ -7,7 +7,7 @@ collection details for the next sample.
 {% endcomment %}
 {% block breadcrumbs %}{% url 'client_commercial:submission-list' as list_url %}{% url 'client_commercial:submission-detail' submission.pk as record_url %}{% breadcrumbs section="Submissions" section_url=list_url record=submission.number record_url=record_url current=page_title %}{% endblock %}
 {% block content %}
-{% with formset=container_formset prefix=container_formset.prefix %}
+{% with formset=container_formset prefix=container_formset.prefix kit_containers=kit_containers %}
 {% url 'client_commercial:submission-detail' submission.pk as cancel_url %}
 {% form_page form=form formset=formset formset_label="container details" times=True cancel_url=cancel_url submit_label=sample|yesno:"Save changes,Add sample" %}
   {% fill actions %}<button class="btn btn-outline-secondary" type="submit" name="add_another" value="1">Save and add another</button>{% endfill %}
@@ -33,6 +33,20 @@ collection details for the next sample.
   </fieldset>
   <fieldset class="vr-form-section" id="containers">
     <legend>Containers</legend>
+    {% if kit_containers %}
+    <p class="form-text">These bottles come from kit <span class="vr-id">{{ kit_number }}</span>{% if kit_bottle %}: bottle type <span class="vr-id">{{ kit_bottle.code }}</span>, {{ kit_bottle.nominal_volume }} {{ kit_bottle.volume_unit }} {{ kit_bottle.container_type }}{% endif %}. Their containers, preservatives and planned bottle codes are the kit's and cannot be changed here. Delete the sample to leave its bottles out of this shipment.</p>
+    <div class="vr-table-wrap">
+      <table class="table vr-table">
+        <caption class="visually-hidden">Containers from the kit</caption>
+        <thead><tr><th scope="col">Container</th><th scope="col">Preservation</th><th scope="col" class="text-end">Quantity</th><th scope="col">Planned bottle codes</th></tr></thead>
+        <tbody>
+          {% for row in kit_containers %}
+          <tr><th scope="row">{% if kit_bottle %}{{ kit_bottle.nominal_volume }} {{ kit_bottle.volume_unit }} {{ kit_bottle.container_type }}{% else %}{{ row.container.description }}{% endif %}</th><td>{{ row.container.preservation|default:"—" }}</td><td class="text-end">{{ row.container.quantity }}</td><td class="vr-id text-wrap text-break">{{ row.codes|join:", " }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
     {{ formset.management_form }}
     {% if formset.non_form_errors %}<ul class="vr-field-errors mb-2">{% for error in formset.non_form_errors %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}
     <div class="vr-container-rows" id="{{ prefix }}-rows">
@@ -43,6 +57,7 @@ collection details for the next sample.
       <button class="btn btn-outline-secondary btn-sm" type="button" data-formset-add="{{ prefix }}" hidden>{% icon name="plus-lg" %}Add container type</button>
       <span class="form-text">Group identical bottles with a quantity. At most 20 containers per sample.</span>
     </div>
+    {% endif %}
   </fieldset>
   {% for field in form.hidden_fields %}{{ field }}{% endfor %}
 {% endform_page %}

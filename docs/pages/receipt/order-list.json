@@ -26,12 +26,20 @@
       "steps": [
         "Set [[Turnaround]] to Rush and select [[Apply]]."
       ]
+    },
+    {
+      "title": "List orders delivered in a month",
+      "steps": [
+        "Open [[More filters]], enter the month as YYYY-MM in [[Delivered in]], and optionally set [[Delivery]].",
+        "Select [[Apply]]. This is the list Laboratory performance opens behind its on-time delivery figure."
+      ]
     }
   ],
   "good_to_know": [
     "A chain of custody can exist before any sample arrives. Samples counts only samples actually received.",
     "The delivery target is the date agreed with the client. It is separate from analytical holding times.",
-    "Cancelled chains of custody stay in the list and in searches, marked beside the reference."
+    "Cancelled chains of custody stay in the list and in searches, marked beside the reference.",
+    "Delivered in lists only orders whose every test has been reported. An order with a test still unreported is not delivered yet."
   ],
   "sections": [
     {
@@ -71,16 +79,16 @@
           "description": "None set, samples received keeps chains of custody that are not cancelled, have at least one sample received and no delivery target. They cannot be counted as on time."
         },
         {
-          "label": "Delivered",
-          "description": "In the last 30 days or In the 30 days before keeps chains of custody delivered in that period. An order is delivered when every requested test on its samples not rejected at receipt is cited by an issued report version, at the time the latest of those first versions was released; a later amendment does not move it. Cancelled orders are never delivered."
-        },
-        {
-          "label": "Delivery outcome",
-          "description": "With a Delivered period: On time (delivered at or before the delivery target in effect when it was delivered, taken from the order's recorded reschedules, so a change after delivery does not count), Late, or Delivered with no delivery target (counted apart, neither on time nor late). Needs a Delivered period."
-        },
-        {
           "label": "Created from / Created to",
           "description": "More filters: inclusive creation dates in laboratory local time; end cannot precede start."
+        },
+        {
+          "label": "Delivered in",
+          "description": "More filters: a calendar month written YYYY-MM, in laboratory time, or last30 or prior30 (the last 30 days and the 30 days before, counted back from now; the Clients and projects page opens these). Lists the orders delivered in that period: the first release at which every test requested by then on its non-rejected samples is cited by an issued report version, so a test added later is new work and does not move the delivery. Cancelled orders and rejected samples are left out. A month in the future, a period that is not one of these, or a month not in the form YYYY-MM is an error and shows no rows."
+        },
+        {
+          "label": "Delivery",
+          "description": "More filters: narrows Delivered in (a month or a rolling period). Any delivered order; On time (delivered at or before the delivery target in effect when it was delivered); Late; With a delivery target (on time or late); or Delivered with no target. The target in effect comes from the order’s recorded changes to its delivery target; a change after delivery does not count, and delivery exactly at the target is on time. Choosing a Delivery without a period is an error. These are the orders Laboratory performance counts."
         },
         {
           "label": "New chain of custody",
@@ -211,6 +219,10 @@
     "receipt/tests/test_master_data.py",
     "receipt/order_scope.py",
     "reporting/delivery.py",
-    "core/project_scope.py"
+    "core/project_scope.py",
+    "receipt/filters.py",
+    "receipt/views.py",
+    "core/performance.py",
+    "core/months.py"
   ]
 }

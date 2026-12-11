@@ -12,7 +12,9 @@ from analytical import services as svc
 from analytical.models import Batch, HoldingTimeRule, QCLimit, ResultRevision
 from commercial.models import Quote, Submission
 from core import dashboard_figures, dashboards
+from core.months import last_complete
 from receipt.models import Order, Sample
+from receipt.scheduling import STAGES
 from receipt.services import receive_sample
 
 pytestmark = pytest.mark.django_db
@@ -155,6 +157,30 @@ EQUIPMENT = {
 }
 REPORTS = {"Draft reports", "Issued reports with changed results"}
 INTAKE = {"Samples on hold at receipt", "Client submissions to accept"}
+# The Laboratory page: one station per delivery-schedule stage (each with its overdue part), the
+# delivery-target and holding figures, the quality records, certificates and last month's delivery.
+STAGE_LABELS = [label for key, label in STAGES if key not in ("open", "all", "reported")]
+LAB_RECORDS = {
+    "Nonconformances overdue",
+    "Equipment calibration or maintenance overdue",
+    "MDL studies past 13 months",
+    "Staff training records expired or expiring within 30 days",
+}
+LAST_MONTH = f"Orders delivered on time in {last_complete().label}"
+LABORATORY = {
+    *STAGE_LABELS,
+    *(f"{label}: overdue" for label in STAGE_LABELS),
+    "Tests past their delivery target",
+    "Tests due today",
+    *HOLDING,
+    "Samples on hold at receipt",
+    *LAB_RECORDS,
+    "Laboratory certificates expired or ending within 60 days",
+    LAST_MONTH,
+    f"{LAST_MONTH}: delivered late",
+    f"{LAST_MONTH}: delivered with no target",
+    *ASSIGNED,
+}
 # Every figure each page shows (an account holding the role), parts and Assigned to you included.
 PAGE_FIGURES = {
     "bench": {
@@ -209,7 +235,8 @@ PAGE_FIGURES = {
         *ASSIGNED,
     },
     "projects": {
-        "Client submissions to accept",
+        "Client submissions awaiting a decision",
+        "Client submissions awaiting a decision: on an inactive project or client",
         "Draft quotes",
         *REPORTS,
         "Reported orders without an invoice",
@@ -220,14 +247,9 @@ PAGE_FIGURES = {
         "Orders with no delivery target",
         "Holding time at risk or expired",
         "Holding time at risk or expired: expired",
-        "On-time delivery, last 30 days",
-        "On-time delivery, last 30 days: late",
-        "On-time delivery, last 30 days: delivered with no delivery target",
-        "On-time delivery, last 30 days: on time in the 30 days before",
-        "On-time delivery, last 30 days: late in the 30 days before",
         *ASSIGNED,
     },
-    "laboratory": {*EQUIPMENT, *ASSIGNED},
+    "laboratory": LABORATORY,
 }
 BENCH_FIGURES = PAGE_FIGURES["bench"]
 
@@ -242,6 +264,7 @@ REPLACED = {
     "reviewer": {"Standards and reagents expired but still on hand"},  # Lab overview link
     "project_manager": {
         "Samples on hold at receipt",  # Receipt and Laboratory carry it; Samples lists them too
+        "Client submissions to accept",  # Client submissions awaiting a decision, in scope
     },
 }
 
@@ -353,7 +376,8 @@ def test_administrators_open_laboratory_first_and_hold_every_operational_page(cl
     response = client.get(reverse("dashboard"))
     assert response.context["dashboard"].key == "laboratory"
     keys = [tab["url"].rstrip("/").rsplit("/", 1)[1] for tab in response.context["page_tabs"]]
-    assert keys == ["bench", "receipt", "review", "projects", "laboratory"]  # no release power
+    # no release power; the Laboratory performance report sits beside Laboratory
+    assert keys == ["bench", "receipt", "review", "projects", "laboratory", "performance"]
     client.get(page_url("receipt"))
     assert client.get(reverse("dashboard")).context["dashboard"].key == "receipt"
 
@@ -475,7 +499,9 @@ def test_nothing_waiting_is_said_only_when_every_queue_section_calculated(
     with pytest.raises(AssertionError, match="could not be calculated"):
         figures_match_lists(client, response, PAGE_FIGURES["laboratory"])
     # The one deliberate exception, and only for the figures of the sections that survived.
-    figures_match_lists(client, response, PAGE_FIGURES["laboratory"] - EQUIPMENT, allow_errors=True)
+    figures_match_lists(
+        client, response, PAGE_FIGURES["laboratory"] - LAB_RECORDS, allow_errors=True
+    )
 
 
 def test_the_parity_helper_refuses_a_page_missing_a_figure_it_expects(
@@ -500,6 +526,7 @@ def bench(staff, work, receipt_data):
     from datetime import datetime, time
 
     from analytical.models import QCLimit, QCMeasurement, QCSample
+    from laboratory.calibration import accept_calibration
     from laboratory.models import Equipment, EquipmentEvent, Material, MaterialLot
 
     custodian = staff("bench-custodian", "custodian")
@@ -582,7 +609,7 @@ def bench(staff, work, receipt_data):
     equipment = Equipment.objects.create(
         asset_id="EQ-DASH-1", name="Synthetic balance", location="Bench 1", created_by=analyst
     )
-    EquipmentEvent.objects.create(
+    calibrated = EquipmentEvent.objects.create(
         equipment=equipment,
         kind=EquipmentEvent.Kind.CALIBRATION,
         performed_on=timezone.localdate() - timedelta(days=90),
@@ -590,6 +617,12 @@ def bench(staff, work, receipt_data):
         outcome="acceptable",
         performed_by=analyst,
         recorded_by=analyst,
+    )
+    # A passing calibration sets the due date only once someone else has accepted it.
+    accept_calibration(
+        actor=staff("bench-acceptor", "reviewer"),
+        equipment_id=equipment.pk,
+        event_id=calibrated.pk,
     )
     material = Material.objects.create(
         name="Synthetic standard", kind="standard", unit="mg/L", created_by=analyst
@@ -2302,8 +2335,10 @@ def test_approved_tests_awaiting_a_report_were_never_issued_and_can_be_reported(
     assert {rt.sample.client_sample_id for rt in current.context["page_obj"]} == {
         "AW-ISSUED",  # its correction is approved again: the schedule reads the current revision
         "AW-WAITING",
-        "AW-REJECTED",
+        # a stage leaves out a rejected sample's work unless the disposition is chosen
     }
+    rejected = client.get(schedule, {"stage": "approved", "disposition": "reject"})
+    assert {rt.sample.client_sample_id for rt in rejected.context["page_obj"]} == {"AW-REJECTED"}
     never = client.get(schedule, {"stage": "approved", "issued": "never", "per_page": 100})
     assert {rt.sample.client_sample_id for rt in never.context["page_obj"]} == {"AW-WAITING"}
     response = client.get(page_url("release"))
@@ -2505,7 +2540,7 @@ def test_projects_page_opens_on_my_projects_and_switches_to_all(
         for figure in figures
         if figure["label"] not in ASSIGNED and not figure["label"].startswith("Holding time")
     )
-    assert mine["Client submissions to accept"] == 1
+    assert mine["Client submissions awaiting a decision"] == 1
     assert mine["Draft quotes"] == 1
     assert mine["Tests past their delivery target"] == 1  # OUT-OVER, not the other project's
     assert mine["Tests due today"] == 1
@@ -2518,7 +2553,7 @@ def test_projects_page_opens_on_my_projects_and_switches_to_all(
     everyone_page, everyone = figure_counts(client, pm_flow["pm"], "all")
     assert everyone_page.context["scope_links"][1]["current"] is True
     figures_match_lists(client, everyone_page, PAGE_FIGURES["projects"])
-    assert everyone["Client submissions to accept"] == 2
+    assert everyone["Client submissions awaiting a decision"] == 2
     assert everyone["Draft quotes"] == 2
     assert everyone["Tests past their delivery target"] == 2
     assert everyone["Reported orders without an invoice"] == 4
@@ -2527,7 +2562,7 @@ def test_projects_page_opens_on_my_projects_and_switches_to_all(
     # The other project manager's own page counts their own project only.
     other_page, other = figure_counts(client, pm_flow["other_pm"])
     figures_match_lists(client, other_page, PAGE_FIGURES["projects"])
-    assert other["Client submissions to accept"] == 1
+    assert other["Client submissions awaiting a decision"] == 1
     assert other["Tests past their delivery target"] == 1
     assert other["Reported orders without an invoice"] == 1
 
@@ -2539,36 +2574,72 @@ def test_a_project_manager_without_projects_sees_everything_and_no_switch(
     page, found = figure_counts(client, newcomer)
     assert page.context["scope_links"] == []
     figures_match_lists(client, page, PAGE_FIGURES["projects"])
-    assert found["Client submissions to accept"] == 2
+    assert found["Client submissions awaiting a decision"] == 2
     forced, _ = figure_counts(client, newcomer, "mine")
-    assert counts(forced)["Client submissions to accept"] == 2  # nothing of theirs to narrow to
+    assert (
+        counts(forced)["Client submissions awaiting a decision"] == 2
+    )  # nothing of theirs to narrow to
 
 
-def test_on_time_delivery_figure_shows_its_numerator_and_denominator(
-    client, pm_flow, figures_match_lists
-):
-    page, found = figure_counts(client, pm_flow["pm"])
-    label = "On-time delivery, last 30 days"
-    assert found[label] == 1  # delivered by the target in effect
-    assert found[f"{label}: late"] == 1
-    assert found[f"{label}: delivered with no delivery target"] == 1
-    assert found[f"{label}: on time in the 30 days before"] == 0
-    figure = next(f for f in page.context["figures"] if f["label"] == label)
-    queue_figure = next(q for q in queues(page) if q["label"] == label)
-    assert queue_figure["rate"] == {
-        "numerator": 1,
-        "denominator": 2,
-        "percent": "50%",
-        "before_numerator": 0,
-        "before_denominator": 0,
-        "before_percent": None,
-    }
-    assert "1 of 2 orders with a delivery target were on time (50%)" in page.content.decode()
-    # Each link opens the records behind the figure.
-    listing = client.get(figure["url"])
-    assert [o.pk for o in listing.context["page_obj"]] == [pm_flow["delivered"]["on_time"].order_id]
-    everyone = counts(client.get(page_url("projects"), {"scope": "all"}))
-    assert everyone[label] == 2  # the other project's delivery joins in All projects
+def delivery_table(response):
+    section = next(s for s in response.context["sections"] if s["key"] == "performance")
+    return section, {row["title"]: row for row in section["table"]["rows"]}
+
+
+def table_urls(table):
+    """Every link of the comparison table with the count it states: [(label, count, url)]."""
+    found = []
+    for row in table["rows"]:
+        for period in ("current", "previous"):
+            cell = row[period]
+            found.append((f"{row['title']} {period}", cell["numerator"], cell["numerator_url"]))
+            if "denominator_url" in cell:
+                found.append(
+                    (
+                        f"{row['title']} {period} counted",
+                        cell["denominator"],
+                        cell["denominator_url"],
+                    )
+                )
+    return found
+
+
+def test_on_time_delivery_compares_two_periods_and_every_number_opens_its_orders(client, pm_flow):
+    client.force_login(pm_flow["pm"])
+    response = client.get(page_url("projects"))
+    section, rows = delivery_table(response)
+    current = rows["On-time delivery"]["current"]
+    assert (current["numerator"], current["denominator"], current["text"]) == (1, 2, "50.0%")
+    previous = rows["On-time delivery"]["previous"]
+    assert (previous["numerator"], previous["denominator"], previous["text"]) == (
+        0,
+        0,
+        "No records",
+    )
+    assert rows["On-time delivery"]["change"] == "Not available"
+    assert rows["Delivered late"]["current"]["numerator"] == 1
+    assert rows["Delivered with no delivery target"]["current"]["numerator"] == 1
+    assert rows["All delivered orders"]["current"]["numerator"] == 3
+    # History is not waiting: the tier stays out of the page's total and its all-clear.
+    tier = next(g for g in response.context["tiers"] if g["key"] == "performance")
+    assert not tier["stations"] and tier["total"] == 0  # a table, no waiting queue to count
+    for label, count, url in table_urls(section["table"]):
+        listing = client.get(url)
+        assert listing.status_code == 200 and not listing.context["filter_form"].errors, label
+        assert listing.context["page_obj"].paginator.count == count, label
+    on_time = client.get(current["numerator_url"])
+    assert [o.pk for o in on_time.context["page_obj"]] == [pm_flow["delivered"]["on_time"].order_id]
+    everyone = delivery_table(client.get(page_url("projects"), {"scope": "all"}))[1]
+    assert everyone["All delivered orders"]["current"]["numerator"] == 4  # the other project joins
+
+
+def test_the_comparison_table_leaves_the_all_clear_alone(client, staff):
+    # A manager with nothing waiting and no delivery history still sees the table, and the page
+    # still says nothing is waiting.
+    client.force_login(staff("pf-quiet", "project_manager"))
+    response = client.get(page_url("projects"))
+    assert delivery_table(response)[1]["All delivered orders"]["current"]["numerator"] == 0
+    assert response.context["queues_clear"] is True
 
 
 def test_the_list_filters_of_clients_and_projects_refuse_malformed_values(client, pm_flow):
@@ -2579,7 +2650,8 @@ def test_the_list_filters_of_clients_and_projects_refuse_malformed_values(client
         ("receipt:order-list", {"billing": "x"}),
         ("receipt:order-list", {"deadline": "x"}),
         ("receipt:order-list", {"delivered": "x"}),
-        ("receipt:order-list", {"outcome": "late"}),  # an outcome needs a period
+        ("receipt:order-list", {"delivery": "late"}),  # a delivery kind needs a period
+        ("receipt:order-list", {"delivered": "last90"}),
         ("receipt:schedule", {"manager": "x"}),
         ("reporting:report-list", {"manager": "x"}),
         ("commercial:quote-list", {"manager": "x"}),
@@ -2831,7 +2903,9 @@ def test_report_number_is_ascii_digits_of_bounded_length_and_nothing_else_reache
     from reporting.queries import report_number
 
     assert report_number("17") == 17 and report_number("rpt-000017") == 17
-    for text in ("²", "RPT-²", "１２", "9" * 10, "0", "", "1 2", "-3", "1e3"):
+    assert report_number("1000000000") == 10**9  # a ten-digit report number is found
+    assert report_number(f"RPT-{2**63 - 1}") == 2**63 - 1
+    for text in ("²", "RPT-²", "１２", str(2**63), "9" * 40, "0", "", "1 2", "-3", "1e3"):
         assert report_number(text) is None, text
 
 
@@ -2913,7 +2987,12 @@ def test_portal_progress_cost_does_not_grow_with_the_samples(client, portal_flow
 # ------------------------------------------------------ Clients and projects: acting figures
 
 
-def test_submissions_to_accept_are_those_accept_would_accept(client, pm_flow):
+def test_submissions_awaiting_a_decision_are_the_submitted_ones_and_name_the_inactive(
+    client, pm_flow
+):
+    """Every Submitted submission with a version to review waits for a decision (accept or
+    return). Those on an inactive project or client are a part, with a note; they stay in the
+    Submitted list; Accept refuses them, Return does not."""
     from django.core.exceptions import ValidationError
 
     from commercial import submissions
@@ -2922,43 +3001,57 @@ def test_submissions_to_accept_are_those_accept_would_accept(client, pm_flow):
     pm = pm_flow["pm"]
     mine = pm_flow["mine"]
     submission = Submission.objects.get(number="SUB-PM1")
+    label = "Client submissions awaiting a decision"
 
-    def figure(scope="mine"):
+    def figure():
         client.force_login(pm)
-        response = client.get(page_url("projects"), {"scope": scope})
-        found = next(f for f in response.context["figures"] if f["label"].endswith("to accept"))
-        listing = client.get(found["url"])
-        assert listing.context["page_obj"].paginator.count == found["count"]
-        return found
+        response = client.get(page_url("projects"))
+        found = next(f for f in response.context["figures"] if f["label"] == label)
+        part = next(f for f in response.context["figures"] if f["label"].startswith(label + ": "))
+        for item in (found, part):
+            listing = client.get(item["url"])
+            assert listing.context["page_obj"].paginator.count == item["count"], item["label"]
+        return found["count"], part["count"], queue(response, label)["note"]
 
-    assert figure()["count"] == 1
+    assert figure() == (1, 0, "")
     for model, pk, field in ((Project, mine.pk, "project"), (Client, mine.client_id, "client")):
         model.objects.filter(pk=pk).update(is_active=False)
-        found = figure()
-        assert found["count"] == 0, field
-        note = queue(client.get(page_url("projects")), "Client submissions to accept")["note"]
-        assert "1 more submitted but blocked" in note, field
+        count, inactive, note = figure()
+        assert (count, inactive) == (1, 1), field  # still awaiting a decision
+        assert "on an inactive project or client" in note, field
         with pytest.raises(ValidationError, match="inactive"):
             submissions.accept_submission(actor=pm, submission_id=submission.pk, snapshot_number=1)
-        # Still in the ordinary Submitted list, and in the list of the blocked ones.
-        client.force_login(pm)
+        # The ordinary Submitted list keeps it, and the list of the inactive ones names it.
         submitted = client.get(
             reverse("commercial:submission-list"), {"status": "submitted", "manager": "me"}
         )
-        blocked = client.get(
+        inactive_list = client.get(
             reverse("commercial:submission-list"),
-            {"status": "submitted", "manager": "me", "acceptance": "blocked"},
+            {"status": "submitted", "manager": "me", "inactive": "yes"},
         )
         assert submitted.context["page_obj"].paginator.count == 1
-        assert blocked.context["page_obj"].paginator.count == 1
+        assert inactive_list.context["page_obj"].paginator.count == 1
         model.objects.filter(pk=pk).update(is_active=True)
-    assert figure()["count"] == 1
+    assert figure() == (1, 0, "")
     assert (
         submissions.accept_submission(
             actor=pm, submission_id=submission.pk, snapshot_number=1
         ).status
         == Submission.Status.ACCEPTED
     )
+
+
+def test_a_submission_may_be_returned_while_its_project_is_inactive(client, pm_flow):
+    from commercial import submissions
+    from receipt.models import Project
+
+    pm = pm_flow["pm"]
+    Project.objects.filter(pk=pm_flow["mine"].pk).update(is_active=False)
+    submission = Submission.objects.get(number="SUB-PM1")
+    returned = submissions.return_submission(
+        actor=pm, submission_id=submission.pk, snapshot_number=1, reason="Please correct it."
+    )
+    assert returned.status == Submission.Status.RETURNED
 
 
 def test_the_billing_backlog_says_which_orders_cannot_be_invoiced_yet(
@@ -3032,3 +3125,157 @@ def test_a_project_manager_account_keeps_a_direct_link_to_its_holding_time_list(
     help_text = Path("docs/pages/core/dashboard-projects.json").read_text()
     json.loads(help_text)
     assert "Bench, Receipt and Laboratory" not in help_text
+
+
+# --------------------------------------------------------------------------------- Laboratory
+
+
+@pytest.fixture
+def laboratory_world(staff, bench):
+    """The Bench data plus what the Laboratory page adds: an overdue nonconformance, expired
+    training, and certificates around the sixty-day boundary."""
+    from core.models import Lab, LabCertificate
+    from laboratory import nonconformance
+    from laboratory.models import TrainingRecord
+
+    Lab.objects.get_or_create(pk=1, defaults={"name": "Example Environmental Lab"})
+    today = timezone.localdate()
+    analyst = staff("lab-world-analyst", "analyst")
+    nonconformance.open_nonconformance(
+        actor=analyst,
+        title="Synthetic overdue",
+        description="Synthetic.",
+        severity="minor",
+        discovered_on=today - timedelta(days=10),
+        due_on=today - timedelta(days=2),
+    )
+    nonconformance.open_nonconformance(
+        actor=analyst,
+        title="Synthetic not due",
+        description="Synthetic.",
+        severity="minor",
+        discovered_on=today - timedelta(days=1),
+        due_on=today + timedelta(days=9),
+    )
+    TrainingRecord.objects.create(
+        staff=analyst,
+        record_type="training",
+        title="Synthetic expired training",
+        completed_on=today - timedelta(days=400),
+        effective_on=today - timedelta(days=400),
+        expires_on=today - timedelta(days=1),
+        reviewed_by=staff("lab-world-lead", "reviewer"),
+        reviewed_on=today - timedelta(days=400),
+        recorded_by=analyst,
+    )
+    for number, (days, printed) in enumerate(
+        [(-1, True), (0, False), (60, False), (61, False), (None, False), (-30, False)]
+    ):
+        LabCertificate.objects.create(
+            authority="Synthetic authority",
+            number=f"SYN-{number}",
+            valid_until=None if days is None else today + timedelta(days=days),
+            show_on_reports=printed,
+        )
+    return {"today": today}
+
+
+def test_the_laboratory_page_figures_equal_their_lists_with_work_in_every_section(
+    client, staff, laboratory_world, figures_match_lists
+):
+    client.force_login(staff("lab-page-admin", "admin"))
+    response = client.get(page_url("laboratory"))
+    figures = figures_match_lists(client, response, PAGE_FIGURES["laboratory"])
+    by_label = {figure["label"]: figure["count"] for figure in figures}
+    assert by_label["Nonconformances overdue"] == 1  # the one not yet due is not counted
+    assert by_label["Staff training records expired or expiring within 30 days"] >= 1
+    # Expired yesterday, ending today, ending in sixty days and long expired: four. Sixty-one days
+    # out and no end date are not flagged.
+    assert by_label["Laboratory certificates expired or ending within 60 days"] == 4
+    certificates = queue(response, "Laboratory certificates expired or ending within 60 days")
+    assert "1 marked for printing is expired and left off new reports." in certificates["note"]
+    # Every section holds something to look at.
+    assert all(
+        section["total"] or section["key"] == "performance"
+        for section in response.context["sections"]
+        if section["key"] != "assigned"
+    )
+
+
+def test_each_stage_leaves_out_rejected_samples_and_the_stage_figures_sum_to_outstanding_work(
+    client, staff, laboratory_world, figures_match_lists
+):
+    admin = staff("lab-stage-admin", "admin")
+    client.force_login(admin)
+    stages = [
+        figure
+        for figure in client.get(page_url("laboratory")).context["figures"]
+        if figure["label"] in STAGE_LABELS
+    ]
+    assert len(stages) == len(STAGE_LABELS)
+    outstanding = client.get(reverse("receipt:schedule"), {"per_page": 100})
+    assert (
+        sum(figure["count"] for figure in stages) == outstanding.context["page_obj"].paginator.count
+    )
+    rejected = Sample.objects.filter(disposition="reject")
+    assert rejected.exists()  # the Bench data holds a rejected sample
+    for figure in stages:
+        listed = client.get(figure["url"], {"per_page": 100})
+        assert not [rt for rt in listed.context["page_obj"] if rt.sample.disposition == "reject"]
+
+
+def test_the_certificate_filter_on_the_profile_and_its_invalid_state(
+    client, staff, laboratory_world
+):
+    client.force_login(staff("lab-profile-admin", "admin"))
+    url = reverse("lab-profile")
+    everything = client.get(url)
+    flagged = client.get(url, {"state": "attention"})
+    assert len(everything.context["certificates"]) == 6
+    assert {row.number for row in flagged.context["certificates"]} == {
+        "SYN-0",
+        "SYN-1",
+        "SYN-2",
+        "SYN-5",
+    }
+    bad = client.get(url, {"state": "everything"})
+    assert bad.status_code == 200 and bad.context["certificates"] == []
+    assert b"not recognised" in bad.content
+
+
+def test_the_laboratory_page_and_its_report_are_refused_to_every_other_account(
+    client, staff, laboratory_world
+):
+    from accounts.models import User
+
+    for role in ("analyst", "custodian", "reviewer", "approver", "project_manager"):
+        client.force_login(staff(f"lab-no-{role}", role))
+        assert client.get(page_url("laboratory")).status_code == 403, role
+        assert client.get(reverse("laboratory-performance")).status_code == 403, role
+    outsider = User.objects.create_user("lab-client", "lab-client@example.invalid", "x-pass-729!")
+    from receipt.models import Client as ClientRecord
+
+    outsider.client = ClientRecord.objects.first()
+    outsider.save()
+    client.force_login(outsider)
+    assert client.get(page_url("laboratory")).status_code == 403
+    assert client.get(reverse("laboratory-performance")).status_code == 403
+
+
+def test_the_stage_figures_cost_one_query(client, staff, laboratory_world):
+    admin = staff("lab-stage-queries", "admin")
+    ctx = dashboards.Context(admin)
+    with CaptureQueriesContext(connection) as captured:
+        found = dashboard_figures.work_in_house(ctx)
+    assert len(found["queues"]) == len(STAGE_LABELS) and len(captured) == 1
+
+
+def test_the_laboratory_performance_figure_is_last_months_orders_delivered_on_time(client, staff):
+    admin = staff("lab-last-month", "admin")
+    client.force_login(admin)
+    response = client.get(page_url("laboratory"))
+    figure = queue(response, LAST_MONTH)
+    assert figure["count"] == 0 and "No order was delivered" in figure["note"]
+    assert [link["url"] for link in response.context["sections"][-2]["links"]] == [
+        reverse("laboratory-performance")
+    ]

@@ -1,0 +1,116 @@
+{
+  "id": "receipt-kit-template-detail",
+  "routes": [
+    "receipt:kit-template-detail"
+  ],
+  "title": "Kit template",
+  "purpose": "Review what a kit for one project contains and pack a kit from it.",
+  "summary": "The bottles, quantities and tests of the kit for one project, with the template's change history. Project managers edit it. Custodians and project managers pack kits from it.",
+  "tasks": [
+    {
+      "title": "Pack a kit from this template",
+      "steps": [
+        "Select [[Pack a kit]].",
+        "Check the bottles shown, type the order number if there is one and select [[Pack kit]]."
+      ]
+    },
+    {
+      "title": "Change what the kit contains",
+      "steps": [
+        "Select [[Edit template]].",
+        "Change the bottles or tests, give a reason and select [[Save changes]]."
+      ]
+    },
+    {
+      "title": "Check why a kit cannot be packed",
+      "steps": [
+        "Look for a [[Retired]] or [[Inactive]] mark beside a bottle or test.",
+        "Replace it by editing the template, or ask an administrator to reactivate it in the catalog."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "Editing a template never changes kits already packed. Each kit keeps its own copy of the bottles and tests.",
+    "The revision number rises with every saved change. A kit records the revision it was packed from.",
+    "A kit cannot be packed if the template, project or client is inactive, or a listed bottle type is retired or a test inactive."
+  ],
+  "sections": [
+    {
+      "title": "Access and navigation",
+      "paragraphs": [
+        "Active staff with a laboratory role can read this page. Client portal accounts cannot open it. Edit template is for project managers and admin. Pack a kit is for custodians, project managers and admin, and only while the template is active."
+      ],
+      "items": [
+        {
+          "label": "Edit template",
+          "description": "Open the form to change the name, notes, status or bottles."
+        },
+        {
+          "label": "Pack a kit",
+          "description": "Open the packing form for this template."
+        }
+      ]
+    },
+    {
+      "title": "Template details",
+      "items": [
+        {
+          "label": "Client and Project",
+          "description": "Who the kits are for. The project is fixed when the template is created."
+        },
+        {
+          "label": "Kits packed",
+          "description": "How many kits were packed from this template. Select it to list them."
+        },
+        {
+          "label": "Notes",
+          "description": "Packing instructions for whoever packs the kit."
+        },
+        {
+          "label": "Retired and Inactive project notices",
+          "description": "Explain why no kit can be packed from the template at the moment."
+        }
+      ]
+    },
+    {
+      "title": "Bottles per kit",
+      "items": [
+        {
+          "label": "Bottle type",
+          "description": "The catalog code and name. Retired is shown when the bottle type has since been retired."
+        },
+        {
+          "label": "Container, Preservative and Nominal volume",
+          "description": "The bottle type's current specification in the catalog, with its volume unit. A packed kit copies these values when it is packed."
+        },
+        {
+          "label": "Quantity",
+          "description": "Bottles of this type in each kit."
+        },
+        {
+          "label": "Tests",
+          "description": "The tests the bottle is for. Inactive is shown when a test has since been made inactive."
+        }
+      ]
+    },
+    {
+      "title": "History",
+      "items": [
+        {
+          "label": "History",
+          "description": "Each creation, change, retirement and reactivation with who made it, when and the reason."
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "receipt/urls.py",
+    "receipt/kit_views.py",
+    "receipt/kit_models.py",
+    "receipt/kits.py",
+    "receipt/tests/test_kits.py",
+    "templates/receipt/kit_template_detail.html",
+    "templates/receipt/_kit_lines_table.html",
+    "templates/includes/history_panel.html"
+  ]
+}

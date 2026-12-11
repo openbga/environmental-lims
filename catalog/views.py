@@ -21,13 +21,15 @@ from . import services
 from .forms import (
     AnalyteFilterForm,
     AnalyteForm,
+    BottleTypeFilterForm,
+    BottleTypeForm,
     DefinitionFilterForm,
     DefinitionForm,
     MethodFilterForm,
     MethodForm,
     NewVersionForm,
 )
-from .models import Analyte, Method, TestDefinition
+from .models import Analyte, BottleType, Method, TestDefinition
 
 TEST_COLUMNS = {
     "analyte": "analyte__name",
@@ -52,6 +54,15 @@ METHOD_COLUMNS = {
     "used": "used_total",
     "status": "is_active",
     "changed_at": "changed_at",
+}
+BOTTLE_COLUMNS = {
+    "code": "code",
+    "name": "name",
+    "container_type": "container_type",
+    "preservative": "preservative",
+    "nominal_volume": "nominal_volume",
+    "status": "is_active",
+    "tests": "test_total",
 }
 ANALYTE_COLUMNS = {
     "name": "name",
@@ -255,6 +266,32 @@ def analyte_list(request):
     )
 
 
+@login_required
+def bottle_type_list(request):
+    def narrow(qs, f):
+        qs = _contains(qs, f["q"], "code", "name", "container_type", "preservative", "notes")
+        for field in ("container_type", "preservative"):
+            if f[field]:
+                qs = qs.filter(**{field: f[field]})
+        if f["status"]:
+            qs = qs.filter(is_active=f["status"] == "active")
+        return qs
+
+    return _grid(
+        request,
+        queryset=BottleType.objects.annotate(test_total=Count("served")),
+        columns=BOTTLE_COLUMNS,
+        default_sort="code",
+        form_class=BottleTypeFilterForm,
+        narrow=narrow,
+        template="catalog/bottle_type_list.html",
+        grid_key="catalog.bottle_types",
+        inline=("status", "container_type"),
+        more=("preservative",),
+        title="Catalog: bottle types",
+    )
+
+
 # ------------------------------------------------------------------------------ edits
 
 
@@ -278,7 +315,7 @@ def _history(model, pk):
     )
 
 
-def _edit(request, pk, model, form_class, save, noun, list_name, section):
+def _edit(request, pk, model, form_class, save, noun, list_name, section, extra_save=None):
     require_role(request.user, *services.CATALOG_ROLES)
     instance = get_object_or_404(model, pk=pk) if pk else None
     form = form_class(request.POST or None, instance=instance)
@@ -290,6 +327,7 @@ def _edit(request, pk, model, form_class, save, noun, list_name, section):
                 instance=form.save(commit=False),
                 reason=form.cleaned_data.get("reason", ""),
                 expected_state=form.cleaned_data.get("original_state"),
+                **(extra_save(form) if extra_save else {}),
             )
         except ValidationError as exc:
             _service_errors(form, exc)
@@ -308,7 +346,7 @@ def _edit(request, pk, model, form_class, save, noun, list_name, section):
         "instance": instance,
         "cancel_url": reverse(list_name),
         "history": _history(model, instance.pk) if instance else [],
-        "facts": services.usage_facts(instance) if instance else [],
+        "facts": services.usage_facts(instance) if instance and model is not BottleType else [],
     }
     if instance and model is Method:
         context["related_url"] = reverse("catalog:test-list") + f"?method={instance.pk}"
@@ -390,5 +428,23 @@ def method_new_version(request, pk):
             "facts": services.usage_facts(previous),
             "facts_title": f"Based on {previous.title}",
             "submit_label": "Create version",
+        },
+    )
+
+
+@login_required
+def bottle_type_edit(request, pk=None):
+    return _edit(
+        request,
+        pk,
+        BottleType,
+        BottleTypeForm,
+        services.save_bottle_type,
+        "bottle type",
+        "catalog:bottle-type-list",
+        "Bottle types",
+        extra_save=lambda form: {
+            "tests": form.cleaned_data["tests"],
+            "expected_tests": form.cleaned_data.get("original_tests"),
         },
     )

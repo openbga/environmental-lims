@@ -12,8 +12,9 @@ queues, table, recent, error}; a queue is {label, count, url, oldest_at, tone, s
 parts}, each count the count of the linked list. A section that could not be calculated has
 `error` and nothing else, so the rest of the page renders. Queues with count 0 still show, so an
 empty queue reads as "nothing waiting" rather than missing; a label links to its list only while
-its count is above zero. `table` is a five-row table ({kind: holding or orders, title, url, link_label, empty_title,
-empty_body, rows}: the nearest holding deadlines, or the most urgent orders); `recent` the newest
+its count is above zero. `table` is a table ({kind: holding, orders or performance, title, url, link_label, empty_title,
+empty_body, rows}: the nearest holding deadlines, the most urgent orders, or a figure for two periods
+with its change); `recent` the newest
 received samples (Receipt); `links` plain links on a line ([{label, url}]). scope_links is the
 My projects / All projects switch of a scoped page (core.dashboards.scope_links).
 {% endcomment %}
@@ -58,7 +59,7 @@ My projects / All projects switch of a scoped page (core.dashboards.scope_links)
 {% endpanel %}
 {% endfor %}
 {% else %}
-{% include "core/dashboard_tier.html" %}
+{% if group.stations %}{% include "core/dashboard_tier.html" %}{% endif %}
 {% for section in group.sections %}{% if section.table %}
 {% panel title=section.table.title heading_id="table-"|add:section.key table=True class="mb-3" %}
   {% fill actions %}<a class="small" href="{{ section.table.url }}">{{ section.table.link_label }}</a>{% endfill %}
@@ -77,6 +78,30 @@ My projects / All projects switch of a scoped page (core.dashboards.scope_links)
             <td class="vr-nowrap">{% if row.due_at %}<time datetime="{{ row.due_at|date:'c' }}" title="{{ row.due_at|date:'Y-m-d H:i T' }}">{{ row.due_at|date:"Y-m-d H:i" }}</time>{% else %}<span class="vr-muted">Not set</span>{% endif %}</td>
             <td class="text-end">{{ row.outstanding }}</td>
             <td class="vr-nowrap">{% if row.state %}{% status label=row.state tone=row.tone plain=True %}{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        {% elif section.table.kind == "performance" %}
+        <caption class="visually-hidden">{{ section.table.title }} for {{ section.table.periods.0 }} and {{ section.table.periods.1 }}. A number opens the orders counted.</caption>
+        <thead>
+          <tr><th scope="col">Figure</th><th scope="col" class="text-end">{{ section.table.periods.0 }}</th><th scope="col">Counted</th><th scope="col" class="text-end">{{ section.table.periods.1 }}</th><th scope="col">Counted</th><th scope="col" class="text-end">Change</th></tr>
+        </thead>
+        <tbody>
+          {% for row in section.table.rows %}
+          <tr>
+            <th scope="row">{{ row.title }}{% if row.note %}<div class="small vr-muted">{{ row.note }}</div>{% endif %}</th>
+            {% if row.count %}
+            <td class="text-end">{{ row.current.numerator|floatformat:"0g" }}</td>
+            <td class="vr-wrap">{% if row.current.numerator %}<a href="{{ row.current.numerator_url }}">orders</a>{% else %}no orders{% endif %}</td>
+            <td class="text-end">{{ row.previous.numerator|floatformat:"0g" }}</td>
+            <td class="vr-wrap">{% if row.previous.numerator %}<a href="{{ row.previous.numerator_url }}">orders</a>{% else %}no orders{% endif %}</td>
+            {% else %}
+            <td class="text-end">{{ row.current.text }}</td>
+            <td class="vr-wrap">{% if row.current.numerator %}<a href="{{ row.current.numerator_url }}">{{ row.current.numerator|floatformat:"0g" }}</a>{% else %}0{% endif %} of {% if row.current.denominator %}<a href="{{ row.current.denominator_url }}">{{ row.current.denominator|floatformat:"0g" }}</a>{% else %}0{% endif %} orders with a target</td>
+            <td class="text-end">{{ row.previous.text }}</td>
+            <td class="vr-wrap">{% if row.previous.numerator %}<a href="{{ row.previous.numerator_url }}">{{ row.previous.numerator|floatformat:"0g" }}</a>{% else %}0{% endif %} of {% if row.previous.denominator %}<a href="{{ row.previous.denominator_url }}">{{ row.previous.denominator|floatformat:"0g" }}</a>{% else %}0{% endif %} orders with a target</td>
+            {% endif %}
+            <td class="text-end">{{ row.change }}</td>
           </tr>
           {% endfor %}
         </tbody>

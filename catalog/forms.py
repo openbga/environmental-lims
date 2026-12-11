@@ -1,9 +1,12 @@
 from django import forms
+from django.db.models import Q
 
-from core.widgets import SuggestInput
+from core.widgets import ListOrOtherField, SuggestInput
+from receipt.vocabulary import CONTAINER_TYPES, PRESERVATIVES
+from receipt.widgets import RequestedTestsField
 
-from .models import Analyte, Method, TestDefinition
-from .services import analyte_locks, definition_locks, method_locks
+from .models import Analyte, BottleType, Method, TestDefinition
+from .services import analyte_locks, definition_locks, method_locks, served_test_ids, serving_token
 
 MATRICES = [("water", "Water"), ("wastewater", "Wastewater"), ("soil", "Soil")]
 UNIT_SUGGESTIONS = ["mg/L", "µg/L", "ng/L", "mg/kg", "µg/kg", "SU", "µS/cm", "NTU", "%"]
@@ -40,7 +43,8 @@ class RecordForm(GroupedForm, forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        self.locks = type(self).lock_check(self.instance) if self.instance.pk else []
+        lock_check = type(self).lock_check
+        self.locks = lock_check(self.instance) if self.instance.pk and lock_check else []
         self.locked_values = []
         if self.locks:
             for name in self.identity:
@@ -63,7 +67,9 @@ class RecordForm(GroupedForm, forms.ModelForm):
         data = super().clean()
         if self.instance.pk:
             changed = [
-                name for name in self.changed_data if name not in {"reason", "original_state"}
+                name
+                for name in self.changed_data
+                if name not in {"reason", "original_state", "original_tests"}
             ]
             if changed and not (data.get("reason") or "").strip():
                 self.add_error("reason", "Give the reason for this change.")
@@ -193,6 +199,74 @@ class AnalyteForm(RecordForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["group"].choices = descriptor_choices(Analyte.Group.choices, NOT_RECORDED)
+
+
+class BottleTypeForm(RecordForm):
+    container_type = ListOrOtherField(CONTAINER_TYPES, max_length=160, label="Container type")
+    preservative = ListOrOtherField(PRESERVATIVES, max_length=200, label="Preservative")
+    tests = RequestedTestsField(
+        queryset=TestDefinition.objects.none(),
+        required=False,
+        label="Tests this bottle serves",
+        help_text="From the laboratory's tests catalog. Kit templates can only assign a bottle "
+        "to tests listed here.",
+    )
+    groups = (
+        ("Bottle type", ["code", "name", "container_type", "preservative"]),
+        ("Capacity", ["nominal_volume", "volume_unit"]),
+        ("Tests", ["tests"]),
+        ("Catalog details", ["notes", "is_active"]),
+        ("Change record", ["reason"]),
+    )
+
+    class Meta:
+        model = BottleType
+        fields = [
+            "code",
+            "name",
+            "container_type",
+            "preservative",
+            "nominal_volume",
+            "volume_unit",
+            "notes",
+            "is_active",
+        ]
+        labels = {"is_active": "Active"}
+        help_texts = {
+            "code": "Unique across active and retired bottle types.",
+            "nominal_volume": "Enter a positive capacity with up to 8 decimal places.",
+            "is_active": "Clear to retire this bottle type. Select again to reactivate it.",
+        }
+        widgets = {
+            "nominal_volume": forms.TextInput(attrs={"inputmode": "decimal"}),
+            "volume_unit": SuggestInput(suggestions=("mL", "L", "US fl oz")),
+            "notes": forms.Textarea(attrs={"rows": 3}),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Keep the original Decimal on POST for numeric change detection.
+        if not self.is_bound and self.instance.nominal_volume is not None:
+            self.initial["nominal_volume"] = format(self.instance.nominal_volume.normalize(), "f")
+        served = served_test_ids(self.instance) if self.instance.pk else []
+        # Active tests, plus any already served so an inactive one stays visible and removable.
+        self.fields["tests"].queryset = (
+            TestDefinition.objects.filter(Q(is_active=True) | Q(pk__in=served))
+            .select_related("analyte", "method")
+            .order_by("analyte__name", "method__code", "matrix")
+        )
+        self.initial["tests"] = served
+        if self.instance.pk:
+            # An empty token is the empty set, so the field cannot be required.
+            self.fields["original_tests"] = forms.CharField(
+                required=False, widget=forms.HiddenInput, initial=serving_token(served)
+            )
+
+    def clean_code(self):
+        code = self.cleaned_data["code"]
+        if BottleType.objects.filter(code__iexact=code).exclude(pk=self.instance.pk).exists():
+            raise forms.ValidationError("A bottle type with this code already exists.")
+        return code
 
 
 class DefinitionForm(RecordForm):
@@ -356,3 +430,23 @@ class AnalyteFilterForm(GridFilter):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["q"].widget.attrs["placeholder"] = "Name or CAS number"
+
+
+class BottleTypeFilterForm(GridFilter):
+    status = forms.ChoiceField(
+        required=False, choices=[("", "Any status"), ("active", "Active"), ("retired", "Retired")]
+    )
+    container_type = forms.ChoiceField(label="Container type", required=False)
+    preservative = forms.ChoiceField(required=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["q"].widget.attrs["placeholder"] = (
+            "Code, name, container, preservative or notes"
+        )
+        for field, empty in (
+            ("container_type", "Any container type"),
+            ("preservative", "Any preservative"),
+        ):
+            values = BottleType.objects.order_by(field).values_list(field, flat=True).distinct()
+            self.distinct_choices(field, values, empty)
