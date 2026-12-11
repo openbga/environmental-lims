@@ -12,7 +12,13 @@ from core.models import AuditEvent
 
 from .lists import toolbar_context
 from .models import Sample
-from .storage import disposal_blocker, dispose_sample, set_disposal_hold, set_retention
+from .storage import (
+    disposal_blocker,
+    dispose_sample,
+    retention_elapsed,
+    set_disposal_hold,
+    set_retention,
+)
 from .storage_forms import DisposalForm, DisposalHoldForm, RetentionForm, StorageFilter
 from .storage_models import SampleStorage
 
@@ -57,9 +63,7 @@ def storage_list(request):
                     storage_record__retention_until__gte=timezone.localdate()
                 )
             elif state == "elapsed":
-                queryset = queryset.exclude(held).filter(
-                    storage_record__retention_until__lt=timezone.localdate()
-                )
+                queryset = retention_elapsed(queryset, timezone.localdate())
     else:
         queryset = queryset.none()
     chips = active_filters(request, form)

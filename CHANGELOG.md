@@ -80,6 +80,18 @@ The same list is shown in the application under What's new.
 
   Samplers can add pH, temperature, residual chlorine, dissolved oxygen and conductivity readings, with unit, time measured and instrument, and the time of field filtration and preservative addition, under Field readings and preservation on Record collection. This works on a prepared form without signal, and the saved copy, its printout and the delivery after reconnecting include them. The form warns, without stopping the record, when a step that 40 CFR 136.3 Table II sets at 15 minutes is entered later. Intake staff and the client see the sampler's field data, with any warning, in the shipment history, on the paper custody sheet and at receipt. It is never reported as a laboratory result.
 
+- **Added:** See what arrives and what needs a decision on the Receipt page (2026-12-10, Dashboard)
+
+  Custodians get a Receipt page with client submissions to accept, accepted shipments expected today or late (with a note for shipments that have no expected arrival), samples on hold, holding times at risk among tests not yet in a batch with the five nearest deadlines, and samples past their retention date awaiting disposal. Recently received stays on this page. Submissions have an Expected arrival filter.
+
+- **Added:** See what you may review and what is due to clients on the Review page (2026-12-10, Dashboard)
+
+  Reviewers get a Review page with the batches they may review and the part held by QC or holding time, the batches due to clients today or overdue, external results awaiting review, MDL calculations awaiting review, QC failures with no disposition, MDL studies past 13 months and overdue equipment. Technical review has Held and Delivery target filters. The expired-lots figure moved to Lab overview. MDL studies has a Review filter for the calculations you may review.
+
+- **Added:** See which reports are ready to release on the Release page (2026-12-10, Dashboard)
+
+  Staff who prepare or release reports get a Release page with draft reports whose tests are all approved (with the overdue, due today and no-target parts and a note of clients on account hold), issued reports with changed results, drafts with unapproved tests, and approved tests in no issued report. Reports can be filtered by Draft with every test approved and by earliest delivery target. The delivery schedule has a Report history filter, and the Release page needs the explicit release permission.
+
 - **Added:** See your bench work, holding times and QC failures on the Bench page (2026-12-10, Dashboard)
 
   Analysts get a Bench page with the tests not yet in a batch (with the part overdue, due today or without a delivery target), tests awaiting entry, results entered but not submitted and results returned for correction. It also shows the five nearest holding deadlines, open batches with a QC failure that has no disposition, and overdue equipment and expired lots. Every figure opens the list it counts.
@@ -164,7 +176,7 @@ The same list is shown in the application under What's new.
 
 - **Added:** Filter the worklist by delivery target, batches by QC failures and review lists by what you may review (2026-12-10, Worklist)
 
-  The worklist has a Delivery target filter (overdue, due today, next seven days, no delivery target), read the same way as on the delivery schedule. Batches & QC and Preparation have a QC filter for open or closed batches with a failing QC measurement that has no recorded disposition. Technical review has a Show filter for the batches you may review, and Subcontracted tests an Review filter for the source results awaiting your review. The worklist's Not in a batch view now leaves out tests on rejected samples.
+  The worklist has a Delivery target filter (overdue, due today, next seven days, no delivery target), read the same way as on the delivery schedule. Batches & QC and Preparation have a QC filter for open or closed batches with a failing QC measurement that has no recorded disposition. Technical review has a Show filter for the batches you may review, and Subcontracted tests a Review filter for the source results awaiting your review. The worklist's Not in a batch view now leaves out tests on rejected samples.
 
 - **Added:** Print a saved direct handover to laboratory intake (2026-12-10, Submissions)
 

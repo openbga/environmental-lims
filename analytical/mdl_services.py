@@ -7,10 +7,10 @@ limits are never changed here.
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Exists, F, OuterRef, Q, Subquery
 from django.utils import timezone
 
-from accounts.roles import require_role
+from accounts.roles import has_role, require_role
 from core.audit import record_event
 
 from . import mdl
@@ -484,6 +484,34 @@ def calculation_contributors(calculation):
     return contributors
 
 
+def changed_after(moment):
+    """A Q on MDLObservation: entered or excluded after `moment` (a calculation's time, or an
+    OuterRef to it), the staleness test of the review."""
+    return Q(entered_at__gt=moment) | Q(excluded_at__gt=moment)
+
+
+def reviewable_study_ids(user, can_review=None):
+    """Ids of the MDL studies whose calculation `user` may review now: exactly what
+    review_calculation accepts. The reviewer role (`can_review` passes a role already known), a
+    calculation that is calculated and not yet decided, the study's newest, on data unchanged since
+    it ran, and not a contributor (calculated it, entered a used input, excluded an input)."""
+    if can_review is None:
+        can_review = has_role(user, REVIEWER)
+    if not can_review:
+        return []
+    newest = MDLCalculation.objects.filter(study=OuterRef("study")).order_by("-number")
+    changed = MDLObservation.objects.filter(study=OuterRef("study")).filter(
+        changed_after(OuterRef("calculated_at"))
+    )
+    candidates = (
+        MDLCalculation.objects.filter(decision="", status=MDLCalculation.Status.CALCULATED)
+        .annotate(newest_pk=Subquery(newest.values("pk")[:1]))
+        .filter(pk=F("newest_pk"))
+        .filter(~Exists(changed))
+    )
+    return [c.study_id for c in candidates if user.pk not in calculation_contributors(c)]
+
+
 @transaction.atomic
 def review_calculation(*, actor, calculation_id, decision, note=""):
     """Independent review. The reviewer must not have entered or excluded any input, or run the
@@ -515,9 +543,7 @@ def review_calculation(*, actor, calculation_id, decision, note=""):
             "A newer calculation exists for this study. Review the latest one; this one is out "
             "of date."
         )
-    if study.observations.filter(
-        Q(entered_at__gt=calculation.calculated_at) | Q(excluded_at__gt=calculation.calculated_at)
-    ).exists():
+    if study.observations.filter(changed_after(calculation.calculated_at)).exists():
         raise ValidationError(
             "Observations were added or excluded after this calculation ran. Calculate again so "
             "the review sees the current data."

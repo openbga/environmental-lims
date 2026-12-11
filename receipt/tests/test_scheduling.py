@@ -126,7 +126,7 @@ def test_queue_keeps_approved_work_until_issue_and_reopens_corrected_results(int
 
     from analytical import services as analytical
     from analytical.models import Result
-    from receipt.scheduling import scheduled_tests
+    from receipt.scheduling import stage_of, with_stage
     from reporting import services as reporting
     from reporting.content import assemble
     from reporting.tests.conftest import build_world, fake_pdf
@@ -145,7 +145,7 @@ def test_queue_keeps_approved_work_until_issue_and_reopens_corrected_results(int
     world = build_world(people)
     sample = world["sample_a"]
     requested = sample.requested_tests.get()
-    assert scheduled_tests().get(pk=requested.pk).stage == "approved"
+    assert stage_of(requested) == "approved"
     report = world["report_a"]
     monkeypatch.setattr(reporting, "render_pdf", fake_pdf)
     issued = reporting.release_report(
@@ -153,7 +153,7 @@ def test_queue_keeps_approved_work_until_issue_and_reopens_corrected_results(int
         report_id=report.pk,
         expected_fingerprint=assemble(report, actor=people["approver"]).fingerprint,
     )
-    assert scheduled_tests().get(pk=requested.pk).stage == "reported"
+    assert stage_of(requested) == "reported"
     result = Result.objects.get(requested_test=requested)
     analytical.enter_result(
         actor=people["analyst"],
@@ -164,7 +164,7 @@ def test_queue_keeps_approved_work_until_issue_and_reopens_corrected_results(int
         analysis_started_at=timezone.now() - timedelta(minutes=5),
         reason="Correct synthetic transcription",
     )
-    row = scheduled_tests().get(pk=requested.pk)
+    row = with_stage([requested])[0]
     assert row.stage == "draft" and not row.latest_reported
     assert issued.result_revisions.count() == 1
 

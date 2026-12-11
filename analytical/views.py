@@ -1345,6 +1345,8 @@ def review_list(request):
         method=data.get("method"),
         matrix=data.get("matrix", ""),
         actionable=data.get("actionable") == "you",
+        state=data.get("state", ""),
+        deadline=data.get("deadline", ""),
     )
     grid = _grid(request, selectors.REVIEW_SORTS, "oldest")
     qs = _scoped(form, qs).order_by(*selectors.ordering(selectors.REVIEW_SORTS, grid.sort))

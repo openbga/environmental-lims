@@ -369,6 +369,15 @@ class SubmissionFilter(FilterForm):
         empty_label="Any client",
         widget=RemoteSelect("clients"),
     )
+    arrival = forms.ChoiceField(
+        label="Expected arrival",
+        required=False,
+        choices=[
+            ("", "Any"),
+            ("due", "Due today or earlier, samples not received"),
+            ("late", "Late: before today, samples not received"),
+        ],
+    )
 
 
 class PortalSubmissionFilter(FilterForm):

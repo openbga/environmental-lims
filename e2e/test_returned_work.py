@@ -123,4 +123,35 @@ def test_dashboard_pages_follow_the_roles_and_remember_the_last_choice(page: Pag
     ).click()
     expect(pages.get_by_role("link", name="Receipt")).to_have_attribute("aria-current", "page")
     expect(help_panel).to_have_attribute("data-vr-documentation-id", "core-dashboard-receipt")
+    main = page.locator("#main")
+    expect(main.get_by_text("Expected shipments", exact=True)).to_be_visible()
+    expect(main.get_by_text("Samples past their retention date awaiting disposal")).to_be_visible()
+    expect(main.get_by_role("heading", level=2, name="Recently received")).to_be_visible()
+
+    pages.get_by_role("link", name="Review", exact=True).click()
+    expect(help_panel).to_have_attribute("data-vr-documentation-id", "core-dashboard-review")
+    expect(main.get_by_text("Batches awaiting technical review", exact=True)).to_be_visible()
+    main.get_by_role("link", name="Lab overview: lots, nonconformances and training").click()
+    expect(page.get_by_role("heading", level=1, name="Lab overview", exact=True)).to_be_visible()
+    assert page.console_errors == []
+
+
+def test_release_page_opens_for_the_account_that_releases_reports(page: Page, sign_in_as):
+    """An approver lands on Release and each report figure opens the list it counts."""
+    sign_in_as("approver")
+    pages = page.get_by_role("navigation", name="Dashboard pages")
+    expect(pages.get_by_role("link", name="Release", exact=True)).to_have_attribute(
+        "aria-current", "page"
+    )
+    expect(page.get_by_text("Draft reports ready to release", exact=True)).to_be_visible()
+    expect(page.get_by_text("Approved tests awaiting a report", exact=True)).to_be_visible()
+    page.locator(".vr-topbar [data-vr-documentation-toggle]").click()
+    expect(page.locator("#vr-documentation [data-vr-documentation-id]")).to_have_attribute(
+        "data-vr-documentation-id", "core-dashboard-release"
+    )
+    ready = page.get_by_role("link", name="Draft reports ready to release", exact=True)
+    if ready.count():  # the plain seed leaves nothing ready: the figure is then not a link
+        ready.click()
+        expect(page.get_by_role("heading", level=1, name="Reports", exact=True)).to_be_visible()
+        assert "attention=ready" in page.url
     assert page.console_errors == []

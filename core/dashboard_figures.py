@@ -9,17 +9,20 @@ authorizes every request.
 """
 
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date, datetime, time, timedelta
 from urllib.parse import urlencode
 
-from django.db.models import Count, Min, Q
+from django.db.models import Count, Min, OuterRef, Q, Subquery
 from django.http import QueryDict
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.timesince import timesince, timeuntil
 
+from analytical import mdl_services
 from analytical import selectors as analytical
+from analytical.models import ResultRevision
 from commercial.models import Quote, Submission
-from commercial.selectors import quotes_with_latest
+from commercial.selectors import expected_shipments, quotes_with_latest, submissions_with_counts
 from laboratory import training as training_service
 from laboratory.models import TrainingRecord
 from laboratory.selectors import (
@@ -29,13 +32,13 @@ from laboratory.selectors import (
     nonconformances_with_state,
 )
 from receipt.models import Sample
-from receipt.scheduling import deadline_condition, scheduled_tests
+from receipt.scheduling import deadline_condition, never_issued, scheduled_tests
+from receipt.storage import retention_elapsed
 from receipt.subcontracts import (
     filter_subcontracts_by_state,
-    reviewable_by,
     subcontracts_with_decision,
 )
-from reporting.queries import staff_reports
+from reporting.queries import report_deadline_condition, staff_reports
 
 # The words of a queue's status pill while work is waiting, by tone.
 STATUS = {
@@ -72,24 +75,45 @@ def _figure(label, count, url, params, *, oldest=None, tone="info", note="", sta
         "note": note,
         "status": status or STATUS[tone],
         "parts": list(parts),
+        "counts": {},
     }
 
 
-def queue(label, rows, url, params, *, oldest=None, tone="info", note="", status="", parts=()):
+def queue(
+    label,
+    rows,
+    url,
+    params,
+    *,
+    oldest=None,
+    tone="info",
+    note="",
+    status="",
+    parts=(),
+    counts=None,
+    where=None,
+):
     """One queue. `rows` is the queryset the list at `url` builds for `params`. One aggregate
-    query gives the count, the oldest item (the earliest `oldest` field) and each part."""
-    totals = {"count": Count("pk", distinct=True)}
+    query gives the count, the oldest item (the earliest `oldest` field), each part and each
+    entry of `counts` ({name: Q}, counted in the same query and returned as `figure["counts"]`
+    for a note that has no list of its own). `where` narrows the figure itself (count, oldest and
+    parts) to rows matching it while `counts` still see every row: one query for the figure and
+    the count of what it leaves out."""
+    totals = {"count": Count("pk", filter=where, distinct=True)}
     if oldest:
-        totals["oldest"] = Min(oldest)
+        totals["oldest"] = Min(oldest, filter=where)
     for index, part in enumerate(parts):
-        totals[f"part{index}"] = Count("pk", filter=part.condition, distinct=True)
+        condition = part.condition & where if where is not None else part.condition
+        totals[f"part{index}"] = Count("pk", filter=condition, distinct=True)
+    for name, condition in (counts or {}).items():
+        totals[f"count_{name}"] = Count("pk", filter=condition, distinct=True)
     found = rows.aggregate(**totals)
-    return _figure(
+    figure = _figure(
         label,
         found["count"],
         url,
         params,
-        oldest=found.get("oldest"),
+        oldest=_as_moment(found.get("oldest")),
         tone=tone,
         note=note,
         status=status,
@@ -102,6 +126,16 @@ def queue(label, rows, url, params, *, oldest=None, tone="info", note="", status
             for index, part in enumerate(parts)
         ],
     )
+    figure["counts"] = {name: found[f"count_{name}"] for name in counts or {}}
+    return figure
+
+
+def _as_moment(value):
+    """A date (a retention or expected-arrival date) as the start of that laboratory day, so a
+    figure's "Oldest" reads the same whether the item has a date or a time."""
+    if isinstance(value, date) and not isinstance(value, datetime):
+        return timezone.make_aware(datetime.combine(value, time.min))
+    return value
 
 
 # ------------------------------------------------------------------------------- Bench
@@ -170,25 +204,28 @@ def returned_for_correction(ctx):
     )
 
 
-def _holding_rows(ctx):
-    return analytical.worklist_queryset(holding="at_risk")
+def _holding_rows(ctx, status=""):
+    return analytical.worklist_queryset(status=status, holding="at_risk")
 
 
-def holding_at_risk(ctx):
-    """Holding time at risk or expired, with the expired part (the list's own `expired` filter)."""
-    rows = _holding_rows(ctx)
+def holding_at_risk(ctx, status="", label="Holding time at risk or expired"):
+    """Holding time at risk or expired, with the expired part (the list's own `expired` filter).
+    `status="not_batched"` limits it to tests not yet in a batch (Receipt)."""
+    scope = {"status": status} if status else {}
     found = queue(
-        "Holding time at risk or expired",
-        rows,
+        label,
+        _holding_rows(ctx, status),
         WORKLIST,
-        {"holding": "at_risk"},
+        {**scope, "holding": "at_risk"},
         status="At risk",
         tone="danger",
         parts=[Part("expired", Q(hold_deadline__lt=ctx.now), {"holding": "expired"})],
     )
     # A figure whose inputs the laboratory has not configured says so, rather than showing 0.
     if not found["count"]:
-        running = analytical.worklist_queryset().filter(work_status__in=HOLDING_STATES)
+        running = analytical.worklist_queryset(status=status).filter(
+            work_status__in=[status] if status else HOLDING_STATES
+        )
         totals = running.aggregate(
             tests=Count("pk"), with_rule=Count("pk", filter=Q(hold_deadline__isnull=False))
         )
@@ -197,11 +234,11 @@ def holding_at_risk(ctx):
     return found
 
 
-def holding_time(ctx):
+def holding_time(ctx, status="", label="Holding time at risk or expired"):
     """The holding-time queue and the five tests with the nearest deadline, in the order of the
     list the table links to (worklist, `holding=at_risk`, sorted by holding deadline)."""
-    found = holding_at_risk(ctx)
-    nearest = _holding_rows(ctx).order_by(
+    found = holding_at_risk(ctx, status, label)
+    nearest = _holding_rows(ctx, status).order_by(
         *analytical.ordering(analytical.WORKLIST_SORTS, "deadline")
     )[:5]
     rows = []
@@ -224,17 +261,32 @@ def holding_time(ctx):
                 "when": when,
             }
         )
+    scope = {"status": status} if status else {}
     table = {
         "title": "Nearest holding deadlines",
-        "url": _link(WORKLIST, {"holding": "at_risk", "sort": "deadline"}),
+        "url": _link(WORKLIST, {**scope, "holding": "at_risk", "sort": "deadline"}),
         "rows": rows,
     }
     return {"queues": [found], "table": table}
 
 
-def open_qc_findings():
-    """The QC findings of open batches, both kinds (analytical.selectors.QCFindings)."""
-    return analytical.qc_findings(status="open")
+NOT_BATCHED_HOLDING = "Holding time at risk or expired, not yet in a batch"
+
+
+def holding_not_batched(ctx):
+    """Receipt: the holding-time figure limited to tests not yet in a batch, with the five
+    nearest (the Bench figure's own reading, narrowed by the list's `status=not_batched`)."""
+    return holding_time(ctx, "not_batched", NOT_BATCHED_HOLDING)
+
+
+def page_qc_findings():
+    """The QC findings of the open batches (the QC figures) and of the batches with a submitted
+    result (what holds a batch in review), both kinds, evaluated once for the page: each finding
+    carries its batch's status (analytical.selectors.QCFindings)."""
+    submitted = ResultRevision.objects.filter(status="submitted").values("batch_id")
+    return analytical.qc_findings(
+        scope=Q(qc_sample__batch__status="open") | Q(qc_sample__batch__in=submitted)
+    )
 
 
 def qc_failure_queues(ctx):
@@ -247,9 +299,15 @@ def qc_failure_queues(ctx):
         ("analytical", "Open analytical batches with a QC failure", "analytical:batch-list"),
         ("preparation", "Open preparation batches with a QC failure", "analytical:prep-list"),
     ):
-        created = [made for batch_kind, made in findings.failing.values() if batch_kind == kind]
+        created = [
+            made
+            for batch_kind, made, status in findings.failing.values()
+            if batch_kind == kind and status == "open"
+        ]
         unevaluated = sum(
-            1 for batch_kind, _ in findings.unconfigured.values() if batch_kind == kind
+            1
+            for batch_kind, _, status in findings.unconfigured.values()
+            if batch_kind == kind and status == "open"
         )
         note = ""
         if unevaluated:
@@ -291,6 +349,261 @@ def lots_expired(ctx):
         "laboratory:lot-list",
         {"state": "expired"},
         tone="danger",
+    )
+
+
+# ------------------------------------------------------------------------------- Receipt
+
+
+def expected_shipments_due(ctx):
+    """Accepted submissions with planned samples not yet received whose expected arrival is today
+    or earlier; the late part is before today. The submission list's `arrival` filter."""
+    rows = expected_shipments(
+        submissions_with_counts(Submission.objects.exclude(status=Submission.Status.DRAFT)),
+        "due",
+        ctx.today,
+    )
+    found = queue(
+        "Expected shipments",
+        rows,
+        "commercial:submission-list",
+        {"arrival": "due"},
+        oldest="expected_arrival",
+        parts=[Part("late", Q(expected_arrival__lt=ctx.today), {"arrival": "late"})],
+        note="Accepted, with samples not yet received.",
+        status="Expected",
+    )
+    # A shipment with no expected arrival cannot be placed in time: say so in words.
+    undated = (
+        submissions_with_counts(Submission.objects.filter(status=Submission.Status.ACCEPTED))
+        .filter(pending_count__gt=0, expected_arrival__isnull=True)
+        .count()
+    )
+    if undated:
+        found["note"] += (
+            f" {undated} accepted submission{'s have' if undated != 1 else ' has'} "
+            "no expected arrival."
+        )
+    return found
+
+
+def retention_elapsed_samples(ctx):
+    """Stored samples whose retention date has passed and that have no disposal hold: the
+    sample storage list's `elapsed` state."""
+    return queue(
+        "Samples past their retention date awaiting disposal",
+        retention_elapsed(Sample.objects.all(), ctx.today),
+        "receipt:storage-list",
+        {"state": "elapsed"},
+        oldest="storage_record__retention_until",
+        tone="warning",
+        status="Retention elapsed",
+    )
+
+
+# -------------------------------------------------------------------------------- Review
+
+
+def _review_rows(ctx, **filters):
+    return analytical.review_queue_queryset(
+        ctx.user, actionable=True, now=ctx.now, can_review=ctx.has("reviewer"), **filters
+    )
+
+
+def review_batches(ctx):
+    """Batches with a result this reviewer may review, and the part held by QC or holding time
+    (the review list's `actionable` and `state=held`). A note counts the batches holding only
+    the reviewer's own results, which the unfiltered list also shows: one query counts both."""
+    everyone = analytical.review_queue_queryset(ctx.user, can_review=ctx.has("reviewer"))
+    actionable = Q(reviewable__gt=0) if ctx.has("reviewer") else Q(pk__isnull=True)
+    held = analytical.review_held_batch_ids(
+        list(everyone.filter(actionable).values_list("pk", flat=True)),
+        ctx.user,
+        findings=ctx.qc_findings,
+    )
+    found = queue(
+        "Batches awaiting technical review",
+        everyone,
+        "analytical:review-list",
+        {"actionable": "you"},
+        oldest="oldest_submitted",
+        tone="progress",
+        where=actionable,
+        counts={"own": Q(reviewable__lte=0)},
+        # (an empty IN inside an aggregate filter would empty the whole count)
+        parts=[
+            Part(
+                "held by QC or holding time",
+                Q(pk__in=held) if held else Q(pk__isnull=True),
+                {"state": "held"},
+            )
+        ],
+    )
+    if own_only := found["counts"]["own"]:
+        found["note"] = (
+            f"{own_only} more hold only results you entered; another reviewer must review them."
+        )
+    return found
+
+
+def review_due(ctx):
+    """Batches awaiting this reviewer with a result they may review whose order is overdue or
+    due today (the review list's `actionable` and `deadline` filters, tested on the same current
+    results the person may review); the parts split the two. The deadline readings are annotated
+    on the actionable rows first (a correlated Exists cannot be counted inside the aggregate),
+    which also gives, in the same query, the batches whose results have no delivery target."""
+    rows = _review_rows(ctx).annotate(
+        is_overdue=analytical.review_deadline_exists("overdue", ctx.now, ctx.user),
+        is_due_today=analytical.review_deadline_exists("today", ctx.now, ctx.user),
+        is_unscheduled=analytical.review_deadline_exists("unscheduled", ctx.now, ctx.user),
+    )
+    found = queue(
+        "Awaiting review and due today or overdue",
+        rows,
+        "analytical:review-list",
+        {"actionable": "you", "deadline": "due"},
+        oldest="oldest_submitted",
+        tone="danger",
+        status="Due",
+        where=Q(is_overdue=True) | Q(is_due_today=True),
+        counts={"unscheduled": Q(is_unscheduled=True)},
+        parts=[
+            Part("overdue", Q(is_overdue=True), {"deadline": "overdue"}),
+            Part("due today", Q(is_due_today=True), {"deadline": "today"}),
+        ],
+    )
+    # Results whose order has no delivery target cannot be counted as due: say so.
+    if unscheduled := found["counts"]["unscheduled"]:
+        found["note"] = (
+            f"{unscheduled} batch{'es' if unscheduled != 1 else ''} awaiting you "
+            f"ha{'ve' if unscheduled != 1 else 's'} results with no delivery target."
+        )
+    return found
+
+
+def mdl_awaiting_review(ctx):
+    """MDL studies whose newest calculation this reviewer may review now: the MDL list's
+    `actionable` filter, which is mdl_services.reviewable_study_ids, the gate of the review
+    service (not the calculator or an input contributor, not stale)."""
+    ids = mdl_services.reviewable_study_ids(ctx.user, ctx.has("reviewer"))
+    return queue(
+        "MDL calculations awaiting review",
+        analytical.filter_mdl_studies(
+            analytical.mdl_studies_with_basis(), state="pending_review"
+        ).filter(pk__in=ids),
+        "analytical:mdl-list",
+        {"state": "pending_review", "actionable": "you"},
+        oldest="pending_calculated_at",
+        tone="progress",
+        status="In review",
+    )
+
+
+def mdl_past_recalculation(ctx):
+    """MDL studies whose adopted or retained calculation is more than thirteen months old."""
+    return queue(
+        "MDL studies past 13 months",
+        analytical.past_recalculation(analytical.mdl_studies_with_basis(), ctx.now),
+        "analytical:mdl-list",
+        {"due": "overdue"},
+        tone="danger",
+        status="Past due",
+    )
+
+
+def quality_records(ctx):
+    """MDL studies past 13 months and equipment overdue, with a link to Lab overview, which
+    counts lots, nonconformances and training."""
+    return {
+        "queues": [mdl_past_recalculation(ctx), equipment_overdue(ctx)],
+        "links": [
+            {
+                "label": "Lab overview: lots, nonconformances and training",
+                "url": reverse("laboratory:overview"),
+            }
+        ],
+    }
+
+
+# ------------------------------------------------------------------------------- Release
+
+
+def _report_parts(ctx):
+    return [
+        Part(label, Q(report_deadline_condition(value, ctx.now)), {"deadline": value})
+        for label, value in (
+            ("overdue", "overdue"),
+            ("due today", "today"),
+            ("with no delivery target", "unscheduled"),
+        )
+    ]
+
+
+def ready_reports(ctx):
+    """Draft reports this person could release now: ready (never issued, every test approved or
+    accepted from an external source) and passing the release service's own gate
+    (reporting.queries.releasable_reports, shared with the report list's `actionable` filter).
+    The parts split overdue, due today and no target by the earliest delivery target among the
+    report's orders, and a note counts those for clients with an account-hold notice."""
+    found = queue(
+        "Draft reports ready to release",
+        staff_reports(
+            QueryDict("attention=ready&actionable=you"), actor=ctx.user, can_release=ctx.can_release
+        )[2],
+        "reporting:report-list",
+        {"attention": "ready", "actionable": "you"},
+        oldest="created_at",
+        tone="progress",
+        status="Ready",
+        parts=_report_parts(ctx),
+        counts={"hold": Q(project__client__account_hold=True)},
+    )
+    if held := found["counts"]["hold"]:
+        found["note"] = f"{held} for client{'s' if held != 1 else ''} with an account hold notice."
+    return found
+
+
+def unapproved_reports(ctx):
+    return queue(
+        "Draft reports with unapproved tests",
+        staff_reports(QueryDict("attention=unapproved"))[2],
+        "reporting:report-list",
+        {"attention": "unapproved"},
+        oldest="created_at",
+        tone="warning",
+        status="Not ready",
+    )
+
+
+def approved_awaiting_report(ctx):
+    """Approved tests never linked to any issued report version, on samples that can be reported
+    (the delivery schedule's Approved stage with its `issued=never` filter), with the overdue,
+    due-today and no-target parts and the oldest approval."""
+    approved_at = (
+        ResultRevision.objects.filter(
+            result_id=OuterRef("result__pk"), number=OuterRef("result__latest_number")
+        )
+        .order_by()
+        .values("reviewed_at")[:1]
+    )
+    rows = never_issued(scheduled_tests().filter(stage="approved")).annotate(
+        approved_at=Subquery(approved_at)
+    )
+    return queue(
+        "Approved tests awaiting a report",
+        rows,
+        "receipt:schedule",
+        {"stage": "approved", "issued": "never"},
+        oldest="approved_at",
+        parts=[
+            Part(label, deadline_condition(value, ctx.now), {"deadline": value})
+            for label, value in (
+                ("overdue", "overdue"),
+                ("due today", "today"),
+                ("with no delivery target", "unscheduled"),
+            )
+        ],
+        status="Approved",
     )
 
 
@@ -364,18 +677,22 @@ def batches_for_review(ctx):
 
 
 def external_for_review(ctx):
-    """External results this reviewer may review: the list's `actionable` filter. A note counts
-    the ones they entered themselves, which the unfiltered list also shows."""
+    """External results this reviewer may review: the subcontract list's `actionable` filter
+    (reviewable_by: the reviewer role, a source still awaiting a decision, not their own entry).
+    A note counts the ones they entered, which the unfiltered list also shows; one query counts
+    both."""
     unreviewed = filter_subcontracts_by_state(subcontracts_with_decision(), "unreviewed")
+    entered = Q(latest_entered_by=ctx.user.pk)
     found = queue(
         "External source results awaiting review",
-        reviewable_by(unreviewed, ctx.user),
+        unreviewed if ctx.has("reviewer") else unreviewed.none(),
         "receipt:subcontract-list",
         {"state": "unreviewed", "actionable": "you"},
         tone="progress",
+        where=~entered,
+        counts={"own": entered},
     )
-    own_external = unreviewed.filter(latest_entered_by=ctx.user.pk).count()
-    if own_external:
+    if own_external := found["counts"]["own"]:
         found["note"] = (
             f"{own_external} more were entered by you; another reviewer must review them."
         )
