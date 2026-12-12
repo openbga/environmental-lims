@@ -135,6 +135,7 @@ nav.site-nav { margin-left: auto; }
 /* Hero: words on the left, the sign-in scene on the right in a rounded sheet */
 .hero { padding-block: clamp(2.5rem, 5vw, 4.5rem) 0; }
 .hero-inner { display: grid; grid-template-columns: 1fr minmax(0, 1.05fr); align-items: center; gap: clamp(2rem, 5vw, 4.5rem); }
+.hero-description > h1 { font-size: clamp(2.125rem, 4.2vw, 3.5rem); line-height: 1.08; }
 .hero-description > h1 + p, .hero-description > p:first-child { margin-top: 1.5rem; font-size: 1.25rem; line-height: 1.5; color: var(--ink); }
 .hero-description > p + p { color: var(--muted); }
 .actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 2rem; }
