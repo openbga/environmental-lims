@@ -81,7 +81,7 @@
         <div class="hero-inner">
           <div class="hero-description">
             <h1 id="intro-title">Free environmental LIMS for water, wastewater and soil testing</h1>
-            <p>OpenBGA Environmental LIMS is open-source software for US labs. Track chain of custody at sample receipt. Review holding times and quality control findings before issuing a report to the client portal.</p>
+            <p>OpenBGA Environmental LIMS is open-source software for US labs. Track the chain of custody for each sample. Review holding times and quality control findings before issuing a report to the client portal.</p>
             <p><a href="#start">Self-host</a> without a license fee or <a href="https://bgasoft.com/openbga/#hosting">compare BGASoft’s paid hosting plans</a>.</p>
             <div class="actions">
               <a class="button" href="https://smart-roots-lims.onrender.com/">Try demo</a>
@@ -113,10 +113,10 @@
           <p>Follow a wastewater sample from collection to the client portal. If the sample exceeds its holding time, the analyst must add a holding-time qualifier before submitting the result for review.</p>
         </div>
         <ol class="workflow">
-          <li><h3>Receive</h3><p>Record chain of custody, containers and receipt observations. Give every sample its laboratory identity.</p></li>
-          <li><h3>Analyze</h3><p>Organize preparation and analytical batches. Keep results with their units, limits, qualifiers and method versions.</p></li>
-          <li><h3>Review</h3><p>Evaluate QC and holding times. Independent review keeps analysts from reviewing their own results.</p></li>
-          <li><h3>Release</h3><p>Authorize a report version and make it available in the client portal. Amendments preserve earlier issued versions.</p></li>
+          <li><h3>Receive</h3><p>Match the bottles to the <a href="roadmap/#field-custody">field chain of custody</a>. Record their condition. The LIMS assigns a lab sample ID.</p></li>
+          <li><h3>Analyze</h3><p>Group tests into batches. Enter readings or <a href="roadmap/#instrument-data">import an instrument file</a>. Each result keeps its units, limits and method version.</p></li>
+          <li><h3>Review</h3><p>A second person checks the quality control (QC) findings and holding times. They can approve a result or return it to the analyst with a reason.</p></li>
+          <li><h3>Release</h3><p>An authorized staff member issues the report. Clients can download the PDF and <a href="roadmap/#deliverables">export their results</a> from the portal.</p></li>
         </ol>
       </div>
     </section>
@@ -124,14 +124,14 @@
     <section class="section band" id="integrity" aria-labelledby="integrity-title">
       <div class="wrap">
         <div class="section-intro">
-          <h2 id="integrity-title">How results<br>stay traceable.</h2>
-          <p>The system records each result's history as the work happens and keeps it when something later changes.</p>
+          <h2 id="integrity-title">How can you trace a result?</h2>
+          <p>A lab can retire a method and change the reporting limit for its replacement. The earlier result still points to the method version and reporting limit the analyst used.</p>
         </div>
         <dl class="principles">
-          <div><dt><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-clock-history"></use></svg>Nothing is overwritten</dt><dd>A correction adds a record with its reason. Original observations, custody events and issued reports stay as they were recorded.</dd></div>
+          <div><dt><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-clock-history"></use></svg>Corrections</dt><dd>Staff record why they made a correction. The original observations, custody events and issued reports stay on file.</dd></div>
           <div><dt><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-rulers"></use></svg>Exact values</dt><dd>Results are stored as exact decimals with their units, reporting limits, qualifiers and the method version that produced them.</dd></div>
           <div><dt><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-patch-check"></use></svg>Independent review</dt><dd>Nobody reviews their own results. That applies to administrators too.</dd></div>
-          <div><dt><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-file-earmark-text"></use></svg>Explicit release</dt><dd>Issuing a report takes a separate release authorization. Each issued version is a stored PDF; an amendment adds a new version beside it.</dd></div>
+          <div><dt><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-file-earmark-text"></use></svg>Release authority</dt><dd>Only staff with release permission can issue reports. A reviewer can hold that permission. Administrator access alone does not grant it.</dd></div>
         </dl>
       </div>
     </section>
@@ -139,7 +139,7 @@
     <section class="section" id="closer-look" aria-labelledby="closer-title">
       <div class="wrap">
         <div class="section-intro">
-          <h2 id="closer-title">Screens from<br>the demo.</h2>
+          <h2 id="closer-title">Inside the demo lab</h2>
           <p>The <a href="https://smart-roots-lims.onrender.com/">public demo</a> lists accounts on its sign-in page. Use synthetic data only. The demo resets daily.</p>
         </div>
 
@@ -161,7 +161,7 @@
           <div class="feature-text">
             <p class="eyebrow">Quality control</p>
             <h3>Control charts and MDL studies</h3>
-            <p>Control charts plot each QC observation against the laboratory's configured limits, which decide QC status, beside descriptive statistical bands. MDL studies record their observations and calculations.</p>
+            <p>The red point shows where lead recovery crossed the lab’s upper limit. The lab sets the limits that determine QC status. The statistical bands show how results vary. For a method detection limit (MDL) study, reviewers can check the observations behind the calculation.</p>
           </div>
           <figure class="shot">
             <div class="window"><img class="screen" src="assets/chart-1280.webp" width="1280" height="800" loading="lazy" decoding="async"
@@ -174,7 +174,7 @@
           <div class="feature-text">
             <p class="eyebrow">Reporting</p>
             <h3>Reports and amendments</h3>
-            <p>Each release stores a PDF version with its content hash. An amendment names the version it replaces, the reason and what changed, and the earlier version stays on record. Clients download both from their own portal, where they see only their own projects, samples and reports.</p>
+            <p>The first page of this report explains why the lab corrected the zinc result. The client can download both versions in the portal. Each download returns the PDF the lab issued, even if the lab later changes its report template.</p>
           </div>
           <figure class="shot shot-paper">
             <img class="paper" src="assets/report-920.webp" width="920" height="1191" loading="lazy" decoding="async"
@@ -189,18 +189,18 @@
     <section class="section" id="records" aria-labelledby="records-title">
       <div class="wrap">
         <div class="section-intro">
-          <h2 id="records-title">What the system<br>records.</h2>
-          <p>Each deployment serves one laboratory organization. Staff have workspaces, and each client sees only its own records.</p>
+          <h2 id="records-title">Where to find a record</h2>
+          <p>One installation serves one laboratory organization. Staff can open their <a href="roadmap/#role-dashboards">role dashboards</a> to see work that needs attention. Each client sees only its own records.</p>
         </div>
         <table>
           <caption>Records managed by OpenBGA Environmental LIMS</caption>
-          <thead><tr><th scope="col">Area</th><th scope="col">What stays with the work</th></tr></thead>
+          <thead><tr><th scope="col">Question</th><th scope="col">Where to look</th></tr></thead>
           <tbody>
-            <tr><th scope="row">Custody and receipt</th><td>Client and project records, collection times, container conditions, preservation observations and attributed custody events.</td></tr>
-            <tr><th scope="row">Analytical work</th><td>Preparation, batches, manual or mapped file entry, exact decimal results and the method version used.</td></tr>
-            <tr><th scope="row">Quality and review</th><td>Configured QC limits, holding-time findings, corrective dispositions and independent technical review.</td></tr>
-            <tr><th scope="row">Reports and delivery</th><td>Stored PDF report versions, release authorization, amendment history and client access.</td></tr>
-            <tr><th scope="row">Laboratory operations</th><td>Quotes, scheduling, subcontracted work, reagent lots, equipment, training and sample retention.</td></tr>
+            <tr><th scope="row">Who collected the sample?</th><td>The chain of custody names the collector and gives the collection time. At receipt, staff compare the declaration with the bottles and seals in the cooler.</td></tr>
+            <tr><th scope="row">How was the result calculated?</th><td>The <a href="roadmap/#built-bench">bench worksheets</a> keep the readings, calculation version and rounding used for a calculated result.</td></tr>
+            <tr><th scope="row">What held up approval?</th><td>The batch review shows the QC limits, failures and decisions. The reviewer can also check holding times and qualifiers.</td></tr>
+            <tr><th scope="row">What did the lab issue?</th><td>The release record identifies who authorized each version. Clients can check <a href="roadmap/#client-delivery">results over time</a> for a sampling location and open the report behind each result.</td></tr>
+            <tr><th scope="row">Which orders still need an invoice?</th><td>On the Clients and projects dashboard, project managers can find fully reported orders without an invoice and <a href="roadmap/#invoicing">prepare charges</a> from a price list or an accepted quote.</td></tr>
           </tbody>
         </table>
       </div>
@@ -210,7 +210,7 @@
       <div class="wrap">
       <div class="start-inner">
         <div>
-          <h2 id="start-title">Try it on<br>your machine.</h2>
+          <h2 id="start-title">Run a local demo</h2>
           <p>With Docker and Compose installed, these commands build the application, start it with a local PostgreSQL database and load a synthetic laboratory in the middle of a working week. It listens only on your machine and is meant for evaluation, not for real laboratory data.</p>
           <ul class="next-steps">
             <li><a href="https://github.com/openbga/environmental-lims/blob/main/README.md#local-development">Develop locally without Docker<svg class="icon" aria-hidden="true" focusable="false"><use href="#i-arrow-right"></use></svg></a></li>
@@ -239,12 +239,12 @@ docker compose --profile app exec -e DEMO_PASSWORD web \
       <div class="wrap project">
         <div>
           <h2 id="project-title">About the project</h2>
-          <p>OpenBGA Environmental LIMS is maintained in <a href="https://github.com/openbga/environmental-lims">OpenBGA/environmental-lims</a>. It uses Django and PostgreSQL, with a browser-based workspace for laboratory staff and clients.</p>
+          <p>OpenBGA Environmental LIMS is a laboratory information management system that staff and clients use in a web browser. The <a href="https://github.com/openbga/environmental-lims">project on GitHub</a> uses Django and PostgreSQL.</p>
           <p>There is no licence fee and no per-user or per-module pricing. The source is published under AGPL-3.0-only, so anyone may use, study, change and share it under that licence. BGASoft offers optional paid hosting, support, implementation and validation through <a href="https://bgasoft.com/services/open-source-support/">open-source support</a>.</p>
-          <p>Release validation is in progress. Use synthetic data while evaluating the software. OpenBGA Environmental LIMS supports laboratory records and quality systems; it does not certify compliance or accreditation.</p>
+          <p>Release validation is in progress. Use synthetic data while evaluating the software. OpenBGA Environmental LIMS supports laboratory records and quality systems. It does not certify compliance or accreditation.</p>
           <p class="links">
             <a class="text-link" href="https://bgasoft.com/openbga/">More OpenBGA projects</a>
-            <a class="text-link" href="roadmap/">See the roadmap</a>
+            <a class="text-link" href="roadmap/">Compare current and planned features</a>
             <a class="text-link" href="https://github.com/openbga/environmental-lims/blob/main/README.md">Read the documentation</a>
             <a class="text-link" href="https://github.com/openbga/environmental-lims/blob/main/CONTRIBUTING.md">Contribute</a>
           </p>
