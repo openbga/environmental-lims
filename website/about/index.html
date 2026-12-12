@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="OpenBGA Environmental LIMS is a free, open-source LIMS for US environmental laboratories testing water, wastewater and soil, from sample custody through analytical work, independent review and versioned reports.">
+  <meta name="description" content="Free, open-source environmental LIMS for water, wastewater and soil testing. Track chain of custody, check holding times and issue reviewed reports to clients.">
   <meta name="theme-color" content="#e6ebe1" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#0f1c14" media="(prefers-color-scheme: dark)">
   <meta name="color-scheme" content="light dark">
-  <title>OpenBGA Environmental LIMS · Free, open-source LIMS for environmental labs</title>
+  <title>OpenBGA Environmental LIMS · Free, open-source LIMS for water and soil testing</title>
   <link rel="canonical" href="https://openbga.github.io/environmental-lims/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="OpenBGA Environmental LIMS">
-  <meta property="og:title" content="OpenBGA Environmental LIMS: a free, open-source LIMS for environmental laboratories">
-  <meta property="og:description" content="A free, open-source LIMS for US environmental laboratories testing water, wastewater and soil.">
+  <meta property="og:title" content="OpenBGA Environmental LIMS · Free, open-source LIMS for water and soil testing">
+  <meta property="og:description" content="Free, open-source environmental LIMS for water, wastewater and soil testing. Track chain of custody, check holding times and issue reviewed reports to clients.">
   <meta property="og:url" content="https://openbga.github.io/environmental-lims/">
   <meta property="og:image" content="https://openbga.github.io/environmental-lims/assets/og.png">
   <meta property="og:image:width" content="1200">
@@ -26,7 +26,7 @@
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     "name": "OpenBGA Environmental LIMS",
-    "description": "OpenBGA Environmental LIMS is a free, open-source LIMS for US environmental laboratories testing water, wastewater and soil, from sample custody through analytical work, independent review and versioned reports.",
+    "description": "Free, open-source environmental LIMS for water, wastewater and soil testing. Track chain of custody, check holding times and issue reviewed reports to clients.",
     "url": "https://openbga.github.io/environmental-lims/",
     "applicationCategory": "BusinessApplication",
     "operatingSystem": "Any. Self-hosted with Docker and used in a web browser",
@@ -80,11 +80,11 @@
       <div class="wrap">
         <div class="hero-inner">
           <div class="hero-description">
-          <h1 id="intro-title">A LIMS for US<br>environmental laboratories.</h1>
-            <p>OpenBGA Environmental LIMS is a free, open-source LIMS for US environmental laboratories testing water, wastewater and soil.</p>
-            <p>It links custody, method versions, QC and independent review to every result, from the cooler to the report the client receives.</p>
+            <h1 id="intro-title">Free environmental LIMS for water, wastewater and soil testing</h1>
+            <p>OpenBGA Environmental LIMS is open-source software for US labs. Track chain of custody at sample receipt. Review holding times and quality control findings before issuing a report to the client portal.</p>
+            <p><a href="#start">Self-host</a> without a license fee or <a href="https://bgasoft.com/openbga/#hosting">compare BGASoft’s paid hosting plans</a>.</p>
             <div class="actions">
-              <a class="button" href="#start">Get started</a>
+              <a class="button" href="https://smart-roots-lims.onrender.com/">Try demo</a>
               <a class="button button-quiet" href="https://github.com/openbga/environmental-lims"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-github"></use></svg>View on GitHub</a>
             </div>
             <p class="project-status">AGPL-3.0-only · In development</p>
@@ -109,8 +109,8 @@
     <section class="section" id="workflow" aria-labelledby="workflow-title">
       <div class="wrap">
         <div class="section-intro">
-          <h2 id="workflow-title">From receipt<br>to report.</h2>
-          <p>Each step keeps its people, observations and decisions in one record.</p>
+          <h2 id="workflow-title">From sample receipt<br>to client report</h2>
+          <p>Follow a wastewater sample from collection to the client portal. If the sample exceeds its holding time, the analyst must add a holding-time qualifier before submitting the result for review.</p>
         </div>
         <ol class="workflow">
           <li><h3>Receive</h3><p>Record chain of custody, containers and receipt observations. Give every sample its laboratory identity.</p></li>
@@ -140,15 +140,15 @@
       <div class="wrap">
         <div class="section-intro">
           <h2 id="closer-title">Screens from<br>the demo.</h2>
-          <p>Three screens from the demo laboratory that ships with the project: a review, a control chart and an amended report.</p>
+          <p>The <a href="https://smart-roots-lims.onrender.com/">public demo</a> lists accounts on its sign-in page. Use synthetic data only. The demo resets daily.</p>
         </div>
 
         <div class="features">
         <div class="feature">
           <div class="feature-text">
             <p class="eyebrow">Review</p>
-            <h3>Review with the evidence on the page</h3>
-            <p>A reviewer works through a batch with its QC evaluation, holding-time findings, reporting limits and qualifiers on the same page, then approves each result or returns it with a reason. An open QC finding holds the results it affects.</p>
+            <h3>Why is this result on hold?</h3>
+            <p>In this demo batch, lead recovery in the laboratory control sample is 130%. The lab set the acceptable range at 85% to 115%. The reviewer cannot approve the affected results until someone records a disposition for the failed control.</p>
           </div>
           <figure class="shot">
             <div class="window"><img class="screen" src="assets/review-1280.webp" width="1280" height="800" loading="lazy" decoding="async"
