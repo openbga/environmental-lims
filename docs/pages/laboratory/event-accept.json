@@ -1,0 +1,98 @@
+{
+  "id": "laboratory-event-accept",
+  "routes": [
+    "laboratory:event-accept"
+  ],
+  "title": "Accept calibration",
+  "purpose": "Accept a passing calibration recorded by someone else so that it counts for the use check.",
+  "summary": "Accept a passing calibration so it counts. You cannot accept one you recorded or performed. Only the reviewer and admin roles can accept.",
+  "tasks": [
+    {
+      "title": "Accept a calibration",
+      "steps": [
+        "Open the equipment record and select [[Accept]] on the calibration row.",
+        "Add a [[Note]] if you want one kept, then select [[Accept calibration]]."
+      ]
+    },
+    {
+      "title": "Find calibrations you may accept",
+      "steps": [
+        "On the Equipment list, set [[Due]] to Calibration I may accept."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "A passing calibration counts for the use check only after someone other than who recorded or performed it accepts it.",
+    "You cannot accept a calibration you recorded or performed, or a correction of one you recorded or performed. The page then returns to the record and says why.",
+    "A calibration that was corrected is not accepted: accept the correction instead.",
+    "Acceptance is added to the history and cannot be changed or removed. A failed calibration needs no acceptance and takes effect at once."
+  ],
+  "sections": [
+    {
+      "title": "Access and rules",
+      "paragraphs": [
+        "Only the reviewer and admin roles can open this page, and the server refuses everyone else, including client accounts. It also refuses anyone who recorded, or is named as performing, the calibration or any calibration it corrects, back through the whole chain of corrections; an event that is not a passing calibration, one that a later event corrected, one already accepted, and one on retired equipment.",
+        "Calibrations recorded before acceptance existed were counted as accepted when the system was upgraded, with an audit entry saying so; they never show an Accept button."
+      ]
+    },
+    {
+      "title": "Fields and action",
+      "items": [
+        {
+          "label": "Note",
+          "description": "Optional text kept in the history with your acceptance."
+        },
+        {
+          "label": "Accept calibration",
+          "description": "Saves the acceptance and an audit event together after rechecking, under lock, that the calibration can still be accepted. Two people accepting at once: the second is told it was already accepted."
+        }
+      ]
+    },
+    {
+      "title": "Saving and errors",
+      "paragraphs": [
+        "An asterisk marks required fields. Cancel returns to the parent record or list without saving. Success opens the saved record with a confirmation. Validation errors appear above the form and beside affected fields; correct them and submit again. Text input remains after validation errors; select an evidence file again if necessary. Dates use year-month-day; date and time fields use the deployment time zone."
+      ]
+    },
+    {
+      "title": "Form dialog controls",
+      "paragraphs": [
+        "With enhancement enabled, the form opens in a dialog, including when its URL is opened directly. Without enhancement it remains a normal page. While loading or saving, controls are disabled to avoid duplicate submissions; focus moves to the first invalid field or first editable field when ready. Saving successfully navigates to the resulting record."
+      ],
+      "items": [
+        {
+          "label": "Maximize / Restore size",
+          "description": "Expand the dialog to full screen or restore its normal size. Small screens use a full-screen layout."
+        },
+        {
+          "label": "Cancel / Close form / Escape",
+          "description": "Close an unchanged form. When opened over another page, return focus to its opening control; when opened directly, return to the Cancel destination. Clicking outside the dialog does not close it."
+        },
+        {
+          "label": "Keep editing / Discard changes",
+          "description": "After an input change, attempting to leave asks Discard your unsaved changes? Keep editing retains the form; Discard changes closes or follows the requested destination without saving. Escape during that prompt keeps editing."
+        },
+        {
+          "label": "Try again",
+          "description": "Shown after a failed initial load. Retry loading the form. Save/connection errors keep the current input and show an error so you can retry the submission. Validation errors replace the form with its submitted values and field messages; files may need selecting again."
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "laboratory/urls.py",
+    "laboratory/forms.py",
+    "laboratory/models.py",
+    "laboratory/permissions.py",
+    "laboratory/equipment_views.py",
+    "laboratory/calibration.py",
+    "laboratory/templates/laboratory/form.html",
+    "laboratory/tests/test_calibration.py",
+    "laboratory/tests/test_calibration_history.py",
+    "core/form_surfaces.py",
+    "core/form_dialog.py",
+    "templates/includes/form_dialog.html",
+    "static/js/form-dialog.js",
+    "tests/test_form_dialog.py"
+  ]
+}

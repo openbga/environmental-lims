@@ -1,5 +1,6 @@
 """The public brochure is served without intercepting the protected workspace."""
 
+import json
 import re
 from pathlib import Path
 from urllib.parse import urljoin
@@ -63,6 +64,26 @@ def test_presentation_references_exactly_the_assets_it_ships():
         if path.is_file()
     }
     assert referenced == shipped
+
+
+def test_structured_data_parses_and_repeats_the_visible_description():
+    """Search engines read the JSON-LD block; it must parse and state what the page states.
+    It carries the public Pages URL, like the canonical link, so it stays in the committed
+    source (unlike the analytics snippet, which only the Pages workflow adds)."""
+    html = (PRESENTATION / "index.html").read_text()
+    (block,) = re.findall(r'<script type="application/ld\+json">(.*?)</script>', html, re.S)
+    data = json.loads(block)
+    (description,) = re.findall(r'<meta name="description" content="([^"]+)">', html)
+    assert data["@type"] == "SoftwareApplication"
+    assert data["description"] == description
+    assert data["url"] == PUBLISHED_URL
+    assert f'<link rel="canonical" href="{PUBLISHED_URL}">' in html
+    assert data["license"] == "https://www.gnu.org/licenses/agpl-3.0.html"
+    assert data["offers"] == {"@type": "Offer", "price": 0, "priceCurrency": "USD"}
+    assert data["publisher"]["name"] == "BGASoft"
+    assert data["operatingSystem"] and data["applicationCategory"]
+    assert data["sameAs"] == ["https://github.com/openbga/environmental-lims"]
+    assert "aggregateRating" not in data and "review" not in data
 
 
 @pytest.mark.django_db

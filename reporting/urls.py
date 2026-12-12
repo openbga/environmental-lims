@@ -1,12 +1,13 @@
 from django.urls import path
 
-from . import views
+from . import version_views, views
 from .edd import views as edd
 
 app_name = "reporting"
 urlpatterns = [
     path("", views.report_list, name="report-list"),
     path("new/", views.report_create, name="report-create"),
+    path("versions/", version_views.version_list, name="version-list"),
     path("<int:pk>/", views.report_detail, name="report-detail"),
     path("<int:pk>/edit/", views.report_edit, name="report-edit"),
     path("<int:pk>/preview/", views.report_preview, name="report-preview"),

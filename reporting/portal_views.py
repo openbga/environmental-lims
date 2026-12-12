@@ -1,13 +1,15 @@
 """Client portal. Every query starts from the signed-in user's client; a record of another
 client is indistinguishable from a missing one (404). Staff accounts are refused (403)."""
 
-from collections import Counter
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 from functools import wraps
+from uuid import UUID
 
 from django import forms
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db.models import (
     Case,
     CharField,
@@ -22,21 +24,37 @@ from django.db.models import (
     When,
 )
 from django.db.models.functions import Coalesce
-from django.http import HttpResponseBadRequest
-from django.shortcuts import get_object_or_404, render
+from django.http import Http404, HttpResponse, HttpResponseBadRequest
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
+from django.utils import timezone
+from django.utils.http import content_disposition_header
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET, require_http_methods
 
 from core.grids import GridRequest, active_filters
-from receipt.models import Project, RequestedTest, Sample
+from receipt.models import Order, Project, RequestedTest, Sample
 
 from .content import synthetic_notice
+from .daily_load import calculate_daily_load, daily_load_input, daily_load_supported
+from .forms import DailyLoadForm, GrabFlowForm, ResultCSVTemplateForm
+from .location_history import comparison_context
+from .location_history import location_history as issued_location_history
 from .models import Report, ReportFile, ReportVersion
+from .monthly_concentrations import apply_grab_flows, issued_collection_date
+from .monthly_concentrations import monthly_concentrations as issued_monthly_concentrations
+from .packages import export_report_package
 from .queries import (
     approved_tests,
+    cited_tests_q,
     count_subquery,
+    report_number,
     reported_tests,
     reported_versions,
     started_tests,
 )
+from .results_csv import example_csv_template, export_results_csv
+from .results_xlsx import export_results_xlsx
 from .views import pdf_response, toolbar_fields
 
 SAMPLE_STATUSES = [
@@ -74,6 +92,7 @@ PROJECT_COLUMNS = {
     "last_received": "last_received_order",
     "reports": "report_count",
 }
+LOCATION_HISTORY_COLUMNS = {"collected_at": "collected_at"}
 NEVER = datetime(1, 1, 1, tzinfo=UTC)
 
 
@@ -93,17 +112,89 @@ class PortalFilterForm(forms.Form):
         )
 
 
+# Groups of the statuses above that the home page opens as one list.
+OPEN_STATUSES = ("received", "in_analysis", "reporting")  # received, not yet reported
+ATTENTION_STATUSES = ("on_hold", "rejected")  # needs the client's attention
+
+
+def _is_uuid(text):
+    try:
+        UUID(text)
+    except ValueError:
+        return False
+    return True
+
+
 class PortalSampleFilterForm(PortalFilterForm):
     status = forms.ChoiceField(
         required=False,
-        choices=[("", "Any status")] + [(k, label) for k, label, _ in SAMPLE_STATUSES],
+        choices=[
+            ("", "Any status"),
+            ("open", "In progress (not yet reported)"),
+            ("attention", "On hold or rejected at receipt"),
+        ]
+        + [(k, label) for k, label, _ in SAMPLE_STATUSES],
     )
+    deadline = forms.ChoiceField(
+        required=False,
+        label="Delivery date",
+        choices=[("", "Any"), ("overdue", "Past its delivery date")],
+    )
+    coc = forms.CharField(required=False, max_length=120, label="Chain of custody")
+    order = forms.ModelChoiceField(Order.objects.none(), required=False, label="Order")
     collected_from = forms.DateField(
         required=False, label="Collected from", widget=forms.DateInput(attrs={"type": "date"})
     )
     collected_to = forms.DateField(
         required=False, label="Collected to", widget=forms.DateInput(attrs={"type": "date"})
     )
+
+    def __init__(self, *args, user, **kwargs):
+        super().__init__(*args, user=user, **kwargs)
+        # One of this client's own orders by its id; any other id is a validation error.
+        orders = self.fields["order"]
+        orders.queryset = Order.objects.filter(project__client_id=user.client_id).select_related(
+            "project"
+        )
+        orders.label_from_instance = lambda order: f"{order.coc_reference} ({order.project.name})"
+        # The list offers no orders to pick from (a client reaches this filter from a row of the
+        # home page); it shows the chosen one so it can be cleared.
+        chosen = self.data.get("order") if self.is_bound else None
+        choices = [("", "Any order")]
+        if chosen and (
+            order := orders.queryset.filter(pk=chosen).first() if _is_uuid(chosen) else None
+        ):
+            choices.append((str(order.pk), orders.label_from_instance(order)))
+        orders.widget.choices = choices
+
+
+class PortalReportFilterForm(PortalFilterForm):
+    amended = forms.ChoiceField(
+        required=False,
+        label="Amendments",
+        choices=[("", "Any"), ("recent", "Amended in the last 30 days")],
+    )
+
+
+class LocationHistoryFilterForm(forms.Form):
+    analyte = forms.CharField(required=False, max_length=160)
+
+
+class LocationLimitForm(forms.Form):
+    upper_limit = forms.RegexField(
+        regex=r"\A[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d{1,3})?\Z",
+        label="Upper limit",
+        required=False,
+        max_length=60,
+        widget=forms.NumberInput,
+        error_messages={
+            "invalid": "Enter a decimal number. An exponent can have up to three digits."
+        },
+    )
+
+    def clean_upper_limit(self):
+        text = self.cleaned_data["upper_limit"]
+        return Decimal(text) if text else None
 
 
 def client_required(view):
@@ -136,6 +227,27 @@ def client_reports(user):
 
 def client_versions(user):
     return ReportVersion.objects.filter(report__project__client_id=user.client_id)
+
+
+def client_sample_rows(user):
+    """The client's samples, with nothing computed per sample."""
+    return Sample.objects.filter(order__project__client_id=user.client_id)
+
+
+def open_samples_q(user):
+    """A Q on the client's samples: received and not yet reported, so not rejected or on hold, with
+    no tests or a test whose current result no issued report of theirs cites (the statuses
+    Received, In analysis and Report in preparation of `client_samples`). The tests with and
+    without a citation are read once as sets of sample ids; the home page figure, its table of
+    nearest delivery dates and the Samples list with status In progress all use this."""
+    client_id = user.client_id
+    tests = RequestedTest.objects.filter(sample__order__project__client_id=client_id)
+    uncited = tests.exclude(cited_tests_q(client_id)).values("sample_id")
+    return (
+        Q(order__project__client_id=client_id)
+        & ~Q(disposition__in=("reject", "hold"))
+        & (~Q(pk__in=tests.values("sample_id")) | Q(pk__in=uncited))
+    )
 
 
 def client_samples(user):
@@ -173,33 +285,27 @@ def _with_status(samples):
     return samples
 
 
+def client_report_rows(user):
+    """The client's issued reports as the report list and the home page read them: each with its
+    project, the release time of its newest version (`released_at`) and of its first."""
+    return (
+        client_reports(user)
+        .select_related("project")
+        .annotate(
+            released_at=Max("versions__released_at"),
+            first_released_at=Max("versions__released_at", filter=Q(versions__number=1)),
+        )
+    )
+
+
 @client_required
 def home(request):
-    samples = client_samples(request.user)
-    # Status is computed from per-sample aggregates, so it cannot be grouped on again in SQL.
-    counts = Counter(samples.values_list("status", flat=True))
-    reports = (
-        client_reports(request.user)
-        .select_related("project")
-        .annotate(released_at=Max("versions__released_at"))
-        .order_by("-released_at")[:5]
-    )
+    from .portal_home import home_context
+
     return render(
         request,
         "reporting/portal/home.html",
-        _context(
-            request,
-            "Home",
-            project_count=client_projects(request.user).count(),
-            status_counts=[(k, label, tone, counts[k]) for k, label, tone in SAMPLE_STATUSES],
-            open_count=counts["received"] + counts["in_analysis"] + counts["reporting"],
-            recent_reports=reports,
-            attention=_with_status(
-                list(
-                    samples.filter(disposition__in=["hold", "reject"]).order_by("-received_at")[:5]
-                )
-            ),
-        ),
+        _context(request, "Home", **home_context(request.user)),
     )
 
 
@@ -241,8 +347,18 @@ def sample_list(request):
             )
         if data["project"]:
             queryset = queryset.filter(order__project=data["project"])
-        if data["status"]:
+        if data["status"] == "open":
+            queryset = queryset.filter(open_samples_q(request.user))
+        elif data["status"] == "attention":
+            queryset = queryset.filter(status__in=ATTENTION_STATUSES)
+        elif data["status"]:
             queryset = queryset.filter(status=data["status"])
+        if data["deadline"] == "overdue":
+            queryset = queryset.filter(order__due_at__lt=timezone.now())
+        if data["coc"]:
+            queryset = queryset.filter(order__coc_reference=data["coc"])
+        if data["order"]:
+            queryset = queryset.filter(order=data["order"])
         if data["collected_from"]:
             queryset = queryset.filter(collected_at__date__gte=data["collected_from"])
         if data["collected_to"]:
@@ -261,31 +377,25 @@ def sample_list(request):
         noun="samples",
         decorate=_with_status,
         inline=("project", "status"),
-        more=("collected_from", "collected_to"),
+        more=("deadline", "coc", "order", "collected_from", "collected_to"),
         extra={"statuses": SAMPLE_STATUSES},
     )
 
 
 @client_required
 def report_list(request):
-    reports = (
-        client_reports(request.user)
-        .select_related("project")
-        .annotate(
-            released_at=Max("versions__released_at"),
-            first_released_at=Max("versions__released_at", filter=Q(versions__number=1)),
-        )
-    )
+    reports = client_report_rows(request.user)
 
     def apply(queryset, data):
         if data["q"]:
             match = Q(title__icontains=data["q"]) | Q(project__name__icontains=data["q"])
-            digits = data["q"].upper().removeprefix("RPT-").lstrip("0")
-            if digits.isdigit():
-                match |= Q(pk=int(digits))
+            if number := report_number(data["q"]):
+                match |= Q(pk=number)
             queryset = queryset.filter(match)
         if data["project"]:
             queryset = queryset.filter(project=data["project"])
+        if data["amended"] == "recent":
+            queryset = recently_amended(queryset, timezone.now())
         return queryset
 
     return _render_grid(
@@ -293,13 +403,20 @@ def report_list(request):
         queryset=reports,
         columns=REPORT_COLUMNS,
         default_sort="-released",
-        form=PortalFilterForm(_with_query(request), user=request.user),
+        form=PortalReportFilterForm(_with_query(request), user=request.user),
         apply=apply,
         template="reporting/portal/report_list.html",
         title="Reports",
         noun="reports",
-        inline=("project",),
+        inline=("project", "amended"),
     )
+
+
+def recently_amended(reports, now):
+    """Reports (annotated with `released_at`, the newest version's release) whose newest version is
+    an amendment released in the last 30 days. One definition for the portal's Amendments filter
+    and the home page figure."""
+    return reports.filter(latest_version__gt=1, released_at__gte=now - timedelta(days=30))
 
 
 def _with_query(request):
@@ -356,6 +473,93 @@ def _render_grid(
 
 
 @client_required
+@require_GET
+def location_history(request, pk, number, position, result_position=None):
+    if position < 1 or (result_position is not None and result_position < 1):
+        raise Http404
+    sample = f"file__snapshot__content__samples__{position - 1}"
+    fields = ["report__project_id", "report__project__name", f"{sample}__collection_location"]
+    if result_position is not None:
+        fields.extend([f"{sample}__results__{result_position - 1}", f"{sample}__matrix"])
+    project_id, project_name, location, *anchor = get_object_or_404(
+        client_versions(request.user).filter(file__isnull=False).values_list(*fields),
+        report_id=pk,
+        number=number,
+    )
+    if not isinstance(location, str) or not location.strip():
+        raise Http404
+
+    comparison = None
+    if anchor:
+        result, matrix = anchor
+        comparison = comparison_context(result, matrix)
+        if comparison is None:
+            raise Http404
+        form = LocationLimitForm(request.GET)
+        form.fields["upper_limit"].widget.attrs["unit"] = comparison["unit"]
+    else:
+        form = LocationHistoryFilterForm(request.GET)
+
+    try:
+        grid = GridRequest.parse(request.GET, LOCATION_HISTORY_COLUMNS, "-collected_at")
+    except ValueError as exc:
+        return HttpResponseBadRequest(str(exc))
+    clear_url = reverse(
+        request.resolver_match.view_name,
+        kwargs=request.resolver_match.kwargs,
+        query={"sort": grid.sort, "per_page": grid.per_page},
+    )
+    page = []
+    chips = []
+    if form.is_valid():
+        page = issued_location_history(
+            client_id=request.user.client_id,
+            project_id=project_id,
+            location=location,
+            comparison=comparison,
+            page=grid.page_number,
+            descending=grid.sort.startswith("-"),
+            per_page=grid.per_page,
+            **form.cleaned_data,
+        )
+        if comparison and form.cleaned_data["upper_limit"] is not None:
+            display = f"{form['upper_limit'].value().strip()} {comparison['unit']}"
+            chips.append({"label": "Upper limit", "value": display, "remove_url": clear_url})
+        elif analyte := form.cleaned_data.get("analyte"):
+            chips.append({"label": "Analyte", "value": analyte, "remove_url": clear_url})
+
+    return render(
+        request,
+        "reporting/portal/location_history.html",
+        _context(
+            request,
+            "Compare with limit" if comparison else "Location history",
+            project_name=project_name,
+            location=location,
+            comparison=comparison,
+            history_url=reverse("portal:location-history", args=[pk, number, position]),
+            grid_key="portal.location-comparison" if comparison else "portal.location-history",
+            empty_title="No matching issued results"
+            if comparison
+            else "No issued results at this location",
+            empty_body=(
+                "No current issue at this location matches the analyte, unit, matrix and basis."
+                if comparison
+                else "Results appear when a current issue for this project includes this location."
+            ),
+            page_obj=page,
+            filter_form=form,
+            sort=grid.sort,
+            per_page=grid.per_page,
+            active_filters=chips,
+            filtered=bool(chips) and comparison is None,
+            clear_url=clear_url,
+            **toolbar_fields(form, form.fields),
+        ),
+    )
+
+
+@client_required
 def report_detail(request, pk):
     report = get_object_or_404(client_reports(request.user).select_related("project"), pk=pk)
     versions = list(
@@ -391,9 +595,252 @@ def report_detail(request, pk):
     )
 
 
+def _issued_result(user, pk, number, position, result_position):
+    if position < 1 or result_position < 1:
+        raise Http404
+    version = get_object_or_404(
+        client_versions(user)
+        .filter(file__isnull=False)
+        .select_related("report", "file")
+        .only("number", "report__project_id", "report__latest_version", "file__snapshot"),
+        report_id=pk,
+        number=number,
+    )
+    try:
+        content = version.file.snapshot["content"]
+        sample = content["samples"][position - 1]
+        result = sample["results"][result_position - 1]
+    except IndexError, KeyError, TypeError:
+        raise Http404 from None
+    if not isinstance(result, dict):
+        raise Http404
+    return version, content, sample, result
+
+
+@client_required
+@require_http_methods(["GET", "POST"])
+@never_cache
+def daily_load(request, pk, number, position, result_position):
+    version, content, sample, result = _issued_result(
+        request.user, pk, number, position, result_position
+    )
+    current = number == version.report.latest_version
+    concentration, reason = None, ""
+    form, load = None, None
+    if current:
+        concentration, reason = daily_load_input(content, sample, result)
+        if concentration is not None:
+            form = DailyLoadForm(request.POST if request.method == "POST" else None)
+            if form.is_bound and form.is_valid():
+                load = calculate_daily_load(concentration, form.cleaned_data["flow_mgd"])
+
+    return render(
+        request,
+        "reporting/portal/daily_load.html",
+        _context(
+            request,
+            "Daily load",
+            version=version,
+            current=current,
+            sample=sample,
+            result=result,
+            form=form,
+            reason=reason,
+            concentration=format(concentration, "f") if concentration is not None else None,
+            load=format(load, "f") if load is not None else None,
+            synthetic_notice=content.get("synthetic_notice") is True or synthetic_notice(),
+        ),
+    )
+
+
+@client_required
+@require_http_methods(["GET", "POST"])
+@never_cache
+def monthly_concentrations(request, pk, number, position, result_position):
+    version, content, sample, result = _issued_result(
+        request.user, pk, number, position, result_position
+    )
+    location = sample.get("collection_location")
+    analyte, matrix = result.get("analyte"), sample.get("matrix")
+    if not daily_load_supported(matrix, result.get("unit")) or not all(
+        isinstance(value, str) and value.strip() for value in (location, analyte)
+    ):
+        raise Http404
+
+    collected = issued_collection_date(sample.get("collected_at"))
+    period = collected.replace(day=1) if collected else None
+    project = content.get("project")
+    project_name = project.get("name") if isinstance(project, dict) else None
+    current = number == version.report.latest_version
+    summary, reason = None, ""
+    form, series_changed = None, False
+    submitted = request.method == "POST"
+    if current and period:
+        summary = issued_monthly_concentrations(
+            client_id=request.user.client_id,
+            project_id=version.report.project_id,
+            location=location,
+            analyte=analyte,
+            matrix=matrix,
+            month=period,
+        )
+        # An amendment can commit between the anchor read and the series read.
+        latest = get_object_or_404(
+            client_reports(request.user).values_list("latest_version", flat=True), pk=pk
+        )
+        current = number == latest
+        if not current:
+            summary = None
+        else:
+            flow_keys, token = summary["flow_keys"], summary["series_token"]
+            series_changed = submitted and (
+                not flow_keys or not token or request.POST.getlist("series_token") != [token]
+            )
+            if series_changed:
+                summary = summary | {"mean": None, "maximum": None}
+            if flow_keys:
+                form = GrabFlowForm(
+                    flow_keys,
+                    token,
+                    data=request.POST if submitted and not series_changed else None,
+                )
+                if form.is_bound and form.is_valid():
+                    summary = apply_grab_flows(
+                        summary, {key: form.cleaned_data[key] for key in flow_keys}
+                    )
+            else:
+                reason = summary["reason"]
+    elif current:
+        reason = "The issued sample has no usable collection date for selecting a calendar month."
+        series_changed = submitted
+
+    return render(
+        request,
+        "reporting/portal/monthly_concentrations.html",
+        _context(
+            request,
+            "Monthly concentrations",
+            version=version,
+            current=current,
+            project_name=project_name,
+            location=location,
+            analyte=analyte,
+            matrix=matrix,
+            period=period,
+            summary=summary,
+            form=form,
+            series_changed=series_changed,
+            reason=reason,
+            synthetic_notice=(
+                content.get("synthetic_notice") is True
+                or bool(summary and summary["synthetic_notice"])
+                or synthetic_notice()
+            ),
+        ),
+    )
+
+
 @client_required
 def report_pdf(request, pk, number):
     version = get_object_or_404(
         client_versions(request.user).select_related("report"), report_id=pk, number=number
     )
     return pdf_response(version)
+
+
+@client_required
+@require_GET
+def report_package(request, pk, number):
+    version = get_object_or_404(
+        client_versions(request.user)
+        .filter(file__isnull=False)
+        .select_related("report", "file")
+        .defer("file__pdf"),
+        report_id=pk,
+        number=number,
+    )
+    pdf = pdf_response(version)
+    if pdf.status_code != 200:
+        return pdf
+    return _download(
+        export_report_package(version.file.snapshot, pdf.content),
+        f"{version.report.number}-v{version.number}-package.zip",
+        content_type="application/zip",
+    )
+
+
+@client_required
+@require_GET
+def report_results_download(request, pk, number, output_format):
+    snapshot = get_object_or_404(
+        client_versions(request.user)
+        .filter(file__isnull=False)
+        .values_list("file__snapshot", flat=True),
+        report_id=pk,
+        number=number,
+    )
+    try:
+        return _results_download(snapshot, output_format)
+    except ValidationError as exc:
+        messages.error(request, f"Version {number}. {' '.join(exc.messages)}")
+        return redirect("portal:report-detail", pk=pk)
+
+
+def _results_download(snapshot, output_format, *, columns=None):
+    number = snapshot["content"]["report"]["number"]
+    version = snapshot["release"]["version"]
+    suffix = "custom-results" if columns is not None else "results"
+    filename = f"{number}-v{version}-{suffix}.{output_format}"
+    if output_format == "xlsx":
+        return _download(
+            export_results_xlsx(snapshot, columns=columns),
+            filename,
+            content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+    return _download(export_results_csv(snapshot, columns=columns), filename)
+
+
+def _download(content, filename, *, content_type="text/csv; charset=utf-8"):
+    response = HttpResponse(content, content_type=content_type)
+    response["Content-Disposition"] = content_disposition_header(True, filename)
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@client_required
+@require_GET
+def result_template_example(request):
+    return _download(example_csv_template(), "results-template.csv")
+
+
+@client_required
+@require_http_methods(["GET", "POST"])
+def report_csv_template(request, pk, number):
+    version = get_object_or_404(
+        client_versions(request.user)
+        .filter(file__isnull=False)
+        .select_related("report")
+        .only("number", "report__latest_version"),
+        report_id=pk,
+        number=number,
+    )
+    if request.method == "POST":
+        form = ResultCSVTemplateForm(request.POST, request.FILES)
+        if form.is_valid():
+            snapshot = ReportFile.objects.values_list("snapshot", flat=True).get(version=version)
+            try:
+                return _results_download(
+                    snapshot,
+                    form.cleaned_data["output_format"],
+                    columns=form.cleaned_data["template_file"],
+                )
+            except ValidationError as exc:
+                form.add_error("output_format", exc)
+    else:
+        form = ResultCSVTemplateForm()
+    return render(
+        request,
+        "reporting/portal/csv_template.html",
+        _context(request, "Use CSV template", form=form, version=version),
+    )

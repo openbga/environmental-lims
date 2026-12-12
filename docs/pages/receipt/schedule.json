@@ -29,7 +29,7 @@
   ],
   "good_to_know": [
     "Delivery targets are commitments to the client. Holding clocks are on the worklist, not here.",
-    "Outstanding work hides reported and rejected tests. Choose All work to include them.",
+    "Outstanding work and every stage except Reported hide tests on rejected samples. Choose All work, or a Disposition, to include them.",
     "A test counts as Reported only when its latest result is on an issued report. A new correction reopens it.",
     "Tests on orders with no delivery target sort last."
   ],
@@ -44,7 +44,7 @@
         },
         {
           "label": "Stage",
-          "description": "Outstanding work is the default, excluding reported latest results and, unless a disposition filter is selected, rejected samples. Held samples remain. All work includes those records. Other choices select Not batched, Awaiting entry, Entered, Returned for correction, Awaiting review, Approved awaiting report, the four external-source stages, or Reported."
+          "description": "Outstanding work is the default, excluding reported latest results. Any stage other than Reported and All work (Outstanding work and each of Not batched, Awaiting entry, Entered, Returned for correction, Awaiting review, Approved awaiting report and the four external-source stages) also leaves out tests on samples rejected at receipt, unless a Disposition is chosen. Held samples remain. Reported and All work include rejected samples’ tests. The Laboratory dashboard’s work-in-house figures count each stage this way."
         },
         {
           "label": "Deadline",
@@ -55,12 +55,20 @@
           "description": "Exact client, including inactive historical records."
         },
         {
+          "label": "Report history",
+          "description": "Never in an issued report version keeps tests that no issued report version has ever linked, on samples that are not held or rejected at receipt. Unlike the Approved stage, which reads each test's current approved result, this reads the history: a test that was issued and then corrected is not in it, because its amendment is a different matter. With Stage set to Approved it is the Release dashboard page's approved tests awaiting a report."
+        },
+        {
+          "label": "Project manager",
+          "description": "My projects keeps only rows of projects whose laboratory project manager is you. Any project (the default) shows everything. The Clients and projects dashboard opens this list with My projects when its switch is on My projects."
+        },
+        {
           "label": "Method",
           "description": "More filters: one exact method version, including inactive versions."
         },
         {
           "label": "Matrix / Disposition",
-          "description": "More filters: exact matrix or receipt decision. Explicit Reject allows rejected tests into Outstanding work if they are not reported."
+          "description": "More filters: exact matrix or receipt decision. Choosing any Disposition lifts the exclusion of rejected samples from the stage, so Reject lists rejected samples’ tests that are not reported."
         }
       ]
     },
@@ -162,6 +170,9 @@
     "receipt/tests/test_scheduling.py",
     "receipt/tests/test_external_delivery.py",
     "templates/includes/grid_columns_dialog.html",
-    "static/js/grid.js"
+    "static/js/grid.js",
+    "core/dashboard_figures.py",
+    "core/project_scope.py",
+    "core/dashboard_figures.py"
   ]
 }

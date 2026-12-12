@@ -1,0 +1,70 @@
+{
+  "id": "field-carrier-dispatch",
+  "routes": ["field:carrier-dispatch"],
+  "title": "Record carrier dispatch",
+  "purpose": "Record the bottles you hand to a common carrier from an accepted shipment.",
+  "summary": "Record the bottles you hand to a carrier and their condition, tracking number and seals. Prepare the form before leaving coverage to reopen it offline. You can save a handover with one photo, print a local copy and send it later.",
+  "tasks": [
+    {"title": "Record the bottles leaving with a carrier", "steps": [
+      "Match the printed labels to the accepted sample and container details. Use [[Scan with camera]] for each bottle, or enter the bottles manually in [[Bottles handed over]].",
+      "Enter the carrier’s name and tracking number. Describe the [[Bottle condition]] you observe, and enter any [[Observed seal numbers]].",
+      "Select [[Record carrier dispatch]] as you hand the bottles over. On the submission, check [[Carrier dispatches]] for the time and bottle codes."
+    ]},
+    {"title": "Save a handover without signal", "steps": [
+      "While connected, open [[Record carrier dispatch]] and select [[Prepare dispatch for offline use]]. Wait for Dispatch ready offline before closing the tab.",
+      "Open Field work offline in the same browser. Under [[Prepared carrier dispatches]], choose your shipment and check its accepted version.",
+      "Enter the handover details and any photo. Select [[Save handover on this device]] and wait for confirmation.",
+      "After reconnecting, open [[Field device]]. Under [[Saved carrier handovers]], check the entry and select [[Send handover]]."
+    ]},
+    {"title": "Print a copy at handover", "steps": [
+      "Select [[Save handover on this device]] and wait for the save confirmation.",
+      "Select [[Print saved handover]]. Check the bottle codes and the device time on the local copy.",
+      "If you have closed the form, reconnect and open [[Field device]]. Find the entry under [[Saved carrier handovers]] and select [[Print saved handover]]."
+    ]},
+    {"title": "Check a bottle you cannot select", "steps": [
+      "Compare the full printed code and draft revision with the accepted declaration. Check that the sample has a collection time and is still awaiting laboratory receipt.",
+      "On the submission, check [[Carrier dispatches]] for a previous handover that included the code."
+    ]}
+  ],
+  "good_to_know": [
+    "For a handover saved on the device, the shipment shows the time from your device clock and the time the laboratory recorded your delivery.",
+    "A dispatch may include just some bottles from a sample. Each code can be dispatched once.",
+    "The carrier is identified by name and tracking number. Intake staff record physical receipt when the samples arrive."
+  ],
+  "sections": [
+    {"title": "Access and shipment", "items": [
+      {"label": "Access", "description": "Open the form while connected using your active client account and registered field browser. You can record a handover for your own client’s accepted shipment. If prompted to register, open Field device before returning to the submission."},
+      {"label": "Shipment and accepted version", "description": "Check the shipment number, accepted version, registered field device and displayed draft revision used for the labels. A change to a bottle plan can reassign a code. Reconcile any earlier printed label with the accepted container description and preservation before including it."}
+    ]},
+    {"title": "Prepare a dispatch before leaving coverage", "items": [
+      {"label": "Prepare dispatch for offline use", "description": "Loads a blank form with the bottles currently eligible for this accepted version. You can prepare it again to refresh the list. Preparation saves the form for this sign-in and browser. Use Save handover on this device at handover to keep your actual entries and photo."},
+      {"label": "Dispatch ready offline", "description": "You can close this tab. While offline, open the Field work icon or the Field device address ending in /field/. Under Prepared carrier dispatches, open the shipment and accepted version. The time shown tells you when the bottle list was loaded."},
+      {"label": "Dispatch is available in this tab only", "description": "Keep the dispatch form open until you have saved the handover. To prepare for reopening, reconnect, check site storage and try Prepare dispatch for offline use again."},
+      {"label": "Back to prepared work / Review current dispatch online", "description": "Back to prepared work returns to the offline list. Save the handover before leaving an edited form. When connected, Review current dispatch online opens the laboratory’s dispatch form so you can see current bottle availability."}
+    ]},
+    {"title": "Bottles and transport", "items": [
+      {"label": "Bottles handed over", "description": "Select at least one planned bottle code. Match the code, client sample ID, container description and preservative to the bottles leaving. If the accepted version contains up to 200 codes, choose from the eligible bottles. For a version with more than 200 codes, scan or type one full printed code per line. Enter each bottle once. Earlier declarations without bottle codes, uncollected samples, previously dispatched codes, bottles handed directly to laboratory intake and samples already received have no eligible bottles."},
+      {"label": "Receipt and cancellation", "description": "Dispatch closes for a sample once intake receives it. If staff used the order’s receipt form without linking an expected sample, the system checks the original and current client sample IDs on that receipt against the accepted declaration. It ignores case and spaces at either end. A cancelled shipment or order has no eligible bottles."},
+      {"label": "Available bottles", "description": "For a declaration with more than 200 bottle codes, expand this list to check a code against the client sample ID, container description and declared preservative. Only codes still eligible for dispatch appear. Preservative not stated means the declaration had no entry for that container."},
+      {"label": "Scan with camera / Cancel scan", "description": "On a supported device, select Scan with camera and allow camera access if prompted. Aim at one planned bottle barcode. An eligible read closes the preview and adds the code to Bottles handed over, on a new line for a large shipment. Start a new scan for the next bottle. If the code is already entered, is unavailable or the camera sees several labels, check the bottle and aim again. Cancel scan closes the preview. You can also enter bottles manually. The preview stays on the device, and scanning works if the open form loses signal. Check the list before recording or saving the handover."},
+      {"label": "Carrier", "description": "Required. Enter the name of the common carrier taking these bottles (up to 160 characters)."},
+      {"label": "Tracking number", "description": "Required. Enter the carrier’s tracking reference for these bottles, including any leading zeros (up to 160 characters)."},
+      {"label": "Bottle condition", "description": "Required. Describe the condition of the selected bottles as you hand them over. The description applies to all bottles in this dispatch (up to 160 characters)."},
+      {"label": "Observed seal numbers", "description": "Optional. Enter the identifiers you see on the seals at handover, keeping letters and leading zeros (up to 500 characters). The shipment’s declared seal numbers remain available for comparison."}
+    ]},
+    {"title": "Handover photo (optional)", "items": [
+      {"label": "Photo type / Photo file", "description": "To save an image on this device with the handover, choose Bottle label, Custody seal or Cooler and select one original still JPEG or PNG of up to 10 MiB and 16 million pixels. The browser checks the file header and image dimensions. When you send it, the laboratory checks the entire image. The laboratory and your client will receive the original, including any metadata. Check what you are sharing."},
+      {"label": "Clear photo", "description": "Remove the photo selection from this form. You can then choose another file or record the dispatch without a photo."}
+    ]},
+    {"title": "Save and follow the dispatch", "items": [
+      {"label": "Record carrier dispatch", "description": "Record this handover under your signed-in account, registered browser and the server’s current time. Every selected bottle must still be eligible when you save. If a bottle was dispatched or its sample was received in the meantime, check the submission before trying again."},
+      {"label": "Save handover on this device", "description": "Use the open or reopened form during your offline period. The browser saves the handover, its bottle codes, the device clock time and UTC offset, and any selected photo. A storage error leaves the form open so you can retry. Wait for confirmation that the handover is saved. Keep the tab open until then. Saving does not send it to the laboratory."},
+      {"label": "Print saved handover", "description": "After a successful device save, print from the open form during the same sign-in and offline period. The local copy shows the shipment, COC reference, accepted version, sampler and registered device, device handover time in UTC and UTC offset, selected bottle codes, carrier, tracking, condition, seals and any photo type. Older copies may lack the sampler or device name. The copy marks delivery as unconfirmed and leaves the photo on the device. When connected, the browser checks access to this version and whether the laboratory already recorded that delivery identifier. If recorded, check Carrier dispatches on the submission. If another tab is sending the handover, wait for the reply and try again. A print failure leaves the saved handover available to retry."},
+      {"label": "Field device / Send handover", "description": "After reconnecting, open Field device with the same account and registered browser. Review the entry under Saved carrier handovers and send it. The laboratory checks the handover and any photo together. If the reply is interrupted, send the same entry again. If a selected bottle was already received or dispatched elsewhere, the observations stay on this device for follow-up."},
+      {"label": "No bottles available for dispatch / Back to submission", "description": "Return to the submission and check past dispatches. If a bottle shows Expected but cannot be selected, ask intake to check for a direct receipt against its client sample ID on the same order."},
+      {"label": "Maximize / Restore size / Close form / Cancel", "description": "In the dialog, change its size to see more of the form. Cancel or close it to leave without recording a handover. On the full page, Cancel returns to the submission."},
+      {"label": "Carrier dispatches", "description": "Clients and intake staff can read the record on the submission. Expand the bottle count to see the codes for a dispatch with more than eight bottles. If the connection drops before you see confirmation, check that list before retrying. Physical receipt is a separate staff action."}
+    ]}
+  ],
+  "sources": ["static/js/field-handover-photo.js", "commercial/templates/commercial/portal/_field_handover_photo.html", "static/js/field-handover-print.js", "commercial/templates/commercial/portal/_field_handover_facts.html", "commercial/templates/commercial/portal/_field_handover_print.html", "e2e/test_print_carrier_handover.py", "commercial/field_offline_views.py", "commercial/templates/commercial/portal/field_offline.html", "static/js/field-offline.js", "e2e/test_prepared_carrier_dispatch.py", "commercial/tests/test_field_dispatch_views.py", "commercial/dispatch_photos.py", "e2e/test_dispatch_photos.py", "static/js/bottle-camera.js", "templates/includes/bottle_camera.html", "static/js/field-carrier-handovers.js", "commercial/templates/commercial/portal/_field_saved_handovers.html", "commercial/field_urls.py", "commercial/field_dispatch.py", "commercial/field_device_forms.py", "commercial/field_device_views.py", "core/form_surfaces.py", "commercial/tests/test_field_dispatch.py", "e2e/test_field_dispatch.py", "e2e/test_field_dispatch_camera.py", "commercial/templates/commercial/portal/carrier_dispatch.html", "commercial/templates/commercial/_carrier_dispatches.html"]
+}

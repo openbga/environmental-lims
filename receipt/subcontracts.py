@@ -7,10 +7,10 @@ from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import connection, transaction
-from django.db.models import OuterRef, Q, Subquery
+from django.db.models import F, OuterRef, Q, Subquery
 from django.utils import timezone
 
-from accounts.roles import RECEIPT_ROLES, require_role
+from accounts.roles import RECEIPT_ROLES, has_role, require_role
 from analytical.models import Result
 from analytical.parsing import parse_decimal, parse_result_text
 from analytical.preparation import preparation_dependencies
@@ -54,6 +54,17 @@ def filter_subcontracts_by_state(queryset, state):
     if state == "unreviewed":
         return queryset.filter(latest_decision="")
     return queryset.filter(latest_decision=state)
+
+
+def reviewable_by(queryset, user):
+    """The external source results `user` may review now: nothing for an account without the
+    reviewer role (as the review page and service refuse it), otherwise the active subcontracts
+    whose latest source still awaits a decision, leaving out the results they entered
+    themselves. Shared by the subcontract list filter and the dashboard figure."""
+    if not has_role(user, "reviewer"):
+        return queryset.none()
+    awaiting = filter_subcontracts_by_state(queryset, "unreviewed")
+    return awaiting.exclude(latest_entered_by=user.pk)
 
 
 def _text(value, label, *, required=True, max_length=4000):
@@ -371,8 +382,8 @@ class ExternalReportableResult:
     problems: tuple[str, ...]
 
 
-def _external_source(obj):
-    revision = obj.results.filter(number=obj.latest_number).first() if obj.latest_number else None
+def _source_of(obj, revision):
+    """The source state of subcontract `obj` given its current source `revision` (or None)."""
     problems = []
     if revision is None:
         problems.append("No external source result has been entered.")
@@ -381,14 +392,27 @@ def _external_source(obj):
     return ExternalReportableResult(obj, revision, tuple(problems))
 
 
+def _external_source(obj):
+    revision = obj.results.filter(number=obj.latest_number).first() if obj.latest_number else None
+    return _source_of(obj, revision)
+
+
 def external_reportable_results(requested_test_ids):
-    """For already authorized report scope; return active external routing and source blockers."""
-    return {
-        obj.requested_test_id: _external_source(obj)
-        for obj in Subcontract.objects.filter(
+    """For already authorized report scope; return active external routing and source blockers.
+    The current source revision of every subcontract is read in one query."""
+    objects = list(
+        Subcontract.objects.filter(
             requested_test_id__in=requested_test_ids, cancelled_at__isnull=True
         ).order_by("pk")
+    )
+    current = {
+        revision.subcontract_id: revision
+        for revision in SubcontractResult.objects.filter(
+            subcontract__in=objects, number=F("subcontract__latest_number")
+        )
+        if revision.number
     }
+    return {obj.requested_test_id: _source_of(obj, current.get(obj.pk)) for obj in objects}
 
 
 def lock_external_for_release(expected_revisions):

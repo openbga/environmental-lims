@@ -1,4 +1,4 @@
-{% load ui %}{% comment %}
+{% load ui commercial_extras %}{% comment %}
 What the client submitted (frozen JSON). Parameters: data. Declared by the client; not verified until
 the laboratory receives the samples.
 {% endcomment %}
@@ -14,10 +14,20 @@ the laboratory receives the samples.
       <tr>
         <th scope="row" class="vr-id">{{ s.client_sample_id }}</th>
         <td>{% matrix_tag matrix=s.matrix name=s.matrix_label source=s.source_label %}<div class="vr-muted small">{{ s.collection_type|capfirst }}{% if s.sample_type_label and s.sample_type_label != "Field sample" %} · {{ s.sample_type_label }}{% endif %}</div></td>
-        <td class="vr-nowrap">{% if s.collected_at %}{% if s.collection_started_at %}{{ s.collection_started_at.display }} →<br>{% endif %}{{ s.collected_at.display }}{% else %}{% status label="Not collected yet" tone="neutral" plain=True %}{% if s.planned_collection_on %}<div class="vr-muted small">Planned {{ s.planned_collection_on }}</div>{% endif %}{% endif %}</td>
-        <td>{{ s.collection_location }}<div class="vr-muted small">{{ s.collector_name }}</div>{% if s.field_notes %}<div class="small">{{ s.field_notes }}</div>{% endif %}</td>
+        <td class="vr-nowrap">
+          {% if s.collected_at %}
+            {% if s.collection_started_at %}{% firstof s.collection_started_at.display s.collection_started_at.iso s.collection_started_at %} →<br>{% endif %}
+            {% firstof s.collected_at.display s.collected_at.iso s.collected_at %}
+            {% if s.collection_time_zone %}<div class="vr-muted small">{{ s.collection_time_zone }}</div>{% endif %}
+          {% else %}
+            {% status label="Not collected yet" tone="neutral" plain=True %}
+            {% if s.planned_collection_on %}<div class="vr-muted small">Planned {{ s.planned_collection_on }}</div>{% endif %}
+          {% endif %}
+        </td>
+        <td>{{ s.collection_location }}<div class="vr-muted small">{{ s.collector_name }}</div>{% if s.field_notes %}<div class="small">{{ s.field_notes }}</div>{% endif %}
+          {% if s.field_data %}<details class="small"><summary>Sampler’s field data{% if s.field_data.warnings %} ({{ s.field_data.warnings|length }} late){% endif %}</summary><dl class="vr-facts">{% include "commercial/_field_data_facts.html" with field_data=s.field_data only %}</dl></details>{% endif %}</td>
         <td><ul class="list-unstyled mb-0 small">{% for t in s.tests %}<li>{{ t.label }}</li>{% endfor %}</ul></td>
-        <td><ul class="list-unstyled mb-0 small">{% for c in s.containers %}<li>{{ c.quantity }} × {{ c.description }}{% if c.preservation %} ({{ c.preservation }}){% endif %}</li>{% endfor %}</ul></td>
+        <td><ul class="list-unstyled mb-0 small">{% for c in s.containers %}<li>{{ c.quantity }} × {{ c|container_display }}{% if c.preservation %} ({{ c.preservation }}){% endif %}{% if c.kit %} · kit <span class="vr-id">{{ c.kit }}</span>{% if c.bottle %}, bottle <span class="vr-id">{{ c.bottle.code }}</span>{% endif %}{% endif %}</li>{% endfor %}</ul></td>
       </tr>
       {% endfor %}
     </tbody>

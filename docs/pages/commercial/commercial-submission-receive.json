@@ -10,22 +10,43 @@
     {
       "title": "Receive the sample",
       "steps": [
-        "Check every prefilled value against the bottle labels and the chain of custody.",
+        "Compare the labels and seals with the declaration and any [[Carrier dispatches for this sample]]. Check [[Relinquished by]] against the handover paperwork.",
+        "If a declared collection detail differs, enter the actual value and explain the difference in [[Reason for changing declared details]].",
         "Enter the actual [[Collected / composite ended at]] time, [[Received at]], [[Cooler temperature]] and the inspection fields.",
         "Confirm the [[Tests]] and each container's [[Condition at receipt]], then select [[Receive sample]]."
       ]
     },
     {
+      "title": "Match a labeled bottle to its laboratory container",
+      "steps": [
+        "Compare the code and draft revision with the accepted bottle plan. If the revision differs or is missing, check the container type and preservative against the custody paperwork.",
+        "On the row for the bottle in hand, select [[Scan with camera]] and frame one label. You can also type the code in [[Planned bottle code]] or use a keyboard scanner.",
+        "Check the code on that row. If you cannot match the bottle, leave the code blank and record a [[Discrepancy]].",
+        "After receipt, open the submission history to find the assigned laboratory container label."
+      ]
+    },
+    {
+      "title": "Check a collection time when the field device clock was outside the limit",
+      "steps": [
+        "Compare the prefilled collection time with the field record. For a composite, check the start and end.",
+        "Enter the verified time. If you change a declared time, enter the reason.",
+        "Select [[I checked the collection time against the field record]] before receiving the sample."
+      ]
+    },
+    {
       "title": "Record a problem found at receipt",
       "steps": [
-        "Describe it in [[Discrepancy]].",
+        "Record a seal mismatch or another problem you find in [[Discrepancy]].",
         "Choose the [[Disposition]] and explain it in [[Disposition note]]."
       ]
     },
     {
-      "title": "Receive more or fewer containers than declared",
+      "title": "Confirm a sampler’s direct delivery",
       "steps": [
-        "Use [[Add container]] or [[Remove this container]] so the rows match what physically arrived."
+        "Compare [[Handed over by]], the codes, condition, seals and any [[Handover photos]] with the person and bottles in front of you. Check [[Relinquished by]].",
+        "Enter each signed bottle’s code and observed condition on its own container row. Use [[Add container]] or [[Remove this container]] to match what arrived.",
+        "If you took all the listed bottles directly from that sampler, select [[I received these bottles directly from the sampler]]. Then select [[Receive sample]].",
+        "If the person or bottles differ, leave the confirmation unchecked. Record what arrived and any discrepancy."
       ]
     }
   ],
@@ -48,7 +69,9 @@
       "paragraphs": [
         "Requires an Accepted submission with a linked intake order. An already received sample redirects to its actual sample page. The header identifies the chain of custody, client/project, a Rush marker when the order is Rush, and count already received. Any project standing instructions and the order’s special instructions (carried over from the submission’s instructions when it was accepted) are shown above the form.",
         "Client sample ID, sample type, matrix, sample source, collection type/times, collector, location, Sample remarks (from the client’s field notes), active matching intended tests and container type/preservative are prefilled from the current declaration. Quantities expand into individual container rows, up to 20. Retired or mismatched tests are omitted from prefill. Check every value against labels and paperwork. The field notes are also shown in the note above the form.",
-        "Actual collection time is required even when the client left it blank while planning bottles. Receipt time, cooler temperature, seals, condition, preservation check and custody must be recorded from the actual shipment. Times use the laboratory time zone. No receipt observations are supplied from client claims."
+        "Actual collection time is required even when the client left it blank while planning bottles. Receipt time, cooler temperature, seals, condition, preservation check and custody must be recorded from the actual shipment. Receipt uses the laboratory time zone. If the custody sheet shows a different site zone, compare the date, time and offset together. The form shows the same declared instant in laboratory time. Keeping the displayed time preserves its original precision. No receipt observations are supplied from client claims.",
+        "The submission link above the form opens the accepted declaration in a new tab so you can check the original values while entering receipt.",
+        "When the sampler recorded field readings or preservation steps, Sampler’s field data lists them above the form with their units, times and instrument, and any step recorded more than 15 minutes after collection, worded as a conditional note. If the collection time was corrected after they were recorded, the panel says so and gives the original collection time the note was evaluated against. They are declared, not verified, and are not copied into results or the form."
       ]
     },
     {
@@ -93,6 +116,51 @@
         {
           "label": "Sample remarks",
           "description": "Optional multi-line text, prefilled from the client’s field notes. Edit it to what is noted on the chain of custody."
+        },
+        {
+          "label": "Reason for changing declared details",
+          "description": "Explain any change to a supplied client sample ID, matrix, sample source or type, collection type, composite start, collection end, collector or location. Staff see both values and the reason in the submission history. Completing a blank detail needs no reason. If you enter a reason anyway, staff can read it with the receipt. Confirm tests and containers separately and use Discrepancy and Disposition for problems found on arrival."
+        },
+        {
+          "label": "Collection device clock outside the limit",
+          "description": "The field clock check belongs to this sample and matches the times in its accepted declaration. Checked at (UTC) is when the sampler checked the clock. Estimated clock difference shows how far ahead or behind it could have been at that moment. Lab clock difference limit is the laboratory’s threshold in minutes. The warning appears when the whole range exceeds the limit in one direction. A delay in sending the sample does not trigger it."
+        },
+        {
+          "label": "I checked the collection time against the field record",
+          "description": "Required when the clock warning appears. Compare the time you are recording with the field record, including both times for a composite. If you correct a declared value, also enter the reason. The submission history keeps your confirmation, the clock check and the limit used at receipt."
+        }
+      ]
+    },
+    {
+      "title": "Direct handover from the sampler",
+      "items": [
+        {
+          "label": "Handed over by / Handed over / Bottles handed over",
+          "description": "Check who signed the handover and when, and the planned codes for this accepted sample. Relinquished by starts with this sampler’s name when confirmation is available."
+        },
+        {
+          "label": "Handed over (device clock) / Recorded by laboratory",
+          "description": "For a handover saved on a field device, compare the transfer time and UTC offset recorded by the sampler’s browser with the time the laboratory received the saved entry. Enter the time you actually received the bottles, even if the entry arrived later."
+        },
+        {
+          "label": "Bottle condition at handover / Observed seal numbers",
+          "description": "The sampler recorded these at delivery. Enter your own seal and container observations in the receipt fields."
+        },
+        {
+          "label": "Handover photos / Download bottle label / Download custody seal / Download cooler",
+          "description": "Open an original photo the sampler sent with this sample’s direct handover or attached afterwards. Each link shows when the laboratory received the file. If no photos are recorded, continue with your inspection. You record your own seal and bottle observations."
+        },
+        {
+          "label": "Direct handover confirmation",
+          "description": "Select I received these bottles directly from the sampler only if you personally took all the listed bottles from them. Confirmation requires that sampler in Relinquished by, a code and condition for every signed bottle, and a receipt time in the handover minute or later. For a saved handover, use the device handover minute for this comparison."
+        },
+        {
+          "label": "Receipt without confirmation",
+          "description": "Leave the box unchecked if you cannot make that statement. Enter the actual delivering party, inspect the shipment and follow the usual discrepancy and disposition steps. The sampler’s handover stays on the submission."
+        },
+        {
+          "label": "Prior independent order receipt",
+          "description": "If a sample with a matching original or current client sample ID was already received directly on the order, check the existing receipt. Confirmation is closed."
         }
       ]
     },
@@ -104,8 +172,16 @@
           "description": "Required actual receipt time; cannot precede collection or be in the future."
         },
         {
+          "label": "Carrier dispatches for this sample",
+          "description": "Each dispatch lists its carrier, tracking number and matching bottle codes from this sample’s accepted declaration. Bottle condition at handover, Observed seal numbers and any photos describe the whole dispatch, which may include other samples. Compare them with the bottles and seals in front of you. Enter your own arrival observations in the inspection fields."
+        },
+        {
+          "label": "Handover photos",
+          "description": "The count is for this dispatch. Download a bottle label, custody seal or cooler photo to inspect the original file while keeping the receipt form open. The date beside each link is the upload time. No photos recorded means the dispatch has no attached photo."
+        },
+        {
           "label": "Relinquished by",
-          "description": "Required person handing over the shipment, up to 160 characters. Receiving staff identity is recorded from the signed-in user."
+          "description": "Required. Enter who handed the sample over, up to 160 characters. If the dispatches identify one carrier for every declared bottle, the form suggests that name. Check it against the paperwork and edit it if needed. With missing bottle codes, incomplete dispatches or different carriers, enter the party yourself. The custody event records your entry and your signed-in identity as receiver. For a direct handover it starts with the recorded sampler. Confirming requires that same identity. You can change it for an independent receipt."
         },
         {
           "label": "Cooler temperature",
@@ -118,6 +194,10 @@
         {
           "label": "Coolant on arrival",
           "description": "Required list: Select…, Wet ice, Ice packs, Dry ice or None. Not taken from the client’s declaration."
+        },
+        {
+          "label": "Declared custody seal numbers",
+          "description": "Read-only shipment seal numbers from the accepted submission. Compare them with the physical seals, then record their condition under Custody seal. “Not stated” means the client supplied no numbers in that version. Record any mismatch under Discrepancy."
         },
         {
           "label": "Custody seal",
@@ -171,6 +251,10 @@
       "title": "Containers",
       "items": [
         {
+          "label": "Accepted bottle plan",
+          "description": "For samples with planned codes in the accepted declaration, compare the draft revision and the codes for each declared container group with the labels and paperwork. A group that came from a packed kit says so and lists the kit's bottle codes (KIT-…); they are matched exactly like any planned code. Older declarations have no recorded codes to match."
+        },
+        {
           "label": "Container type",
           "description": "Required for each physical container, prefilled from the declaration. List: Select…, ten common vial, bottle and jar types (for example 40 mL VOA vial, 1 L plastic (HDPE), 1 L amber glass, 8 oz glass jar) or Other…, up to 160 characters; verify it."
         },
@@ -181,6 +265,18 @@
         {
           "label": "Condition at receipt",
           "description": "Required observed physical condition for each container. List: Select…, Intact, Leaking, Broken or cracked, Lid loose, Headspace or bubbles, Insufficient volume, Label missing or illegible or Other…, up to 160 characters."
+        },
+        {
+          "label": "Planned bottle code",
+          "description": "Optional when the accepted version recorded codes for this sample. This field starts blank. Type the full code or use a keyboard scanner. Letter case and surrounding spaces are ignored. Each code must match the accepted sample and can appear on only one received container. If a bottle has no matching label, leave the field blank and record any discrepancy. A successful receipt links each entered code to that row’s assigned laboratory label."
+        },
+        {
+          "label": "Scan with camera",
+          "description": "On a row with an empty Planned bottle code, allow camera access and show one printed label. A matching code fills that row. Separate labels if more than one is in view. Check the accepted plan if the code belongs to another sample or is already entered on another row. Clear the field before scanning a replacement. If camera access is unavailable, type the code or use a keyboard scanner. Receipt is recorded when you select Receive sample."
+        },
+        {
+          "label": "Cancel scan",
+          "description": "Stop the camera and return to the row. The browser reads the barcode on the device."
         },
         {
           "label": "Remove this container",
@@ -235,6 +331,9 @@
     }
   ],
   "sources": [
+    "commercial/field_readings.py",
+    "commercial/templates/commercial/_field_data_facts.html",
+    "commercial/templates/commercial/receive_sample.html",
     "commercial/urls.py",
     "commercial/views.py",
     "commercial/models.py",
@@ -242,6 +341,9 @@
     "commercial/permissions.py",
     "accounts/roles.py",
     "commercial/submissions.py",
+    "commercial/tests/test_submission_collection_times.py",
+    "commercial/field_dispatch.py",
+    "commercial/tests/test_receipt_dispatch.py",
     "receipt/forms.py",
     "receipt/models.py",
     "receipt/services.py",
@@ -249,6 +351,7 @@
     "commercial/templates/commercial/receive_sample.html",
     "templates/receipt/order_sample_form.html",
     "templates/receipt/_sample_fields.html",
+    "commercial/templates/commercial/_handover_times.html",
     "templates/receipt/_container_row.html",
     "static/js/test-picker.js",
     "commercial/tests/test_submissions.py",
@@ -261,6 +364,21 @@
     "receipt/vocabulary.py",
     "core/widgets.py",
     "templates/receipt/_account_hold.html",
-    "receipt/tests/test_account_hold.py"
+    "receipt/tests/test_account_hold.py",
+    "commercial/field_collection_clock.py",
+    "commercial/tests/test_receipt_clock_confirmation.py",
+    "commercial/templates/commercial/_receipt_clock_check.html",
+    "commercial/templates/commercial/_receipt_handover.html",
+    "commercial/templates/commercial/_dispatch_photo_links.html",
+    "commercial/selectors.py",
+    "commercial/dispatch_photo_views.py",
+    "e2e/test_field_dispatch.py",
+    "commercial/tests/test_receipt_bottle_code_views.py",
+    "static/js/bottle-camera.js",
+    "static/js/receipt-bottle-camera.js",
+    "templates/includes/bottle_camera.html",
+    "e2e/test_receipt_bottle_camera.py",
+    "commercial/direct_handover.py",
+    "e2e/test_direct_intake_handover.py"
   ]
 }

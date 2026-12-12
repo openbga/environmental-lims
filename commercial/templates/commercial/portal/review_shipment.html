@@ -1,0 +1,46 @@
+{% extends "layouts/portal.html" %}
+{% load ui l10n %}
+{% block breadcrumbs %}
+  {% url 'client_commercial:submission-list' as list_url %}{% url 'client_commercial:submission-detail' shipment.pk as detail_url %}
+  {% breadcrumbs section="Submissions" section_url=list_url record=shipment.number record_url=detail_url current=page_title %}
+{% endblock %}
+{% block page_meta %}{% page_meta %}
+  <li>{% status label="Draft" tone="neutral" %} · Revision {{ shipment.revision|unlocalize }}</li>
+  <li class="vr-id">{{ declaration.number }}</li>
+  <li>{{ declaration.project.name }}</li>
+  <li>COC <span class="vr-id">{{ declaration.coc_reference|default:"Not stated" }}</span></li>
+{% endpage_meta %}{% endblock %}
+{% block page_intro %}<p class="vr-page-intro">Check the shipment and sample details before submitting them for laboratory review.</p>{% endblock %}
+{% block page_actions %}
+  {% if submit_blocker %}
+    <button class="btn btn-primary" type="button" disabled aria-describedby="shipment-submit-blocker">Submit to laboratory</button>
+  {% else %}
+    {% url 'field:review-shipment' shipment.pk as submit_url %}
+    {% post_button action=submit_url label="Submit to laboratory" variant="primary" fields=submit_form %}
+  {% endif %}
+{% endblock %}
+{% block content %}
+  {% if submit_blocker %}{% notice tone="warning" label="Submission blocked" blocking=True id="shipment-submit-blocker" %}{{ submit_blocker }}{% endnotice %}{% endif %}
+  {% panel title="Shipment" class="mb-3" %}
+    {% fill actions %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'client_commercial:submission-edit' shipment.pk %}">Edit shipment</a>{% endfill %}
+    <p class="vr-muted">Use the paper custody sheet for signed handovers. After the laboratory accepts this shipment, you can record a common-carrier dispatch from the submission. The laboratory records receipt when your samples arrive.</p>
+    {% include "commercial/portal/_shipment_declaration_facts.html" with declaration=declaration browser_name=browser_name only %}
+  {% endpanel %}
+  {% panel title="Samples" count=declaration.samples|length flush=True %}
+    {% for sample in declaration.samples %}
+      {% panel_section rule=forloop.counter0 %}
+        <div class="d-flex align-items-start justify-content-between flex-wrap gap-2">
+          <h3 class="h5 vr-id text-break">{{ sample.client_sample_id }}</h3>
+          <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-sm btn-outline-secondary" href="{% url 'client_commercial:sample-edit' shipment.pk sample.id %}">Edit sample<span class="visually-hidden"> {{ sample.client_sample_id }}</span></a>
+            {% if not sample.collected_at and sample.tests %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'field:collect-sample' shipment.pk sample.id %}">Record collection<span class="visually-hidden"> for {{ sample.client_sample_id }}</span></a>{% endif %}
+          </div>
+        </div>
+        {% include "commercial/portal/_shipment_sample_facts.html" with sample=sample only %}
+      {% endpanel_section %}
+    {% empty %}
+      {% url 'client_commercial:sample-create' shipment.pk as add_url %}
+      {% empty_state title="No samples yet" body="Add the samples you want to send to the laboratory." action_url=add_url action_label="Add sample" %}
+    {% endfor %}
+  {% endpanel %}
+{% endblock %}

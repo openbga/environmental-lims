@@ -1,0 +1,35 @@
+{% load ui %}
+{% if event.device_position %}
+<dl class="vr-facts">
+  {% include "commercial/_field_position.html" with position=event.device_position only %}
+</dl>
+{% endif %}
+{% if event.field_data %}
+<dl class="vr-facts">
+  {% include "commercial/_field_data_facts.html" with field_data=event.field_data only %}
+</dl>
+{% endif %}
+{% if event.collection_clock_check %}
+<details>
+  <summary>Collection device clock check</summary>
+  <dl class="vr-facts">
+    {% fact label="Checked at (UTC)" %}<time datetime="{{ event.collection_clock_check.checked_iso }}">{{ event.collection_clock_check.checked_display }}</time>{% endfact %}
+    {% fact label="Estimated clock difference" value=event.collection_clock_check.difference %}
+    {% fact label="Round trip" value=event.collection_clock_check.round_trip %}
+  </dl>
+  <div>This estimate applies at the time of the check. The sampler records collection times separately.</div>
+</details>
+{% endif %}
+{% if event.delivery_clock %}
+<details>
+  <summary>Field delivery clock comparison</summary>
+  <dl class="vr-facts">
+    {% fact label="Device dispatch" %}<time datetime="{{ event.delivery_clock.dispatch_iso }}">{{ event.delivery_clock.dispatch_display }}</time>{% endfact %}
+    {% fact label="Server receipt (UTC)" %}<time datetime="{{ event.delivery_clock.receipt_iso }}">{{ event.delivery_clock.receipt_display }}</time>{% endfact %}
+    {% fact label="Timestamp difference" value=event.delivery_clock.difference %}
+  </dl>
+  <div>The difference includes network travel time. Measuring device clock drift requires a separate clock check. The sampler records collection times separately.</div>
+</details>
+{% else %}
+<div>Field delivery clock comparison unavailable.</div>
+{% endif %}

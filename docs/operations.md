@@ -8,7 +8,10 @@ shell or secret manager, never in Git, tickets or logs.
 ## What is protected
 
 All state is in PostgreSQL: results and revisions, custody and audit events, issued report PDFs
-and snapshots, subcontract source PDFs and EDD exports are binary columns in the same database.
+and snapshots, stored custody sheet PDFs, handover photos, subcontract source PDFs, EDD exports and confirmed
+result import uploads. Allow up to 1 MiB of source data per confirmed file import when sizing
+the database and its backups, including separate imports of worksheets from one file. Each
+carrier dispatch or direct handover to intake can hold up to six original photos of up to 10 MiB each.
 There is no file storage to back up separately. The container filesystem is disposable.
 
 Treat every dump as sensitive. It holds lab records and account data, including each user's
@@ -21,11 +24,13 @@ users out and invalidates outstanding password-reset and email-confirmation link
 and CSRF tokens. It does not make MFA enrolments unusable, because allauth does not derive MFA
 secrets from it. Keep the same key when recovering unless you intend those effects.
 
-**Immutability protection, exactly.** Row triggers on the history tables (audit and custody
-events, result revisions, issued reports and files, EDD exports, subcontract and external
-results, MDL records, uploaded laboratory logos) raise an error on `UPDATE` or `DELETE`. They
-do not block `INSERT`, so `pg_restore` works. They do not block `TRUNCATE`, `DROP TABLE` or
-schema changes, and the table owner or a superuser can disable them
+**Immutability protection, exactly.** Row triggers named `*_immutable` on the history tables
+(among them audit and custody events, result revisions, issued reports, invoices and files,
+stored custody sheets, EDD exports, subcontract and external results, MDL records and uploaded
+laboratory logos; `verify_history_triggers` inventories all of them) raise an error on
+`UPDATE` or `DELETE`. Two of them reject only an `UPDATE`: one that changes an analytical
+batch's identity columns, or a QC measurement's analytical batch. They do not block `INSERT`, so `pg_restore` works. They do not block
+`TRUNCATE`, `DROP TABLE` or schema changes, and the table owner or a superuser can disable them
 (`ALTER TABLE ... DISABLE TRIGGER`, `session_replication_role`). Runtime and migration use
 the same database role today. Do not repair history in place; restore into a new database
 and compare instead. This is not tamper evidence against database administrators.
@@ -49,13 +54,101 @@ your IP must be on the database allow list (the Blueprint default is empty, so n
 If you cannot connect externally, use the dashboard **Recovery → Create export**
 instead, which yields a `.dir.tar.gz` directory-format archive for `pg_restore`.
 
+For a backup with a comparable file inventory, use the shared snapshot procedure below.
+For a dump alone, run:
+
 ```sh
-export SOURCE_URL='postgresql://USER:PASSWORD@HOST/roots'   # placeholder
+export SOURCE_URL='postgresql://USER@HOST/roots'   # placeholder; put the password in .pgpass
 pg_dump --format=directory --jobs=4 --no-owner --file=roots-$(date -u +%Y%m%dT%H%MZ).dump "$SOURCE_URL"
 ```
 
 Encrypt and copy the result off-provider, then record its date and size. Also capture a
 verification summary (see below) beside it so a later restore can be compared.
+
+### Take a backup with a matching file inventory
+
+On a Linux or macOS backup host, install the source application and put PostgreSQL 17
+`pg_dump` on `PATH`. The web image does not include PostgreSQL client tools. Point
+`DATABASE_URL` at the source database. Use your usual PostgreSQL password file.
+Choose a new directory inside an existing private backup location outside the checkout.
+Run between deployments and keep the schema, triggers and their functions unchanged until
+the backup finishes. Staff can continue entering records.
+
+```sh
+backup_dir="/path/to/private/backups/roots-$(date -u +%Y%m%dT%H%M%SZ)"
+python manage.py backup_with_inventory --output "$backup_dir"
+```
+
+The default creates a single custom-format archive at `database.dump`. For a larger
+database, add `--jobs 4` to dump up to four tables at once. With more than one job,
+`database.dump` is a directory. Choose the job count to fit the server's capacity.
+Four jobs use six source connections in total, including the dump leader and the
+application connection that holds the snapshot. [PostgreSQL 17 parallel dumps](https://www.postgresql.org/docs/17/app-pgdump.html)
+
+Both modes save `source-files.json` (verified file inventory), `source-records.json`
+(recovery record summary) and `source-triggers.json` (history trigger inventory) from
+the archive's snapshot. Check the exit status, then encrypt and retain the entire backup
+directory, including every file inside a directory archive. An interrupted run can
+leave partial output. Retry with a fresh path.
+
+On macOS a parallel dump uses a private temporary connection file named
+`openbga-backup-service-*` in the backup user's temporary directory. It can contain
+database credentials. The command removes it on normal exit and on handled errors. If
+the process is killed, check for a file left by that run and remove it once its workers
+have stopped.
+
+To verify the backup, [create an empty restore database](#restore-into-an-isolated-database)
+and set `TARGET_URL` to its connection string. Run the source application against that copy.
+
+```sh
+pg_restore --dbname="${TARGET_URL:?Set TARGET_URL to the empty restore database}" \
+  --single-transaction --exit-on-error --no-owner --no-privileges "$backup_dir/database.dump" &&
+  DATABASE_URL="$TARGET_URL" python manage.py verify_paired_restore --inventory-dir "$backup_dir"
+```
+
+#### Parallel directory-format dumps
+
+Use `backup_with_inventory --jobs` as described above for a parallel dump with all three
+inventories. If you run `pg_dump` yourself, you can capture the same three inventories
+from its snapshot while staff continue working. Use the source application version and
+keep the schema, triggers and their functions unchanged until all four commands finish.
+Supply the same password-free `SOURCE_URL` in both terminals.
+
+In the first terminal, run `psql -X --dbname="$SOURCE_URL"` and export a snapshot:
+
+```sql
+BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY;
+SELECT pg_export_snapshot();
+```
+
+Leave that session open. In a second terminal, in the source application environment, run
+the following, pasting the returned ID at the prompt. Set `backup_root` to an existing
+private backup directory outside the source checkout.
+
+```sh
+backup_root=/path/to/private/backups
+printf 'PostgreSQL snapshot ID: '
+read -r backup_snapshot
+backup_dir=$(mktemp -d "$backup_root/roots-backup-XXXXXXXX") &&
+  pg_dump --dbname="$SOURCE_URL" --snapshot="$backup_snapshot" --format=directory --jobs=4 --no-owner \
+    --file="$backup_dir/database.dump" &&
+  DATABASE_URL="$SOURCE_URL" python manage.py verify_stored_files --snapshot "$backup_snapshot" --format manifest \
+    > "$backup_dir/source-files.json" &&
+  DATABASE_URL="$SOURCE_URL" python manage.py verify_backup_records --snapshot "$backup_snapshot" \
+    > "$backup_dir/source-records.json" &&
+  DATABASE_URL="$SOURCE_URL" python manage.py verify_history_triggers --snapshot "$backup_snapshot" \
+    > "$backup_dir/source-triggers.json"
+```
+
+Check the exit status of the command chain. Keep the exporting session open until the
+commands finish, then enter `ROLLBACK;` there. If any command fails, start again with a
+fresh snapshot and directory. Shell redirection can leave empty or incomplete files.
+Encrypt and retain the successful dump and its three inventories together. After
+restoring `database.dump`, run `verify_paired_restore` against the restored copy.
+
+PostgreSQL makes an exported snapshot available for import while its transaction is open.
+Each reader sees the same committed records, even when another session adds a file
+or an audit event between the dump and an inventory check. [PostgreSQL 17 snapshot synchronization](https://www.postgresql.org/docs/17/functions-admin.html#FUNCTIONS-SNAPSHOT-SYNCHRONIZATION-TABLE) · [pg_dump snapshot option](https://www.postgresql.org/docs/17/app-pgdump.html)
 
 ## Restore into an isolated database
 
@@ -80,36 +173,198 @@ not delete the original until you have verified the new one.
 
 ## Verify the restore
 
-Counts only compare meaningfully at a consistent boundary. `pg_dump` itself reads one
-snapshot, but queries you run separately do not share it, and the live database keeps changing.
-Either suspend the web service (writes quiet) while you take the dump and run the source
-summary, or skip the source comparison and rely on the self-consistency checks below, which
-need no live comparison. Run the restored-database checks with the app configured as in
-production (`DEBUG=false`) and `DATABASE_URL` set to the restored database.
+For a source comparison, capture the inventories from the backup snapshot as described
+above. Alternatively, pause writes before the backup and keep them paused through all
+source checks. With a provider export that does not share its snapshot, this
+pause is necessary to compare a separately captured inventory or summary. The restored
+database can also be checked on its own. Run the restore checks with the source application
+version, `DEBUG=false` and `DATABASE_URL` pointing to the restored database.
 
-Source summary, taken with writes quiet; save the output beside the dump:
+Use `verify_paired_restore --inventory-dir PATH` when the directory contains all three
+source inventories. It checks stored file integrity, recovery record counts and history
+triggers in one read-only PostgreSQL snapshot. Keep the inventories and schema unchanged
+during the comparison. The command prints the three summaries only after all checks pass.
+On the first failure it exits with an error. A comparison error names the source inventory
+and gives the underlying diagnostic. The directory can contain just the inventories once
+the archive has been restored.
+
+If an older backup contains only some of the inventories, run the individual comparisons for
+the references available. For example, `verify_backup_records --compare PATH/source-records.json`
+names groups whose count or greatest identifier changed. Matching these figures can still
+miss edits to individual rows. A summary saved by an earlier version lacks the equipment groups
+(`equipment_events`, `batch_equipment_checks`); the comparison reports them as not recorded.
+
+For a separately managed backup with writes paused, save the JSON with
+`python manage.py verify_backup_records > source-records.json` on the source. For older backups, compare any
+saved SQL figures with this query on the restored copy.
+An older paired backup with only a dump and file inventory still supports the file
+comparison. Comparing historical counts requires figures saved from the original snapshot.
 
 ```sql
-select 'audit', count(*), max(id) from core_auditevent
-union all select 'custody', count(*), max(id) from receipt_custodyevent
-union all select 'result_revisions', count(*), max(id) from analytical_resultrevision
-union all select 'report_versions', count(*), max(id) from reporting_reportversion
-union all select 'report_files', count(*), null from reporting_reportfile;
+select 'audit', count(*), max(id::text) from core_auditevent
+union all select 'custody', count(*), max(id::text) from receipt_custodyevent
+union all select 'result_revisions', count(*), max(id)::text from analytical_resultrevision
+union all select 'report_versions', count(*), max(id)::text from reporting_reportversion
+union all select 'report_files', count(*), null from reporting_reportfile
+union all select 'issued_invoices', count(*), max(id)::text from commercial_issuedinvoice;
 ```
 
 1. `python manage.py migrate --check` exits successfully (no unapplied migrations).
-2. The same summary on the restored database equals the saved source summary.
-3. Immutability triggers match the source (run on both and diff the output):
-   `select tgrelid::regclass, tgname from pg_trigger where not tgisinternal and tgname like '%immutable%' order by 1, 2`
-4. Stored files still match their recorded hashes; each query must return 0:
+2. The restored record summary matches the source summary saved with the backup.
+3. Compare history triggers against the source before upgrading. Use the same application
+   version, PostgreSQL 17 and schema names on both sides. For a paired backup, run
+   `python manage.py verify_history_triggers --compare /path/to/backup/source-triggers.json`.
+   It names missing, additional and changed triggers. For each trigger ending in
+   `_immutable` on an application table, it compares the firing mode and fingerprints of
+   the trigger definition and its directly called function. A match means the restored definitions and
+   modes agree with the source, including any protection already disabled there. The
+   rehearsal separately exercises history protections on its disposable restored copy.
+   For a separately managed dump, capture `source-triggers.json` with the shared
+   snapshot procedure above. Older backups can still use
+   the file and record comparisons for which they have references. A trigger comparison
+   needs an inventory captured from the source at backup time.
+4. Run `python manage.py verify_stored_files` on the restored database. This read-only check
+   first compares the recorded migrations with those known to the running application. If it
+   reports unapplied or unknown migrations, check the database connection and the application
+   version used for the backup before retrying. A mismatch stops the scan before it produces
+   file counts or an inventory. The migration check uses the same snapshot as the file scan.
+   The command compares stored bytes with their recorded SHA-256 and, where available, byte count. A
+   standalone run reads every category and its audit records from one PostgreSQL snapshot.
+   Files committed after the first read appear on the next run. To match an inventory to a
+   concurrent backup, use the [shared snapshot procedure](#take-a-backup-with-a-matching-file-inventory).
+   A program that calls the command inside an existing transaction supplies its own isolation
+   level. [PostgreSQL 17 transaction isolation](https://www.postgresql.org/docs/17/transaction-iso.html#XACT-REPEATABLE-READ)
 
-   ```sql
-   select count(*) from reporting_reportversion v join reporting_reportfile f
-     on f.version_id = v.id where encode(sha256(f.pdf), 'hex') <> v.pdf_sha256;
-   select count(*) from reporting_eddexport where encode(sha256(data), 'hex') <> sha256;
-   select count(*) from receipt_subcontractresult
-     where encode(sha256(source_pdf), 'hex') <> source_sha256;
+   The check covers issued report and invoice PDFs (including amendments and voids), stored
+   custody sheet PDFs, subcontract source PDFs, electronic deliverable exports, laboratory
+   logos, original result import files and files attached to equipment events, training
+   records and nonconformance events. Each issued report version and each issued or voided
+   invoice must have its file. Custody sheet checks validate stored PDFs against their
+   recorded SHA-256. A submission version gets a stored PDF on its first successful download.
+   The `Handover photos` category checks each stored photo’s byte length and SHA-256.
+   Compare against the file inventory saved with the backup to detect a missing sheet or photo.
+   For each original and amended report, the command also recalculates the checksum of the
+   frozen report content used for result downloads. It compares that checksum with the one
+   on the issued version and the copy in its snapshot. If the snapshot names a laboratory logo,
+   its SHA-256, image type, width and height must match the stored logo identified by that checksum.
+   Use the reported version ID to find the original image in the backup, even if the
+   laboratory has since replaced or removed its logo. The separate `Laboratory logos`
+   check verifies the stored image bytes. Each version must also have exactly one release or
+   amendment event with the same issuer, report number, version, predecessor, PDF size,
+   PDF checksum and frozen content checksum. Use the report version ID to investigate a
+   mismatch. If an event survives without its version, the command reports the audit event
+   ID. The `Report PDFs` count includes each version once and each orphan event once.
+   For an invoice, the command checks that its draft has exactly one issue event and that
+   the recorded invoice number, issue time (to the microsecond) and PDF checksum match.
+   The issuer on the invoice must match
+   both the staff member who performed the issue action and the issuer recorded in its details.
+   A voided invoice must still match its original issue event. Its void event must show
+   the transition from issued to voided. The invoice number, PDF checksum, original issuer
+   and original issue time must match before and after the void. The staff member, reason and time of the void must agree
+   with the restored draft at the precision recorded in the audit event. An invoice still
+   marked issued must have no void event.
+   Under `Issued invoice PDFs`, use the invoice ID to investigate a status or history
+   discrepancy. If the document is missing from an issued or voided draft, the check
+   reports the draft once. An issue or void event whose target is missing or invalid
+   is reported by audit event ID.
+   For an electronic data deliverable, check the `EDD export ZIPs` category. Each ZIP
+   must have exactly one original export event with the same ZIP checksum, report number,
+   version number and report content checksum. Use the export record ID to investigate
+   a mismatch, or the audit event ID to trace a missing export record.
+   Under `Subcontract source PDFs`, each original and corrected source needs one matching
+   result entry for its dispatch and source version. The staff member, source record ID,
+   PDF byte count and SHA-256 must agree with that entry. Use the subcontract result ID
+   to trace a file with inconsistent history, or the audit event ID to find an entry whose
+   source is missing.
+   Under `Equipment event evidence`, the command compares attached calibration and maintenance
+   files with the audit entry for the original work or correction. It checks the filename,
+   checksum, equipment, event, kind of work, staff member who recorded it and any event it
+   corrected. A surviving entry that mentions an attachment can reveal a missing file or
+   equipment event. Use the reported equipment event or audit event ID to investigate.
+   Under `Training record evidence`, each attached file must match the filename and checksum
+   in the original training or correction event. The event must identify the same record,
+   trainee, staff member who entered it and, for a correction, the record it corrected.
+   If the file or the entire training record is missing, a surviving event that recorded an
+   attachment still triggers a failure. Use the reported record or event ID to investigate.
+   Training recorded without an attachment passes this check.
+   Under `Nonconformance event evidence`, a note attachment needs one matching audit entry
+   for the same note, nonconformance, staff member and file checksum. A surviving entry
+   can identify a missing note or a note whose attachment fields are all empty. Use the
+   reported timeline or audit event ID to investigate. For a file attached when staff open,
+   advance, return or reopen a nonconformance, new audit entries record the timeline ID and
+   file checksum alongside the status. The check uses that entry to identify a missing or
+   replaced attachment, including a file lost with its timeline entry. Earlier opening and
+   status entries lack these file references. Compare the restored inventory with the one
+   saved at backup to detect a missing file when no audit reference survives.
+   An optional evidence attachment with only part of its file or metadata present also fails.
+   To save just the counts as JSON, run `python manage.py verify_stored_files --format json > stored-file-counts.json`.
+   Each category and the total give the number checked and the number of records with failures.
+   Keep the counts with the restore record and check the exit status. A nonzero exit signals a failure.
+   Use the reported record IDs to investigate on the restored copy. PostgreSQL reads every
+   stored file for this check, so allow time proportional to the volume of files.
+   To compare the full set of files, save a source inventory when you take the backup.
+   The [shared snapshot procedure](#take-a-backup-with-a-matching-file-inventory) produces
+   `source-files.json` while the application is accepting writes. If writes are paused
+   throughout the backup and source checks, run this on the source instead:
+
+   ```sh
+   python manage.py verify_stored_files --format manifest > source-files.json
    ```
+
+   On the restored copy, before accepting writes or applying migrations, use the same
+   application version. Connect it to the restored database and supply the inventory saved
+   with that backup:
+
+   ```sh
+   python manage.py verify_stored_files --compare-manifest source-files.json
+   ```
+
+   A match prints the number of files checked and exits zero. A missing or malformed
+   inventory, different category set, changed count or different digest exits nonzero.
+   For a count difference, the message gives both counts. For a digest difference at the
+   same count, investigate missing or replaced records in the named category. If the
+   saved inventory includes categories the application does not recognize, check that
+   the two application versions match. If stored
+   file verification itself fails, use the affected record IDs printed on standard error.
+   Compare backups taken before custody sheet storage with their source release. After
+   migrating those backups, a fresh inventory includes the new `Custody sheet PDFs`
+   category, initially with zero files, and the history trigger inventory includes the
+   new custody sheet trigger. Likewise, backups made before migration
+   `commercial.0016_dispatch_photo` use their source release for comparison. After migration,
+   new inventories include the handover photo category and its immutable-row trigger.
+
+   To save the comparison for a recovery script, run:
+
+   ```sh
+   python manage.py verify_stored_files --compare-manifest source-files.json --format json > comparison.json
+   ```
+
+   Check the exit status and keep standard error for record IDs or a preflight error.
+   A completed scan writes one version 1 JSON object. `checked` counts records scanned
+   and `failures` counts records that failed integrity checks.
+
+   | `status` | Exit | `differences` |
+   | --- | --- | --- |
+   | `match` | Zero | Empty list. Every category matched. |
+   | `different` | Nonzero | List of differences found after all files passed verification. |
+   | `verification_failed` | Nonzero | `null`. At least one record failed verification, so no inventory comparison was possible. |
+
+   Each difference has a `reason`. For `category_count`, the report gives the `category`,
+   `saved_count` and `restored_count`. For `category_digest`, it gives the `category` and
+   the common `count`. A category missing from the saved inventory has reason
+   `missing_from_saved` and its `category` name. `unknown_saved_categories` gives the
+   `count` of unrecognized categories without printing names from the input file.
+   An unreadable or invalid inventory, a migration mismatch, or an interrupted scan
+   exits with an error before writing a JSON report.
+
+   On an older application version that only supports inventory generation, generate
+   `restored-files.json` with `--format manifest` and compare it to `source-files.json`
+   with `diff -u` after verifying that generation succeeded.
+   The inventory contains a count and a SHA-256 digest per category, including empty
+   categories. The digest covers the file records' identities, byte lengths and content
+   checksums. A difference identifies the affected category even if the file count is
+   unchanged. The inventory omits filenames and document contents. Use the other restore
+   checks for custody, audit history and metadata outside this inventory.
 5. Start the app against the restored database, check `/ready/`, sign in as an administrator
    and download one issued report.
 6. On a scratch copy only, an `UPDATE core_auditevent SET reason = reason` must fail with
@@ -128,6 +383,11 @@ against a newer schema, but check the migrations added since it (a dropped or re
 breaks it). Do not restore the
 database: that would discard records entered since the backup.
 
+Migration `analytical.0015` adds storage for new confirmed file imports. When rolling back
+application code, keep the migrated schema and its files. Migration reversal is refused
+once a source file exists. Older application versions can read the existing results but
+cannot download source files or retain new uploads.
+
 One case to check: holding-time rules that name an analyte (migration `analytical.0009`). A
 release from before that change reads every active rule as method-wide, so it holds each
 analyte of the method to the shortest of those limits (stricter, never a silent pass), and its
@@ -139,6 +399,18 @@ Client account-hold notices add defaulted columns in `receipt.0013`; existing cl
 without a hold. Keep the additive schema on a code rollback. Older code does not show these
 notices, so staff must check account instructions separately until compatible code returns.
 No normal deployment or migration changes an existing client's hold or resets demo data.
+
+Equipment history and checks add `laboratory.0002`, `analytical.0016`, `laboratory.0003` and
+`analytical.0017`: protected calibration and maintenance events, the equipment use-check setting and
+its evidence, calibration acceptances and failure reviews. Stop the application before reversing a
+migration; on a running system the reversal may stop with a lock timeout or a deadlock error, or a
+request in flight may fail, and no recorded data is lost. The reversal of `analytical.0017` runs first
+and refuses, before anything is dropped, while any use-check evidence, any acceptance (those counted as accepted at the upgrade included), any
+failure review exists, or once the setting was turned on or changed. Roll back application code and
+keep the schema: the earlier release ignores the new tables, and PostgreSQL keeps protecting the
+history. Calibrations recorded before acceptance existed were given a legacy acceptance and an audit
+entry by `laboratory.0003`; PostgreSQL refuses any new legacy acceptance, and these rows also stop a
+reversal, so the history is never dated again.
 
 Draft invoices add two tables in `commercial.0005`. Reversing refuses once a draft exists;
 keep them during a code rollback. Older code can continue running but cannot show or edit
@@ -166,7 +438,41 @@ lines, add manual lines or label their manual origin. Use compatible code for th
 refuses once a manual line exists, including on cancelled drafts; never invent a quote source
 to force reversal. Normal backup/restore covers these lines and their audit history.
 
+Draft due dates add a nullable column in `commercial.0009`. Existing drafts stay undated.
+Keep the column on code rollback: previous code can create and edit drafts but neither shows
+nor changes their dates. Reversal refuses while any draft, including a cancelled one, has a
+date. Do not clear dates to force reversal; use compatible code to inspect or change them with
+a reason. Normal backup/restore includes the dates and their audit history. Deployment does
+not infer dates, seed invoices or reset data.
+
+Manual tax lines expand `commercial.0010`'s invoice line constraint; existing drafts and amounts
+are unchanged. Keep the schema on code rollback. Previous code can read, add a fee or discount
+to, and cancel a draft with tax lines while preserving its total, but cannot label Tax or edit
+those lines; use compatible code for presentation and editing. Reversal refuses while any tax
+line exists, including zero amounts and cancelled drafts. Never delete or relabel retained
+assessments to force reversal. Normal backup/restore includes tax lines and audit history.
+Deployment does not seed invoices or reset data.
+
+Invoice issuance in `commercial.0011` adds immutable snapshots, numbered PDF bytes and
+their digests. The database allows one active draft or issued invoice per order. Existing
+drafts and cancellations retain their identifiers and amounts. Reversing the migration
+refuses once an issued document exists, including a subsequently voided invoice. Keep the
+schema on code rollback. Wait until every web instance runs the new code before issuing
+the first invoice. Older instances offer to create a draft on an already-issued order, which
+the database rejects. Use compatible code for billing on those orders. Include issued PDFs,
+void history and the immutability trigger in restore checks.
+
 BOD bottle worksheets add the nullable `bottle_data` column in `analytical.0012`. Keep that column during a code rollback: reversing the migration refuses once any bottle snapshot exists. Older code cannot show or reproduce those bottle observations and cannot accept entries for a BOD calculation rule; deactivate that rule before using older code for new entries, and return to a compatible release to inspect retained worksheets. A normal deploy does not reseed; the synthetic BOD example appears at the demonstration’s next scheduled reset.
+
+Custody records started from kits add two tables in `commercial.0018`: which kit each record
+came from and which kit bottles each planned sample holds. Keep them during a code rollback.
+Stop the application before reversing a migration; on a running system the reversal may stop
+with a lock timeout or a deadlock error, or a request in flight may fail, and no recorded data
+is lost. Reversing `commercial.0018` refuses while either table holds a row, and drops nothing.
+Older code can run with the additive schema but cannot read the link: a started draft would
+print generated `PLN-` codes instead of its kit's codes, and its kit would read as unused. Do not
+print labels or hand over bottles from such drafts on older code. To release a kit, delete the
+draft started from it (before it is submitted); once a record is submitted the kit stays linked.
 
 Run calibration evidence adds `analytical.0013`: an immutable calibration table and nullable
 result-provenance fields. Keep these objects during a code rollback; reversing refuses once a
@@ -174,6 +480,38 @@ calibration record exists. Older code can run with this additive schema but cann
 new evidence or enforce its selected-check and contributor gates. Do not review or release
 calibration-linked work on older code. Restore a compatible release to inspect and use it.
 Normal deployment does not reseed the demonstration.
+
+Keep the additive `commercial.0014_field_collection_delivery` table during code rollback. It
+links each retry identifier from a registered field browser to its original audit event.
+Reversing the migration refuses once it contains a delivery. Older code can record new
+collections but cannot confirm a resend of a saved form. Resume retries on a compatible release.
+
+Before rolling back to a version that accepts field collections only in laboratory time,
+pause field entry and confirm outstanding saves while the site-zone version is available.
+An older server can read a time from an open form as laboratory time even if the sampler
+selected another zone. For new entries after rollback, reopen the form and use laboratory
+time. If a save is still awaiting confirmation, keep its form open and retry only after a
+version that understands the selected zone has been restored.
+
+When moving between releases with and without field device position support, send
+collections with positions only when all serving instances understand the reading. An
+older instance can acknowledge a collection while omitting its coordinates. Keep
+unsent entries in their original browser profile until a compatible release is serving.
+For shipments with position readings, use compatible code to submit the declaration
+and generate each version’s first paper custody PDF. Those steps freeze the data and
+file that future downloads will use. A previously stored PDF keeps its original bytes.
+
+Keep the `commercial.0015_custody_sheet_file` table during code rollback. The migration
+refuses reversal once it contains a stored custody sheet. Earlier releases generate custody
+sheets from the frozen submission on each download. To retrieve the saved PDF, use a
+release that reads the stored bytes.
+
+If rolling back to a release without local field collection, ask samplers to send their
+saved entries first when possible. Outstanding entries live in the sampler’s browser
+profile. Keep that profile and its site data until a compatible release can recover them.
+An earlier release may also treat a saved collection as stale after another sample on
+the same shipment was recorded, or refuse to confirm its original delivery. Keep the
+saved entries and resume sending or checking them on a release that recognizes those receipts.
 
 **Data loss or corruption.** Recover into a new database; never overwrite or discard the
 current one.
@@ -188,6 +526,56 @@ current one.
 
 A migration that must be reverted needs a deliberately written reverse or a staged fix, not a
 blind restore. Take a backup before each deploy that adds migrations.
+
+**Stop the application before reversing any migration.** Reversing is supported only with the
+application stopped: after a reversal the running newer code fails on the older schema whatever
+the locks. On a running system the reversal may stop with a lock timeout or a deadlock error, or
+a request in flight may fail; a reversal guard still never drops recorded data. To go back to an
+earlier release, prefer rolling the application code back and keeping the additive schema.
+
+Receipt migration `0014_order_report_package` adds an order preference with a database default
+of false. Earlier report versions keep their original PDF and results. Keep the column during
+a code rollback so order preferences survive. Older workers can still insert orders, but omit
+QC summary requests when issuing or amending reports, even for an order already marked for a
+summary. Use upgraded workers to issue or amend any report that needs the summary.
+
+## Check the rehearsed upgrade
+
+Open the GitHub Actions `checks` run for the revision you plan to deploy. Its application
+job summary gives the starting and candidate commits. Compare the starting commit with
+your installation. For a pull request, the candidate is the merge commit GitHub tested.
+Sign in to GitHub. Under **Artifacts** on the run summary, download `upgrade-rehearsal-<attempt>` for the
+successful application job attempt. Extract `upgrade-notes.md` to keep with your upgrade
+records. The rehearsal restores a PostgreSQL backup into an empty database, then checks the restored
+records, four PDF downloads and an owning client's electronic deliverable ZIP download
+with the previous application. A staff reviewer also downloads an equipment event attachment,
+a training record attachment and both files from a nonconformance (the opening and a later
+note). The files must match the originals, and a signed-in client must be denied each download. CI repeats those checks on
+the same copy after migration. The table counts the baseline rows verified at each stage.
+A separate table lists the files the candidate checked on the migrated copy with
+`verify_stored_files`. A zero identifies a file category absent from that rehearsal.
+The verified records table includes method versions, analytes and test definitions. These
+counts cover the baseline catalog, including a retired method still referenced by approved
+work and a replacement version with a different reporting limit for the same analyte.
+The published report confirms that PostgreSQL rejected updates and deletions on a baseline
+audit event, custody event, issued report version and stored report PDF at both stages.
+It also confirms that a result worksheet and one of the readings used in its calculation
+each rejected an edit and a deletion. For an open result revision it checks that the original
+observation text cannot be changed. For an approved revision it checks that the review note
+cannot be changed. Deletion of either revision must also fail.
+The rehearsal runs those checks only on its disposable restored copy.
+The synthetic source database stays at its original schema throughout.
+Orders, samples and containers have separate counts. The receipt check follows the original
+client sample ID, its correction and the custody transfer to the sample’s current location.
+
+Use the migration list and changes to locked package versions to plan the upgrade. Read the
+new or revised changelog technical notes for setup and rollback instructions. Each note links
+to its entry at the tested candidate commit. If the starting revision predates changelog
+entries, the summary includes all candidate technical notes for reference. Check the migration
+list to see which migrations this rehearsal applied. Follow the recovery link for rollback
+considerations at that revision. The rehearsal
+checks a populated synthetic installation. Run acceptance on your own installation after
+applying the migrations.
 
 ## Acceptance run after installation and upgrade
 
@@ -286,12 +674,102 @@ Limit counters are kept in each worker process's memory. With several Gunicorn w
 instances the effective limit is multiplied accordingly; configure a shared Django cache if you
 need exact limits.
 
+## Local field collections
+
+Registered field browsers allow local saves of sample collections, carrier dispatches and direct
+handovers to intake for `FIELD_OFFLINE_CAPTURE_DAYS` days after sign-in (default 7).
+This period also limits reopening prepared carrier dispatch and direct handover forms
+after the tab closes. Set it to 0 to disable new local saves. An existing
+session from before the upgrade needs a fresh sign-in for this feature. Expiry preserves
+saved entries. A revoked registration clears its saved entries when the browser learns
+of the revocation. Protect field devices with disk encryption and a screen lock. Database
+backups cover only the entries the laboratory has received. A saved carrier dispatch or direct
+handover to intake can hold one original photo on the device, up to 10 MiB. Samplers send the saved handover and its
+photo together from Field device after reconnecting.
+
+`FIELD_CLOCK_CONFIRMATION_MINUTES` sets the device clock difference that requires a
+collection time check at receipt. It accepts whole minutes from zero upward and defaults to 5.
+Set it to 0 to require confirmation whenever the entire measured range is ahead of or behind
+the laboratory server. A change applies to subsequent receipts. Each confirmation keeps the
+limit in effect at the time.
+
+## Client email notices
+
+The laboratory can email client users when samples arrive, a receipt problem needs a decision and
+a report is issued or amended (Client notices in the Release menu; the admin role turns each kind
+on, all are off at first). Delivery needs the deployment's own email setup:
+
+- `EMAIL_BACKEND` set to a real backend (`django.core.mail.backends.smtp.EmailBackend` with the
+  `EMAIL_*` values). With the dummy backend nothing is recorded and the settings page says email is
+  not configured.
+- `PUBLIC_BASE_URL`, the address clients open the portal at, for example
+  `https://lims.yourlab.example`. Links in the messages use it. On Render it defaults to the
+  service's external host name. Without either, nothing is recorded.
+- `DEFAULT_FROM_EMAIL` as the sender.
+
+A notice is written with the receipt, disposition change or report release that causes it. Just
+after that commits, the same request tries to send the new notices under one total time budget,
+`CLIENT_NOTICE_INLINE_SECONDS` (seconds, default 5). What holds, and no more: the budget limits when
+a new message may start (none starts after it is spent, or when the slowest send so far would not
+fit in what is left) and how long the request waits for database locks in total (row locks are not
+waited for; before each database statement both its lock wait and the statement as a whole are
+capped at the time left, so neither separate waits nor one statement waiting on several tables in
+turn can add up beyond the budget). A mail-server operation already in progress may run to its own
+timeout (the connection is given the time left, with a floor of one second). A notice that is
+contended, or that the budget did not reach, stays Waiting to send for the command. Recording the
+outcome of a message already attempted may take up to two more seconds, whatever the budget has
+left; if it takes longer, the notice stays Sending and the command sends the message again after
+ten minutes. A notice that could not be handed back stays Sending until the claim is 10 minutes old and is
+then delivered by the command (so it can arrive twice). One mail connection serves the request's messages and is closed before any hand-back.
+Everything after a first failure stays Waiting to send. Set it to 0 to turn prompt sending off, so that only the command and Send
+again deliver. A failure never undoes the event; the notice stays Failed with the error.
+
+There is no background worker. Schedule `python manage.py send_client_notices` (for example every
+few minutes) to send what is pending or failed; it exits with an error when any notice fails again,
+so a scheduler can alert. Project managers and admins can also send one failed notice again from
+the Client notices page.
+
+Delivery is at least once. A sender first claims a notice in a short transaction: it locks the
+notice and its recipient, checks everything again (the kind is still on, the recipient is active,
+still belongs to the client, has an address and has not opted out, and a receipt-decision notice's
+hold is still the sample's current hold), copies the address it will use onto the notice and marks
+it Sending. Mail goes out after that commit, outside any transaction, and a second short
+transaction records Sent or Failed. The claim keeps the request, the command and Send again from
+sending one notice twice. A notice counts as Sent only when the mail backend reports it accepted
+the message. An account change that commits after the claim counts as after the send. If a sender
+dies between the claim and the outcome, the notice stays Sending; once the claim is 10 minutes old
+the command takes it again, so the recipient can receive that message twice. The same happens
+while the first sender is still alive: if the mail server has already accepted a message but
+recording that outcome does not finish within its two-second allowance (for example because the
+database is very busy), the notice stays Sending, and the command sends the message again after
+ten minutes.
+
+Reversing migration `core.0007` is refused while any notice exists or any kind is switched on, since
+it would delete queued mail, the delivery record and the laboratory's choices. As for every
+migration (see "Stop the application before reversing any migration" under Recover production),
+reverse it only with the application stopped. The check locks the laboratory settings table and
+then the notice table (`ACCESS EXCLUSIVE`, waiting up to five seconds) and keeps those locks
+through the schema change, so no notice and no switched-on kind is ever dropped; on a running
+system it may stop with a lock timeout or a deadlock error, or a request in flight may fail. To go back to an
+earlier release, roll the application code back and leave the migration applied: its table and
+columns are additive and the earlier code ignores them. Notices are ordinary records in the database
+backup; they are not part of the history-trigger inventory or the recovery record counts, because
+their status changes.
+
 ## Browser security headers
 
 Every response carries a Content Security Policy that allows scripts, styles, images, fonts and
-connections from the deployment's own origin only, with no inline scripts or styles, and a
-Permissions-Policy that turns off camera, microphone, geolocation, payment and USB access. The
-application's own pages need nothing more. If a deployment adds approved sources of its own, set
+connections from the deployment's own origin only (images also from `data:` URLs), with no inline
+scripts or styles. The default Permissions-Policy disables camera, microphone, geolocation,
+payment and USB access. Field pages that host a registered sampler’s collection form allow
+same-origin geolocation so the sampler can request a reading on that device.
+Planned samples, draft shipment preparation and Field work offline also allow same-origin
+camera access for bottle lookup. Record carrier dispatch allows the camera when the accepted
+shipment has eligible bottles. Staff receipt allows it when the accepted sample has planned
+bottle codes. The user starts each scan. The browser reads the label on the device using
+its native Code 128 reader or the decoder served with those pages. The bundled reader uses
+in-memory images and requires the default policy’s `data:` allowance in `img-src`.
+If a deployment adds approved sources of its own, set
 `CONTENT_SECURITY_POLICY` to the complete replacement policy; it is sent as given, so keep
 `frame-ancestors 'none'` and avoid `'unsafe-inline'` and `'unsafe-eval'`.
 

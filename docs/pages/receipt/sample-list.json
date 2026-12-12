@@ -31,12 +31,20 @@
       "steps": [
         "Select [[Receive samples]]. A new chain of custody opens; receive each sample on it."
       ]
+    },
+    {
+      "title": "List samples received with an exception",
+      "steps": [
+        "Open [[More filters]], enter the month as YYYY-MM in [[Received in]], and set [[At receipt]].",
+        "Select [[Apply]]. This is the list Laboratory performance opens behind its receipt exceptions."
+      ]
     }
   ],
   "good_to_know": [
     "Disposition is the receipt decision. It is separate from where the analytical work stands.",
     "Search does not look at the collector's name.",
-    "Received dates use the laboratory's time zone, and both ends are included."
+    "Received dates use the laboratory's time zone, and both ends are included.",
+    "At receipt reads what was recorded when the sample was received. A hold released since then still counts as a hold at receipt."
   ],
   "sections": [
     {
@@ -70,6 +78,14 @@
         {
           "label": "Received from / Received to",
           "description": "More filters: inclusive receipt dates in the configured laboratory time zone."
+        },
+        {
+          "label": "Received in",
+          "description": "More filters: a calendar month written YYYY-MM, in laboratory time, from midnight on its first day to the end of its last. Lists samples received in that month. A future month or text not in the form YYYY-MM is an error and shows no rows. It can be combined with Received from and Received to."
+        },
+        {
+          "label": "At receipt",
+          "description": "More filters, used with Received in (choosing it without a month is an error). Reads the receipt event recorded when each sample was received, not the sample’s current Disposition. Hold, Qualify or Reject list samples received with that disposition. Hold, qualify, reject or a discrepancy lists those or any with a discrepancy recorded. Discrepancy recorded lists samples whose receipt recorded a discrepancy. A receipt event is recorded lists samples with the event and No receipt event recorded those without it; the second set is outside Laboratory performance’s receipt exceptions share."
         },
         {
           "label": "Collected from / Collected to",
@@ -219,6 +235,10 @@
     "tests/test_receipt_grids.py",
     "templates/includes/grid_columns_dialog.html",
     "static/js/grid.js",
-    "receipt/tests/test_master_data.py"
+    "receipt/tests/test_master_data.py",
+    "receipt/filters.py",
+    "receipt/views.py",
+    "core/performance.py",
+    "core/months.py"
   ]
 }

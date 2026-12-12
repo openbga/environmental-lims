@@ -74,7 +74,9 @@ def list_response(
     more=(),
     placeholder="",
     extra=None,
+    refine=None,
 ):
+    """`refine(queryset, cleaned)` applies filters that are not a plain field lookup."""
     try:
         grid = GridRequest.parse(request.GET, columns, default_sort)
     except ValueError as exc:
@@ -98,6 +100,8 @@ def list_response(
             for suffix, lookup in (("from", "gte"), ("to", "lte")):
                 if value := cleaned.get(f"{prefix}_{suffix}"):
                     queryset = queryset.filter(**{f"{field}__date__{lookup}": value})
+        if refine:
+            queryset = refine(queryset, cleaned)
     else:
         queryset = queryset.none()
     chips = active_filters(request, form)

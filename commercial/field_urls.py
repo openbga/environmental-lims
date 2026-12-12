@@ -1,0 +1,53 @@
+from django.urls import path
+
+from . import direct_handover_views, dispatch_photo_views, field_device_views, field_offline_views
+
+app_name = "field"
+urlpatterns = [
+    path("", field_device_views.client_device, name="device"),
+    path("manifest.webmanifest", field_device_views.field_manifest, name="manifest"),
+    path("offline/", field_offline_views.field_offline_shell, name="offline-shell"),
+    path("service-worker.js", field_offline_views.field_service_worker, name="service-worker"),
+    path("planned-samples/", field_device_views.planned_samples, name="planned-samples"),
+    path(
+        "shipments/<int:submission_id>/prepare/",
+        field_device_views.prepare_shipment,
+        name="prepare-shipment",
+    ),
+    path(
+        "shipments/<int:submission_id>/review/",
+        field_device_views.review_shipment,
+        name="review-shipment",
+    ),
+    path(
+        "shipments/<int:submission_id>/versions/<int:snapshot_number>/dispatch/",
+        field_device_views.carrier_dispatch,
+        name="carrier-dispatch",
+    ),
+    path(
+        "shipments/<int:submission_id>/versions/<int:snapshot_number>/samples/<int:sample_id>/handover/",
+        direct_handover_views.hand_over,
+        name="direct-handover",
+    ),
+    path(
+        "shipments/<int:submission_id>/versions/<int:snapshot_number>/samples/<int:sample_id>/handover/deliver/",
+        direct_handover_views.deliver,
+        name="deliver-direct-handover",
+    ),
+    path(
+        "shipments/<int:submission_id>/versions/<int:snapshot_number>/dispatch/deliver/",
+        field_device_views.deliver_carrier_dispatch,
+        name="deliver-carrier-dispatch",
+    ),
+    path(
+        "shipments/<int:submission_id>/dispatch/<uuid:dispatch_id>/photos/add/",
+        dispatch_photo_views.add_photo,
+        name="add-dispatch-photo",
+    ),
+    path("collection-status/", field_device_views.collection_status, name="collection-status"),
+    path(
+        "planned-samples/<int:submission_id>/<int:sample_id>/collect/",
+        field_device_views.collect_sample,
+        name="collect-sample",
+    ),
+]

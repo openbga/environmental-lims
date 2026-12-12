@@ -112,7 +112,7 @@ Every page is one of these. The type fixes its header, layout and navigation beh
 
 ## 4. Page header
 
-Top to bottom, all through the blocks of `templates/base.html`:
+Top to bottom, all through the blocks of `templates/layouts/document.html` (which `base.html` extends):
 
 | Part | Block | Rule |
 | --- | --- | --- |
@@ -217,6 +217,13 @@ destination; multi-step forms and Add another remain in the dialog. Direct form 
 same dialog, with a server-rendered page as the no-JavaScript fallback. Authentication,
 authorization, CSRF, concurrency and scientific validation stay on the server.
 
+Every form opens in the dialog: a route whose page submits a form is registered in
+`FORM_SURFACES` (`core/form_surfaces.py`). The only pages that stay pages are in `NOT_FORM_PAGES`
+with their reason: sign-in steps, and records or review lists whose own forms open in the dialog
+from the page or act on rows ticked in the list. `tests/test_form_dialog.py` fails for a form
+route in neither list. Account settings (Password, Two-factor authentication) are pages that
+show their state; the change opens in the dialog.
+
 This follows [Bootstrap's scrollable and fullscreen modal patterns](https://getbootstrap.com/docs/5.3/components/modal/)
 and [WAI-ARIA dialog keyboard and focus guidance](https://www.w3.org/WAI/ARIA/apg/patterns/dialog-modal/),
 reviewed 2026-11-10. Choosing dialogs for every editing task is this application's consistency
@@ -300,7 +307,7 @@ the no-JavaScript fallback and the submitted value, and the server stays the val
 | Large or growing model choice | `core.lookups.RemoteSelect("<lookup>")`: Tom Select loading pages from `/lookups/<lookup>/` as the user types. Each lookup in `core/lookups.py` builds its queryset from the request (staff roles, or the portal user's own client); the form field's queryset still validates, and an edit form renders its current value |
 | Multiple choice (`SelectMultiple`) | Tom Select with removable chips. Short lists stay Bootstrap check groups (`CheckboxSelectMultiple`) |
 | Free text with suggestions | `core.widgets.SuggestInput` (values or `(value, label)` pairs): Tom Select free text; what is typed is the value |
-| Date, date and time | A typed text field in the format the server reads (`YYYY-MM-DD`, `YYYY-MM-DD HH:MM`, with `:SS` where the field records seconds; US `MM/DD/YYYY` is also read), with a calendar popover (Alt+Down, Esc closes and returns focus; weeks start on Sunday). Shortcuts Today, Yesterday, Clear; Now, Today, Clear for date and time. Times are the laboratory's local time, stated under the field; shortcuts use the laboratory's clock, never the browser's zone. An unreadable or out-of-range date stops submission with the message under the field |
+| Date, date and time | A typed text field in the format the server reads (`YYYY-MM-DD`, `YYYY-MM-DD HH:MM`, with `:SS` where the field records seconds; US `MM/DD/YYYY` is also read), with a calendar popover (Alt+Down, Esc closes and returns focus; weeks start on Sunday). Shortcuts Today, Yesterday, Clear; Now, Today, Clear for date and time. Time fields and their shortcuts use the laboratory’s zone by default. On the field collection form they use the sampler’s selected collection zone. An unreadable or out-of-range date stops submission with the message under the field |
 | Number | A text field (`inputmode` numeric or decimal where the value cannot be negative), so the exact typed string reaches the Decimal field; no spinners. A unit is the widget attr `unit` (`forms.NumberInput(attrs={"unit": "%"})`): one input group with the unit as its addon, read with the field, wherever the field renders; the label carries no unit |
 | File | A drop zone that names the chosen file and its size and lists the accepted types; the native input keeps keyboard focus |
 | Search box | One clear button; the browser's own is hidden |
@@ -376,10 +383,8 @@ client's point of view needs another ("Your sample ID").
 
 ## 12. Visual language
 
-Evergreen, approved by the owner 2026-11-13 (Transit · Evergreen, field treatment A; mockups and
-the value table in `.local/mockups/evergreen/`). It replaces the 2026-11-09 "field notebook" and
-settles the earlier conflict between rounded and square shapes: everything is rounded and
-borderless. `static/css/app.css` holds the one definition of each token and component for light,
+Evergreen, approved by the owner 2026-11-13 (Transit · Evergreen, field treatment A): everything
+is rounded and borderless. `static/css/app.css` holds the one definition of each token and component for light,
 dark and print; this section states the intent and the rules.
 
 **Separation by surface, never by lines.** The shell, the content ground, panels, raised layers
@@ -482,8 +487,9 @@ sign-in page sit beside the panel from 1280px. The retired notebook devices (qua
 margin rule, highlighter, heading band, numbered panel headings, monospace small-capital labels)
 are not used.
 
-Dates and times are rendered by the server in the laboratory's time zone (`TIME_ZONE`), never the
-browser's.
+Use the laboratory’s time zone (`TIME_ZONE`) to display dates and times by default. The field
+collection form takes local clock times in the explicitly selected zone. Staff retry comparisons
+label the collection instants in UTC.
 
 **Dark mode** is forest night, composed rather than inverted: a deep green ground, the shell
 darker than the panels, pale green for action and the current item.

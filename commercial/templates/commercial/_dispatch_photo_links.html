@@ -1,0 +1,13 @@
+{% if event.handover_photos %}
+  <ul class="list-unstyled mb-0">
+    {% for photo in event.handover_photos %}
+      <li>
+        <a href="{% url download_view submission_id event.pk photo.pk %}" download>Download {{ photo.get_kind_display|lower }}<span class="visually-hidden">, photo {{ forloop.counter }} for {% if client_sample_id %}sample {{ client_sample_id }}{% else %}tracking number {{ event.after.tracking }}{% endif %}</span></a> ·
+        {% if client_sample_id %}Uploaded {% endif %}
+        <time datetime="{{ photo.uploaded_at|date:'c' }}">{{ photo.uploaded_at|date:"Y-m-d H:i:s T" }}</time>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <span class="vr-muted">No photos recorded.</span>
+{% endif %}

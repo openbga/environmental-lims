@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from analytical.models import Result
 from core.models import Lab
-from receipt.scheduling import scheduled_tests
+from receipt.scheduling import stage_of
 from receipt.storage import dispose_sample, set_retention
 from receipt.subcontracts import (
     dispatch_subcontract,
@@ -51,7 +51,7 @@ def test_external_correction_reopens_delivery_and_blocks_disposal_without_rewrit
         handed_to="Synthetic courier",
         reason="Client requested external method service",
     )
-    assert scheduled_tests().get(pk=requested.pk).stage == "external_sent"
+    assert stage_of(requested) == "external_sent"
     payload = dict(
         actor=analyst,
         subcontract_id=dispatch.pk,
@@ -67,7 +67,7 @@ def test_external_correction_reopens_delivery_and_blocks_disposal_without_rewrit
         source_pdf=b"%PDF-1.7\nSynthetic source fixture; never parsed or rendered.\n%%EOF",
     )
     first = enter_external_result(expected_revision=dispatch.revision, **payload)
-    assert scheduled_tests().get(pk=requested.pk).stage == "external_entered"
+    assert stage_of(requested) == "external_entered"
     dispatch.refresh_from_db()
     review_external_result(
         actor=reviewer,
@@ -76,7 +76,7 @@ def test_external_correction_reopens_delivery_and_blocks_disposal_without_rewrit
         decision="accepted",
         note="External identity, transcription and qualification checked against source",
     )
-    assert scheduled_tests().get(pk=requested.pk).stage == "external_accepted"
+    assert stage_of(requested) == "external_accepted"
     report = create_report(
         actor=approver,
         project=intake["project"],
@@ -100,7 +100,7 @@ def test_external_correction_reopens_delivery_and_blocks_disposal_without_rewrit
     with pytest.raises(DatabaseError), transaction.atomic():
         links.delete()
     assert not Result.objects.filter(requested_test=requested).exists()
-    assert scheduled_tests().get(pk=requested.pk).stage == "reported"
+    assert stage_of(requested) == "reported"
     (shown,) = requested_test_work(sample)
     assert [(r.report_number, r.version, r.label) for r in shown.reports] == [
         (report.number, 1, "latest issued")
@@ -122,7 +122,7 @@ def test_external_correction_reopens_delivery_and_blocks_disposal_without_rewrit
         reason="External laboratory corrected the source observation",
         **(payload | {"observed_text": "0.1300", "external_report_reference": "SYNTH-REV-2"}),
     )
-    assert scheduled_tests().get(pk=requested.pk).stage == "external_entered"
+    assert stage_of(requested) == "external_entered"
     disposal = dict(
         actor=intake["actor"],
         sample_id=sample.pk,
@@ -144,7 +144,7 @@ def test_external_correction_reopens_delivery_and_blocks_disposal_without_rewrit
         decision="accepted",
         note="Corrected external source checked independently",
     )
-    assert scheduled_tests().get(pk=requested.pk).stage == "external_accepted"
+    assert stage_of(requested) == "external_accepted"
     with pytest.raises(ValidationError, match="latest results are issued"):
         dispose_sample(**disposal)
     report.refresh_from_db()
@@ -160,7 +160,7 @@ def test_external_correction_reopens_delivery_and_blocks_disposal_without_rewrit
         (2, "latest issued"),
         (1, "prior version"),
     ]  # same report: an amendment lineage, latest first
-    assert scheduled_tests().get(pk=requested.pk).stage == "reported"
+    assert stage_of(requested) == "reported"
     dispose_sample(**disposal)
     issued.file.refresh_from_db()
     assert bytes(issued.file.pdf) == frozen_pdf and issued.file.snapshot == frozen_content

@@ -1,16 +1,67 @@
 {% extends "receipt/order_sample_form.html" %}
-{% load ui %}
+{% load l10n static ui commercial_extras %}
 {% comment %}
-Receipt form for one expected sample. Same form and service as any receipt; only the client's declared
-collection details are prefilled. Context adds: submission, expected.
+Receipt form for one expected sample. The accepted version's seal numbers appear beside the
+separate physical seal inspection control. Context adds: submission, expected, declared_seal_numbers,
+bottle_plan (accepted draft revision and container groups when codes are available) and field_data
+(the sampler's readings and preservation steps from the accepted version, when recorded).
 {% endcomment %}
 {% block breadcrumbs %}{% url 'commercial:submission-list' as list_url %}{% url 'commercial:submission-detail' submission.pk as record_url %}{% breadcrumbs section="Client submissions" section_url=list_url record=submission.number record_url=record_url current=page_title %}{% endblock %}
 {% block content %}
 {% notice tone="info" %}
-    <strong>Declared by the client, not verified:</strong> collection details, tests and containers are prefilled from submission {{ submission.number }}.
+    <strong>Declared by the client, not verified:</strong> collection details, tests and containers are prefilled from <a href="{% url 'commercial:submission-detail' submission.pk %}#samples-heading" target="_blank" rel="noopener">submission {{ submission.number }}<span class="visually-hidden"> (opens in a new tab)</span></a>.
     Check them against the labels and paperwork. Receipt time, cooler temperature, seals, container condition and preservation check are yours to record from the actual shipment.
     {% if not expected.collected_at %}<br><strong>The client declared no collection time.</strong> Enter the actual collection time from the chain of custody paperwork; receipt cannot be recorded without it.{% endif %}
     {% if expected.field_notes %}<br>Field notes: {{ expected.field_notes }}{% endif %}
 {% endnotice %}
+{% if field_data %}
+{% panel title="Sampler’s field data" heading_id="sampler-field-data-heading" class="mb-3" %}
+  <dl class="vr-facts">{% include "commercial/_field_data_facts.html" with field_data=field_data only %}</dl>
+  <p class="vr-muted mb-0">Declared by the sampler in the submitted version, not verified. These are field data and are not copied into results.</p>
+{% endpanel %}
+{% endif %}
 {{ block.super }}
+{% endblock %}
+{% block container_reference %}
+{% if bottle_plan %}
+<section aria-labelledby="accepted-bottle-plan" data-receipt-bottle-plan>
+  <h2 class="h5" id="accepted-bottle-plan">Accepted bottle plan</h2>
+  {% if bottle_plan.draft_revision is not None %}<p><strong>Draft revision {{ bottle_plan.draft_revision|unlocalize }}</strong></p>{% endif %}
+  <p>Compare the code and revision printed on the label with this plan. If the printed revision is missing or differs, check the physical bottle and custody paperwork before linking it.</p>
+  <p>For each bottle you can match, type the complete code or use a keyboard scanner. Where available, select Scan with camera on the container row. Clear the code before scanning again. If you cannot match a bottle, leave the code blank and record a discrepancy.</p>
+  <div class="vr-table-wrap">
+    <table class="table vr-table">
+      <caption class="visually-hidden">Container types and preservatives by planned bottle code</caption>
+      <thead>
+        <tr>
+          <th scope="col" class="text-wrap">Container type</th>
+          <th scope="col" class="text-wrap">Preservative</th>
+          <th scope="col" class="text-wrap">Planned bottle codes</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for group in bottle_plan.containers %}
+        <tr>
+          <th scope="row" class="text-wrap text-break">{{ group|container_display }}{% if group.kit %}<div class="vr-muted small fw-normal" data-receipt-kit>From kit <span class="vr-id">{{ group.kit }}</span>{% if group.bottle %} · bottle <span class="vr-id">{{ group.bottle.code }}</span>{% endif %}</div>{% endif %}</th>
+          <td class="text-wrap text-break">{{ group.preservation|default:"Not stated" }}</td>
+          <td class="text-wrap">
+            <ul class="list-unstyled mb-0">
+              {% for code in group.bottle_codes %}<li class="vr-id text-wrap text-break" data-receipt-planned-bottle-code>{{ code }}</li>{% empty %}<li>None recorded</li>{% endfor %}
+            </ul>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% include "includes/bottle_camera.html" with preview_id="receipt-camera-preview" only %}
+{% endif %}
+{% endblock %}
+{% block extra_js %}
+{{ block.super }}
+{% if bottle_plan and not form_dialog %}
+{% include "includes/bottle_camera_scripts.html" only %}
+<script src="{% static 'js/receipt-bottle-camera.js' %}" defer></script>
+{% endif %}
 {% endblock %}

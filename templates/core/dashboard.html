@@ -1,59 +1,46 @@
 {% extends "base.html" %}
 {% load announcements ui %}
 {% comment %}
-Staff start page: the laboratory's current announcements for staff (the announcements tag), what
-needs doing now, then the newest receipts. No vanity counts.
-Context: held_count, recent_samples; queues = [{label, count, url, oldest_at, note, tone, area,
-status}] built in core.views for the signed-in user's roles (each count is the count of the linked
-list), grouped as queue_lines = [{family, name, total, queues}] (the line diagram: one line per
-laboratory area, accents only) with queue_total, and queues_clear when every count is zero. Queues with count 0 still show, so an empty queue reads as "nothing
-waiting" rather than missing. A queue's label links to the list it counts (only while the count is
-above zero).
+Staff dashboard: one role's page (core.dashboards), the laboratory's current announcements for
+staff (the announcements tag) above it. Reached at / (the page last chosen, else the first held)
+and at /dashboard/<page>/.
+Context: dashboard (the page), page_tabs (the account's pages as links, the open one current; with
+only one page it names the page the title leaves out),
+calculated_at, queues_clear, queue_total, and tiers = [{key, name, total, sections}] in product
+order (work, risk, performance, assigned, recent). A section is {key, title, family, total,
+queues, table, recent, error}; a queue is {label, count, url, oldest_at, tone, status, note,
+parts}, each count the count of the linked list. A section that could not be calculated has
+`error` and nothing else, so the rest of the page renders. Queues with count 0 still show, so an
+empty queue reads as "nothing waiting" rather than missing; a label links to its list only while
+its count is above zero. `table` is a table ({kind: holding, orders or performance, title, url, link_label, empty_title,
+empty_body, rows}: the nearest holding deadlines, the most urgent orders, or a figure for two periods
+with its change); `recent` the newest
+received samples (Receipt); `links` plain links on a line ([{label, url}]). scope_links is the
+My projects / All projects switch of a scoped page (core.dashboards.scope_links).
 {% endcomment %}
 {% block page_dateline %}{% include "includes/dateline.html" %}{% endblock %}
 {% block page_actions %}{% if can_receive %}<a class="btn btn-primary" href="{% url 'receipt:order-create' %}">{% icon name="plus-lg" %}Receive samples</a>{% endif %}{% endblock %}
 {% block content %}
 {% announcements %}
+{% include "includes/section_tabs.html" with tabs=page_tabs label="Dashboard pages" %}
+{% if scope_links %}<nav class="mb-2" aria-label="Projects shown"><span class="vr-muted small me-2">Show</span>{% for link in scope_links %}<a class="btn btn-sm {% if link.current %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ link.url }}"{% if link.current %} aria-current="page"{% endif %}>{{ link.label }}</a> {% endfor %}</nav>{% endif %}
+<p class="vr-muted small" role="status">{% if queues_clear %}Nothing is waiting for you right now. {% endif %}Figures calculated <time datetime="{{ calculated_at|date:'c' }}" title="{{ calculated_at|date:'Y-m-d H:i:s T' }}">{{ calculated_at|date:"Y-m-d H:i" }}</time>.</p>
 {% url 'receipt:sample-list' as samples_url %}
-{% if queues %}
-{% panel title="Your work queues" heading_id="queues-heading" count=queue_total|floatformat:"0g"|add:" waiting" flush=True class="mb-3" %}
-  <div class="vr-lines">
-    {% for line in queue_lines %}
-    <section class="vr-line" data-family="{{ line.family }}" aria-labelledby="line-{{ line.family }}">
-      <h3 class="vr-line-name" id="line-{{ line.family }}"><span class="vr-line-roundel" aria-hidden="true"></span>{{ line.name }}<span class="vr-line-total">{{ line.total|floatformat:"0g" }}</span></h3>
-      <ol class="vr-stations">
-        {% for queue in line.queues %}
-        <li class="vr-station" data-state="{% if queue.count %}active{% else %}zero{% endif %}"{% if queue.count %} data-tone="{{ queue.tone }}"{% endif %}>
-          <span class="vr-station-dot" aria-hidden="true"></span>
-          <div class="vr-station-body">
-            {% if queue.count %}<a class="vr-queue-link" href="{{ queue.url }}">{{ queue.label }}</a>{% status label=queue.status tone=queue.tone plain=True %}{% else %}<span class="vr-queue-label">{{ queue.label }}</span>{% endif %}
-            {% if queue.oldest_at %}<span class="vr-station-old">Oldest <time datetime="{{ queue.oldest_at|date:'c' }}" title="{{ queue.oldest_at|date:'Y-m-d H:i T' }}">{{ queue.oldest_at|timesince }}</time></span>{% endif %}
-            {% if queue.note %}<span class="vr-station-old">{{ queue.note }}</span>{% endif %}
-          </div>
-          <span class="vr-station-count">{{ queue.count|floatformat:"0g" }}</span>
-        </li>
-        {% endfor %}
-      </ol>
-    </section>
-    {% endfor %}
-  </div>
-  {% if queues_clear %}<p class="vr-muted small" role="status">Nothing is waiting for you right now.</p>{% endif %}
-{% endpanel %}
-{% elif held_count %}
-{% notice tone="hold" label="On hold" %}{{ held_count|floatformat:"0g" }} sample{{ held_count|pluralize }} on hold at receipt need{{ held_count|pluralize:"s," }} a disposition decision. <a href="{{ samples_url }}?disposition=hold">Review held samples</a>{% endnotice %}
-{% endif %}
-
+{% for group in tiers %}
+{% if group.key == "recent" %}
+{% for section in group.sections %}
 {% if can_receive %}{% url 'receipt:order-create' as create_url %}{% endif %}
-{% panel title="Recently received" heading_id="recent-heading" table=True %}
-  {% fill actions %}{% if recent_samples %}<a class="small" href="{{ samples_url }}">All samples</a>{% endif %}{% endfill %}
-    {% list_results items=recent_samples empty_title="No samples received yet" empty_body="Samples appear here once they are received against a chain of custody." action_url=create_url action_label="Receive samples" %}
+{% panel title=section.title heading_id="recent-heading" table=True class="mb-3" %}
+  {% fill actions %}{% if section.recent %}<a class="small" href="{{ samples_url }}">All samples</a>{% endif %}{% endfill %}
+    {% if section.error %}<p class="vr-muted small" role="status">{{ section.error }}</p>{% else %}
+    {% list_results items=section.recent empty_title="No samples received yet" empty_body="Samples appear here once they are received against a chain of custody." action_url=create_url action_label="Receive samples" %}
     <div class="vr-table-wrap">
       <table class="table table-hover vr-table">
         <thead>
           <tr><th scope="col">Lab ID</th><th scope="col">Client sample ID</th><th scope="col">Client / project</th><th scope="col">Matrix</th><th scope="col">Received</th><th scope="col">Disposition</th><th scope="col">Location</th></tr>
         </thead>
         <tbody>
-          {% for sample in recent_samples %}
+          {% for sample in section.recent %}
           <tr>
             <th scope="row"><a class="vr-row-link vr-id" href="{% url 'receipt:sample-detail' sample.pk %}">{{ sample.lab_id }}</a></th>
             <td class="vr-id">{{ sample.client_sample_id }}</td>
@@ -68,5 +55,78 @@ above zero).
       </table>
     </div>
     {% endlist_results %}
+    {% endif %}
 {% endpanel %}
+{% endfor %}
+{% else %}
+{% if group.stations %}{% include "core/dashboard_tier.html" %}{% endif %}
+{% for section in group.sections %}{% if section.table %}
+{% panel title=section.table.title heading_id="table-"|add:section.key table=True class="mb-3" %}
+  {% fill actions %}<a class="small" href="{{ section.table.url }}">{{ section.table.link_label }}</a>{% endfill %}
+    {% list_results items=section.table.rows empty_title=section.table.empty_title empty_body=section.table.empty_body %}
+    <div class="vr-table-wrap">
+      <table class="table table-hover vr-table">
+        {% if section.table.kind == "orders" %}
+        <thead>
+          <tr><th scope="col">Chain of custody</th><th scope="col">Client / project</th><th scope="col">Delivery target</th><th scope="col" class="text-end">Tests outstanding</th><th scope="col">Time</th></tr>
+        </thead>
+        <tbody>
+          {% for row in section.table.rows %}
+          <tr>
+            <th scope="row"><a class="vr-row-link vr-id" href="{{ row.url }}">{{ row.reference }}</a></th>
+            <td class="vr-clip" title="{{ row.client }} / {{ row.project }}"><span class="vr-clip-main">{{ row.client }}</span><span class="vr-sub">{{ row.project }}</span></td>
+            <td class="vr-nowrap">{% if row.due_at %}<time datetime="{{ row.due_at|date:'c' }}" title="{{ row.due_at|date:'Y-m-d H:i T' }}">{{ row.due_at|date:"Y-m-d H:i" }}</time>{% else %}<span class="vr-muted">Not set</span>{% endif %}</td>
+            <td class="text-end">{{ row.outstanding }}</td>
+            <td class="vr-nowrap">{% if row.state %}{% status label=row.state tone=row.tone plain=True %}{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        {% elif section.table.kind == "performance" %}
+        <caption class="visually-hidden">{{ section.table.title }} for {{ section.table.periods.0 }} and {{ section.table.periods.1 }}. A number opens the orders counted.</caption>
+        <thead>
+          <tr><th scope="col">Figure</th><th scope="col" class="text-end">{{ section.table.periods.0 }}</th><th scope="col">Counted</th><th scope="col" class="text-end">{{ section.table.periods.1 }}</th><th scope="col">Counted</th><th scope="col" class="text-end">Change</th></tr>
+        </thead>
+        <tbody>
+          {% for row in section.table.rows %}
+          <tr>
+            <th scope="row">{{ row.title }}{% if row.note %}<div class="small vr-muted">{{ row.note }}</div>{% endif %}</th>
+            {% if row.count %}
+            <td class="text-end">{{ row.current.numerator|floatformat:"0g" }}</td>
+            <td class="vr-wrap">{% if row.current.numerator %}<a href="{{ row.current.numerator_url }}">orders</a>{% else %}no orders{% endif %}</td>
+            <td class="text-end">{{ row.previous.numerator|floatformat:"0g" }}</td>
+            <td class="vr-wrap">{% if row.previous.numerator %}<a href="{{ row.previous.numerator_url }}">orders</a>{% else %}no orders{% endif %}</td>
+            {% else %}
+            <td class="text-end">{{ row.current.text }}</td>
+            <td class="vr-wrap">{% if row.current.numerator %}<a href="{{ row.current.numerator_url }}">{{ row.current.numerator|floatformat:"0g" }}</a>{% else %}0{% endif %} of {% if row.current.denominator %}<a href="{{ row.current.denominator_url }}">{{ row.current.denominator|floatformat:"0g" }}</a>{% else %}0{% endif %} orders with a target</td>
+            <td class="text-end">{{ row.previous.text }}</td>
+            <td class="vr-wrap">{% if row.previous.numerator %}<a href="{{ row.previous.numerator_url }}">{{ row.previous.numerator|floatformat:"0g" }}</a>{% else %}0{% endif %} of {% if row.previous.denominator %}<a href="{{ row.previous.denominator_url }}">{{ row.previous.denominator|floatformat:"0g" }}</a>{% else %}0{% endif %} orders with a target</td>
+            {% endif %}
+            <td class="text-end">{{ row.change }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        {% else %}
+        <thead>
+          <tr><th scope="col">Lab ID</th><th scope="col">Method</th><th scope="col">Analyte</th><th scope="col">Matrix</th><th scope="col">Holding deadline</th><th scope="col">Time</th></tr>
+        </thead>
+        <tbody>
+          {% for row in section.table.rows %}
+          <tr>
+            <th scope="row"><a class="vr-row-link vr-id" href="{% url 'receipt:sample-detail' row.sample.pk %}">{{ row.sample.lab_id }}</a></th>
+            <td class="vr-id">{{ row.method }}</td>
+            <td>{{ row.analyte }}</td>
+            <td>{% matrix_tag matrix=row.matrix %}</td>
+            <td class="vr-nowrap"><time datetime="{{ row.deadline|date:'c' }}" title="{{ row.deadline|date:'Y-m-d H:i T' }}">{{ row.deadline|date:"Y-m-d H:i" }}</time></td>
+            <td class="vr-nowrap">{% status label=row.state tone=row.tone plain=True %} {{ row.when }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        {% endif %}
+      </table>
+    </div>
+    {% endlist_results %}
+{% endpanel %}
+{% endif %}{% endfor %}
+{% endif %}
+{% endfor %}
 {% endblock %}

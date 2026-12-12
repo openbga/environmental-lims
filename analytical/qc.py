@@ -268,6 +268,12 @@ def _digest(value):
     return hashlib.sha256(text.encode()).hexdigest()[:10]
 
 
+def measurement_issue_key(measurement, evaluation):
+    """The key a disposition of this measurement's failure is recorded under: the measurement and
+    the exact evaluation (values and limits), so a changed limit needs a new disposition."""
+    return f"m:{measurement.pk}:{_digest(evaluation.as_json())}"
+
+
 @dataclass(frozen=True)
 class QCIssue:
     """One QC finding. `key` identifies the finding *and its evaluated context*: a disposition
@@ -324,57 +330,115 @@ class BatchQC:
 
     @classmethod
     def load(cls, batch):
-        self = cls(batch)
-        self.requirements = list(
-            QCRequirement.objects.filter(method_id=batch.method_id, is_active=True)
-        )
-        self.qc_samples = list(QCSample.objects.filter(batch=batch))
+        return cls.load_many([batch])[batch.pk]
+
+    @classmethod
+    def load_many(cls, batches):
+        """The QC state of every batch in `batches`, {batch id: BatchQC}, in a number of queries
+        that does not depend on how many batches there are. `load` is the one-batch case, so a
+        release queue and the release service read the same state."""
+        batches = list({batch.pk: batch for batch in batches}.values())
+        states = {batch.pk: cls(batch) for batch in batches}
+        if not states:
+            return states
+        ids = list(states)
+        requirements = {}
+        for requirement in QCRequirement.objects.filter(
+            method_id__in={b.method_id for b in batches}, is_active=True
+        ):
+            requirements.setdefault(requirement.method_id, []).append(requirement)
+        for batch in batches:
+            states[batch.pk].requirements = list(requirements.get(batch.method_id, []))
+        for sample in QCSample.objects.filter(batch_id__in=ids):
+            states[sample.batch_id].qc_samples.append(sample)
         for m in QCMeasurement.objects.filter(
-            qc_sample__batch=batch, is_current=True
+            qc_sample__batch_id__in=ids, is_current=True
         ).select_related("qc_sample__batch", "analysis_batch", "entered_by"):
-            self.measurements[(m.qc_sample_id, m.definition_id)] = m
+            states[m.qc_sample.batch_id].measurements[(m.qc_sample_id, m.definition_id)] = m
+        # The limits every stored measurement is evaluated against, read once for all batches
+        # (active_limit_bounds' own cache key and result), not once per measurement.
+        wanted = {
+            (
+                m.definition_id,
+                m.qc_sample.qc_type,
+                "preparation" if m.qc_sample.batch.kind == "preparation" else "analysis",
+            )
+            for state in states.values()
+            for m in state.measurements.values()
+        }
+        limits = {key: {} for key in wanted}
+        if wanted:
+            for row in QCLimit.objects.filter(
+                definition_id__in={key[0] for key in wanted}, is_active=True
+            ):
+                key = (row.definition_id, row.qc_type, row.phase)
+                if key in limits:
+                    limits[key][row.measure] = (row.lower, row.upper)
+        for state in states.values():
+            state._limits = limits
         for a in (
-            QCCorrectiveAction.objects.filter(batch=batch)
+            QCCorrectiveAction.objects.filter(batch_id__in=ids)
             .select_related("recorded_by")
             .order_by("pk")
         ):
-            self.actions[a.target_key] = a
+            states[a.batch_id].actions[a.target_key] = a
         # Historical membership counts: moving results to another batch (reanalysis) must not
         # erase this batch's QC obligations.
-        samples = set(
-            Result.objects.filter(batch=batch).values_list("requested_test__sample_id", flat=True)
-        )
-        for rev in ResultRevision.objects.filter(batch=batch).values_list(
-            "result__requested_test__sample_id", "definition_id", "entered_by_id", "submitted_by_id"
+        samples = {batch_id: set() for batch_id in ids}
+        for batch_id, sample_id in Result.objects.filter(batch_id__in=ids).values_list(
+            "batch_id", "requested_test__sample_id"
         ):
-            samples.add(rev[0])
-            self.analysts.setdefault(rev[1], set()).update(u for u in rev[2:] if u)
-        self.field_sample_count = len(samples)
-        if batch.kind == "preparation":
-            members = list(
-                PreparedTest.objects.filter(aliquot__batch=batch).values_list(
-                    "requested_test__definition_id",
-                    "aliquot_id",
-                    "aliquot__sample_id",
-                    "aliquot__cancelled_at",
-                )
+            samples[batch_id].add(sample_id)
+        for batch_id, sample_id, definition_id, entered, submitted in ResultRevision.objects.filter(
+            batch_id__in=ids
+        ).values_list(
+            "batch_id",
+            "result__requested_test__sample_id",
+            "definition_id",
+            "entered_by_id",
+            "submitted_by_id",
+        ):
+            samples[batch_id].add(sample_id)
+            states[batch_id].analysts.setdefault(definition_id, set()).update(
+                u for u in (entered, submitted) if u
             )
-            counts, cancelled = {}, {}
-            for definition_id, aliquot_id, sample_id, cancelled_at in members:
-                counts.setdefault(definition_id, set()).add(aliquot_id)
-                self.prepared_parent_definitions.add((sample_id, definition_id))
-                if cancelled_at:
-                    cancelled.setdefault(definition_id, set()).add(aliquot_id)
-            self.definition_counts = {key: len(value) for key, value in counts.items()}
-            self.field_sample_count = len({a for _, a, _, _ in members})
-            self.cancelled_definition_counts = {key: len(value) for key, value in cancelled.items()}
-            for definition_id, entered, submitted in ResultRevision.objects.filter(
-                prepared_aliquot__batch=batch
-            ).values_list("definition_id", "entered_by_id", "submitted_by_id"):
-                self.analysts.setdefault(definition_id, set()).update(
+        for batch_id, found in samples.items():
+            states[batch_id].field_sample_count = len(found)
+        preparation = [batch.pk for batch in batches if batch.kind == "preparation"]
+        if preparation:
+            members = {batch_id: [] for batch_id in preparation}
+            for batch_id, *member in PreparedTest.objects.filter(
+                aliquot__batch_id__in=preparation
+            ).values_list(
+                "aliquot__batch_id",
+                "requested_test__definition_id",
+                "aliquot_id",
+                "aliquot__sample_id",
+                "aliquot__cancelled_at",
+            ):
+                members[batch_id].append(member)
+            for batch_id, rows in members.items():
+                state = states[batch_id]
+                counts, cancelled = {}, {}
+                for definition_id, aliquot_id, sample_id, cancelled_at in rows:
+                    counts.setdefault(definition_id, set()).add(aliquot_id)
+                    state.prepared_parent_definitions.add((sample_id, definition_id))
+                    if cancelled_at:
+                        cancelled.setdefault(definition_id, set()).add(aliquot_id)
+                state.definition_counts = {key: len(value) for key, value in counts.items()}
+                state.field_sample_count = len({row[1] for row in rows})
+                state.cancelled_definition_counts = {
+                    key: len(value) for key, value in cancelled.items()
+                }
+            for batch_id, definition_id, entered, submitted in ResultRevision.objects.filter(
+                prepared_aliquot__batch_id__in=preparation
+            ).values_list(
+                "prepared_aliquot__batch_id", "definition_id", "entered_by_id", "submitted_by_id"
+            ):
+                states[batch_id].analysts.setdefault(definition_id, set()).update(
                     u for u in (entered, submitted) if u
                 )
-        return self
+        return states
 
     def evaluation(self, measurement):
         if measurement.pk not in self._evaluations:
@@ -476,7 +540,7 @@ class BatchQC:
                 continue
             ev = self.evaluation(m)
             if ev.status != PASS:
-                key = f"m:{m.pk}:{_digest(ev.as_json())}"
+                key = measurement_issue_key(m, ev)
                 issues.append(
                     self._issue(
                         key=key,

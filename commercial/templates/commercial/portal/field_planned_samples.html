@@ -1,0 +1,50 @@
+{% extends "layouts/portal.html" %}
+{% load l10n ui %}
+{% block page_actions %}
+<a class="btn btn-outline-secondary" href="{% url 'client_commercial:submission-from-kit' %}">{% icon name="box-seam" %}Start from a kit</a>
+<a class="btn btn-outline-secondary" href="{% url 'field:device' %}">Field device</a>
+{% endblock %}
+{% block content %}
+{% url 'client_commercial:submission-list' as submissions_url %}
+{% include "commercial/portal/_field_saved_collections.html" with field_scope=field_scope field_collection_check_url=field_collection_check_url csrf_token=csrf_token panel_class="mb-3" only %}
+{% panel title="Planned samples" heading_id="planned-samples-heading" table=True hidden_title=True %}
+  {% grid_toolbar label="Filter planned samples" placeholder="Sample ID, project, submission or COC reference" grid="field.planned-samples" inline=inline invalid=filter_form.errors chips=active_filters sort=sort %}
+  {% include "commercial/portal/_field_bottle_camera.html" only %}
+  {% include "commercial/portal/_field_preparation.html" with field_server_now=field_server_now field_verified_at=field_verified_at field_offline_until=field_offline_until only %}
+  {% list_results items=page_obj noun="planned samples" filtered=filtered invalid=filter_form.errors clear_url=request.path error_body=filter_form.q.errors|striptags no_results_title="No planned samples match these filters" empty_title="No planned samples" empty_body="Samples awaiting collection on your client's draft submissions appear here." action_url=submissions_url action_label="Submissions" %}
+  <div class="vr-table-wrap">
+    <table class="table table-hover vr-table" data-vr-grid="field.planned-samples" data-vr-grid-version="1" aria-labelledby="planned-samples-heading">
+      <thead><tr>
+        <th scope="col" data-vr-col="select" data-vr-col-locked data-vr-col-label="Select" data-field-selection hidden>{% select_all name="field_samples" label="Select all eligible samples on this page" %}</th>
+        {% sort_header label="Sample ID" asc="sample" desc="-sample" col="sample" locked=True %}
+        {% sort_header label="Project" asc="project" desc="-project" col="project" %}
+        {% sort_header label="Submission" asc="submission" desc="-submission" col="submission" %}
+        {% sort_header label="COC reference" asc="coc" desc="-coc" col="coc" %}
+        {% sort_header label="Planned collection" asc="planned" desc="-planned" col="planned" %}
+      </tr></thead>
+      <tbody>
+        {% for sample in page_obj %}
+        <tr data-field-plan data-submission-id="{{ sample.submission_id|unlocalize }}" data-sample-id="{{ sample.pk|unlocalize }}">
+          <td data-field-selection hidden>
+            {% if sample.has_requested_tests %}
+              {% row_select name="field_samples" value=sample.pk label="Select "|add:sample.client_sample_id %}
+            {% else %}
+              {% row_select name="field_samples" label="Select "|add:sample.client_sample_id|add:", no tests requested" disabled=True %}
+            {% endif %}
+          </td>
+          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'field:collect-sample' sample.submission_id sample.pk %}">{{ sample.client_sample_id }}</a>
+            {% if filter_form.cleaned_data.bottle_code %}<span class="vr-form-note">Match the label to draft revision {{ sample.submission.revision|unlocalize }}.</span>{% endif %}
+            {% if sample.has_requested_tests %}<span class="vr-form-note" data-field-plan-ready hidden>Ready offline</span>{% else %}<span class="vr-form-note" data-field-selection hidden>No tests requested</span>{% endif %}
+          </th>
+          <td>{{ sample.submission.project.name }}</td>
+          <td><a class="vr-id" href="{% url 'client_commercial:submission-detail' sample.submission_id %}">{{ sample.submission.number }}</a></td>
+          <td>{{ sample.submission.coc_reference }}</td>
+          <td>{% if sample.planned_collection_on %}<time datetime="{{ sample.planned_collection_on|date:'Y-m-d' }}">{{ sample.planned_collection_on|date:"Y-m-d" }}</time>{% else %}—{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endlist_results %}
+{% endpanel %}
+{% endblock %}

@@ -16,21 +16,190 @@ records; it does not certify compliance or accreditation.
   spreadsheets saved as CSV, with starter files for common methods that name their public sources.
 - **Receipt and custody:** chains of custody with several samples, containers, receipt
   inspection, holds and dispositions, custody events and reasoned corrections.
-- **Analytical work:** preparation and analytical batches, generic instrument run-list CSV exports,
+- **Analytical work:** preparation and analytical batches, instrument run lists in standard CSV or
+  template-defined CSV and TSV formats,
   recorded instrument calibration curves and explicit result/verification links, manual entry
   and mapped CSV/TSV or XLSX worksheet imports, results calculated from bench readings that are kept
   with the result and rounded by the laboratory's own rule (dilutions, solids by weight, preparation factors and dry-weight
   correction for soil, alkalinity and EDTA hardness titrations, BOD bottle worksheets), QC evaluation, independent review, control charts and MDL studies.
+  Staff can download the original CSV, TSV or XLSX from its analytical batch after confirming
+  a result import. Earlier imports retain their recorded provenance.
+  Staff can inspect each calibration standard’s residual and the coefficient of determination (R²)
+  for a linear or quadratic fit with a fitted intercept. An unweighted linear fit also shows
+  Pearson correlation (r), including the sign of the relationship. The worksheet shows whether a
+  quadratic changes direction across the recorded concentrations. When their
+  method calls for a zero intercept, staff can fit a line through the origin using equal, 1/x
+  or 1/x² weights as their procedure allows. For external
+  standards, they can also inspect the mean calibration factor and the variation among standards.
+  Staff can compare each standard’s back-calculated concentration with its recorded concentration
+  and see which standards exceed a maximum absolute percent error they enter. They can use a
+  separate maximum for the lowest concentration. For a quadratic, the worksheet shows the concentration only
+  when the curve has one direction and the observed response falls between its fitted endpoints.
+  Staff can inspect relative standard error across all recorded points for linear fits with
+  a fitted or fixed zero intercept, quadratic fits and average-factor fits. For a quadratic, each standard must have a concentration
+  that can be back-calculated within the recorded range.
+  On an analytical batch, staff can inspect the actual injection order alongside the nearest
+  recorded verification before and after each sample. Staff can count sample injections between
+  verifications and compare each interval with a maximum they enter. Analysts can correct a
+  transcription and retain the earlier version.
+  Each result revision with a linked calibration verification shows the recovery assessment
+  recorded when the QC observation was entered and whether a later observation superseded it.
+  From a calibration record, staff can find revisions whose verification failed its original
+  recovery assessment or whose observation was later corrected. Each link opens the exact
+  revision in its result history.
+  Analysts can open returned results from the dashboard, oldest return first, and see why each needs correction.
 - **Reporting:** explicit release authorization, versioned immutable PDF reports that print the
   laboratory's address, logo and certificate numbers, amendments and a client portal where each
-  client sees only its own work.
+  client can read its issued results and download them as CSV or Excel for the current or an earlier
+  report version. Both formats accept the same CSV template for choosing columns, headings and order.
+  A report package combines that version’s stored PDF and results CSV. When staff request a QC
+  summary on a chain of custody, the package also contains the batch QC for its reported samples.
+  From a reported sampling location, clients can follow results over time within the same project
+  and open the issued PDF behind each result. They can enter an upper limit to compare
+  unqualified numeric results for the same analyte, unit, matrix and reporting basis.
+  For an eligible water or wastewater result on the current report, clients can enter the
+  sampling-day flow and calculate daily mass loading in pounds per day. Clients can also
+  open a monthly concentration worksheet for a project location. When several eligible grabs
+  represent one day, enter the flow at each collection to calculate that day’s concentration.
+  The worksheet shows the mean and highest daily concentration in mg/L and links to the issued PDFs.
 - **Operations:** price lists and versioned quotes, client-submitted COCs, delivery scheduling,
   labels, subcontracted results and staff account-hold notices at receipt and report release.
+  When a received sample differs from the client’s declared collection details, intake staff record
+  the reason. The staff submission history shows the declared and received values side by side.
+  Clients and intake staff can download a paper custody sheet for the submitted version they select.
+  The first download saves a copy for that version. Clients and intake staff get the same PDF
+  on later downloads, even after the software is upgraded.
+  The sheet includes any shipment seal numbers the client declared for that version. Intake staff see
+  the accepted numbers beside the seal condition they record when the shipment arrives.
+  Samplers can take the sheet into the field to record collection details and sign container handovers.
+  Before submitting, clients can download a draft field worksheet from the Samples panel of any
+  draft or returned shipment with samples. Every page identifies the revision they printed.
+  The worksheet lists the planned bottle codes beside each container description and preservative.
+  Newly submitted custody sheets keep those codes and the draft revision they came from.
+  At receipt, staff can select **Scan with camera** on the row for the bottle in hand. The
+  camera reads one planned label into that row. Staff can also type the code or use a keyboard
+  scanner. On receipt, the submission history pairs it with the assigned laboratory label.
+  Clients can print planned bottle labels before leaving for the site. Registered samplers can
+  select **Scan with camera** on Planned samples, Prepare shipment or Field work offline and
+  point the camera at one label. These pages include a reader for browsers without built-in
+  Code 128 support. Samplers can also type the full code or use a keyboard scanner. Match the
+  code, printed revision and container description to the collection plan. A saved collection
+  sheet keeps the codes from the plan the sampler used.
+  From Submissions, a signed-in client can register a field browser by name. Intake staff can
+  find that registration and revoke it with a reason when a device is lost or taken out of use.
+  From Field device, samplers can add Field work to their home screen. Open it while connected
+  and check the browser registration before preparing samples for the visit. On Field device,
+  samplers can ask the browser to keep saved observations when storage space runs low.
+  The page shows whether the browser granted persistent storage. Before leaving coverage,
+  samplers can also check how far their device clock is ahead of or behind the laboratory
+  server. The check shows how much the round trip could affect the comparison.
+  While online, a registered sampler can open Planned samples and record the collector, location
+  and local collection time on a sample in their client’s draft. On Record collection they can
+  also capture the device’s position at the site. The optional reading keeps latitude,
+  longitude, accuracy in metres and the device’s reading time with the collection, including
+  when saved offline. Matching readings appear on the shipment review and paper custody sheet.
+  Samplers can check the device clock for that sample while connected. Saving on the device keeps the
+  check for later delivery. Once the shipment is submitted, intake staff can see when the
+  sampler checked the clock and how far apart the readings were. If the whole range exceeds the
+  laboratory’s limit (five minutes by default), the receiver must check the collection time against
+  the field record. The shipment history shows who confirmed it and which limit applied.
+  Samplers choose the site’s time zone
+  and can check the matrix, source, field designation and grab or composite collection type
+  alongside the requested tests, field notes, bottle quantities and declared preservation.
+  The submitted declaration and its paper custody sheet show those field times in the site’s
+  zone, with the UTC offset for each end of a composite.
+  Before leaving coverage, samplers can prepare selected samples from Planned samples or
+  open a draft shipment and prepare all its uncollected samples that have requested tests.
+  Preparing a shipment also saves its complete draft declaration, including samples already
+  collected and samples with no requested tests. Check the declaration and sample preparation
+  statuses before leaving coverage. In a supported browser, samplers can close the tab and
+  open Field work at `/field/` without signal during the same sign-in and offline period.
+  Choose the shipment to read its saved revision, or choose a prepared sample by ID or bottle
+  code to record observations. The prepared list marks samples with observations saved on this
+  browser. Reconnect to check delivery with the laboratory. The declaration shows the revision
+  and time loaded from the laboratory. To see later edits or delivered observations, check the current draft online.
+  If preparation is available only in the current tab, keep it open.
+  On the shipment page, typing or scanning a bottle’s full code opens its prepared sample,
+  even after the browser loses its connection.
+  At the site they can open a prepared sample without a connection, check
+  the plan and save unfinished observations on the browser. Once the collection details are
+  complete, they can select **Queue for delivery**. Queued samples send one at a time when
+  Field device, Planned samples or Prepare shipment is open and connected under the same sign-in.
+  To choose the time of delivery themselves, samplers select **Mark ready to send**, then
+  **Send collection** beside the sample in **Saved collections**. The browser keeps each
+  entry until the laboratory confirms delivery. They can also save if the
+  connection drops while a collection form is already open. If the site clock showed a time
+  twice, samplers can choose the observed UTC offset while offline and print it with the
+  saved observations. Before saving, the browser checks each site time it can resolve against its
+  clock. If the site clock jumped forward past the entered time, the form flags it for correction.
+  For a composite with both times entered and resolved, it flags an end before the start.
+  The printout identifies the sample and shows that delivery
+  is unconfirmed. It includes the original classification, requested tests, declared containers
+  with quantities and preservation, and field notes saved on the device. Samplers can check
+  the sample’s planned collection date and the shipment instructions, carrier or tracking
+  reference, cooler count and declared seal numbers in the field. The printout keeps the plan
+  the sampler saw when they first saved their observations on the device. A separate page identifies the sample and shipment and
+  has space to sign for the actual transfer or record a carrier and tracking number.
+  After closing the tab, samplers can reconnect and sign in with the same account to send
+  each saved collection.
+  They can also print from Saved collections, even when the shipment has closed or the
+  sample has been removed from their client’s draft.
+  A sampler can send several samples from one draft in any order when the only changes
+  since opening their plans were other collections recorded by that browser. The server
+  recognizes repeat deliveries and keeps conflicting entries for staff to compare after submission.
+  Once every sample has collection details, a registered sampler can reconnect, review the
+  whole draft and submit it to the laboratory. The submitted version records who sent it
+  and which field browser they used. Once intake accepts the shipment, a registered
+  sampler can open Record carrier dispatch and choose **Prepare dispatch for offline use**.
+  Once it shows Dispatch ready offline, they can close the tab, reopen Field work without
+  signal and choose the shipment under **Prepared carrier dispatches**. At handover they
+  can scan each planned bottle label with the device camera or enter the bottles manually.
+  They add the carrier, tracking number, condition and any observed seals, then record
+  the transfer online or save it on the device. A sampler can save one original photo
+  of a label, seal or cooler with the handover. After saving, **Print saved handover** makes
+  a local copy of the selected bottles, device time, carrier, tracking, condition and seals.
+  The sampler can print from the open form without signal or from Field device after reconnecting.
+  The copy marks delivery to the laboratory as unconfirmed. After reconnection, Send handover on
+  Field device delivers both together. For a saved handover, the client and intake
+  staff see both the time on the sampler’s device and the time the laboratory recorded it.
+  Once the dispatch is recorded, the sampler can reconnect with the same registered browser
+  and attach photos of the bottle labels, seals or cooler. The client and intake staff can
+  download the original files from that dispatch. At physical receipt, staff can compare the
+  bottles in hand with the condition, observed seal numbers and original photos from each
+  dispatch that included this sample. The form shows its matching bottle codes, carrier and
+  tracking number. If one carrier handled every declared bottle,
+  staff can confirm or edit that carrier in Relinquished by.
+  For a walk-in delivery, a registered sampler can choose **Hand over to laboratory** on the
+  accepted shipment and record the condition and seals of all the planned bottles for one sample.
+  Before leaving coverage, choose **Prepare handover for offline use** for each sample.
+  Once it is ready, the sampler can close the tab, reopen **Field work** without signal and
+  choose the sample under **Prepared direct handovers**. At the counter, match the bottle
+  codes, enter the observations and save the handover on the device. The sampler can include one
+  original photo of a bottle label, custody seal or cooler. **Print saved handover** makes a local
+  copy with the sample ID, bottle codes, device time, condition, seals and any photo type. The copy
+  marks delivery as unconfirmed. After reconnecting, **Send handover** under **Saved direct handovers**
+  on **Field device** delivers the observations and photo together. The sampler can also print there.
+  Intake sees both the device time at handover and the time the laboratory received the record.
+  The sampler can then attach further photos from the same browser.
+  Intake staff can download the original photos while inspecting that sample, and both parties
+  can retrieve them from the submission after receipt.
+  At receipt, the custodian can confirm the direct handover after matching each bottle to its
+  laboratory container. The submission shows who handed over the bottles, who confirmed receipt
+  and what each person observed. Staff can also record a discrepancy and receive the sample
+  without confirming the handover.
+  In the submission history, intake staff can compare the time a field browser sent a collection
+  with the time the server received it. The comparison includes network transit. The declared
+  collection time stays separate.
   Internal draft invoices take received tests and an explicitly selected price list or matching
   accepted quote, preserve billing details and source identities, and keep reasoned edits and
   cancellations. Accepted quotes also carry their fees and discounts into the draft once, with
   their source retained. Staff can add fees and discounts with a reason and a distinct manual
-  origin. Issuance, tax, payments and accounting export remain planned.
+  origin. Staff can enter an agreed due date on the draft or accept a date calculated from its net
+  payment terms at issue. Staff can filter the invoice directory by due date and record externally
+  determined tax amounts as separate lines, with their basis in the description. Project managers
+  and administrators can issue a numbered invoice and download its original PDF for delivery.
+  While the invoice is issued, they can download its lines as a CSV to map into their accounting software.
+  A reasoned void closes the CSV download, preserves the original PDF and allows a replacement draft.
 - **Laboratory records:** materials, lots and stock movements, equipment, training,
   nonconformance, and physical sample retention and disposal.
 
@@ -142,6 +311,33 @@ passwords, existing roles and revoked permissions. `--update-lab` explicitly ren
 for new input and new reports; changing it does not reinterpret stored timestamps or issued reports.
 Keep demo seeding separate from a real laboratory database.
 
+CI rehearses each upgrade on a populated synthetic installation. It restores a backup of the
+distribution branch into an empty PostgreSQL database and checks laboratory history and
+downloads on the restored copy before and after applying the candidate migrations
+([what it checks](CONTRIBUTING.md#continuous-integration)). Before deploying a revision, read the
+upgrade notes its `checks` run publishes; see
+[Check the rehearsed upgrade](docs/operations.md#check-the-rehearsed-upgrade).
+
+After restoring a backup, run `python manage.py verify_stored_files` against the restored
+database, using the application version that created the backup. It checks stored documents,
+attachments and original result import files against their recorded checksums and audit
+history. To detect a file and its record disappearing together, save a file inventory with
+`--format manifest` when you take the backup and pass it to
+`--compare-manifest source-files.json` on the restored database before upgrading. Add
+`--format json` for a machine-readable report. What each category checks and how to read a
+failure are in [Verify the restore](docs/operations.md#verify-the-restore).
+
+On a backup host with the source application and PostgreSQL 17 client tools installed, run
+`python manage.py backup_with_inventory --output /private/backups/new-directory`.
+Add `--jobs 4` to dump tables in parallel to a directory archive. With either archive format,
+the file inventory, record counts and history trigger inventory match the snapshot used for the dump.
+After restoring, point `DATABASE_URL` at the restored copy and run
+`python manage.py verify_paired_restore --inventory-dir /private/backups/new-directory`.
+It verifies the stored files and compares all three inventories in one read-only transaction.
+If you run `pg_dump` separately,
+pass the same exported snapshot ID to `pg_dump` and all three verification commands with `--snapshot`.
+See [Taking a backup with a matching file inventory](docs/operations.md#take-a-backup-with-a-matching-file-inventory).
+
 After installing, and after each upgrade, run
 `python manage.py run_acceptance --operator "Your Name" --output /path/to/new-directory` and keep
 the evidence package it writes. It checks the first journey on synthetic records in a separate
@@ -178,7 +374,8 @@ Before the first receipt:
 3. Have a project manager create the client and project, then receive the COC and its samples.
    Assign independent review and explicit release authority to the appropriate staff first.
 
-Steps 1 to 3 can also be loaded from spreadsheets under **Setup → Spreadsheet import**: one CSV
+Steps 1 and 2, and the client and project of step 3, can also be loaded from spreadsheets under
+**Setup → Spreadsheet import**: one CSV
 file per record type, previewed row by row and saved all or nothing through the same checks as
 manual entry. The page offers starter files for common EPA, Standard Methods and SW-846 entries,
 read from 40 CFR 136.3, EPA method documents and SW-846 on the date each file states. They are
@@ -248,9 +445,9 @@ coding agents.
 
 OpenBGA Environmental LIMS is part of [OpenBGA](https://github.com/openbga) and an open-source project of [BGASoft](https://bgasoft.com), a laboratory software company.
 
-**Community use.** The software is free under the AGPL-3.0-only licence and is provided as is. The project does not include a support commitment: issues and pull requests are welcome and are answered on a best-effort basis.
+**Community use.** The software is free: there is no licence fee and no per-user or per-module pricing. The source is published under the AGPL-3.0-only licence, so anyone may use, study, change and share it under that licence. It is provided as is, and the project does not include a support commitment: issues and pull requests are welcome and are answered on a best-effort basis.
 
-**Enterprise support.** BGASoft offers paid support and services for organizations that run this software. Are you looking for support? Contact [bgasoft.com](https://bgasoft.com). Please do not use GitHub issues for support requests of that kind.
+**Enterprise support.** BGASoft offers optional paid hosting, support, implementation and validation services for organizations that run this software; see [OpenBGA at BGASoft](https://bgasoft.com/openbga/) and [open-source support](https://bgasoft.com/services/open-source-support/). Are you looking for support? Contact [bgasoft.com](https://bgasoft.com). Please do not use GitHub issues for support requests of that kind.
 
 ## Licence
 

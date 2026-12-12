@@ -19,9 +19,11 @@ from django.views.decorators.http import require_POST
 
 from accounts.roles import has_role, require_staff
 from catalog.models import TestDefinition
+from core import performance
 from core.concurrency import protect_form
 from core.grids import GridRequest, active_filters
 from core.models import AuditEvent
+from core.months import Month
 from core.widgets import SuggestInput
 
 from . import bod, calculations, calibration, holding, importing, selectors, services, worksheets
@@ -192,9 +194,14 @@ def worklist(request):
                 request, f"Added {len(added)} test{'s' if len(added) != 1 else ''} to the batch."
             )
         return redirect(request.get_full_path())
+    return_filter = request.GET.get("status") == "returned"
+    # The dashboard opens this filter without applying or changing the saved worklist sort.
+    if return_filter and "sort" in getattr(request, "vr_saved_params", ()):
+        request.GET = request.GET.copy()
+        request.GET.pop("sort")
     form = f.WorklistFilterForm(request.GET or None)
     data = _cleaned(form)
-    grid = _grid(request, selectors.WORKLIST_SORTS, "deadline")
+    grid = _grid(request, selectors.WORKLIST_SORTS, "returned" if return_filter else "deadline")
     match = selectors.BATCH_NUMBER.match((data.get("batch") or "").strip())
     qs = selectors.worklist_queryset(
         q=(data.get("q") or "").strip(),
@@ -202,13 +209,17 @@ def worklist(request):
         matrix=data.get("matrix", ""),
         status=data.get("status", ""),
         holding=data.get("holding", ""),
+        deadline=data.get("deadline", ""),
         client=data.get("client"),
         batch_id=int(match.group(1)) if match else None,
         received_from=data.get("received_from"),
         received_to=data.get("received_to"),
     )
+    if grid.sort.removeprefix("-") == "returned":
+        qs = selectors.with_returned_at(qs)
     qs = _scoped(form, qs).order_by(*selectors.ordering(selectors.WORKLIST_SORTS, grid.sort))
     page = _paginate(grid, qs)
+    selectors.attach_worklist_returns(page)
     for rt in page:
         rt.status_label = selectors.WORK_STATUS_LABELS.get(rt.work_status, rt.work_status)
         rt.status_tone = status_tone(rt.work_status)
@@ -217,7 +228,7 @@ def worklist(request):
     ctx = _filter_context(
         request,
         form,
-        advanced=("matrix", "client", "batch", "received_from", "received_to"),
+        advanced=("deadline", "matrix", "client", "batch", "received_from", "received_to"),
         grid="analytical.worklist",
         placeholder="Lab ID, client, project, chain of custody or analyte",
     )
@@ -229,6 +240,7 @@ def worklist(request):
             **ctx,
             "page_obj": page,
             "sort": grid.sort,
+            "toolbar_sort": "" if return_filter and "sort" not in request.GET else grid.sort,
             "batch_form": f.AddToBatchForm(open_batches),
             "filtered": ctx["active"],
             "selectable_count": sum(
@@ -289,10 +301,20 @@ def batch_list(request):
         qs = qs.filter(matrix=data["matrix"])
     if data.get("attention") == "awaiting":
         qs = qs.filter(review_count__gt=0)
+    if data.get("qc") == "failed":
+        failing = selectors.qc_failure_batches(Batch.Kind.ANALYTICAL, status=data.get("status"))
+        qs = qs.filter(pk__in=list(failing))
     if data.get("created_from"):
         qs = qs.filter(created_at__date__gte=data["created_from"])
     if data.get("created_to"):
         qs = qs.filter(created_at__date__lte=data["created_to"])
+    if data.get("closed"):
+        month = Month.parse(data["closed"])
+        qs = qs.filter(
+            status=Batch.Status.CLOSED, closed_at__gte=month.start, closed_at__lt=month.end
+        )
+    if data.get("rework") == "yes":
+        qs = qs.filter(selectors.needing_rework())
     grid = _grid(request, selectors.BATCH_SORTS, "-created")
     qs = _scoped(form, qs).order_by(*selectors.ordering(selectors.BATCH_SORTS, grid.sort))
     page = _paginate(grid, qs)
@@ -300,7 +322,7 @@ def batch_list(request):
     ctx = _filter_context(
         request,
         form,
-        advanced=("matrix", "attention", "created_from", "created_to"),
+        advanced=("matrix", "attention", "qc", "created_from", "created_to", "closed", "rework"),
         grid="analytical.batches",
         placeholder="Batch, method, sample ID or analyte",
     )
@@ -432,6 +454,15 @@ def batch_detail(request, pk):
                 request.GET.get("cal_page")
             ),
             "calibration_count": batch.calibrations.count(),
+            "source_page": Paginator(selectors.batch_import_history(batch), grid.per_page).get_page(
+                request.GET.get("source_page")
+            ),
+            "sequence_page": Paginator(
+                batch.run_sequences.filter(successor__isnull=True)
+                .defer("injections", "reason")
+                .order_by("-created_at", "-pk"),
+                grid.per_page,
+            ).get_page(request.GET.get("sequence_page")),
             "requirements": requirements,
             "issues": issues,
             "preparation_rules": selectors.preparation_rules_missing(batch),
@@ -439,6 +470,7 @@ def batch_detail(request, pk):
                 initial={"prepared_at": _local_value(batch.prepared_at)}
             ),
             "equipment_form": f.BatchEquipmentForm(batch=batch),
+            **selectors.equipment_check_context(batch),
             "batch_equipment": [batch.equipment] if batch.equipment_id else [],
             "open": batch.status == "open",
             "actions": qc.actions.values(),
@@ -563,13 +595,19 @@ def batch_equipment(request, pk):
     form = f.BatchEquipmentForm(request.POST, batch=batch)
     if form.is_valid():
         try:
-            services.set_batch_equipment(
+            saved = services.set_batch_equipment(
                 actor=request.user, batch_id=pk, equipment=form.cleaned_data["equipment"]
             )
         except ValidationError as exc:
             _report_errors(request, exc)
         else:
-            messages.success(request, "Equipment saved. It is shown for information only.")
+            # The message follows what the committed save kept, not the setting as it is now.
+            messages.success(
+                request,
+                "Equipment saved. It passed the use check and the evidence is kept below."
+                if saved.equipment_check is not None
+                else "Equipment saved. It is shown for information only.",
+            )
     else:
         for errors in form.errors.values():
             for msg in errors:
@@ -1079,12 +1117,12 @@ def batch_import(request, pk):
                     preview = importing.parse_import(
                         batch,
                         text,
-                        filename=file.name[:200],
+                        filename=file.name,
                         file_hash=importing.file_digest(data),
                     )
                     commit_form = f.ImportCommitForm(
                         initial={
-                            "filename": file.name[:200],
+                            "filename": file.name,
                             "payload": importing.encode_payload(data),
                             "state_token": preview.state_token,
                         }
@@ -1223,12 +1261,14 @@ def result_detail(request, pk):
             "readings"
         )
     }
+    recoveries = selectors.recorded_verification_recoveries(revisions)
     for revision in revisions:
         revision.tone = status_tone(revision.status)
         verification = (revision.calibration_evidence or {}).get("verification")
         revision.calibration_check_at = (
             parse_datetime(verification["analysis_started_at"]) if verification else None
         )
+        revision.recorded_recovery = recoveries.get(revision.calibration_verification_id)
         revision.sheet = sheets.get(revision.pk)
         if revision.sheet:
             revision.sheet.revision = revision  # the same object, not a query per worksheet
@@ -1310,7 +1350,12 @@ def review_list(request):
     form = f.ReviewListFilterForm(request.GET or None)
     data = _cleaned(form)
     qs = selectors.review_queue_queryset(
-        request.user, method=data.get("method"), matrix=data.get("matrix", "")
+        request.user,
+        method=data.get("method"),
+        matrix=data.get("matrix", ""),
+        actionable=data.get("actionable") == "you",
+        state=data.get("state", ""),
+        deadline=data.get("deadline", ""),
     )
     grid = _grid(request, selectors.REVIEW_SORTS, "oldest")
     qs = _scoped(form, qs).order_by(*selectors.ordering(selectors.REVIEW_SORTS, grid.sort))
@@ -1324,6 +1369,62 @@ def review_list(request):
             "page_title": "Technical review",
             **ctx,
             "page_obj": page,
+            "sort": grid.sort,
+            "filtered": ctx["active"],
+        },
+    )
+
+
+@login_required
+def reviewed_list(request):
+    """Result revisions approved or returned in review: the records behind Laboratory
+    performance's holding-time and returned-in-review figures, which open it by month."""
+    _staff(request)
+    form = f.ReviewedFilterForm(request.GET or None)
+    data = _cleaned(form)
+    qs = ResultRevision.objects.filter(
+        status__in=(ResultRevision.Status.APPROVED, ResultRevision.Status.RETURNED),
+        reviewed_at__isnull=False,
+    ).select_related(
+        "result__requested_test__sample__order__project__client", "definition__method", "batch"
+    )
+    if data.get("reviewed"):
+        month = Month.parse(data["reviewed"])
+        qs = qs.filter(reviewed_at__gte=month.start, reviewed_at__lt=month.end)
+    if data.get("decision"):
+        qs = qs.filter(status=data["decision"])
+    if data.get("approval") == "first":
+        qs = qs.filter(status=ResultRevision.Status.APPROVED).filter(performance.first_approval())
+    if data.get("holding") == "evaluated":
+        qs = qs.filter(holding_status__in=performance.HOLDING_EVALUATED)
+    elif data.get("holding") == "unevaluated":
+        qs = qs.exclude(holding_status__in=performance.HOLDING_EVALUATED)
+    elif data.get("holding"):
+        qs = qs.filter(holding_status=data["holding"])
+    if data.get("method"):
+        qs = qs.filter(definition__method=data["method"])
+    if q := (data.get("q") or "").strip():
+        qs = qs.filter(
+            Q(result__requested_test__sample__lab_id__icontains=q)
+            | Q(result__requested_test__sample__client_sample_id__icontains=q)
+            | Q(analyte_name__icontains=q)
+        )
+    grid = _grid(request, selectors.REVIEWED_SORTS, "-reviewed")
+    qs = _scoped(form, qs).order_by(*selectors.ordering(selectors.REVIEWED_SORTS, grid.sort))
+    ctx = _filter_context(
+        request,
+        form,
+        advanced=("approval", "holding", "method"),
+        grid="analytical.reviewed",
+        placeholder="Sample ID, client sample ID or analyte",
+    )
+    return _render(
+        request,
+        "reviewed_list.html",
+        {
+            "page_title": "Reviewed results",
+            **ctx,
+            "page_obj": _paginate(grid, qs),
             "sort": grid.sort,
             "filtered": ctx["active"],
         },

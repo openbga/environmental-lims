@@ -17,15 +17,15 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.utils import timezone
 
-from analytical.calibration import calibration_contributors
 from analytical.eligibility import reportable_results
+from analytical.independence import revision_conflict
 from analytical.models import Result, ResultRevision
 from analytical.preparation import preparation_snapshot
 from analytical.preservation_services import preservation_blockers, preservation_snapshot
 from analytical.qc import NEEDS_PARENT, BatchQC
 from core.lab_profile import report_identity
 from core.models import Lab
-from receipt.models import Sample
+from receipt.models import RequestedTest, Sample
 from receipt.subcontracts import external_reportable_results
 
 from .models import MAX_RESULTS, MAX_SAMPLES
@@ -52,6 +52,20 @@ def number_text(value):
     if "." in text:
         text = text.rstrip("0").rstrip(".")
     return text
+
+
+def basis_label(row, matrix):
+    """Display the frozen reporting basis. Older internal soil results may have no basis."""
+    if row.get("source") == "external":
+        return ""
+    basis = row.get("result_basis")
+    if basis == "wet":
+        return "Wet weight"
+    if basis == "dry":
+        return "Dry weight"
+    if basis == "na":
+        return ""
+    return "Basis not recorded" if str(matrix).lower() == "soil" else ""
 
 
 def fingerprint(content):
@@ -107,6 +121,15 @@ def _report_samples(report):
         .prefetch_related("containers")
         .order_by("lab_id")
     )
+
+
+def qc_test_key(item, analyte):
+    """Link issued result rows and QC groups by test definition, even after an analyte rename.
+
+    Snapshots issued without a definition reference can only match by analyte name.
+    """
+    definition = item.get("test_definition_id")
+    return ("test", definition) if definition is not None else ("name", analyte)
 
 
 OTHER_SAMPLE = "Sample not in this report"
@@ -177,6 +200,57 @@ def _scoped_qc(evidence, qc, client_id):
             }
         issues.append(issue)
     return {**evidence, "measurements": measurements, "issues": issues}
+
+
+def gate_blocked_reports(projects):
+    """The ids among `projects` ({report id: project id}) that `assemble` refuses for a reason that
+    does not depend on who is releasing: a sample with no requested tests, held or rejected at
+    receipt or from another project, a test the release eligibility gate holds
+    (analytical.eligibility: approval, corrections in progress, QC findings and shortfalls,
+    holding time, preservation, calibration evidence, preparation), an external source with
+    problems, and the report's size limits. `reportable_results` is the call `assemble` itself
+    makes, over every report's tests at once, so a report queue and the release service take the
+    same decisions in a bounded number of queries. What depends on the person (their own results
+    and entries) is read by the caller."""
+    found = {report_id: [] for report_id in projects}  # report id -> its samples
+    samples = {}  # sample id -> (disposition, project id)
+    for report_id, sample_id, disposition, project_id in Sample.objects.filter(
+        reports__in=list(projects)
+    ).values_list("reports", "pk", "disposition", "order__project_id"):
+        found[report_id].append(sample_id)
+        samples[sample_id] = (disposition, project_id)
+    items = reportable_results(requested_tests=RequestedTest.objects.filter(sample_id__in=samples))
+    external = external_reportable_results([item.requested_test.pk for item in items])
+    by_sample = {}
+    for item in items:
+        by_sample.setdefault(item.requested_test.sample_id, []).append(item)
+
+    def held(sample_id):
+        group = by_sample.get(sample_id, [])
+        if samples[sample_id][0] in UNREPORTABLE_DISPOSITIONS or not group:
+            return True
+        for item in group:
+            source = external.get(item.requested_test.pk)
+            if source is not None:
+                if source.problems or preservation_blockers(item.preservation):
+                    return True
+            elif not item.eligible:
+                return True
+        return False
+
+    blocked = set()
+    for report_id, project_id in projects.items():
+        in_report = found[report_id]
+        results = sum(len(by_sample.get(sample, [])) for sample in in_report)
+        if (
+            not in_report
+            or len(in_report) > MAX_SAMPLES
+            or results > MAX_RESULTS
+            or any(samples[sample][1] != project_id for sample in in_report)
+            or any(held(sample) for sample in in_report)
+        ):
+            blocked.add(report_id)
+    return blocked
 
 
 def assemble(report, *, actor=None):
@@ -283,11 +357,12 @@ def assemble(report, *, actor=None):
                 continue
             revision = revisions[item.revision.pk]
             problems = []
-            if actor is not None and actor.pk in (revision.entered_by_id, revision.submitted_by_id):
+            conflict = revision_conflict(actor.pk, revision) if actor is not None else ""
+            if conflict == "entered":
                 problems.append(
                     f"{label}: you entered or submitted this result, so you cannot release it."
                 )
-            elif actor is not None and actor.pk in calibration_contributors(revision):
+            elif conflict == "calibration":
                 problems.append(
                     f"{label}: you recorded selected calibration evidence for this result, "
                     "so you cannot release it."
@@ -427,6 +502,8 @@ def assemble(report, *, actor=None):
                 "lab_id": sample.lab_id,
                 "client_sample_id": sample.client_sample_id,
                 "coc_reference": sample.order.coc_reference,
+                # Without a request, keep the snapshot shape of issues predating this option.
+                **({"include_qc_summary": True} if sample.order.include_qc_summary else {}),
                 "matrix": sample.get_matrix_display(),
                 # Present only when recorded, so content for samples received before these
                 # fields existed is unchanged and amendments of older reports show no noise.
@@ -697,9 +774,19 @@ def describe_changes(old, new):
         add(f"Sample {lab_id} added.")
     for lab_id in sorted(old_samples.keys() & new_samples.keys()):
         before, after = old_samples[lab_id], new_samples[lab_id]
+        previously_requested = before.get("include_qc_summary") is True
+        requested = after.get("include_qc_summary") is True
+        if previously_requested != requested:
+            if requested:
+                add(f"QC summary requested for sample {lab_id}.")
+            else:
+                add(f"QC summary request removed for sample {lab_id}.")
         # A field absent from an older snapshot (added to the schema later) counts as blank.
         fields = sorted(
-            k for k in after if k != "results" and (before.get(k) or None) != (after[k] or None)
+            k
+            for k in after
+            if k not in {"results", "include_qc_summary"}
+            and (before.get(k) or None) != (after[k] or None)
         )
         if fields:
             add(f"Sample {lab_id}: {', '.join(f.replace('_', ' ') for f in fields)} changed.")

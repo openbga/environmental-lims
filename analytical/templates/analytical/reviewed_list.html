@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block page_intro %}<p class="vr-page-intro">Result revisions a reviewer approved or returned, newest first. Laboratory performance opens this list for a month; each row is one revision, so a result returned twice appears twice.</p>{% endblock %}
+{% block content %}
+{% panel title="Reviewed results" heading_id="reviewed-heading" table=True hidden_title=True %}
+  {% grid_toolbar label="Filter reviewed results" grid=grid_key %}
+  {% list_results items=page_obj noun="revisions" filtered=filtered invalid=filter_form.errors clear_url=request.path no_results_title="No reviewed results match these filters" no_results_body="Search covers sample IDs, client sample IDs and analytes. Clear the filters to see every reviewed revision." empty_title="No results have been reviewed" empty_body="Revisions appear here once a reviewer approves or returns them." %}
+  <div class="vr-table-wrap">
+    <table class="table table-hover vr-table" data-vr-grid="analytical.reviewed" data-vr-grid-version="1" aria-labelledby="reviewed-heading">
+      <caption class="visually-hidden">Approved and returned result revisions, newest review first by default.</caption>
+      <thead>
+        <tr>
+          {% sort_header label="Sample" asc="sample" desc="-sample" col="sample" locked=True %}
+          <th scope="col" data-vr-col="client_sample_id">Client sample ID</th>
+          {% sort_header label="Method" asc="method" desc="-method" col="method" %}
+          <th scope="col" data-vr-col="analyte">Analyte</th>
+          <th scope="col" class="text-end" data-vr-col="revision">Revision</th>
+          <th scope="col" data-vr-col="decision">Decision</th>
+          <th scope="col" data-vr-col="holding">Holding time</th>
+          {% sort_header label="Reviewed" asc="reviewed" desc="-reviewed" first="desc" col="reviewed" %}
+          <th scope="col" data-vr-col="batch">Batch</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for revision in page_obj %}
+        <tr>
+          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'analytical:result-detail' revision.result_id %}">{{ revision.result.requested_test.sample.lab_id }}</a></th>
+          <td class="vr-id">{{ revision.result.requested_test.sample.client_sample_id }}</td>
+          <td>{{ revision.method_code }}</td>
+          <td>{{ revision.analyte_name }}</td>
+          <td class="text-end">{{ revision.number }}</td>
+          <td>{% if revision.status == "returned" %}{% status label="Returned" tone="warning" plain=True %}{% else %}{% status label="Approved" tone="success" plain=True %}{% endif %}</td>
+          <td>{% if revision.holding_status == "exceeded" %}{% status label=revision.get_holding_status_display tone="danger" plain=True %}{% else %}{{ revision.get_holding_status_display }}{% endif %}</td>
+          <td class="vr-nowrap"><time datetime="{{ revision.reviewed_at|date:'c' }}" title="{{ revision.reviewed_at|date:'Y-m-d H:i T' }}">{{ revision.reviewed_at|date:"Y-m-d H:i" }}</time></td>
+          <td><a class="vr-id" href="{% url 'analytical:batch-detail' revision.batch_id %}">{{ revision.batch.number }}</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endlist_results %}
+{% endpanel %}
+{% endblock %}

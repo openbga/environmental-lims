@@ -1,6 +1,10 @@
 """Staff pages: price lists, quotes and submission review. Every view authorizes by role first;
 services enforce it again."""
 
+from datetime import UTC, datetime, timedelta
+from datetime import timezone as fixed_timezone
+from zoneinfo import ZoneInfo
+
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.http import Http404, HttpResponse, HttpResponseBadRequest
@@ -10,10 +14,22 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.roles import has_role
-from receipt.forms import ContainerFormSet, OrderSampleForm
+from core.project_scope import apply_manager
+from core.security_headers import BOTTLE_CAMERA_POLICY
 
-from . import pricing, quotes, submissions
+from . import (
+    direct_handover,
+    field_collection_clock,
+    field_dispatch,
+    field_readings,
+    pricing,
+    quotes,
+    submissions,
+)
+from .field_devices import COLLECTION_DELIVERY_CONFLICT
 from .forms import (
+    ExpectedContainerFormSet,
+    ExpectedSampleReceiptForm,
     PriceListFilter,
     PriceListForm,
     QuoteCreateForm,
@@ -30,10 +46,12 @@ from .forms import (
 )
 from .labels import planned_labels
 from .lists import grid_response
-from .models import PriceList, Quote, Submission, SubmissionSample
+from .models import PriceList, Quote, Submission, SubmissionSample, SubmissionSnapshot
 from .permissions import INTAKE_ROLES, PRICING_ROLES, QUOTE_ROLES, staff_role_required
 from .selectors import (
+    expected_shipments,
     history,
+    load_dispatch_photo_metadata,
     price_lists_with_counts,
     quotes_with_latest,
     submissions_with_counts,
@@ -140,6 +158,7 @@ def _quote_for_staff(pk):
 @staff_role_required(*PRICING_ROLES)
 def quote_list(request):
     def refine(qs, cleaned):
+        qs = apply_manager(qs, cleaned.get("manager"), request.user)
         status = cleaned.get("status")
         if status == "expired":
             return qs.filter(is_expired=True)
@@ -324,9 +343,12 @@ def quote_withdraw(request, pk):
 @staff_role_required(*INTAKE_ROLES)
 def submission_list(request):
     def refine(qs, cleaned):
+        qs = apply_manager(qs, cleaned.get("manager"), request.user)
         if cleaned.get("status"):
             qs = qs.filter(status=cleaned["status"])
-        return qs
+        if cleaned.get("inactive") == "yes":
+            qs = submissions.on_inactive_account(qs)
+        return expected_shipments(qs, cleaned.get("arrival", ""), timezone.localdate())
 
     return grid_response(
         request,
@@ -352,9 +374,149 @@ def submission_list(request):
 
 def _staff_submission(pk):
     return get_object_or_404(
-        Submission.objects.select_related("client", "project", "quote", "order", "created_by"),
+        Submission.objects.select_related(
+            "client", "project", "quote", "order", "created_by", "kit_link"
+        ),
         pk=pk,
     )
+
+
+def _field_delivery_comparisons(events, submission):
+    conflicts = [event for event in events if event.action == COLLECTION_DELIVERY_CONFLICT]
+    # A device can reuse an identifier across shipments. A conflict on a sent shipment
+    # must not publish collection details belonging to another, still-private draft.
+    original_ids = {int(event.before["submission_id"]) for event in conflicts}
+    visible = {submission.pk}
+    visible.update(
+        Submission.objects.filter(pk__in=original_ids - visible, client_id=submission.client_id)
+        .exclude(status=Submission.Status.DRAFT)
+        .values_list("pk", flat=True)
+    )
+    fields = [
+        ("submission_number", "Submission"),
+        ("client_sample_id", "Client sample ID"),
+        ("revision", "Draft revision when opened"),
+        ("time_zone", "Collection time zone"),
+        ("collection_started_at", "Collection started at (UTC)"),
+        ("collected_at", "Collected at (UTC)"),
+        ("collector_name", "Collector"),
+        ("collection_location", "Collection location"),
+    ]
+    for event in conflicts:
+        event.original_visible = int(event.before["submission_id"]) in visible
+        original = event.before if event.original_visible else {}
+        context = {"client_sample_id"}
+        if event.after.get("time_zone") or original.get("time_zone"):
+            context.update(("time_zone", "collected_at"))
+            if event.after.get("collection_started_at") or original.get("collection_started_at"):
+                context.add("collection_started_at")
+        event.delivery_rows = [
+            (label, original.get(key), event.after.get(key))
+            for key, label in fields
+            if key in context
+            or (key != "time_zone" and not event.original_visible)
+            or original.get(key) != event.after.get(key)
+        ]
+        original_position = original.get("device_position") or {}
+        attempted_position = event.after.get("device_position") or {}
+        event.delivery_rows.extend(
+            (label, original_position.get(key), attempted_position.get(key))
+            for key, label in (
+                ("latitude", "Device latitude (°)"),
+                ("longitude", "Device longitude (°)"),
+                ("accuracy_m", "Device position reported accuracy (m)"),
+                ("captured_at", "Position captured at (device clock, UTC)"),
+            )
+            if original_position.get(key) != attempted_position.get(key)
+        )
+        original_data = field_readings.summary(original.get("field_data"))
+        attempted_data = field_readings.summary(event.after.get("field_data"))
+        if original_data != attempted_data:
+            event.delivery_rows.append(
+                (
+                    "Field readings and preservation",
+                    original_data or None,
+                    attempted_data or None,
+                )
+            )
+
+
+def _event_field_data(after):
+    """Show the sampler's field data of a collection event, in the zone the sampler chose."""
+    from .field_devices import collection_time_zones, historical_zone_key
+
+    data = after.get("field_data")
+    if not isinstance(data, dict):
+        return None
+    zone_key = historical_zone_key(after.get("time_zone"))
+    zone = ZoneInfo(zone_key) if zone_key in collection_time_zones() else None
+    return field_readings.declaration(data, lambda value: submissions.declared_time(value, zone))
+
+
+def _field_delivery_clock(clock):
+    if not isinstance(clock, dict):
+        return None
+    offset_minutes = clock.get("device_utc_offset_minutes")
+    difference_ms = clock.get("difference_ms")
+    if type(offset_minutes) is not int or type(difference_ms) is not int:
+        return None
+    try:
+        dispatch = datetime.fromisoformat(clock["device_sent_at"])
+        receipt = datetime.fromisoformat(clock["server_received_at"])
+        if timezone.is_naive(dispatch) or timezone.is_naive(receipt):
+            return None
+        dispatch = dispatch.astimezone(fixed_timezone(timedelta(minutes=offset_minutes)))
+        receipt = receipt.astimezone(UTC)
+    except KeyError, TypeError, ValueError, OverflowError:
+        return None
+
+    if difference_ms == 0:
+        difference = "0 ms (same timestamp)"
+    else:
+        direction = "earlier" if difference_ms < 0 else "later"
+        difference = f"{abs(difference_ms):,} ms {direction} than server receipt"
+
+    dispatch_wall_time = dispatch.replace(tzinfo=None).isoformat(" ", timespec="milliseconds")
+    receipt_wall_time = receipt.replace(tzinfo=None).isoformat(" ", timespec="milliseconds")
+    return {
+        "dispatch_iso": dispatch.isoformat(timespec="milliseconds"),
+        "dispatch_display": f"{dispatch_wall_time} {dispatch.tzname()}",
+        "receipt_iso": receipt.isoformat(timespec="milliseconds"),
+        "receipt_display": f"{receipt_wall_time} UTC",
+        "difference": difference,
+    }
+
+
+def _field_collection_clock_check(clock):
+    if not isinstance(clock, dict):
+        return None
+    checked_at = field_collection_clock.checked_at(clock.get("server_now"))
+    low, high, elapsed = (clock.get(key) for key in ("low_ms", "high_ms", "elapsed_ms"))
+    if checked_at is None or any(type(value) is not int for value in (low, high, elapsed)):
+        return None
+    if low > 0:
+        difference = f"{low:,} to {high:,} ms ahead of the laboratory server"
+    elif high < 0:
+        difference = f"{-high:,} to {-low:,} ms behind the laboratory server"
+    else:
+        difference = f"Up to {-low:,} ms behind or {high:,} ms ahead of the laboratory server"
+    checked_wall_time = checked_at.replace(tzinfo=None).isoformat(" ", timespec="milliseconds")
+    return {
+        "checked_iso": checked_at.isoformat(timespec="milliseconds"),
+        "checked_display": f"{checked_wall_time} UTC",
+        "difference": difference,
+        "round_trip": f"About {elapsed:,} ms" if elapsed else "Below the timer’s resolution",
+    }
+
+
+def _receipt_clock_confirmation(confirmation):
+    if not isinstance(confirmation, dict):
+        return None
+    clock = _field_collection_clock_check(confirmation.get("clock_check"))
+    threshold = confirmation.get("threshold_minutes")
+    if clock is None or type(threshold) is not int:
+        return None
+    return {**clock, "threshold_minutes": threshold}
 
 
 @staff_role_required(*INTAKE_ROLES)
@@ -368,19 +530,79 @@ def submission_detail(request, pk):
     is_latest = snap.number == snaps[-1].number
     awaiting = submission.status == Submission.Status.SUBMITTED and is_latest
     expected = list(submission.samples.select_related("sample"))
+    camera_samples = set()
+    if submission.status == Submission.Status.ACCEPTED:
+        accepted = next(
+            (s for s in reversed(snaps) if s.outcome == SubmissionSnapshot.Outcome.ACCEPTED), None
+        )
+        if accepted:
+            camera_samples = {
+                sample.get("id")
+                for sample in accepted.data.get("samples", [])
+                if any(group.get("bottle_codes") for group in sample.get("containers", []))
+            }
+    events = list(history(submission))
+    _field_delivery_comparisons(events, submission)
+    for event in events:
+        if event.action == "submission.sample_collected":
+            event.device_position = event.after.get("device_position")
+            event.field_data = _event_field_data(event.after)
+            event.delivery_clock = _field_delivery_clock(event.after.get("delivery_clock"))
+            event.collection_clock_check = _field_collection_clock_check(
+                event.after.get("collection_clock_check")
+            )
+            if zone := event.after.get("time_zone"):
+                event.detail = f"{event.after['client_sample_id']} · Collection time zone · {zone}"
+        elif event.action == "submission.kit_started":
+            event.detail = f"Started from kit {event.after['kit']}"
+        elif event.action == "submission.submitted" and event.after.get("field_device_name"):
+            event.detail = (
+                f"Version {event.after['snapshot']} submitted from field device "
+                f"{event.after['field_device_name']}"
+            )
+        elif event.action == "submission.sample_received" and "snapshot" in event.after:
+            number = event.after["snapshot"]
+            event.detail = f"{event.after['lab_id']} · Received against submitted version {number}"
+            event.changes = [
+                (change["label"], change["declared"], change["received"])
+                for change in event.after.get("declaration_changes", [])
+            ]
+            event.collection_time_confirmation = _receipt_clock_confirmation(
+                event.after.get("collection_time_confirmation")
+            )
+            event.planned_bottle_links = event.after.get("planned_bottle_links")
+    dispatches = []
+    direct_handovers = []
+    if snap.outcome == SubmissionSnapshot.Outcome.ACCEPTED:
+        dispatches = [
+            event
+            for event in reversed(events)
+            if event.action == field_dispatch.DISPATCH_ACTION
+            and event.after["snapshot"] == snap.number
+        ]
+        direct_handovers = [
+            event
+            for event in direct_handover.handover_history(submission, events=events)
+            if event.after["snapshot_id"] == str(snap.pk)
+        ]
+        load_dispatch_photo_metadata([*dispatches, *direct_handovers])
     return render(
         request,
         "commercial/submission_detail.html",
         {
             "page_title": submission.number,
             "submission": submission,
+            "kit_link": getattr(submission, "kit_link", None),
             "snapshots": snaps,
             "snap": snap,
             "data": snap.data,
             "is_latest": is_latest,
             "awaiting": awaiting,
             "expected": expected,
-            "history": history(submission),
+            "camera_samples": camera_samples,
+            "dispatches": dispatches,
+            "direct_handovers": direct_handovers,
+            "history": events,
             "reason_form": ReasonForm(initial={"expected_revision": submission.revision}),
             "none_received": not any(e.sample_id for e in expected),
             "accept_form": ReviewActionForm(initial={"snapshot_number": snap.number}),
@@ -469,13 +691,30 @@ def submission_receive(request, pk, sample_pk):
         return redirect("receipt:sample-detail", pk=expected.sample_id)
     order = submission.order
     initial, container_rows = submissions.prefill_receipt(expected)
-    form = OrderSampleForm(
-        request.POST or None, initial={**initial, "expected_revision": order.revision}
+    declaration = submissions.receipt_declaration_context(
+        actor=request.user, submission=submission, expected=expected
     )
-    containers = ContainerFormSet(
-        request.POST or None,
-        initial=None if request.POST else container_rows,
+    handover = field_dispatch.receipt_handover(submission, declaration)
+    direct = direct_handover.for_sample(submission, declaration["snapshot_id"], expected.pk)
+    independently_received = direct and direct_handover.has_independent_receipt(submission, direct)
+    if direct and not independently_received:
+        initial["relinquished_by"] = direct.after["sampler_name"]
+    elif handover and handover["carrier"]:
+        initial["relinquished_by"] = handover["carrier"]
+    confirmation = declaration["collection_time_confirmation"]
+    post = request.POST if request.method == "POST" else None
+    form = ExpectedSampleReceiptForm(
+        post,
+        initial={**initial, "expected_revision": order.revision},
+        clock_confirmation_required=confirmation is not None,
+        direct_handover=None if independently_received else direct,
+    )
+    codes = declaration["planned_bottle_codes"]
+    containers = ExpectedContainerFormSet(
+        post,
+        initial=container_rows if post is None else None,
         prefix="containers",
+        planned_bottle_codes=codes,
     )
     if request.method == "POST":
         if form.is_valid() & containers.is_valid():
@@ -496,7 +735,9 @@ def submission_receive(request, pk, sample_pk):
             else:
                 messages.success(request, f"Received {sample.lab_id}.")
                 return redirect("commercial:submission-detail", pk=pk)
-    return render(
+    if direct:
+        load_dispatch_photo_metadata([direct])
+    response = render(
         request,
         "commercial/receive_sample.html",
         {
@@ -506,10 +747,20 @@ def submission_receive(request, pk, sample_pk):
             "container_formset": containers,
             "submission": submission,
             "expected": expected,
+            "receipt_handover": handover,
+            "direct_handover": direct,
+            "independently_received": independently_received,
+            "declared_seal_numbers": declaration["declared_seal_numbers"],
+            "field_data": declaration["field_data"],
+            "bottle_plan": declaration if codes else None,
+            "collection_time_confirmation": _receipt_clock_confirmation(confirmation),
             "now": timezone.now(),
             "cancel_url": reverse("commercial:submission-detail", args=[submission.pk]),
         },
     )
+    if codes:
+        response["Permissions-Policy"] = BOTTLE_CAMERA_POLICY
+    return response
 
 
 @staff_role_required(*INTAKE_ROLES)

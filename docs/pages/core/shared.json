@@ -43,16 +43,24 @@
           "description": "On wide screens (992px and up) the button at the top of the staff sidebar folds the menu into a rail of icons, leaving more room for tables. In the rail, hover over or focus an icon to see its label; the current destination stays highlighted and section names become short coloured rules. Select Expand menu to restore the full menu. The choice is saved for your account, so it follows you to any workstation and does not affect other people. On narrow screens the menu opens from the Menu button instead and is always full width."
         },
         {
+          "label": "What's new",
+          "description": "On staff pages, What's new in the top bar opens the list of changes to this application, newest first. A number beside it counts the changes made since you last looked; opening the list clears it for your account on every workstation. A new account starts with no number. Client portal pages do not show it."
+        },
+        {
           "label": "Theme",
           "description": "The Theme menu offers Light, Dark and System. System follows the device preference. The chosen appearance is saved in this browser. After choosing an appearance, focus returns to the Theme button."
         },
         {
           "label": "Account menu",
-          "description": "Shows the signed-in name and laboratory roles or client. Change password and Two-factor authentication open account settings. A shared demonstration account, one whose password the deployment publishes on the sign-in page, shows a note instead of those two links: its password, email addresses and two-factor settings cannot be changed, opening those pages returns to the home page with a notice, and no password-reset link is mailed for it. Sign out ends the session."
+          "description": "Shows the signed-in name and laboratory roles or client. Password and Two-factor authentication open account settings pages that show their state; the change itself opens in a dialog. A shared demonstration account, one whose password the deployment publishes on the sign-in page, shows a note instead of those two links: its password, email addresses and two-factor settings cannot be changed, opening those pages returns to the home page with a notice, and no password-reset link is mailed for it. Sign out ends the session."
+        },
+        {
+          "label": "Laboratory time",
+          "description": "Time fields normally use the laboratory time zone and show its current UTC offset. The offset on another date can differ. On Record collection, use the local time in the collection time zone you select."
         },
         {
           "label": "Forms",
-          "description": "Required fields are marked. Validation errors identify fields or the reason an action is blocked. After a failed page submission, focus moves to the first invalid field or the error summary when no field is invalid. Some forms open in a dialog; close/cancel leaves the underlying page. A direct form link opens the same dialog with its title as the page heading; Cancel returns to the related page or list. Sticky action buttons stay at the bottom while long forms scroll. Save applies the form only when server checks pass. A stale-edit message requires refreshing and checking current values before retrying."
+          "description": "Required fields are marked. Validation errors identify fields or the reason an action is blocked. After a failed page submission, focus moves to the first invalid field or the error summary when no field is invalid. Every form opens in a dialog over the page it was opened from; close or Cancel leaves that page as it was. Sign-in steps, record pages and review lists stay pages. A direct form link opens the same dialog with its title as the page heading; Cancel returns to the related page or list. Sticky action buttons stay at the bottom while long forms scroll. Save applies the form only when server checks pass. A stale-edit message requires refreshing and checking current values before retrying."
         },
         {
           "label": "Footer / Source code",
@@ -69,7 +77,7 @@
         },
         {
           "label": "Project manager",
-          "description": "Clients, Projects, Quotes and Price lists support client and quotation work. Draft invoices prepares internal charges from received work; Spreadsheet import loads clients and projects from CSV files. Client submissions, Chains of custody, Sample storage and Delivery schedule are shared with custodians. Samples is shared with custodians and reviewers."
+          "description": "Clients, Projects, Quotes and Price lists support client and quotation work. Open Draft invoices to prepare charges from received work, issue a numbered invoice, download its PDF for manual delivery or void an issued invoice with a reason. Spreadsheet import loads clients and projects from CSV files. Client submissions, Chains of custody, Sample storage and Delivery schedule are shared with custodians. Samples is shared with custodians and reviewers."
         },
         {
           "label": "Custodian",
@@ -128,11 +136,14 @@
     "static/js/grid.js",
     "static/js/app.js",
     "static/js/form-dialog.js",
+    "static/js/controls.js",
+    "commercial/field_device_forms.py",
     "templates/includes/pagination.html",
     "static/css/app.css",
     "e2e/test_keyboard_focus.py",
     "templates/includes/user_menu.html",
     "templates/includes/theme_menu.html",
+    "templates/includes/whats_new_button.html",
     "static/js/documentation.js",
     "templates/includes/source_footer.html",
     "core/templatetags/source_code.py",

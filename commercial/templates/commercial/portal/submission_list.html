@@ -1,7 +1,11 @@
 {% extends "layouts/portal.html" %}
 {% load ui %}
 {% comment %}Client submissions. Context: page_obj (sample_count), filter_form, q, sort, per_page, active_filters, filtered.{% endcomment %}
-{% block page_actions %}<a class="btn btn-primary" href="{% url 'client_commercial:submission-create' %}">{% icon name="plus-lg" %}New submission</a>{% endblock %}
+{% block page_actions %}
+<a class="btn btn-outline-secondary" href="{% url 'field:device' %}">Field device</a>
+<a class="btn btn-outline-secondary" href="{% url 'client_commercial:submission-from-kit' %}">{% icon name="box-seam" %}Start from a kit</a>
+<a class="btn btn-primary" href="{% url 'client_commercial:submission-create' %}">{% icon name="plus-lg" %}New submission</a>
+{% endblock %}
 {% block content %}
 {% url 'client_commercial:submission-create' as create_url %}
 {% panel title="Submissions" heading_id="subs-heading" table=True hidden_title=True %}

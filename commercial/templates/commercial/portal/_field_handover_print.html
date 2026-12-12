@@ -1,0 +1,10 @@
+<template data-handover-print-template {% if direct %}data-direct-url="{% url 'field:direct-handover' 0 0 0 %}"{% else %}data-dispatch-url="{% url 'field:carrier-dispatch' 0 0 %}"{% endif %}>
+  <article class="d-none d-print-block" data-field-print-sheet>
+    <h1 class="vr-page-title">Saved {% if direct %}direct{% else %}carrier{% endif %} handover</h1>
+    <p>Local copy. Delivery to the laboratory is unconfirmed.</p>
+    {% if direct %}<p><strong>Physical receipt requires separate confirmation by the receiving custodian.</strong></p>{% endif %}
+    {% include "commercial/portal/_field_handover_facts.html" with print_copy=True direct=direct only %}
+    <h2 class="h5">Bottles handed over</h2>
+    <p data-handover-bottles></p>
+  </article>
+</template>

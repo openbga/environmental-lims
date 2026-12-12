@@ -1,0 +1,209 @@
+{
+  "id": "core-dashboard-laboratory",
+  "routes": [
+    "dashboard",
+    "dashboard-page"
+  ],
+  "match": {
+    "page": "laboratory"
+  },
+  "title": "Laboratory",
+  "purpose": "See where work is piling up, what will miss its delivery target or holding time, which quality records and certificates need attention and how last month's deliveries went.",
+  "summary": "Work in house by stage, tests past or at their delivery target, holding times at risk, samples on hold, overdue quality records, laboratory certificates and last month's on-time delivery.",
+  "tasks": [
+    {
+      "title": "See where work is piling up",
+      "steps": [
+        "Read the stage figures under [[Work in house]]; each shows its tests and, when some are late, an overdue part.",
+        "Select a stage to open the delivery schedule at that stage, or the overdue part to see only its late tests."
+      ]
+    },
+    {
+      "title": "Find work that will miss its target",
+      "steps": [
+        "Select [[Tests past their delivery target]] for tests already late, or [[Tests due today]] for targets that fall today.",
+        "Select [[Holding time at risk or expired]] for tests whose holding time is running out."
+      ]
+    },
+    {
+      "title": "Find overdue records and certificates",
+      "steps": [
+        "Under [[Quality records]], select a figure to open its list: nonconformances, equipment, MDL studies or staff training.",
+        "Select [[Laboratory certificates expired or ending within 60 days]] to open the laboratory profile at those certificates."
+      ]
+    },
+    {
+      "title": "Look up standards and reagents",
+      "steps": [
+        "Select [[Lab overview: lots and standards]] under Quality records.",
+        "Open the lots panel to see what has expired."
+      ]
+    },
+    {
+      "title": "Review last month's delivery",
+      "steps": [
+        "Read the Orders delivered on time figure for the last complete month under Performance, with its late and no-target parts.",
+        "Select [[Laboratory performance]] for the full monthly report."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "Only administrators see this page, and they open it first. Laboratory performance sits beside it at the top.",
+    "Tests on samples rejected at receipt are left out of every work figure here.",
+    "A target earlier today that has passed counts as both overdue and due today, so those two figures can overlap.",
+    "Equipment overdue is now under Quality records. Standards and reagents no longer have a figure here: Lab overview counts lots.",
+    "Every figure links to a list with the same count."
+  ],
+  "sections": [
+    {
+      "title": "Page",
+      "items": [
+        {
+          "label": "Announcements",
+          "description": "Current notices the laboratory’s administrators posted for staff appear first, newest first, each marked Notice or Important with a title and a plain-text message. They are the same on every page, cannot be dismissed, and disappear when they end or are withdrawn. Administrators manage them under Setup, Announcements."
+        },
+        {
+          "label": "Page links (Bench, Receipt, Review, Release, Clients and projects, Laboratory, Laboratory performance)",
+          "description": "Shown at the top under the Dashboard title: one link for each page your roles give you, and for administrators Laboratory performance beside them, the open one marked current (with a single page, it names that page). Each page has its own address, so you can bookmark it. Selecting a role page opens it and remembers it for your account: the next time you open the dashboard it opens that page. Laboratory performance is a report, not a role page: opening it does not change the remembered page. Until you choose one, the first page you hold opens, in the order Bench, Receipt, Review, Release, Clients and projects, Laboratory; administrators start on Laboratory. A remembered page you no longer hold is ignored."
+        },
+        {
+          "label": "Figures calculated",
+          "description": "The time the page’s figures were counted, in the laboratory time zone. Figures are counted again each time the page loads and nothing is saved between visits, so reload to see the current numbers."
+        },
+        {
+          "label": "Receive samples",
+          "description": "Opens a new chain of custody for actual receipt. Available to custodians and project managers, including the admin role’s operational access."
+        },
+        {
+          "label": "Work, Risk and Performance panels and their lines",
+          "description": "Each panel holds lines, one per group of related figures. Work is what you act on; Risk is what is about to go wrong; Performance is the last complete month. A line shows its total (Performance lines show none); each figure on it shows a status, the age of its oldest item and any parts, then its count. The line colour only marks the area; the words and icon state the status. A figure’s label opens the list it counts while the count is above zero; a figure at 0 is muted and has no link. “Nothing is waiting for you right now” appears when every Work and Risk figure is 0; the Performance figure does not count as waiting."
+        },
+        {
+          "label": "A section that could not be calculated",
+          "description": "If counting one section fails, that section says it could not be calculated and the rest of the page still shows. Reload; if it persists, tell an administrator."
+        },
+        {
+          "label": "Assigned to you",
+          "description": "Two figures that follow you to every staff page: Nonconformances assigned to me (records you own that are not Closed) and My training records expired or expiring within 30 days (your own records that no renewal has replaced and that are expired, or current with an expiry in the next 30 days)."
+        }
+      ]
+    },
+    {
+      "title": "Work in house",
+      "items": [
+        {
+          "label": "Work in house (one figure per stage)",
+          "description": "One figure for each delivery-schedule stage of work still in the laboratory: Not batched, Awaiting entry, Entered, Returned for correction, Awaiting review, Approved, awaiting report, External laboratory: awaiting source, External source: awaiting review, External source: correction needed and External source accepted, awaiting report. It counts requested tests in that stage that are not yet reported, on samples not rejected at receipt. Oldest is the earliest sample receipt among them. The status reads Overdue when any test in the stage is past its delivery target and In house otherwise. Opens the delivery schedule filtered to that stage."
+        },
+        {
+          "label": "overdue (part of a stage)",
+          "description": "Tests in that stage whose order’s delivery target has passed. A test whose order has no delivery target is never overdue. Opens the delivery schedule at the stage with the Delivery target filter set to Overdue."
+        }
+      ]
+    },
+    {
+      "title": "Delivery targets",
+      "items": [
+        {
+          "label": "Tests past their delivery target",
+          "description": "Tests not yet reported, on samples not rejected at receipt, whose order’s delivery target is earlier than now. Oldest is the earliest delivery target. Opens the delivery schedule with the Delivery target filter set to Overdue."
+        },
+        {
+          "label": "Tests due today",
+          "description": "The same tests whose order’s delivery target falls on today’s date in the laboratory time zone. A note says that a target earlier today that has passed is also counted as overdue, so a test can be in both figures. Opens the delivery schedule with the Delivery target filter set to Due today."
+        }
+      ]
+    },
+    {
+      "title": "Holding time and holds",
+      "items": [
+        {
+          "label": "Holding time at risk or expired",
+          "description": "Tests not yet in a batch, awaiting entry or returned whose holding deadline (collection time plus the shortest applicable rule) has passed, or is inside that rule’s warning window. The expired part counts those already past the deadline. Opens the worklist filtered to At risk or expired. Where no running test has a holding-time rule, the figure says “No holding-time rules apply to these tests” instead of 0."
+        },
+        {
+          "label": "Samples on hold at receipt",
+          "description": "Samples whose current disposition is Hold. Oldest is the earliest receipt. A note says each needs a disposition decision. Opens the samples list filtered to disposition Hold."
+        }
+      ]
+    },
+    {
+      "title": "Quality records",
+      "items": [
+        {
+          "label": "Nonconformances overdue",
+          "description": "Nonconformances that are not Closed and whose due date has passed. Oldest is the earliest due date. Opens the nonconformance list filtered to overdue."
+        },
+        {
+          "label": "Equipment calibration or maintenance overdue",
+          "description": "Equipment, other than retired assets, whose calibration or maintenance due date has passed. Opens the equipment list filtered to Overdue. It was a Laboratory figure before and now sits under Quality records."
+        },
+        {
+          "label": "MDL studies past 13 months",
+          "description": "MDL studies whose adopted or retained calculation is more than thirteen calendar months old. Opens MDL studies filtered to Past 13 months since calculation."
+        },
+        {
+          "label": "Staff training records expired or expiring within 30 days",
+          "description": "Every staff member’s training records that no renewal has replaced and that are expired, or current with an expiry in the next 30 days. Opens the training list filtered to records needing attention. This is the whole laboratory’s count; “My training records” under Assigned to you counts only yours."
+        },
+        {
+          "label": "Lab overview: lots and standards",
+          "description": "A link, not a figure. Standards and reagents expired but still on hand no longer have a figure on this page; Lab overview counts lots, so open it for expired lots, nonconformances, equipment and training."
+        }
+      ]
+    },
+    {
+      "title": "Certificates",
+      "items": [
+        {
+          "label": "Laboratory certificates expired or ending within 60 days",
+          "description": "Certificates recorded in the laboratory profile whose valid-until date has passed or falls within the next 60 days. Opens the laboratory profile filtered to those certificates (Show all certificates returns to the full list). A note counts expired certificates marked for printing, which are left off new reports. With no certificates recorded, the figure says “No certificates are recorded in the laboratory profile.”, so a 0 there is not read as all current."
+        }
+      ]
+    },
+    {
+      "title": "Performance",
+      "items": [
+        {
+          "label": "Orders delivered on time in <last complete month>",
+          "description": "The headline of Laboratory performance: orders delivered in the last complete calendar month (laboratory time zone) by their delivery target. Its label names the month. A note reads “N of M delivered with a target” with the percentage. It does not count as waiting work. Opens the chains of custody list for that month and Delivery On time."
+        },
+        {
+          "label": "delivered late / delivered with no target",
+          "description": "Parts of the figure, each its own link. Delivered late: delivered with a target and after it. Delivered with no target: delivered, but no target applied, so they are in neither the on-time count nor its percentage. When no order had a target the note says there is no share; when none was delivered it says no order was delivered that month."
+        },
+        {
+          "label": "Laboratory performance",
+          "description": "A link to the Laboratory performance report, which has the full figures, the month before and the last twelve months."
+        }
+      ]
+    },
+    {
+      "title": "Access and records",
+      "paragraphs": [
+        "Only administrators open this page. Other roles are not shown it and a direct request is refused; a client account is sent to its own portal. A figure counts the same records its list opens for you, so every count equals the list’s count at the moment the page loaded. Figures are counted when the page loads and never saved. Counts are never saved tasks, rankings of people or comparisons between people. If one section cannot be calculated, it says so and the rest still shows."
+      ]
+    }
+  ],
+  "sources": [
+    "core/views.py",
+    "core/dashboards.py",
+    "core/dashboard_figures.py",
+    "core/preferences.py",
+    "templates/core/dashboard.html",
+    "accounts/roles.py",
+    "tests/test_dashboard.py",
+    "core/announcements.py",
+    "core/templatetags/announcements.py",
+    "templates/includes/announcements.html",
+    "tests/test_announcements.py",
+    "core/templatetags/navigation.py",
+    "tests/test_navigation.py",
+    "core/performance.py",
+    "receipt/scheduling.py",
+    "core/lab_profile.py",
+    "core/months.py",
+    "laboratory/selectors.py",
+    "analytical/selectors.py"
+  ]
+}

@@ -15,6 +15,13 @@
       ]
     },
     {
+      "title": "Start a record from a packed kit",
+      "steps": [
+        "Select [[Start from a kit]] and enter the kit number or any bottle code printed on the kit.",
+        "Select [[Start custody record]]. The draft opens with the kit's bottles and tests filled in."
+      ]
+    },
+    {
       "title": "Find submissions that need your changes",
       "steps": [
         "Set [[Status]] to Returned for changes and select [[Apply]].",
@@ -25,6 +32,12 @@
       "title": "Find a submission",
       "steps": [
         "Type a submission number, COC reference or project name in [[Search]] and select [[Apply]]."
+      ]
+    },
+    {
+      "title": "Register a browser for field work",
+      "steps": [
+        "On the browser you take into the field, select [[Field device]]."
       ]
     }
   ],
@@ -123,6 +136,14 @@
         {
           "label": "New submission",
           "description": "Start a draft header, then add samples, intended tests and containers. The empty state offers this action. This declaration does not replace the signed chain of custody that travels with the samples."
+        },
+        {
+          "label": "Start from a kit",
+          "description": "Open the page that starts a draft chain of custody from a kit the laboratory packed for your client."
+        },
+        {
+          "label": "Field device",
+          "description": "View or register this browser for your own account and client. Each sampler on a shared browser sees their own registration."
         }
       ]
     }
@@ -142,6 +163,7 @@
     "templates/includes/grid_columns_dialog.html",
     "static/js/grid.js",
     "commercial/submissions.py",
-    "commercial/templates/commercial/portal/submission_list.html"
+    "commercial/templates/commercial/portal/submission_list.html",
+    "commercial/field_device_views.py"
   ]
 }

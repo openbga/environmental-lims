@@ -295,12 +295,21 @@
     }
   });
 
+  // Keyboard scanners can send Enter after the code. Keep focus in the field for verification.
+  document.addEventListener("keydown", function (event) {
+    if (event.key === "Enter" && event.target.matches("input[data-vr-prevent-enter-submit]")) {
+      event.preventDefault();
+    }
+  });
+
   // Native POST forms: block double submission while the request is in flight.
   // Buttons are disabled after the submit event so their name/value is still sent.
   document.addEventListener("submit", function (event) {
     var form = event.target;
     var method = (form.getAttribute("method") || "get").toLowerCase();
-    if (event.defaultPrevented || method !== "post" || form.hasAttribute("hx-post")) {
+    // Attachment downloads keep this form open for the next download.
+    if (event.defaultPrevented || method !== "post" ||
+        form.hasAttribute("hx-post") || form.hasAttribute("data-vr-download-form")) {
       return;
     }
     if (form.dataset.vrSubmitting === "true") {

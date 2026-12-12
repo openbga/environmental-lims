@@ -112,7 +112,7 @@ def test_receipt_validation_retains_input_then_records_held_multi_container_samp
     expect(page.get_by_text("250 mL amber glass")).to_be_visible()
     expect(page.get_by_text("Cracked cap")).to_be_visible()
     page.goto("/")
-    queues = page.get_by_role("region", name="Your work queues")
+    queues = page.get_by_role("region", name="Work", exact=True)  # the custodian's Receipt page
     link = queues.get_by_role("link", name="Samples on hold at receipt")
     station = queues.locator(".vr-station").filter(
         has=page.get_by_role("link", name="Samples on hold at receipt")

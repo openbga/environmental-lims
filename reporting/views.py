@@ -100,7 +100,7 @@ def _versions(report):
 def report_list(request):
     require_staff(request.user)
     try:
-        grid, form, reports = staff_reports(request.GET)
+        grid, form, reports = staff_reports(request.GET, actor=request.user)
     except ValueError as exc:
         return HttpResponseBadRequest(str(exc))
     page = grid.page(reports, REPORT_COLUMNS)
@@ -129,7 +129,7 @@ def report_list(request):
             **toolbar_fields(
                 form,
                 ("status", "client", "attention"),
-                ("project", "released_from", "released_to"),
+                ("project", "actionable", "manager", "deadline", "released_from", "released_to"),
             ),
         },
     )
@@ -339,6 +339,9 @@ def _preview(request, report, *, posted=None, errors=(), status=200):
             "next_version": report.latest_version + 1,
             "report_blockers": assembly.report_blockers,
             "expand_samples": len(assembly.content["samples"]) <= PREVIEW_EXPANDED_SAMPLES,
+            "qc_summary_sample_count": sum(
+                sample.get("include_qc_summary") is True for sample in assembly.content["samples"]
+            ),
             "can_release": can_release,
             "toc": toc,
             **_certificate_notice(request, assembly),

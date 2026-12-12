@@ -1,0 +1,9 @@
+{% load l10n %}
+<div class="vr-bulkbar" role="group" aria-label="{% if shipment %}Prepare shipment{% else %}Prepare samples{% endif %} for offline use" data-field-preparation hidden
+     data-server-now="{{ field_server_now|unlocalize }}" data-verified-at="{{ field_verified_at|unlocalize }}"
+     data-offline-until="{{ field_offline_until|unlocalize }}"
+     {% if shipment %}data-submission-id="{{ shipment.pk|unlocalize }}" data-submission-number="{{ shipment.number }}" data-field-shipment-revision="{{ shipment.revision|unlocalize }}" data-field-planned-url="{% url 'field:planned-samples' %}"{% endif %}>
+  <button type="button" class="btn {% if shipment %}btn-primary{% else %}btn-outline-secondary{% endif %}" data-field-prepare disabled>{% if shipment %}Prepare shipment for offline use{% else %}Prepare for offline use{% endif %}</button>
+  <p class="vr-form-note mb-0" role="status" data-field-preparation-status></p>
+  {% if shipment %}<p class="vr-form-note mb-0" role="status" data-field-declaration-preparation-status></p>{% endif %}
+</div>

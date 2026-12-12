@@ -3,7 +3,7 @@
 {% block breadcrumbs %}{% url 'analytical:batch-list' as list_url %}{% url 'analytical:batch-detail' curve.batch_id as batch_url %}{% breadcrumbs section="Batches & QC" section_url=list_url record=curve.batch.number record_url=batch_url current=curve.reference %}{% endblock %}
 {% block page_meta %}{% page_meta %}<li>{% status label="Recorded evidence" tone="neutral" %}</li><li>Batch <a class="vr-id" href="{% url 'analytical:batch-detail' curve.batch_id %}">{{ curve.batch.number }}</a></li><li>{{ curve.analyte_name }}</li><li>{{ curve.method_code }} ({{ curve.method_version }})</li><li>{% matrix_tag matrix=curve.matrix %}</li>{% endpage_meta %}{% endblock %}
 {% block content %}
-{% notice tone="neutral" label="Note" %}The application does not fit this curve or evaluate method acceptance. This record is kept unchanged; record a new calibration to correct it.{% endnotice %}
+{% notice tone="neutral" label="Note" %}This evidence is permanent. Record a new calibration reference to correct it.{% endnotice %}
 {% record_layout %}
   {% fill lead %}
     {% panel title="Calibration facts" heading_id="calibration-facts" class="mb-3" %}
@@ -20,17 +20,208 @@
       </dl>
     {% endpanel %}
   {% endfill %}
-    {% panel title="Standard points" heading_id="points-heading" count=curve.points|length table=True class="mb-3" %}
-      <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="points-heading">
-        <thead><tr><th scope="col">Standard</th><th scope="col" class="text-end">Concentration ({{ curve.unit }})</th><th scope="col" class="text-end">Response ({{ curve.response_unit }})</th></tr></thead>
-        <tbody>{% for point in curve.points %}<tr><th scope="row">{{ point.standard }}</th><td class="text-end vr-id">{{ point.concentration }}</td><td class="text-end vr-id">{{ point.response }}</td></tr>{% endfor %}</tbody>
+    {% panel title="Calibration fit worksheet" heading_id="fit-heading" id="fit-worksheet" class="mb-3" %}
+      <p>Use Average calibration factor for concentration-based external standards. Follow your method and laboratory SOP for model selection and acceptance.</p>
+      {# form: filter #}
+      <form class="vr-form" method="get" action="{{ request.path }}#fit-results" novalidate>
+        {% form_errors form=fit_form %}
+        {% field field=fit_form.model %}
+        {% field field=fit_form.weighting %}
+        {% field field=fit_form.max_error %}
+        {% field field=fit_form.lowest_max_error %}
+        {% if verification %}<input type="hidden" name="verification" value="{{ verification }}">{% endif %}
+        {% if recovery %}<input type="hidden" name="recovery" value="{{ recovery }}">{% endif %}
+        {% if request.GET.per_page %}<input type="hidden" name="per_page" value="{{ request.GET.per_page }}">{% endif %}
+        {% if request.GET.page %}<input type="hidden" name="page" value="{{ request.GET.page }}">{% endif %}
+        {% form_actions submit_label="Calculate fit" %}{% endform_actions %}
+      </form>
+      {% if fit_errors %}
+        {% notice tone="danger" label="Fit unavailable" blocking=True id="fit-results" focus=True %}{{ fit_errors|join:" " }}{% endnotice %}
+      {% endif %}
+      {% if fit %}
+        <dl class="vr-facts" id="fit-results">
+          {% fact label="Weighting" value=fit_weighting_label %}
+          {% if fit_model == "average_factor" %}
+            {% fact label="Equation" wide=True value="y = mean factor × x" %}
+            {% fact label="Mean calibration factor" %}<span class="vr-id">{{ fit.mean_factor }}</span> ({{ curve.response_unit }} per {{ curve.unit }}){% endfact %}
+            {% fact label="Sample standard deviation" %}<span class="vr-id">{{ fit.factor_sd }}</span> ({{ curve.response_unit }} per {{ curve.unit }}){% endfact %}
+            {% fact label="Relative standard deviation (RSD)" %}
+              {% if fit.factor_rsd is None %}Unavailable when the mean factor is zero or negative.{% else %}<span class="vr-id">{{ fit.factor_rsd }}</span>%{% endif %}
+            {% endfact %}
+          {% elif fit_model == "quadratic" %}
+            {% fact label="Equation" wide=True value="y = a × x² + b × x + intercept" %}
+            {% fact label="Quadratic coefficient (a)" %}<span class="vr-id">{{ fit.quadratic }}</span> ({{ curve.response_unit }} per ({{ curve.unit }})²){% endfact %}
+            {% fact label="Linear coefficient (b)" %}<span class="vr-id">{{ fit.slope }}</span> ({{ curve.response_unit }} per {{ curve.unit }}){% endfact %}
+            {% fact label="Intercept" %}<span class="vr-id">{{ fit.intercept }}</span> ({{ curve.response_unit }}){% endfact %}
+            {% fact label="Direction over recorded range" value=fit.trend %}
+          {% else %}
+            {% if fit_model == "linear_origin" %}
+              {% fact label="Equation" wide=True value="y = slope × x" %}
+            {% else %}
+              {% fact label="Equation" wide=True value="y = slope × x + intercept" %}
+            {% endif %}
+            {% fact label="Slope" %}<span class="vr-id">{{ fit.slope }}</span> ({{ curve.response_unit }} per {{ curve.unit }}){% endfact %}
+            {% fact label="Intercept" %}<span class="vr-id">{{ fit.intercept }}</span> ({{ curve.response_unit }}){% if fit_model == "linear_origin" %}, fixed{% endif %}{% endfact %}
+          {% endif %}
+          {% if "pearson_r" in fit %}
+            {% fact label="Pearson correlation coefficient (r)" wide=True %}
+              {% if fit.pearson_r is None %}Unavailable because all recorded responses are equal.{% else %}<span class="vr-id">{{ fit.pearson_r }}</span>{% endif %}
+            {% endfact %}
+          {% endif %}
+          {% if "r_squared" in fit %}
+            {% fact label="Coefficient of determination (R²)" wide=True %}
+              {% if fit.r_squared is None %}Unavailable because all recorded responses are equal.{% else %}<span class="vr-id">{{ fit.r_squared }}</span>{% endif %}
+            {% endfact %}
+          {% endif %}
+          {% fact label="Relative standard error (RSE)" wide=True %}
+            {% if fit.rse.reason %}Unavailable because {{ fit.rse.reason }}.{% else %}<span class="vr-id">{{ fit.rse.percent }}</span>%{% endif %}
+          {% endfact %}
+          {% fact label="RSE degrees of freedom" wide=True %}{{ fit.rse.points }} recorded points − {{ fit.rse.terms }} fitted term{{ fit.rse.terms|pluralize }} = {{ fit.rse.degrees_of_freedom }}{% endfact %}
+        </dl>
+        <p class="vr-muted">In the equation, x is concentration ({{ curve.unit }}) and y is predicted response ({{ curve.response_unit }}). Residual is observed response minus predicted response.
+          {% if fit_model == "average_factor" %}Each factor is observed response divided by concentration. Every row, including replicates, counts equally in the mean. Predictions and residuals use the unrounded mean factor.
+          {% elif fit_model == "linear_origin" %}The slope uses the selected weights and counts each recorded point separately, including replicates. Predictions and residuals use the unrounded slope.
+          {% else %}Predictions and residuals use the unrounded coefficients.{% endif %}
+          Calculated values are displayed with up to 12 significant digits.</p>
+        {% if fit_model == "linear_origin" and fit_form.cleaned_data.weighting != "equal" %}
+          <p class="vr-muted">Use an inverse-weighted fit through the origin only if your method allows it. EPA Method 8000D advises against this combination.</p>
+        {% endif %}
+        {% if "pearson_r" in fit %}
+          <p class="vr-muted">Pearson r measures the direction and strength of the linear relationship between concentration and observed response. It ranges from −1 to +1, and each recorded point, including replicates, counts equally.</p>
+        {% endif %}
+        {% if "r_squared" in fit %}
+          <p class="vr-muted">R² measures the share of variation in observed responses around their weighted mean explained by the fit. It uses the selected weights and counts each recorded point separately, including replicates.</p>
+        {% endif %}
+        {% if fit_model == "quadratic" %}
+          <p class="vr-muted">Back-calculation finds the concentration that matches the observed response within the recorded concentration range of an increasing or decreasing fit. Absolute percent error expresses the size of the difference from the recorded concentration as a percentage of that concentration.</p>
+          <p class="vr-muted">RSE uses unrounded back-calculated concentrations. Every recorded point, including replicates, must have a back-calculated concentration and a nonzero recorded concentration.</p>
+        {% else %}
+          <p class="vr-muted">Back-calculated concentration comes from solving the fitted equation using each observed response. Absolute percent error is the size of the difference from the recorded concentration, divided by the recorded concentration and multiplied by 100. Both use the unrounded fit.</p>
+        {% endif %}
+        {% if show_error_limits %}
+          <p class="vr-muted">Limit comparisons use the absolute percent errors before display rounding. The limits apply only to this worksheet calculation.</p>
+        {% endif %}
+      {% endif %}
+    {% endpanel %}
+    {% panel title="Standard points" heading_id="points-heading" count=points|length table=True flush=True class="mb-3" %}
+      {% if fit.back_calculation_reason or fit.back_calculation_unavailable %}
+        {% panel_section %}
+          <p class="vr-muted" id="refit-unavailable-reason">{% if fit.back_calculation_reason %}{{ fit.back_calculation_reason }} Back-calculated concentrations and percent errors are unavailable.{% else %}Back-calculated concentration and absolute percent error are unavailable because the {% if fit_model == "average_factor" %}mean calibration factor{% else %}fitted slope{% endif %} is zero.{% endif %}</p>
+        {% endpanel_section %}
+      {% endif %}
+      <div class="vr-table-wrap" role="region" aria-label="Scrollable standard points" tabindex="0"><table class="table vr-table" aria-labelledby="points-heading">
+        <thead><tr>
+          <th scope="col">Standard</th>
+          <th scope="col" class="text-end">Concentration ({{ curve.unit }})</th>
+          <th scope="col" class="text-end">Observed response ({{ curve.response_unit }})</th>
+          {% if fit_model == "average_factor" %}
+            <th scope="col" class="text-end">Calibration factor ({{ curve.response_unit }} per {{ curve.unit }})</th>
+          {% endif %}
+          {% if fit %}
+            <th scope="col" class="text-end">Predicted response ({{ curve.response_unit }})</th>
+            <th scope="col" class="text-end">Residual ({{ curve.response_unit }})</th>
+            <th scope="col" class="text-end">Back-calculated concentration ({{ curve.unit }})</th>
+            <th scope="col" class="text-end">Absolute percent error (%)</th>
+            {% if show_error_limits %}
+              <th scope="col" class="text-end">Maximum error (%)</th>
+              <th scope="col">Limit comparison</th>
+            {% endif %}
+          {% endif %}
+        </tr></thead>
+        <tbody>{% for point in points %}
+          <tr>
+            <th scope="row"><span class="vr-preserve-space">{{ point.standard }}</span></th>
+            <td class="text-end vr-id">{{ point.concentration }}</td>
+            <td class="text-end vr-id">{{ point.response }}</td>
+            {% if fit_model == "average_factor" %}
+              <td class="text-end vr-id">{{ point.factor }}</td>
+            {% endif %}
+            {% if fit %}
+              <td class="text-end vr-id">{{ point.predicted }}</td>
+              <td class="text-end vr-id">{{ point.residual }}</td>
+              {% if fit.back_calculation_reason or fit.back_calculation_unavailable %}
+                <td class="text-end vr-muted" aria-describedby="refit-unavailable-reason">Unavailable</td>
+                <td class="text-end vr-muted" aria-describedby="refit-unavailable-reason">Unavailable</td>
+              {% elif point.back_calculation_reason %}
+                <td class="text-end text-wrap vr-muted" id="refit-point-reason-{{ forloop.counter }}">{{ point.back_calculation_reason }}</td>
+                <td class="text-end vr-muted" aria-describedby="refit-point-reason-{{ forloop.counter }}">Unavailable</td>
+              {% else %}
+                <td class="text-end vr-id">{{ point.back_calculated }}</td>
+                {% if point.absolute_percent_error is None %}
+                  <td class="text-end text-wrap vr-muted">Unavailable at zero concentration</td>
+                {% else %}
+                  <td class="text-end vr-id">{{ point.absolute_percent_error }}</td>
+                {% endif %}
+              {% endif %}
+              {% if show_error_limits %}
+                <td class="text-end vr-id">{{ point.error_limit }}</td>
+                <td>
+                  {% if point.within_error_limit is None %}
+                    <span class="vr-muted">Cannot compare</span>
+                  {% elif point.within_error_limit %}
+                    At or below limit
+                  {% else %}
+                    {% status label="Over limit" tone="warning" plain=True %}
+                  {% endif %}
+                </td>
+              {% endif %}
+            {% endif %}
+          </tr>
+        {% endfor %}</tbody>
       </table></div>
     {% endpanel %}
-    {% panel title="Result revisions using this calibration" heading_id="results-heading" count=page_obj.paginator.count table=True class="mb-3" %}
-      {% list_results items=page_obj noun="result revisions" empty_title="No linked result revisions" empty_body="Analysts can explicitly select this evidence in the single-result Enter result or Correct result form." %}
-      <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="results-heading">
-        <thead><tr><th scope="col">Sample</th><th scope="col">Analyte</th><th scope="col">Revision</th><th scope="col">Status</th><th scope="col">Calibration verification</th></tr></thead>
-        <tbody>{% for rev in page_obj %}<tr><th scope="row"><a class="vr-row-link vr-id" href="{% url 'analytical:result-detail' rev.result_id %}">{{ rev.result.requested_test.sample.lab_id }}</a></th><td>{{ rev.analyte_name }}</td><td>{{ rev.number }}</td><td>{{ rev.get_status_display }}</td><td>{% if rev.calibration_evidence.verification %}{{ rev.calibration_evidence.verification.label }} · observation {{ rev.calibration_evidence.verification.id }}{% else %}<span class="vr-muted">Not linked</span>{% endif %}</td></tr>{% endfor %}</tbody>
+    {% panel title="Result revisions using this calibration" heading_id="results-heading" id="result-revisions" table=True class="mb-3" %}
+      {% fill count %}{{ page_obj.paginator.count }}{% if superseded_only %} · Superseded observations only{% endif %}{% if failed_recovery_only %} · Failed recovery only{% endif %}{% endfill %}
+      {% fill actions %}
+        {% if page_obj or superseded_only and failed_recovery_only %}
+          {% if not superseded_only %}
+            <a class="btn btn-sm btn-outline-secondary" href="{{ verification_filter_url }}">Superseded observations only</a>
+          {% else %}
+            <a class="btn btn-sm btn-outline-secondary" href="{{ verification_filter_url }}">{% if failed_recovery_only %}Clear superseded filter{% else %}Show all result revisions{% endif %}</a>
+          {% endif %}
+          {% if not failed_recovery_only %}
+            <a class="btn btn-sm btn-outline-secondary" href="{{ recovery_filter_url }}">Failed recovery only</a>
+          {% else %}
+            <a class="btn btn-sm btn-outline-secondary" href="{{ recovery_filter_url }}">Include all recovery assessments</a>
+          {% endif %}
+        {% endif %}
+      {% endfill %}
+      {% list_results items=page_obj noun="result revisions" filtered=revision_filters_active invalid=invalid_revision_filter clear_url=clear_revision_filters_url no_results_title=no_results_title no_results_body="Clear the filters to see all result revisions using this calibration." error_body="Clear the filters to see all result revisions using this calibration." empty_title="No linked result revisions" empty_body="Analysts can explicitly select this evidence in the single-result Enter result or Correct result form." %}
+      <div class="vr-table-wrap" role="region" aria-label="Scrollable result revisions" tabindex="0"><table class="table vr-table" aria-labelledby="results-heading">
+        <thead><tr><th scope="col">Sample</th><th scope="col">Analyte</th><th scope="col">Revision</th><th scope="col">Status</th><th scope="col">Calibration verification</th><th scope="col">Recovery at observation entry</th></tr></thead>
+        <tbody>
+          {% for rev in page_obj %}
+          <tr>
+            <th scope="row"><a class="vr-row-link vr-id" href="{% url 'analytical:result-detail' rev.result_id %}#revision-{{ rev.number }}" aria-label="{{ rev.result.requested_test.sample.lab_id }}, revision {{ rev.number }}">{{ rev.result.requested_test.sample.lab_id }}</a></th>
+            <td>{{ rev.analyte_name }}</td>
+            <td>{{ rev.number }}</td>
+            <td>{{ rev.get_status_display }}</td>
+            <td>
+              {% with check=rev.calibration_evidence.verification %}
+                {% if check %}
+                  {{ check.label }} · observation {{ check.id }}<br>
+                  {% if rev.verification_is_current %}
+                    <span class="vr-muted">Current observation</span>
+                  {% else %}
+                    {% status label="Superseded observation" tone="warning" plain=True %}
+                  {% endif %}
+                {% else %}
+                  <span class="vr-muted">Not linked</span>
+                {% endif %}
+              {% endwith %}
+            </td>
+            <td>
+              {% if rev.recorded_recovery %}
+                {% include "analytical/_qc_status.html" with status=rev.recorded_recovery.status only %}
+              {% elif rev.calibration_verification_id %}
+                <span class="vr-muted">No recorded assessment</span>
+              {% else %}
+                <span class="vr-muted">Not linked</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
       </table></div>
       {% endlist_results %}
     {% endpanel %}

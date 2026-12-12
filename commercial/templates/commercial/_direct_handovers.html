@@ -1,0 +1,78 @@
+{% load l10n ui %}
+{% panel title="Direct handovers" heading_id="direct-handovers-heading" table=handover_samples flush=True class="mb-3" %}
+  {% if show_availability %}
+    {% panel_section %}
+      {% if handover_samples %}
+        <h3 class="h5">Available for direct handover</h3>
+        <p>Open the sample while connected. When you give all its bottles to laboratory staff, record the handover or save it on this device to send later.</p>
+      {% else %}
+        <button type="button" class="btn btn-outline-secondary btn-sm" disabled aria-describedby="direct-handover-unavailable">Hand over to laboratory</button>
+        <p id="direct-handover-unavailable" class="vr-muted">No samples are available for direct handover. The sample must be collected, have 1–20 bottles with a planned code on each, and still be awaiting handover and receipt.</p>
+      {% endif %}
+    {% endpanel_section %}
+    {% if handover_samples %}
+      <div class="vr-table-wrap">
+        <table class="table table-hover vr-table">
+          <caption class="visually-hidden">Samples available for direct handover</caption>
+          <thead><tr><th scope="col">Client sample ID</th><th scope="col">Bottles to hand over</th><th scope="col" class="text-end"><span class="visually-hidden">Actions</span></th></tr></thead>
+          <tbody>
+            {% for sample_id, sample in handover_samples.items %}
+              <tr>
+                <th scope="row" class="vr-id text-break">{{ sample.client_sample_id }}</th>
+                <td>{% include "commercial/_dispatch_codes.html" with codes=sample.bottle_codes only %}</td>
+                <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{% url 'field:direct-handover' submission_id snapshot_number sample_id %}">Hand over to laboratory<span class="visually-hidden"> for {{ sample.client_sample_id }}</span></a></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+  {% endif %}
+  {% for event in events %}
+    {% panel_section rule=show_availability|default:forloop.counter0 %}
+      <h3 class="h5 vr-id text-break">{{ event.after.client_sample_id }}</h3>
+      <dl class="vr-facts">
+        {% fact label="Status" %}
+          {% if event.confirmation %}
+            {% status label="Confirmed by laboratory" tone="success" plain=True %}
+          {% elif event.received_without_confirmation %}
+            {% status label="Received without direct confirmation" tone="neutral" plain=True %}
+          {% elif shipment_status == "cancelled" %}
+            {% status label="Shipment cancelled before receipt" tone="neutral" plain=True %}
+          {% else %}
+            {% status label="Pending laboratory confirmation" tone="progress" plain=True %}
+          {% endif %}
+        {% endfact %}
+        {% fact label="Accepted version" value=event.after.snapshot|unlocalize %}
+        {% include "commercial/_handover_times.html" with event=event only %}
+        {% fact label="Relinquished by" value=event.after.sampler_name class="text-break" %}
+        {% fact label="Field device" value=event.after.field_device_name class="text-break" %}
+        {% fact label="Bottle condition at handover" value=event.after.condition class="text-break" %}
+        {% fact label="Observed seal numbers" value=event.after.seal_numbers empty="Not recorded" class="vr-preserve-space text-break" %}
+        {% fact label="Bottles handed over" wide=True %}{% include "commercial/_dispatch_codes.html" with codes=event.after.bottle_codes only %}{% endfact %}
+        {% fact wide=True %}
+          {% fill label %}Handover photos ({{ event.handover_photos|length }}){% endfill %}
+          {% include "commercial/_dispatch_photo_links.html" with event=event submission_id=submission_id download_view=download_view client_sample_id=event.after.client_sample_id only %}
+        {% endfact %}
+        {% if event.confirmation %}
+          {% fact label="Confirmed by" value=event.confirmation.receiver_name class="text-break" %}
+          {% fact label="Received at" %}<time datetime="{{ event.confirmation.received_at }}">{{ event.confirmation_received_at|date:"Y-m-d H:i:s T"|default:event.confirmation.received_at }}</time>{% endfact %}
+          {% fact label="Confirmed at" %}<time datetime="{{ event.confirmed_at|date:'c' }}">{{ event.confirmed_at|date:"Y-m-d H:i:s T" }}</time>{% endfact %}
+          {% if event.confirmation.seal_condition %}{% fact label="Seal condition at receipt" value=event.confirmation.seal_condition class="text-break" %}{% endif %}
+          {% fact label="Conditions at receipt" wide=True %}
+            <ul class="list-unstyled mb-0">
+              {% for code, bottle in event.confirmation.bottles.items %}
+                <li class="text-break"><span class="vr-id">{{ code }}</span> · <span class="vr-id">{{ bottle.lab_label }}</span> · {{ bottle.condition }}</li>
+              {% endfor %}
+            </ul>
+          {% endfact %}
+        {% endif %}
+      </dl>
+      {% if dispatch_sampler_id and event.actor_id == dispatch_sampler_id %}
+        <div><a class="btn btn-sm btn-outline-secondary" href="{% url 'field:add-dispatch-photo' submission_id event.pk %}">Add handover photo<span class="visually-hidden"> for {{ event.after.client_sample_id }}</span></a></div>
+      {% endif %}
+    {% endpanel_section %}
+  {% empty %}
+    {% panel_section rule=show_availability %}<p>No direct handovers recorded.</p>{% endpanel_section %}
+  {% endfor %}
+{% endpanel %}

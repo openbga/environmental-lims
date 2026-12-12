@@ -5,18 +5,33 @@
   ],
   "title": "Issued report",
   "purpose": "Read the latest issued result summary and retrieve all retained report versions and generated export files.",
-  "summary": "Read the summary of the latest issued version of a report and download every version and export file the laboratory has issued for it.",
+  "summary": "Read the latest issued results. Download a report package, the PDF report of record, or the results as a CSV or Excel workbook. Earlier versions are also available.",
   "tasks": [
     {
       "title": "Download the report of record",
       "steps": [
-        "Select Download version … (PDF) at the top of the page. The PDF is the report of record; this page is a summary."
+        "Select Download version … (PDF) at the top of the page. The PDF is the report of record."
       ]
     },
     {
-      "title": "Get an earlier version",
+      "title": "Get results for a spreadsheet",
       "steps": [
-        "Under version history, select [[Download PDF]] for that version."
+        "Select [[Download results (CSV)]] or [[Download Excel workbook]] at the top of the page to get the latest issued results.",
+        "To choose columns and headings, select [[Use CSV template]] for the version you need."
+      ]
+    },
+    {
+      "title": "Review results from the same collection location",
+      "steps": [
+        "In the sample's section, select [[Location history]] for issued results at that location within this project.",
+        "Select [[Monthly concentrations]] beside an aqueous result to review the month of its collection."
+      ]
+    },
+    {
+      "title": "Get a report package or an earlier version",
+      "steps": [
+        "In [[Version history]], select [[Download report package (ZIP)]] for the version you need.",
+        "For a single file, select [[Download PDF]], [[Download results CSV]] or [[Download Excel workbook]]."
       ]
     },
     {
@@ -28,6 +43,7 @@
   ],
   "good_to_know": [
     "Everything here comes from the issued version. Later changes appear only after a further release.",
+    "Packages, CSV files and Excel workbooks use the selected version, including superseded versions.",
     "ND means not detected at or above the reporting limit, not zero.",
     "NYSDEC export files are exploratory and not validated by EQuIS EDP.",
     "Ask the laboratory about errors or needed amendments. You can't change results here."
@@ -94,12 +110,24 @@
           "description": "Get latest original PDF bytes. The PDF is the report of record; this page is a summary. Integrity checks refuse a corrupted stored file rather than regenerating it."
         },
         {
+          "label": "Download results (CSV)",
+          "description": "Download the latest issued results as a comma-separated file, with one row per sample result. Use the PDF for the complete report of record."
+        },
+        {
+          "label": "Download Excel workbook",
+          "description": "Download the latest issued results as an .xlsx file. The Results sheet has one row per result, a frozen heading row and column filters."
+        },
+        {
           "label": "Page contents",
           "description": "When at least three sample sections exist, jump links list client sample IDs and Version history. Fewer samples omit this contents list."
         },
         {
           "label": "Amended report",
           "description": "Latest amendment names replaced version and reason. Earlier versions remain in history."
+        },
+        {
+          "label": "Use CSV template",
+          "description": "Choose the columns, headings and order in a CSV or Excel download for the current version. The same link under Version history opens the version on that history entry, including a superseded version."
         }
       ]
     },
@@ -111,12 +139,24 @@
           "description": "Frozen client sample ID and lab ID, location or Location not recorded, matrix and collection time. These sections are not editable."
         },
         {
+          "label": "Location history",
+          "description": "Open results from the current issues of this project's reports at the sample's exact issued collection location. The link is available when the sample has a recorded location."
+        },
+        {
           "label": "Analyte",
           "description": "Reported substance or parameter."
         },
         {
           "label": "Result",
           "description": "Exact issued text; ND means not detected at or above the reporting limit, not zero. Soil basis is Wet weight, Dry weight or Basis not recorded; saved percent solids/reference appears when present. No conversion or report rounding is performed."
+        },
+        {
+          "label": "Daily load",
+          "description": "Open a worksheet for this issued water or wastewater concentration in mg/L or micrograms per liter. It pairs an eligible result with the flow you enter for the sampling day and explains when a calculation is unavailable."
+        },
+        {
+          "label": "Monthly concentrations",
+          "description": "Open the worksheet from a named analyte in mg/L or micrograms per liter on a water or wastewater sample with a recorded location. It uses the issued project, location, matrix, analyte and collection month. When a day has several eligible grabs, the worksheet can use the measured flows you enter. It explains any result or day that prevents calculation."
         },
         {
           "label": "Unit",
@@ -157,9 +197,19 @@
       ]
     },
     {
+      "title": "Standard results CSV and Excel workbook",
+      "paragraphs": [
+        "Each row contains one result from the selected issue, in report order. It includes the report number, version and synthetic data indicator, lab and client sample IDs, matrix, collection time and location, analyte, issued result text, unit, qualifiers and reporting limit.",
+        "The row also includes the result basis, percent solids and reference, method code and version, analysis-start time, and subcontract laboratory, report reference and sample ID when recorded. Timestamps keep the offsets recorded in the issue.",
+        "Optional values are blank when missing from the issue, including the synthetic data indicator in older issues that did not record it. For an in-house soil result without a recorded basis, the basis reads Basis not recorded.",
+        "The UTF-8 CSV keeps the issued result text, including ND and trailing zeroes. Text that a spreadsheet could interpret as a formula has an apostrophe added at the beginning. Both filenames include the report number and version.",
+        "In the Excel workbook all values are text. Sample IDs keep leading zeros, values keep the exact reported digits, and timestamps keep their offsets. If the workbook cannot preserve a cell’s text or a row or cell exceeds an Excel limit, the report shows a message. Download the CSV for that version to keep all the data."
+      ]
+    },
+    {
       "title": "Version history",
       "paragraphs": [
-        "Clients cannot generate EDDs, edit context/mappings, approve results or release reports here. Ask the laboratory about errors or required amendments. ZIP integrity failure refuses the file and asks you to contact the laboratory. Both report ownership and export-to-report/version linkage are checked before download."
+        "Clients cannot generate EDDs, edit context/mappings, approve results or release reports here. Ask the laboratory about errors or required amendments. If a stored EDD ZIP fails its integrity check, contact the laboratory. The portal checks report ownership and that each export belongs to the requested report and version."
       ],
       "items": [
         {
@@ -169,6 +219,18 @@
         {
           "label": "Download PDF",
           "description": "Retrieve that version’s unchanged stored bytes and see its file size. Previous versions remain retrievable after amendments."
+        },
+        {
+          "label": "Download report package (ZIP)",
+          "description": "Download the original issued PDF and the standard results CSV together. If the laboratory selected Include QC summary in report package on a sample's order before release, the package also contains a text summary for the selected samples. Earlier issues without a recorded selection contain the PDF and CSV. The ZIP uses the issued data even if the receipt selection changes later. If the stored PDF fails its integrity check, contact the laboratory."
+        },
+        {
+          "label": "Download results CSV",
+          "description": "Export the results from the selected issued version. This also works for earlier versions marked superseded and uses the values frozen at their release."
+        },
+        {
+          "label": "Download Excel workbook",
+          "description": "Get an Excel workbook from this version’s issued results. Check the version number when downloading an earlier issue."
         },
         {
           "label": "NYSDEC EDD (exploratory) ZIP",
@@ -183,9 +245,19 @@
     "reporting/queries.py",
     "reporting/models.py",
     "reporting/content.py",
+    "reporting/daily_load.py",
+    "reporting/monthly_concentrations.py",
+    "reporting/tests/test_portal_daily_load.py",
+    "reporting/tests/test_portal_monthly_concentrations.py",
+    "reporting/results_csv.py",
+    "reporting/results_xlsx.py",
+    "reporting/packages.py",
     "reporting/templates/reporting/portal/notice.html",
     "templates/layouts/portal.html",
     "reporting/tests/test_portal.py",
+    "reporting/tests/test_portal_results_csv.py",
+    "reporting/tests/test_portal_csv_template.py",
+    "reporting/tests/test_portal_packages.py",
     "reporting/tests/test_grids.py",
     "reporting/templates/reporting/portal/report_detail.html",
     "reporting/templates/reporting/portal/_version_files.html",

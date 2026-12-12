@@ -1,0 +1,38 @@
+{
+  "id": "field-add-dispatch-photo",
+  "routes": ["field:add-dispatch-photo"],
+  "title": "Add handover photo",
+  "purpose": "Attach an original photo to a recorded handover to a carrier or to laboratory intake.",
+  "summary": "Attach a bottle label, custody seal or cooler photo to a carrier dispatch or direct delivery you recorded. Your client and intake staff can download the original from that handover.",
+  "tasks": [
+    {"title": "Attach a photo to your handover", "steps": [
+      "On the shipment, find your handover by client sample ID for a direct delivery or tracking number for a carrier. Select [[Add handover photo]] on the original registered browser.",
+      "Choose the subject under [[Photo type]]. Under [[Photo file]], select one still JPEG or PNG.",
+      "Select [[Add handover photo]] while connected. On the submission, check the photo count and download link beside the handover."
+    ]},
+    {"title": "Confirm a photo after a connection problem", "steps": [
+      "Reconnect and check the handover on the submission. If needed, reopen [[Add handover photo]] on the same registered browser.",
+      "Select the same [[Photo type]] and the original [[Photo file]], then submit. The laboratory confirms a matching photo once."
+    ]}
+  ],
+  "good_to_know": [
+    "Only the sampler who recorded this handover can attach photos, using the original active field browser. Physical receipt can already have taken place.",
+    "The laboratory keeps the original image, including any metadata the file contains. Check the image you are sharing with your client and intake staff.",
+    "Selecting a file does not send it. Keep the original available until the laboratory confirms the upload.",
+    "The recorded time beside the photo is when the laboratory received it. The handover has its own time."
+  ],
+  "sections": [
+    {"title": "Identify the handover", "items": [
+      {"label": "Shipment / Accepted version / Field device", "description": "Check the accepted version and the registered browser you used for this handover."},
+      {"label": "Client sample ID / Bottles handed over", "description": "For a direct delivery to intake, match the sample and planned bottle codes before attaching a photo. For a carrier dispatch, use the carrier name and tracking number shown instead."}
+    ]},
+    {"title": "Choose and send the file", "items": [
+      {"label": "Handover photos confirmed", "description": "The count shows how many of the six photos for this handover the laboratory has recorded, including any sent with the saved observations. When all six are confirmed, you can still send the original file with its recorded type to confirm an earlier upload."},
+      {"label": "Photo type", "description": "Choose Bottle label, Custody seal or Cooler according to what the image shows."},
+      {"label": "Photo file", "description": "Choose one still JPEG or PNG of up to 10 MiB and 16 million pixels. Each handover can hold six different files. An unreadable image, an animated file or a file outside these limits is refused."},
+      {"label": "Add handover photo", "description": "Use a secure connection and a browser with JavaScript and checksum support. The browser calculates a checksum and the laboratory verifies the uploaded bytes before recording the photo. If you lose the reply, resending the exact file with the same type confirms the existing attachment. The same file cannot be recorded on this handover with a different type."},
+      {"label": "Cancel / Close form", "description": "Leave without submitting a photo. If you return later, select the file again."}
+    ]}
+  ],
+  "sources": ["commercial/field_urls.py", "commercial/dispatch_photo_views.py", "commercial/field_device_forms.py", "commercial/dispatch_photos.py", "commercial/templates/commercial/portal/dispatch_photo_form.html", "commercial/templates/commercial/_carrier_dispatches.html", "commercial/templates/commercial/_direct_handovers.html", "static/js/dispatch-photos.js", "commercial/tests/test_dispatch_photos.py", "e2e/test_dispatch_photos.py", "e2e/test_direct_intake_handover.py"]
+}

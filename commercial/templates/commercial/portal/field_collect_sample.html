@@ -1,0 +1,130 @@
+{% extends "layouts/portal.html" %}
+{% load l10n ui %}
+{% block breadcrumbs %}{% url 'field:planned-samples' as planned_url %}{% breadcrumbs section="Planned samples" section_url=planned_url current=page_title %}{% endblock %}
+{% block page_meta %}{% page_meta %}
+  <li>Sample <span class="vr-id">{{ sample.client_sample_id }}</span></li>
+  <li>{{ sample.submission.project.name }}</li>
+  <li>COC {{ sample.submission.coc_reference }}</li>
+  <li>Submission <a class="vr-id" href="{% url 'client_commercial:submission-detail' sample.submission_id %}">{{ sample.submission.number }}</a></li>
+{% endpage_meta %}{% endblock %}
+{% block content %}
+{% url 'field:planned-samples' as cancel_url %}
+{% if not plan.tests %}
+  {% notice tone="warning" label="No tests requested" blocking=True %}
+    Add a requested test before recording collection. <a href="{% url 'client_commercial:sample-edit' sample.submission_id sample.pk %}">Edit sample</a>
+  {% endnotice %}
+{% endif %}
+{% with source=sample.get_source_type_display|default:"Not stated" sample_type=sample.get_sample_type_display collection_type=sample.get_collection_type_display %}
+{% panel title="Collection plan" class="mb-3" %}
+  <dl class="vr-facts">
+    {% fact label="Planned collection date" value=plan.planned_collection_on empty="Not stated" %}
+    {% fact label="Matrix" %}{% matrix_tag matrix=sample.matrix %}{% endfact %}
+    {% fact label="Sample source" value=source %}
+    {% fact label="Sample type" value=sample_type %}
+    {% fact label="Collection type" value=collection_type %}
+    {% fact label="Requested tests" wide=True %}
+      {% if plan.tests %}
+        <ul class="list-unstyled mb-0">{% for test in plan.tests %}<li>{{ test }}</li>{% endfor %}</ul>
+      {% else %}None requested{% endif %}
+    {% endfact %}
+    {% if plan.notes %}{% fact label="Field notes" wide=True %}{{ plan.notes|linebreaksbr }}{% endfact %}{% endif %}
+  </dl>
+  {% if plan.containers %}
+    <div class="vr-table-wrap">
+      <table class="table vr-table">
+        <caption class="caption-top">Declared containers</caption>
+        <thead>
+          <tr>
+            <th scope="col">Container</th>
+            <th scope="col" class="text-end">Quantity</th>
+            <th scope="col">Preservation</th>
+            <th scope="col" class="text-wrap d-none d-md-table-cell">Planned bottle label codes</th>
+          </tr>
+        </thead>
+        <tbody>{% for container in plan.containers %}
+          <tr>
+            <th scope="row" id="field-{{ sample.pk|unlocalize }}-container-{{ forloop.counter|unlocalize }}" class="text-wrap text-break">{{ container.description }}</th>
+            <td class="text-end">{{ container.quantity }}</td>
+            <td class="text-wrap text-break">{{ container.preservation|default:"Preservative not stated" }}</td>
+            <td class="text-wrap text-break d-none d-md-table-cell">{{ container.bottle_codes|join:", " }}</td>
+          </tr>
+          <tr class="d-md-none">
+            <td colspan="3" headers="field-{{ sample.pk|unlocalize }}-container-{{ forloop.counter|unlocalize }}" class="vr-subrow" data-field-mobile-bottle-codes>
+              <div class="vr-muted">Planned bottle label codes</div>
+              {% for code in container.bottle_codes %}<span class="d-inline-block text-break">{{ code }}{% if not forloop.last %},{% endif %}</span> {% endfor %}
+            </td>
+          </tr>
+        {% endfor %}</tbody>
+      </table>
+    </div>
+    <p class="vr-muted">Draft revision {{ sample.submission.revision|unlocalize }}. These codes identify planned bottles. The laboratory records receipt separately.</p>
+  {% else %}<p class="vr-muted">No containers declared.</p>{% endif %}
+  <section>
+    <h3 class="h5">Shipment declarations</h3>
+    <dl class="vr-facts">
+      {% fact label="Planned carrier / tracking" value=plan.shipment.carrier empty="Not stated" class="vr-preserve-space" %}
+      {% fact label="Declared coolers / packages" value=plan.shipment.cooler_count empty="Not stated" %}
+      {% fact label="Declared custody seal numbers" value=plan.shipment.declared_seal_numbers empty="Not stated" wide=True class="vr-preserve-space" %}
+      {% fact label="Shipment instructions" value=plan.shipment.special_instructions empty="Not stated" wide=True class="vr-preserve-space" %}
+    </dl>
+  </section>
+{% endpanel %}
+{% if plan.tests or form.is_bound %}
+  <div data-field-collection data-scope="{{ field_scope }}"
+       data-collection-check-url="{{ field_collection_check_url }}"
+       data-submission-id="{{ sample.submission_id|unlocalize }}" data-sample-id="{{ sample.pk|unlocalize }}"
+       data-client-sample-id="{{ sample.client_sample_id }}" data-submission-number="{{ sample.submission.number }}"
+       data-coc-reference="{{ sample.submission.coc_reference }}" data-saved-plan="{{ plan_json }}"
+       data-matrix="{{ sample.get_matrix_display }}" data-source="{{ source }}"
+       data-sample-type="{{ sample_type }}" data-collection-type="{{ collection_type }}"
+       {% if sample.collection_type == "composite" %}data-field-composite{% endif %}
+       data-revision="{{ sample.submission.revision|unlocalize }}" data-bound="{{ form.is_bound|yesno:'true,false' }}"
+       data-server-now="{{ field_server_now|unlocalize }}" data-verified-at="{{ field_verified_at|unlocalize }}"
+       data-offline-until="{{ field_offline_until|unlocalize }}">
+    <div class="d-flex flex-wrap align-items-center column-gap-2">
+      {% notice tone="info" label="On this device" class="flex-grow-1" hook="field-collection-status" hidden=True %}<span data-vr-notice-text></span>{% endnotice %}
+      <button type="button" class="btn btn-outline-secondary mb-3" data-field-print hidden>{% icon name="printer" %}Print saved collection</button>
+    </div>
+    {% form_page form=form cancel_url=cancel_url submit_label="Record collection" no_submit=plan.tests|yesno:",True" note="Enter the local date and time at the sampling site." %}
+      <fieldset class="vr-form-section">
+        {% for field in form.collection_fields %}{{ field.as_field_group }}{% endfor %}
+        {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+      </fieldset>
+      {% include "commercial/portal/_field_data_fields.html" with form=form only %}
+      {% if plan.tests and form.collection_clock_check %}
+        <fieldset class="vr-form-section" data-field-collection-clock hidden>
+          <legend>Device clock check (optional)</legend>
+          <div role="status">
+            <p data-field-collection-clock-status>Compare this device’s clock with the laboratory server while connected.</p>
+            <p data-field-collection-clock-reading hidden></p>
+          </div>
+          <button type="button" class="btn btn-outline-secondary" data-field-collection-clock-check>Check device clock</button>
+        </fieldset>
+      {% endif %}
+      {% if form.device_position %}
+        <fieldset class="vr-form-section" data-field-position hidden>
+          <legend>Device position (optional)</legend>
+          <p role="status" tabindex="-1" data-field-position-status></p>
+          <div class="d-flex flex-column gap-3">
+            {% include "commercial/portal/_field_position_facts.html" only %}
+            <div class="d-flex flex-wrap gap-2">
+              <button type="button" class="btn btn-outline-secondary" data-field-position-capture>Capture device position</button>
+              <button type="button" class="btn btn-outline-secondary" data-field-position-remove hidden>Remove device position</button>
+              <button type="button" class="btn btn-outline-secondary" data-field-position-cancel hidden>Cancel position request</button>
+            </div>
+          </div>
+        </fieldset>
+      {% endif %}
+      {% fill actions %}
+        <button type="button" class="btn btn-outline-danger order-first me-auto" data-field-discard hidden>Discard saved collection</button>
+        <button type="button" class="btn btn-outline-secondary" data-field-save hidden>Save on this device</button>
+      {% endfill %}
+    {% endform_page %}
+    <template data-field-clock-options>{% field field=form.occurrence_template %}</template>
+    {% include "commercial/portal/_field_print_sheet.html" only %}
+  </div>
+{% else %}
+  {% form_actions cancel_url=cancel_url no_submit=True %}{% endform_actions %}
+{% endif %}
+{% endwith %}
+{% endblock %}

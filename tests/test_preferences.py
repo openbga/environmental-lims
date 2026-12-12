@@ -39,7 +39,8 @@ def test_grid_layout_is_saved_per_user_and_isolated(client, staff):
     assert page_prefs(client, reverse("receipt:sample-list")) == {}  # defaults for everyone else
     client.force_login(first)
     assert post(client, "grid:receipt.samples:v3", None).status_code == 204  # reset
-    assert not UserPreference.objects.filter(user=first).exists()
+    # Only the grid layout is removed; the What's new seen mark (core.changelog) stays.
+    assert not UserPreference.objects.filter(user=first).exclude(key="whats_new.seen").exists()
 
 
 @pytest.mark.django_db
@@ -91,7 +92,8 @@ def test_page_size_and_sort_persist_per_user_and_page(client, staff):
     assert response.context["request"].GET["sort"] == "lab_id"
     assert client.get(url, {"per_page": 100}).context["page_obj"].paginator.per_page == 100
     assert client.get(url).context["page_obj"].paginator.per_page == 100
-    client.get(url, {"per_page": 9})  # invalid: refused by the view, never saved
+    for invalid in ("9", "²"):
+        assert client.get(url, {"per_page": invalid}).status_code == 400
     assert UserPreference.objects.get(user=user, key="page:receipt:sample-list").value == {
         "per_page": 100,
         "sort": "lab_id",
@@ -120,3 +122,57 @@ def test_settings_are_read_once_per_sign_in(client, staff):
     client.logout()
     client.force_login(user)  # a new sign-in reads the database again
     assert page_prefs(client, reverse("dashboard")) == {}
+
+
+def test_a_first_save_costs_two_queries_and_reads_nothing_more(client, staff):
+    """Saving a new preference locks the user's row and inserts, deciding the cap from the
+    database in that one statement: two queries, and no separate look-up or count (this keeps a
+    first dashboard visit within its query ceiling)."""
+    from django.db import connection
+    from django.test import RequestFactory
+    from django.test.utils import CaptureQueriesContext
+
+    from core import preferences
+
+    user = staff("pref-first", "analyst")
+    request = RequestFactory().get("/")
+    request.user = user
+    request.session = {}
+    preferences.for_request(request)
+    with CaptureQueriesContext(connection) as captured:
+        preferences.save(request, preferences.DASHBOARD_KEY, "bench")
+    statements = [q["sql"] for q in captured if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))]
+    assert len(statements) == 2, statements
+    assert preferences.for_request(request)[preferences.DASHBOARD_KEY] == "bench"
+    assert UserPreference.objects.get(user=user, key=preferences.DASHBOARD_KEY).value == "bench"
+
+
+def test_two_sessions_cannot_store_more_than_the_cap(staff):
+    """Each session caches the preferences read at sign-in; the cap is decided from the database
+    when a new key is saved, so a second session cannot push the user past it."""
+    from django.test import RequestFactory
+
+    from core import preferences
+
+    user = staff("pref-cap", "analyst")
+    UserPreference.objects.bulk_create(
+        UserPreference(user=user, key=f"page:cap{n}", value={"per_page": 25})
+        for n in range(preferences.MAX_PREFERENCES - 1)
+    )
+
+    def session():
+        request = RequestFactory().get("/")
+        request.user = user
+        request.session = {}
+        assert len(preferences.for_request(request)) == preferences.MAX_PREFERENCES - 1
+        return request
+
+    first, second = session(), session()  # both cached 299 preferences
+    preferences.save(first, "page:one", {"per_page": 50})
+    with pytest.raises(ValueError, match="Too many"):
+        preferences.save(second, "page:two", {"per_page": 50})
+    assert UserPreference.objects.filter(user=user).count() == preferences.MAX_PREFERENCES
+    # A key the database already holds can still be changed from the stale session.
+    preferences.save(second, "page:one", {"per_page": 100})
+    assert UserPreference.objects.get(user=user, key="page:one").value == {"per_page": 100}
+    assert UserPreference.objects.filter(user=user).count() == preferences.MAX_PREFERENCES

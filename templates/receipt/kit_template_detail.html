@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% load ui %}
+{% comment %}
+One kit template. Context: template (project and client), lines (KitTemplateLine with bottle_type and tests), bottle_total,
+kit_count, events (AuditEvent, oldest first), can_define, can_pack.
+{% endcomment %}
+{% block title %}{{ template.name }} · Kit templates · OpenBGA Environmental LIMS{% endblock %}
+{% block breadcrumbs %}{% url 'receipt:kit-template-list' as list_url %}{% breadcrumbs section="Bottle kits" tab="Kit templates" tab_url=list_url current=template.name %}{% endblock %}
+{% block page_meta %}{% page_meta %}
+  <li>{% if template.is_active %}{% status label="Active" tone="success" plain=True %}{% else %}{% status label="Retired" tone="neutral" plain=True %}{% endif %}</li>
+  <li>{{ template.project.client }} / {{ template.project.name }}</li>
+  <li>{{ bottle_total }} bottle{{ bottle_total|pluralize }} per kit · revision {{ template.revision }}</li>
+{% endpage_meta %}{% endblock %}
+{% block page_actions %}
+{% if can_define %}<a class="btn btn-outline-secondary" href="{% url 'receipt:kit-template-edit' template.pk %}">Edit template</a>{% endif %}
+{% if can_pack and template.is_active %}<a class="btn btn-primary" href="{% url 'receipt:kit-create' %}?template={{ template.pk }}">{% icon name="box-seam" %}Pack a kit</a>{% endif %}
+{% endblock %}
+{% block content %}
+{% if not template.is_active %}
+{% notice tone="neutral" label="Retired" %}No new kits can be packed from this template. Kits already packed from it stay readable.{% endnotice %}
+{% elif not template.project.is_active %}
+{% notice tone="warning" label="Inactive project" %}{{ template.project.name }} is inactive, so no kit can be packed from this template.{% endnotice %}
+{% endif %}
+{% panel title="Template details" heading_id="template-details-heading" class="mb-3" %}
+  <dl class="vr-facts">
+    {% fact label="Client" %}<a href="{% url 'receipt:client-detail' template.project.client_id %}">{{ template.project.client }}</a>{% endfact %}
+    {% fact label="Project" value=template.project.name %}
+    {% fact label="Kits packed" %}<a href="{% url 'receipt:kit-list' %}?template={{ template.pk }}">{{ kit_count }}</a>{% endfact %}
+    {% fact label="Notes" wide=True value=template.notes|linebreaksbr %}
+  </dl>
+{% endpanel %}
+{% panel title="Bottles per kit" heading_id="template-lines-heading" count=lines|length table=True class="mb-3" %}
+  {% include "receipt/_kit_lines_table.html" with lines=lines packed=False caption="Bottles per kit" %}
+{% endpanel %}
+{% history_panel events=events class="mt-3" %}{% for event in events %}{% history_item title=event.title at=event.occurred_at actor=event.actor reason=event.reason %}{% endfor %}{% endhistory_panel %}
+{% endblock %}
+{% block record_foot %}{% record_foot identifier=template.name %}{% endblock %}

@@ -43,6 +43,18 @@
         {
           "label": "Matrix",
           "description": "Any matrix, Water, Wastewater or Soil."
+        },
+        {
+          "label": "Show",
+          "description": "All awaiting review (the default) lists every batch with submitted results, including batches that hold only results you entered, submitted or recorded calibration evidence for. Batches you may review keeps the batches with at least one result you may review; it is empty for an account without the reviewer role. It is what the dashboard’s Review figure counts."
+        },
+        {
+          "label": "Held",
+          "description": "Held by QC or holding time keeps the batches (among those listed) with a QC failure that has no recorded disposition or with a submitted result whose holding time was exceeded or could not be evaluated. The batch page can hold approval for further QC reasons, such as shortfalls, that this filter does not read."
+        },
+        {
+          "label": "Delivery target",
+          "description": "Keeps batches with a submitted result whose order's delivery target reads: Due today or overdue; Overdue; Due today (today's date in the laboratory time zone, an earlier time today that has passed included); or No delivery target."
         }
       ]
     },
@@ -129,7 +141,7 @@
     {
       "title": "Recorded calibration evidence",
       "paragraphs": [
-        "The application records curves and verification provenance; it does not fit curves, determine method acceptance, verify independent standard sources or check sequence and bracketing. A calibration link is not required for every test."
+        "Open a batch and follow a result’s calibration link when present. The calibration record’s read-only worksheet shows back-calculated concentration and absolute percent error for each standard when available for the selected model. Follow the laboratory’s procedure for method acceptance, source independence, sequencing and bracketing."
       ],
       "items": [
         {
@@ -163,12 +175,16 @@
     "analytical/selectors.py",
     "accounts/roles.py",
     "analytical/templates/analytical/review_list.html",
+    "analytical/templates/analytical/review_batch.html",
     "analytical/tests/test_lists.py",
     "analytical/tests/test_views.py",
     "analytical/calibration.py",
     "analytical/calibration_forms.py",
     "analytical/calibration_views.py",
+    "analytical/templates/analytical/calibration_detail.html",
     "analytical/tests/test_calibration.py",
-    "analytical/tests/test_calibration_views.py"
+    "analytical/tests/test_calibration_views.py",
+    "core/dashboard_figures.py",
+    "receipt/scheduling.py"
   ]
 }

@@ -54,6 +54,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "commercial.field_collection_access.FieldWindowMiddleware",
     "core.preferences.GridPreferenceMiddleware",
     "allauth.account.middleware.AccountMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
@@ -132,6 +133,17 @@ EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "true").lower() == "true"
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "noreply@example.invalid")
+# The address clients reach this deployment at, for the links in client email notices
+# (core.notices). Without it, and without a real EMAIL_BACKEND, no notice is queued.
+PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "").strip().rstrip("/") or (
+    f"https://{render_hostname}" if render_hostname else ""
+)
+# Total seconds a request that raised client notices may spend sending them right after it
+# commits (one budget for the whole request). It limits when a new message may start and how long
+# the request waits for database locks in total; a mail-server operation already in progress may
+# run to its own timeout. 0 turns prompt sending off: only the send_client_notices command and
+# Send again deliver.
+CLIENT_NOTICE_INLINE_SECONDS = float(os.environ.get("CLIENT_NOTICE_INLINE_SECONDS", "5"))
 # Emailed one-time sign-in codes; offered only when mail can actually be delivered.
 ACCOUNT_LOGIN_BY_CODE_ENABLED = EMAIL_BACKEND != "django.core.mail.backends.dummy.EmailBackend"
 ACCOUNT_LOGIN_BY_CODE_TIMEOUT = 300
@@ -163,6 +175,19 @@ STORAGES = {
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SECURE = not DEBUG
+# Time from sign-in during which an opened field form can save new entries offline.
+FIELD_OFFLINE_CAPTURE_DAYS = int(os.environ.get("FIELD_OFFLINE_CAPTURE_DAYS", "7"))
+if FIELD_OFFLINE_CAPTURE_DAYS < 0:
+    raise RuntimeError("FIELD_OFFLINE_CAPTURE_DAYS must be zero or a positive integer.")
+# Require receipt confirmation when the entire device clock offset range exceeds this limit.
+try:
+    FIELD_CLOCK_CONFIRMATION_MINUTES = int(os.environ.get("FIELD_CLOCK_CONFIRMATION_MINUTES", "5"))
+except ValueError as exc:
+    raise RuntimeError(
+        "FIELD_CLOCK_CONFIRMATION_MINUTES must be zero or a positive integer."
+    ) from exc
+if FIELD_CLOCK_CONFIRMATION_MINUTES < 0:
+    raise RuntimeError("FIELD_CLOCK_CONFIRMATION_MINUTES must be zero or a positive integer.")
 CSRF_COOKIE_SECURE = not DEBUG
 CSRF_FAILURE_VIEW = "core.views.csrf_failure"
 SECURE_SSL_REDIRECT = not DEBUG

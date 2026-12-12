@@ -61,6 +61,13 @@ Follow [Local development](README.md#local-development) in the README. You need 
   request. The [`document-page` skill](.agents/skills/document-page/SKILL.md) describes the standard and
   `tests/test_page_docs.py` checks coverage.
 - Follow the [UI standards](docs/ui-standards.md) for templates, navigation and tables.
+- **Record the change for What's new.** Every change that users, deployers or integrators can
+  observe (a feature, fix, removal, security fix, migration, setting, dependency or upgrade step)
+  adds one file in `changelog.d/` and regenerates `CHANGELOG.md` with
+  `uv run python manage.py changelog`. Never edit `CHANGELOG.md` by hand. The
+  [`changelog` skill](.agents/skills/changelog/SKILL.md) describes the format, how to rate impact
+  and how to word the entry. A pull request with nothing observable (refactoring, tests, CI,
+  documentation) says so; a maintainer then adds the `no-changelog` label.
 - Migrations must stay backward compatible with the previous release. Never edit a migration
   that has already been merged.
 - Match the existing style. Ruff formats and lints the code; there is no separate style guide.
@@ -74,6 +81,7 @@ uv run ruff check .
 uv run ruff format --check .
 uv run python manage.py check
 uv run python manage.py makemigrations --check --dry-run
+uv run python manage.py changelog --check
 uv run python manage.py collectstatic --noinput
 REQUIRE_WEASYPRINT=1 uv run pytest
 ```
@@ -114,7 +122,55 @@ installation command. On Apple Silicon run the last command as
 
 ### Continuous integration
 
-Every pull request runs the checks above, the browser journeys, and a container smoke test that
+Every pull request rehearses an upgrade on a disposable PostgreSQL database. CI installs
+`main` with its own locked dependencies and seeds a synthetic working week and an invoice draft.
+CI captures evidence on that installation, streams a PostgreSQL custom-format backup into
+a second, empty database and checks the restored copy with the baseline application.
+The candidate then migrates that copy, checks stored file integrity with
+`verify_stored_files`, and repeats the same checks on the existing records,
+including exact results and invoice charges. It compares all baseline orders, samples and
+containers and follows one sample from its original receipt through an ID correction and a
+custody transfer. After approving synthetic results, the baseline retires their method version
+and copies its tests to a replacement version. One copied test receives a different reporting
+limit. CI compares the catalog records and the links from the existing results at both stages.
+The rehearsal also compares QC samples, all their
+measurement revisions and recorded corrective actions. Its synthetic correction retains a link
+to the original failed observation, which remains the target of the corrective action. For a
+subcontracted test, staff retrieve the external laboratory’s original and corrected source
+PDFs. The rehearsal checks the dispatch, both reviewed transcriptions, and the source revision
+cited by each issued report version. The original version must still identify the stored
+laboratory logo after the profile logo is removed and the amendment is issued without it.
+A client downloads an original and amended PDF,
+and the check compares their bytes with the stored files. The baseline also generates an
+exploratory electronic data deliverable (EDD) for an issued version. At each verification
+stage the owning client downloads the original ZIP, and the rehearsal compares its bytes,
+frozen recipient mappings and report-version link with the baseline. CI also creates four
+synthetic attachments, one each for equipment, staff training, the opening of a
+nonconformance and a subsequent note on that nonconformance. It compares
+their records and verifies staff downloads and client access restrictions at both stages.
+A pull request into `main`
+uses its base commit, and a push to `main` uses the previous tip. The
+application job publishes upgrade notes in the workflow run summary after preservation and
+download checks pass. On the disposable restored copy, the rehearsal also attempts to update
+and delete an audit event, a custody event, an issued report version, a
+stored report PDF, a result worksheet and one of that worksheet’s readings.
+It attempts to change the observation text on a draft or submitted result revision, change
+the review note on an approved revision, and delete each revision. Each attempt must raise
+the PostgreSQL history error for that operation before and after migration. The same Markdown file is available as an artifact named
+`upgrade-rehearsal-<attempt>`. It lists baseline record counts for both stages. A separate table shows the number of files
+checked in each category on the migrated copy, including zero counts.
+The notes identify both checkout commits, the candidate’s forward migration
+plan on the populated database, changes to package versions between revisions of `uv.lock`, and new or
+revised technical notes from the candidate’s changelog entries.
+
+CI also runs the candidate’s `backup_with_inventory --jobs 2` against that migrated synthetic
+database, restores the directory archive into a third empty database and compares the saved file
+inventory with the restored files. It also compares the recovery record groups (counts and greatest identifiers, including packed kits and equipment history) against
+the summary captured with the archive and compares the history trigger definitions and firing modes
+with their saved inventory. Local tests for the archive use PostgreSQL 17
+`pg_dump` and `pg_restore` on `PATH`.
+
+The other CI checks include the browser journeys and a container smoke test that
 builds the Docker image, migrates a disposable PostgreSQL database, renders a PDF, runs the
 acceptance scripts inside the image and starts Gunicorn for health, readiness, sign-in and static
 checks. These checks never publish or deploy.
@@ -151,6 +207,7 @@ load the same files.
 | --- | --- | --- |
 | Skill | [`build-page`](.agents/skills/build-page/SKILL.md) | Building or changing any page, form, dialog or template: page types, shared components, controls, tokens, icons, lists |
 | Skill | [`document-page`](.agents/skills/document-page/SKILL.md) | Writing the in-app page help under `docs/pages/` |
+| Skill | [`changelog`](.agents/skills/changelog/SKILL.md) | Recording a change in `changelog.d/` for What's new and the generated `CHANGELOG.md` |
 | Skill | [`project-code-review`](.agents/skills/project-code-review/SKILL.md) | The pre-PR gate: diff review against `AGENTS.md` and the UI rules, fixes, checks, browser journeys, before/after screenshots |
 | Rule | [`frontend.md`](.agents/rules/frontend.md) | Short frontend rules: components, tokens, icons, controls, validation |
 | Rule | [`backend.md`](.agents/rules/backend.md) | The helpers behind the backend rules: role and release checks, client scoping, audit events, concurrency, exact decimals, lookups, migrations, tests |

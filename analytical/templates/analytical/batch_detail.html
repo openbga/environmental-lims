@@ -48,6 +48,7 @@
 {% endif %}
 
 {% panel title="Batch details" heading_id="batch-heading" class="mb-3" %}
+    {% fill actions %}{% if can_enter %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'analytical:batch-run-list-template' batch.pk %}">Export run list with a template</a>{% endif %}{% endfill %}
     <dl class="vr-facts">
       {% fact label="Equipment" wide=True %}{% if batch.equipment %}<a href="{% url 'laboratory:equipment-detail' batch.equipment_id %}">{{ batch.equipment.asset_id }}</a> {{ batch.equipment.name }}{% else %}Not recorded{% endif %}{% if can_enter %} <a href="#equipment">{% if batch.equipment %}Change{% else %}Set{% endif %}<span class="visually-hidden"> equipment</span></a>{% endif %}{% endfact %}
       {% fact label="Preparation start" %}{% if batch.prepared_at %}<time datetime="{{ batch.prepared_at|date:'c' }}" title="{{ batch.prepared_at|date:'Y-m-d H:i T' }}">{{ batch.prepared_at|date:"Y-m-d H:i" }}</time>{% else %}Not recorded{% endif %}{% if can_enter %} <a href="#preparation">{% if batch.prepared_at %}Change{% else %}Set{% endif %}<span class="visually-hidden"> preparation time</span></a>{% endif %}{% endfact %}
@@ -55,7 +56,7 @@
       {% if batch.closed_at %}{% fact label="Closed" %}<time datetime="{{ batch.closed_at|date:'c' }}" title="{{ batch.closed_at|date:'Y-m-d H:i T' }}">{{ batch.closed_at|date:"Y-m-d H:i" }}</time> by {{ batch.closed_by.get_username }}{% endfact %}{% endif %}
       {% if batch.notes %}{% fact label="Notes" wide=True value=batch.notes %}{% endif %}
     </dl>
-    {% if can_enter %}<p class="vr-form-note">The run-list CSV includes every test and recorded QC sample in this batch, regardless of filters. Check the sample states and map the columns for your instrument; the file does not set injection order.</p>{% endif %}
+    {% if can_enter %}<p class="vr-form-note">Both run-list downloads include every assigned test and recorded QC sample, regardless of filters. Check sample states and verify the file for your instrument. Record injection order separately.</p>{% endif %}
 {% endpanel %}
 
 {% if can_enter %}
@@ -74,10 +75,24 @@
     {% form_page form=equipment_form action=equipment_action local=True title="Record batch equipment" submit_label="Save equipment" secondary=True no_required_note=True %}
       {% for field in equipment_form.visible_fields %}{{ field.as_field_group }}{% endfor %}
       {% for field in equipment_form.hidden_fields %}{{ field }}{% endfor %}
-      <p class="vr-form-note">Recorded for information beside the results. It is not an approval or release condition, and each change is kept in the audit history.</p>
+      <p class="vr-form-note">Recorded for information beside the results. It is not an approval or release condition, and each change is kept in the audit history.{% if use_checks_on %} The laboratory checks equipment when it is chosen: equipment that is out of service or retired, has no calibration, failed its latest calibration or is past its calibration due date is refused.{% endif %}</p>
     {% endform_page %}
 {% endpanel %}
 {% endif %}
+{% include "analytical/_equipment_checks.html" %}
+
+{% panel title="Import source files" heading_id="import-sources-heading" count=source_page.paginator.count table=True class="mb-3" %}
+  {% list_results items=source_page noun="imports" page_parameter="source_page" empty_title="No result files imported" empty_body="Confirmed batch result imports appear here." %}
+  <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="import-sources-heading">
+    <thead><tr><th scope="col">Source file</th><th scope="col">Worksheet</th><th scope="col" class="text-end">Bytes</th><th scope="col">Imported by</th><th scope="col">Imported at</th></tr></thead>
+    <tbody>{% for row in source_page %}<tr>
+      <th scope="row" class="vr-wrap">{% if row.source_pk %}<a class="vr-row-link" href="{% url 'analytical:batch-import-source-download' batch.pk row.source_pk %}" download aria-label="Download {{ row.filename }}">{{ row.filename }}</a>{% else %}{{ row.filename }} <span class="vr-muted">({% if row.stored %}file unavailable{% else %}no stored file{% endif %})</span>{% endif %}</th>
+      <td class="vr-wrap">{{ row.worksheet|default:"—" }}</td><td class="text-end">{{ row.size|default_if_none:"—" }}</td><td>{{ row.imported_by }}</td>
+      <td class="vr-nowrap"><time datetime="{{ row.occurred_at|date:'c' }}">{{ row.occurred_at|date:"Y-m-d H:i T" }}</time></td>
+    </tr>{% endfor %}</tbody>
+  </table></div>
+  {% endlist_results %}
+{% endpanel %}
 
 {% panel title="Calibration evidence" heading_id="calibrations-heading" count=calibration_count table=True class="mb-3" %}
   {% fill actions %}{% if can_enter %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'analytical:calibration-create' batch.pk %}">{% icon name="plus-lg" %}Record calibration</a>{% endif %}{% endfill %}
@@ -86,6 +101,21 @@
   <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="calibrations-heading">
     <thead><tr><th scope="col">Calibration reference</th><th scope="col">Analyte</th><th scope="col">Calibration time</th><th scope="col">Concentration unit</th></tr></thead>
     <tbody>{% for curve in calibration_page %}<tr><th scope="row"><a class="vr-row-link" href="{% url 'analytical:calibration-detail' curve.pk %}">{{ curve.reference }}</a></th><td>{{ curve.analyte_name }}</td><td>{{ curve.calibrated_at|date:"Y-m-d H:i T" }}</td><td>{{ curve.unit }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% endlist_results %}
+{% endpanel %}
+
+{% panel title="Injection sequences" heading_id="run-sequences-heading" count=sequence_page.paginator.count table=True class="mb-3" %}
+  {% fill actions %}{% if can_enter %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'analytical:run-sequence-create' batch.pk %}">{% icon name="plus-lg" %}Record injection sequence</a>{% endif %}{% endfill %}
+  {% list_results items=sequence_page noun="injection sequences" page_parameter="sequence_page" empty_title="No injection sequences recorded" empty_body="Recorded instrument runs and their current versions appear here." %}
+  <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="run-sequences-heading">
+    <thead><tr><th scope="col">Run reference</th><th scope="col">Current version</th><th scope="col">Source reference</th><th scope="col">Recorded at</th></tr></thead>
+    <tbody>{% for sequence in sequence_page %}<tr>
+      <th scope="row" class="vr-wrap"><a class="vr-row-link" href="{% url 'analytical:run-sequence-detail' sequence.pk %}">{{ sequence.reference }}</a></th>
+      <td>{{ sequence.version }}</td>
+      <td class="vr-wrap">{{ sequence.source_reference }}</td>
+      <td class="vr-nowrap"><time datetime="{{ sequence.created_at|date:'c' }}">{{ sequence.created_at|date:"Y-m-d H:i T" }}</time></td>
+    </tr>{% endfor %}</tbody>
   </table></div>
   {% endlist_results %}
 {% endpanel %}

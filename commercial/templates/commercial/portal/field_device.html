@@ -1,0 +1,64 @@
+{% extends "layouts/portal.html" %}
+{% load static ui %}
+{% block breadcrumbs %}{% url 'client_commercial:submission-list' as list_url %}{% breadcrumbs section="Submissions" section_url=list_url current="Field device" %}{% endblock %}
+{% block page_intro %}<p class="vr-page-intro vr-field-install-hint">For quick access, add Field work to your home screen from your browser’s Share or install menu.</p>{% endblock %}
+{% block page_meta %}{% page_meta %}
+  <li>{% include "commercial/_field_device_status.html" with device=device plain=True only %}</li>
+{% endpage_meta %}{% endblock %}
+{% block page_actions %}
+{% if device and not device.revoked_at %}<a class="btn btn-outline-secondary" href="{% url 'client_commercial:submission-from-kit' %}">{% icon name="box-seam" %}Start from a kit</a><a class="btn btn-primary" href="{% url 'field:planned-samples' %}">Planned samples</a>{% endif %}
+{% endblock %}
+{% block content %}
+{% if device %}
+  {% if form.errors %}
+    {% notice tone="danger" label="Registration unavailable" blocking=True %}
+      {% for errors in form.errors.values %}{% for error in errors %}<div>{{ error }}</div>{% endfor %}{% endfor %}
+    {% endnotice %}
+  {% endif %}
+  {% if device.revoked_at %}
+    {% notice tone="danger" label="Registration revoked" blocking=True %}Contact the laboratory for help with this device.{% endnotice %}
+    <div data-field-revoked data-scope="{{ field_scope }}" hidden></div>
+  {% endif %}
+  {% record_layout %}
+    {% fill lead %}
+      {% panel title="Browser registration" %}
+        <dl class="vr-facts">
+          {% fact label="Device name" value=device.name %}
+          {% fact label="Registered" %}<time datetime="{{ device.registered_at|date:'c' }}">{{ device.registered_at|date:"Y-m-d H:i T" }}</time>{% endfact %}
+          {% if device.revoked_at %}
+            {% fact label="Revoked" %}<time datetime="{{ device.revoked_at|date:'c' }}">{{ device.revoked_at|date:"Y-m-d H:i T" }}</time>{% endfact %}
+          {% endif %}
+        </dl>
+        {% if not device.revoked_at %}<p class="vr-muted">This registration is for your account in this browser profile. If you clear this site's cookies or the browser cookie expires after one year, you'll need to register again.</p>{% endif %}
+      {% endpanel %}
+    {% endfill %}
+    {% if not device.revoked_at %}
+      {% include "commercial/portal/_field_saved_collections.html" with field_scope=field_scope field_collection_check_url=field_collection_check_url csrf_token=csrf_token only %}
+      {% include "commercial/portal/_field_saved_handovers.html" with panel_title="Saved carrier handovers" field_scope=field_scope field_collection_check_url=field_collection_check_url handover_photo_kinds=handover_photo_kinds handover_photo_max_bytes=handover_photo_max_bytes csrf_token=csrf_token only %}
+      {% include "commercial/portal/_field_saved_handovers.html" with panel_title="Saved direct handovers" direct=True field_scope=field_scope field_collection_check_url=field_collection_check_url handover_photo_kinds=handover_photo_kinds handover_photo_max_bytes=handover_photo_max_bytes csrf_token=csrf_token only %}
+      <div data-field-clock data-scope="{{ field_scope }}" data-collection-check-url="{{ field_collection_check_url }}" hidden>
+        {% panel title="Device clock" %}
+          {% csrf_token %}
+          <p role="status">Compare this device’s clock with the laboratory server while connected.</p>
+          <button type="button" class="btn btn-outline-secondary">Check device clock</button>
+        {% endpanel %}
+      </div>
+      <div data-field-storage hidden>
+        {% panel title="Browser storage" %}
+          <p role="status" tabindex="-1">Checking browser storage…</p>
+          <p class="vr-muted">Persistent storage helps this browser keep unsent collections, handovers and their photos when space runs low. Clearing site data still erases local copies.</p>
+          <button type="button" class="btn btn-outline-secondary" hidden>Request persistent storage</button>
+        {% endpanel %}
+      </div>
+    {% endif %}
+  {% endrecord_layout %}
+{% else %}
+  {% panel title="Register this browser" %}
+    <p>Register the browser profile you use for field work. The laboratory can see your registration and revoke it if needed.</p>
+    {% form_page form=form submit_label="Register this browser" %}{% endform_page %}
+  {% endpanel %}
+{% endif %}
+{% endblock %}
+{% block extra_js %}{{ block.super }}
+  {% if device and not device.revoked_at %}<script src="{% static 'js/field-storage.js' %}" defer></script>{% endif %}
+{% endblock %}

@@ -1,19 +1,24 @@
 {% extends "layouts/portal.html" %}
-{% load ui %}
+{% load l10n static ui %}
 {% comment %}
-Client submission. Context: submission, samples (prefetched), snapshots, returned (latest returned snapshot),
-editable, submit_form, history. Draft and returned submissions are editable; once sent they are read-only.
-Clients see no history on this page (policy); `history` is passed but not shown.
+Client submission. Context: submission, kit_number (when started from a kit), samples (prefetched), snapshots, returned (latest returned snapshot),
+editable, planned_label_count, planned_label_limit, declared_seal_numbers (live when editable,
+frozen otherwise), submit_form.
+Clients can edit draft and returned submissions.
 {% endcomment %}
+{% block extra_js %}{{ block.super }}
+  {% if dispatches or direct_handovers %}<script src="{% static 'js/dispatch-photos.js' %}" defer></script>{% endif %}
+{% endblock %}
 {% block breadcrumbs %}{% url 'client_commercial:submission-list' as list_url %}{% breadcrumbs section="Submissions" section_url=list_url current=submission.number %}{% endblock %}
 {% block page_heading %}<span class="vr-id">{{ submission.number }}</span>{% endblock %}
 {% block page_meta %}{% page_meta %}
   <li>{% include "commercial/_submission_status.html" with plain=True %}</li>
   <li>{{ submission.project.name }}</li>
   <li>COC <span class="vr-id">{{ submission.coc_reference }}</span></li>
+  {% if kit_number %}<li>Started from kit <span class="vr-id">{{ kit_number }}</span></li>{% endif %}
   {% if submission.quote %}<li>Quote <a class="vr-id" href="{% url 'client_commercial:quote-detail' submission.quote_id %}">{{ submission.quote.number }}</a></li>{% endif %}
 {% endpage_meta %}{% endblock %}
-{% block page_intro %}{% if editable %}<p class="vr-page-intro">Submitting freezes what you entered for the laboratory's review; you can still correct it if the laboratory returns it.</p>{% endif %}{% endblock %}
+{% block page_intro %}{% if editable %}<p class="vr-page-intro">Submitting freezes what you entered for laboratory review, and you can correct it if the laboratory returns it.</p>{% endif %}{% endblock %}
 {% block page_actions %}
 {% if editable %}
 {% if submission.status == "draft" and not snapshots %}<button class="btn btn-outline-danger" type="button" data-bs-toggle="modal" data-bs-target="#discard-dialog">Delete draft</button>{% endif %}
@@ -23,6 +28,13 @@ Clients see no history on this page (policy); `history` is passed but not shown.
 {% endif %}
 {% endblock %}
 {% block content %}
+{% if direct_handovers %}
+  <div data-field-direct-handover-retirements data-submission-id="{{ submission.pk|unlocalize }}" hidden>
+    {% for event in direct_handovers %}
+      <span data-sample-id="{{ event.after.submission_sample|unlocalize }}" data-snapshot-number="{{ event.after.snapshot|unlocalize }}"></span>
+    {% endfor %}
+  </div>
+{% endif %}
 {% if returned %}
 {% notice tone="warning" label="Returned" blocking=True %}<strong>The laboratory asked for changes:</strong> {{ returned.decision_note }}<br>Edit the submission, then submit it again.{% endnotice %}
 {% elif submission.status == "submitted" %}
@@ -32,17 +44,45 @@ Clients see no history on this page (policy); `history` is passed but not shown.
 {% elif submission.status == "accepted" %}
 {% notice tone="success" label="Accepted" %}The laboratory accepted this submission and is expecting your samples. Receipt is recorded when they arrive.{% endnotice %}
 {% endif %}
-{% if uncollected %}{% notice tone="info" %}{{ uncollected }} sample{{ uncollected|pluralize }} not collected yet. The laboratory records the actual collection details when the samples arrive. Ask the laboratory for planned bottle labels while you prepare.{% endnotice %}{% endif %}
+{% if uncollected %}{% notice tone="info" %}{{ uncollected }} sample{{ uncollected|pluralize }} not collected yet. {% if editable %}Find planned bottle labels under Samples.{% else %}The laboratory records the actual collection details when the samples arrive. Ask the laboratory for planned bottle labels while you prepare.{% endif %}{% endnotice %}{% endif %}
 {% panel title="Shipment" heading_id="shipment-heading" class="mb-3" %}
+  {% fill actions %}
+    {% if submission.status == "draft" %}
+      <a class="btn btn-sm btn-outline-secondary" href="{% url 'field:prepare-shipment' submission.pk %}">Prepare shipment for offline use</a>
+      {% if samples and not uncollected %}
+        <a class="btn btn-sm btn-outline-secondary" href="{% url 'field:review-shipment' submission.pk %}">Review shipment</a>
+      {% endif %}
+    {% endif %}
+  {% endfill %}
     <dl class="vr-facts">
       {% fact label="Expected arrival" %}{{ submission.expected_arrival|date:"Y-m-d"|default:"Not stated" }}{% endfact %}
       {% fact label="Carrier / tracking" %}{{ submission.carrier|default:"—" }}{% endfact %}
       {% fact label="Coolers / packages" %}{{ submission.cooler_count|default:"—" }}{% endfact %}
+      {% fact label="Declared custody seal numbers" wide=True class="vr-preserve-space" value=declared_seal_numbers|default:"Not stated" %}
       {% fact label="Contact" %}{{ submission.contact_name|default:"—" }}{% if submission.contact_phone %} · {{ submission.contact_phone }}{% endif %}{% endfact %}
       {% fact label="Instructions" wide=True %}{{ submission.special_instructions|default:"—"|linebreaksbr }}{% endfact %}
     </dl>
 {% endpanel %}
+{% if accepted %}
+  {% if can_dispatch %}{% url 'field:carrier-dispatch' submission.pk accepted.number as dispatch_url %}{% endif %}
+  {% include "commercial/_carrier_dispatches.html" with events=dispatches dispatch_url=dispatch_url show_availability=submission.status submission_id=submission.pk dispatch_sampler_id=dispatch_sampler_id download_view="client_commercial:dispatch-photo-download" only %}
+  {% include "commercial/_direct_handovers.html" with events=direct_handovers shipment_status=submission.status handover_samples=handover_samples show_availability=handover_open submission_id=submission.pk snapshot_number=accepted.number dispatch_sampler_id=dispatch_sampler_id download_view="client_commercial:dispatch-photo-download" only %}
+{% endif %}
 {% panel title="Samples" heading_id="samples-heading" count=samples|length table=True flush=True class="mb-3" %}
+  {% fill actions %}
+    {% if editable %}
+      {% if planned_label_count and planned_label_count <= planned_label_limit %}
+        <a class="btn btn-outline-secondary btn-sm" href="{% url 'client_commercial:submission-draft-labels' submission.pk submission.revision %}">Download planned bottle labels</a>
+      {% else %}
+        <button type="button" class="btn btn-outline-secondary btn-sm" disabled aria-describedby="planned-labels-unavailable">Download planned bottle labels</button>
+        <span class="small vr-muted" id="planned-labels-unavailable">{% if planned_label_count %}Over {{ planned_label_limit }} bottles. Ask the laboratory for help printing labels.{% else %}Declare a container to download labels.{% endif %}</span>
+      {% endif %}
+      {% if samples %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'client_commercial:submission-draft-worksheet' submission.pk submission.revision %}">Download draft field worksheet</a>
+      {% else %}<button type="button" class="btn btn-outline-secondary btn-sm" disabled aria-describedby="worksheet-empty">Download draft field worksheet</button>
+        <span class="small vr-muted" id="worksheet-empty">Add a sample to download the worksheet.</span>
+      {% endif %}
+    {% endif %}
+  {% endfill %}
   {% if samples %}
   <div class="vr-table-wrap">
     <table class="table table-hover vr-table">
@@ -78,7 +118,7 @@ Clients see no history on this page (policy); `history` is passed but not shown.
   <div class="vr-table-wrap">
     <table class="table vr-table">
       <caption class="visually-hidden">Versions of {{ submission.number }} you submitted</caption>
-      <thead><tr><th scope="col">Version</th><th scope="col">Submitted</th><th scope="col">Outcome</th><th scope="col">Note</th></tr></thead>
+      <thead><tr><th scope="col">Version</th><th scope="col">Submitted</th><th scope="col">Outcome</th><th scope="col">Note</th><th scope="col" class="text-end"><span class="visually-hidden">Actions</span></th></tr></thead>
       <tbody>
         {% for s in snapshots %}
         <tr>
@@ -86,6 +126,7 @@ Clients see no history on this page (policy); `history` is passed but not shown.
           <td class="vr-nowrap"><time datetime="{{ s.submitted_at|date:'c' }}">{{ s.submitted_at|date:"Y-m-d H:i" }}</time></td>
           <td>{% if s.outcome %}{{ s.get_outcome_display }}{% else %}Awaiting review{% endif %}</td>
           <td>{{ s.decision_note|default:"—" }}</td>
+          <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="{% url 'client_commercial:submission-custody-sheet' submission.pk s.number %}">Download paper custody sheet<span class="visually-hidden"> for version {{ s.number }}</span></a></td>
         </tr>
         {% endfor %}
       </tbody>

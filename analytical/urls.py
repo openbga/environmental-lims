@@ -8,6 +8,7 @@ from . import (
     preparation_views,
     preservation_views,
     run_list_views,
+    run_sequence_views,
     views,
 )
 
@@ -43,6 +44,31 @@ urlpatterns = [
     ),
     path("calibrations/<int:pk>/", calibration_views.calibration_detail, name="calibration-detail"),
     path("batches/<int:pk>/run-list.csv", run_list_views.batch_run_list, name="batch-run-list"),
+    path(
+        "batches/<int:pk>/run-list/template/",
+        run_list_views.batch_run_list_template,
+        name="batch-run-list-template",
+    ),
+    path(
+        "batches/<int:pk>/run-list/template/example.csv",
+        run_list_views.batch_run_list_template_example,
+        name="batch-run-list-template-example",
+    ),
+    path(
+        "batches/<int:pk>/run-sequences/new/",
+        run_sequence_views.run_sequence_create,
+        name="run-sequence-create",
+    ),
+    path(
+        "run-sequences/<int:pk>/",
+        run_sequence_views.run_sequence_detail,
+        name="run-sequence-detail",
+    ),
+    path(
+        "run-sequences/<int:pk>/correct/",
+        run_sequence_views.run_sequence_correct,
+        name="run-sequence-correct",
+    ),
     path("batches/<int:pk>/tests/", views.batch_add_tests, name="batch-add-tests"),
     path(
         "batches/<int:pk>/tests/<int:test_pk>/remove/",
@@ -57,6 +83,11 @@ urlpatterns = [
     path("batches/<int:pk>/entry/", views.batch_entry, name="batch-entry"),
     path("batches/<int:pk>/import/", views.batch_import, name="batch-import"),
     path(
+        "batches/<int:pk>/import-sources/<int:source_pk>/download/",
+        import_views.batch_import_source_download,
+        name="batch-import-source-download",
+    ),
+    path(
         "batches/<int:pk>/import-mapped/",
         import_views.batch_import_mapped,
         name="batch-import-mapped",
@@ -69,6 +100,7 @@ urlpatterns = [
     path("results/<int:pk>/bottles/", bod_views.result_bottles, name="result-bottles"),
     path("results/<int:pk>/", views.result_detail, name="result-detail"),
     path("review/", views.review_list, name="review-list"),
+    path("review/history/", views.reviewed_list, name="reviewed-list"),
     path("review/batches/<int:pk>/", views.review_batch, name="review-batch"),
     path("config/", views.qc_config, name="qc-config"),
     path("config/<slug:kind>/new/", views.config_edit, name="config-new"),

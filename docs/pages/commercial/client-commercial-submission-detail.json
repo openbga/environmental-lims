@@ -11,7 +11,9 @@
       "title": "Declare the samples",
       "steps": [
         "Select [[Add sample]] and enter its collection details, intended tests and containers.",
-        "Repeat for each sample. Use [[Edit]] to change the shipment or project details."
+        "Repeat for each sample. Use [[Edit]] to change the shipment or project details.",
+        "While connected, open [[Prepare shipment for offline use]]. Select the preparation button there to save the declaration and load eligible collection forms.",
+        "After closing the tab, open the Field work icon or the Field device address ending in /field/ without signal. Choose the shipment to read its declaration or a prepared sample to enter observations."
       ]
     },
     {
@@ -29,9 +31,21 @@
       ]
     },
     {
-      "title": "Discard a draft you no longer need",
+      "title": "Hand over collected bottles",
       "steps": [
-        "Select [[Delete draft]] and confirm. The draft and all its samples are deleted; this cannot be undone."
+        "For a walk-in delivery, find the sample under [[Direct handovers]] and choose [[Hand over to laboratory]]. Match all the listed bottles before recording the handover.",
+        "For a carrier, open [[Record carrier dispatch]]. Select the bottles traveling together, enter the tracking and condition, and record the dispatch. You can prepare the form before leaving coverage.",
+        "Send a carrier handover saved on your device from Field device after reconnecting.",
+        "To attach an original image, select [[Add handover photo]] beside your recorded carrier dispatch or direct handover."
+      ]
+    },
+    {
+      "title": "Print paperwork for the field",
+      "steps": [
+        "Select [[Download planned bottle labels]] in Samples. Match the code and draft revision printed on each label with the container in your field collection plan.",
+        "For a draft or returned shipment with samples, select [[Download draft field worksheet]] in Samples. Match the bottle codes and draft revision on the worksheet to your printed labels.",
+        "For a submitted version, select [[Download paper custody sheet]] in its row under Submitted versions. Later downloads of that version use the same saved PDF.",
+        "Print the PDF to enter actual collection details and sign handovers on paper."
       ]
     }
   ],
@@ -39,7 +53,8 @@
     "Submitting does not record a receipt. Lab status shows Received as only after the laboratory physically receives a sample.",
     "Accepted means the laboratory expects the samples. It does not mean any sample has arrived.",
     "Samples not yet collected can be submitted. Actual collection details are confirmed at receipt.",
-    "Only a draft that was never submitted can be deleted. A cancelled submission cannot be reinstated by you; contact the laboratory."
+    "Only a draft that was never submitted can be deleted. A cancelled submission cannot be reinstated by you; contact the laboratory.",
+    "You can hand over part of an accepted shipment. Check [[Carrier dispatches]] to see which bottles have already left with a carrier."
   ],
   "sections": [
     {
@@ -54,6 +69,10 @@
         {
           "label": "Submission / Project / COC",
           "description": "SUB number, current project and chain-of-custody reference identify the shipment."
+        },
+        {
+          "label": "Started from kit",
+          "description": "Shown when the draft was started from a kit the laboratory packed for you. The kit's bottle codes are the planned bottle codes of its samples, and the project stays the kit's project. The kit number is the starting chain of custody reference; you can change that reference. Deleting the draft before it is submitted frees the kit to start a new record; any other outcome keeps the kit with this record."
         },
         {
           "label": "Quote",
@@ -81,7 +100,7 @@
         },
         {
           "label": "Not collected yet",
-          "description": "Count of samples without actual collection time. Ask the laboratory for planned bottle labels while preparing; actual collection details are confirmed at receipt."
+          "description": "Count of samples without actual collection time. On a draft, Prepare shipment for offline use opens the list for this shipment. Register at Field device first if prompted, then return to the draft. Prepare forms for samples awaiting collection. Forms marked Ready offline can reopen from Field work before your offline period ends. Use Download planned bottle labels while the shipment is editable. After submission, ask the laboratory for planned labels. Staff confirm collection details at receipt."
         }
       ]
     },
@@ -99,6 +118,10 @@
         {
           "label": "Coolers / packages",
           "description": "Declared shipment package count; not verified at receipt. A dash is shown when blank or zero."
+        },
+        {
+          "label": "Declared custody seal numbers",
+          "description": "The shipment seal numbers in your current draft or returned submission. After you submit, this shows the numbers from the latest submitted version. Use the paper custody sheet for the numbers on an earlier version."
         },
         {
           "label": "Contact",
@@ -126,7 +149,7 @@
         },
         {
           "label": "Collected",
-          "description": "Actual declared collection/end time or Not collected yet with optional planned date. Composite start is retained in the sample form but not displayed in this table."
+          "description": "Shows the actual collection or composite end time. A sample awaiting collection shows Not collected yet and any planned date. A registered field sampler can enter the actual time from Planned samples while this submission is a draft. Open the sample form to see a composite start time."
         },
         {
           "label": "Location · collector",
@@ -138,11 +161,19 @@
         },
         {
           "label": "Containers",
-          "description": "Total individual containers across all declared types, including quantities."
+          "description": "Total individual containers across all declared types, including quantities. A sample started from a kit has the kit's containers, preservatives and planned bottle codes; edit its details, but not those."
         },
         {
           "label": "Lab status",
-          "description": "Received as plus laboratory sample ID after physical receipt; Expected for an accepted unreceived sample; otherwise a dash. This is receipt status, not analysis or report status."
+          "description": "Received as shows the lab ID for a receipt linked to the expected sample. Expected means the accepted row has no linked receipt. If intake recorded a matching client sample ID directly on the same order, its bottles are unavailable for dispatch even while this row shows Expected."
+        },
+        {
+          "label": "Download planned bottle labels",
+          "description": "On a draft or returned shipment, download one 4 × 2 inch label per declared bottle, up to 200 labels in one PDF. The download is disabled if no bottles are declared or if there are more than 200. Add a container for an empty plan or contact the laboratory about a larger shipment. Each label shows the draft revision and a PLN code. While online, a registered sampler can enter that code in Planned samples to find a draft sample awaiting collection. If Planned samples is still open when the browser goes offline, the same code opens a sample prepared in that tab. Match the printed revision and container to the plan on the form. If the shipment changes before download, reload it and review the current bottles. Changes to quantities or container groups can change which bottle a code identifies. If the text will not fit on a label, contact the laboratory. If the PDF could not be created, try the download again. Printing leaves the shipment editable. Staff record physical receipt separately."
+        },
+        {
+          "label": "Download draft field worksheet",
+          "description": "Print all samples on the displayed draft revision, including their tests, shipment details and space for collection and handover signatures. A matching field collection can include the device’s recorded position, accuracy and reading time. Each declared container group lists its quantity, preservative and planned bottle codes. This action is available on a draft or returned shipment with at least one sample. Add a sample to enable the download on an empty shipment. If the shipment changes before download, reload it and review the latest details. If printing temporarily fails, try again. Contact the laboratory if the shipment is too large for one PDF. Your entries on paper stay on paper, and you can continue editing the shipment."
         }
       ]
     },
@@ -154,7 +185,7 @@
       "items": [
         {
           "label": "Version",
-          "description": "Number of each frozen submission, oldest first. These rows are informational; the client page does not open historical snapshot contents."
+          "description": "Number of each frozen submission, oldest first. Use the download in the same row to print its declaration."
         },
         {
           "label": "Submitted",
@@ -167,6 +198,95 @@
         {
           "label": "Note",
           "description": "Laboratory correction note when returned, otherwise a dash."
+        },
+        {
+          "label": "Download paper custody sheet",
+          "description": "Download the PDF for that row. The first download saves a PDF of the frozen declaration, including any shipment seal numbers. If the version includes a device position for a sample, the sheet prints its latitude, longitude, reported accuracy in metres and capture time in UTC. Field readings and preservation steps the sampler recorded print as field data, not laboratory results, with any 15-minute warning. Newer sheets show the submitted draft revision and list planned codes by container. A label printed before collection or a draft edit may show an earlier revision. A change to the plan can reassign a code. If the revisions differ, check the bottle description, quantity and preservative with the laboratory before relying on the label. Earlier versions omit the codes. Clients and intake staff get that same file on later downloads. When the version preserves the sampler’s site zone, the sheet prints that zone and each collection time with its UTC offset. You can print it after a return, resubmission, acceptance or cancellation. Use the paper spaces for collection details, the containers transferred and signatures. Printing creates no electronic receipt or custody event. If the sheet is too large to print, contact the laboratory to arrange a paper chain of custody. If generation temporarily fails, try again. If the saved file fails its integrity check, contact the laboratory."
+        }
+      ]
+    },
+    {
+      "title": "Carrier dispatches",
+      "paragraphs": [
+        "Dispatches appear newest first once intake accepts a version. The shipment keeps the records after cancellation or receipt. The frozen paper custody sheet continues to show the declaration as submitted."
+      ],
+      "items": [
+        {
+          "label": "Record carrier dispatch",
+          "description": "Open the form on a connected, registered browser. Choose Prepare dispatch for offline use and wait for confirmation before closing the tab. Reopen it offline under Prepared carrier dispatches in Field work. At handover you can use the camera to add each bottle from its label or enter the bottles manually. Record the dispatch online or save it on the device and send it from Field device once connected. The shipment must be accepted. Only codes from the accepted declaration for collected samples still awaiting receipt are eligible. A bottle already dispatched cannot be selected again. When a shipment is cancelled or has no eligible bottles, the page shows past dispatches only. If prompted, register the browser at Field device and return here."
+        },
+        {
+          "label": "Handed over / Handed over (device clock) / Recorded by laboratory / Relinquished by / Field device",
+          "description": "A dispatch recorded online shows the laboratory’s time under Handed over. A handover first saved on the device shows the device’s local time and UTC offset at handover, then the time the laboratory first recorded it. Relinquished by and Field device identify the sampler and their registered browser."
+        },
+        {
+          "label": "Carrier / Tracking number / Bottle condition / Observed seal numbers",
+          "description": "Details the sampler entered at handover. Compare them with the shipment plan and with the bottles and seals that arrive at the laboratory. Observed seal numbers shows Not recorded when the sampler left it blank."
+        },
+        {
+          "label": "Bottles handed over / Accepted version",
+          "description": "The listed codes identify the bottles handed to the carrier in that dispatch. Other bottles from the same sample or shipment may travel separately. Each entry refers to the version intake accepted. For more than eight bottles, select Show followed by the bottle count to see the full code list."
+        },
+        {
+          "label": "No carrier dispatch has been recorded for this version.",
+          "description": "The laboratory has no electronic carrier handover for this version. Review the paper custody record for any handovers recorded there."
+        },
+        {
+          "label": "Handover photos / Download bottle label / Download custody seal / Download cooler",
+          "description": "The count includes a photo sent with a saved handover and any photos subsequently attached to that dispatch. Each download beside its recorded time gives you the original file the laboratory checked. No photos recorded means this dispatch has no confirmed attachment."
+        },
+        {
+          "label": "Add handover photo",
+          "description": "On your own recorded dispatch, open the form while connected on the field browser you used for the handover. Choose one original label, seal or cooler photo to attach. The same device can add photos after the bottles have been received."
+        }
+      ]
+    },
+    {
+      "title": "Direct handovers",
+      "items": [
+        {
+          "label": "Available for direct handover / Hand over to laboratory",
+          "description": "Open this form while connected. To close the tab and reopen a blank form offline, select Prepare handover for offline use for this sample. Wait until the form is ready before closing it. After saving the handover, you can print a local copy from the form or from Field device when connected. The shipment must be accepted and the sample collected. Every declared bottle needs a planned code and all must be available. A previously dispatched bottle or receipt makes the whole sample ineligible."
+        },
+        {
+          "label": "Client sample ID / Bottles to hand over",
+          "description": "Use the sample ID and complete code list to identify the physical bottles. A direct handover covers one to twenty bottles for one sample on this version."
+        },
+        {
+          "label": "Relinquished by / Handed over / Field device",
+          "description": "The sampler’s account name and registered browser identify who handed over the bottles. For a handover recorded online, Handed over is the laboratory’s time."
+        },
+        {
+          "label": "Handed over (device clock) / Recorded by laboratory",
+          "description": "For a handover saved on the device, the first time shows when the sampler saved it, with the observed UTC offset. The second shows when the laboratory recorded the delivery. Physical receipt has its own time and custodian."
+        },
+        {
+          "label": "Accepted version / Bottles handed over",
+          "description": "Check the client sample ID, accepted version and list of planned bottle codes. Each direct handover covers one whole sample."
+        },
+        {
+          "label": "Bottle condition at handover / Observed seal numbers",
+          "description": "Read the sampler’s description of the bottles and any seal identifiers they recorded when delivering the sample."
+        },
+        {
+          "label": "Handover photos / Download bottle label / Download custody seal / Download cooler",
+          "description": "Download an original photo of the label, seal or cooler for this sample’s direct handover. The count includes any photo sent with the saved observations and any later attachments. Each time shows when the laboratory received the file. The links stay available after physical receipt."
+        },
+        {
+          "label": "Add handover photo",
+          "description": "If you recorded this handover, use your original active field browser to attach a photo while connected. You can add photos before or after the custodian confirms receipt."
+        },
+        {
+          "label": "Status",
+          "description": "Pending laboratory confirmation means the sampler recorded delivery. Confirmed by laboratory means the receiving custodian explicitly confirmed the handover at physical receipt. Received without direct confirmation means the laboratory received the sample without a linked confirmation. Shipment cancelled before receipt means intake must reinstate the shipment before it can receive it."
+        },
+        {
+          "label": "Confirmed by / Received at / Confirmed at",
+          "description": "For a confirmed handover, see who received the bottles, the physical receipt time the custodian entered and when the laboratory recorded their confirmation."
+        },
+        {
+          "label": "Seal condition at receipt / Conditions at receipt",
+          "description": "For a confirmed handover, compare the custodian’s seal observation and the condition of each bottle on arrival with the sampler’s observations. Each planned code appears beside its assigned laboratory container label."
         }
       ]
     },
@@ -189,6 +309,14 @@
           "description": "Only while editable. Opens Remove sample confirmation. Confirm to remove that sample and its tests/containers; Cancel closes without removal. It can be added again before resubmitting. Stale removals are refused; a repeated already-completed removal is harmless."
         },
         {
+          "label": "Prepare shipment for offline use",
+          "description": "On any draft, open the preparation page while connected on a registered browser. You can read the full declaration in that tab if you lose signal. To reopen it after closing the tab, choose Prepare shipment for offline use on the preparation page and check its status. The saved revision includes collected samples and samples without tests. Eligible uncollected samples also have forms for entering observations."
+        },
+        {
+          "label": "Review shipment",
+          "description": "On a draft with at least one sample and a collection time for every sample, open the field review from the Shipment panel while connected on a registered browser. Check the collector, location, times, tests and bottles for the whole shipment before sending it. Drafts with samples still to collect offer Prepare shipment for offline use instead."
+        },
+        {
           "label": "Submit to laboratory",
           "description": "Only while editable. Requires an active client/project, nonblank COC reference and at least one sample, with tests and containers for each. Tests must still be active and match each sample’s matrix. Uncollected planned samples are allowed. Freeze a new numbered snapshot and lock client editing pending review. No physical receipt is recorded."
         },
@@ -204,19 +332,51 @@
     }
   ],
   "sources": [
+    "commercial/field_readings.py",
+    "commercial/templates/commercial/pdf/custody_sheet.html",
+    "e2e/test_print_direct_handover.py",
     "commercial/portal_urls.py",
     "commercial/portal_views.py",
+    "commercial/field_device_views.py",
+    "e2e/test_prepared_field_samples.py",
     "commercial/models.py",
     "commercial/forms.py",
     "commercial/permissions.py",
     "accounts/roles.py",
     "commercial/submissions.py",
+    "commercial/tests/test_submission_collection_times.py",
     "commercial/selectors.py",
     "commercial/templates/commercial/portal/submission_detail.html",
+    "commercial/templates/commercial/portal/prepare_shipment.html",
     "templates/includes/confirm_dialog.html",
     "commercial/tests/test_submissions.py",
     "commercial/tests/test_workflow.py",
     "commercial/tests/test_cancellation.py",
-    "receipt/models.py"
+    "receipt/models.py",
+    "commercial/field_devices.py",
+    "static/js/field-collections.js",
+    "e2e/test_prepared_field_samples.py",
+    "commercial/custody_views.py",
+    "commercial/labels.py",
+    "receipt/labels.py",
+    "commercial/custody_pdf.py",
+    "commercial/tests/test_custody_pdf.py",
+    "commercial/templates/commercial/pdf/custody_sheet.html",
+    "commercial/tests/test_custody_views.py",
+    "e2e/test_prepared_carrier_dispatch.py",
+    "commercial/field_dispatch.py",
+    "commercial/templates/commercial/_carrier_dispatches.html",
+    "commercial/templates/commercial/_dispatch_photo_links.html",
+    "commercial/tests/test_field_dispatch.py",
+    "e2e/test_dispatch_photos.py",
+    "commercial/dispatch_photo_views.py",
+    "commercial/dispatch_photos.py",
+    "commercial/direct_handover.py",
+    "commercial/templates/commercial/_direct_handovers.html",
+    "commercial/templates/commercial/_handover_times.html",
+    "e2e/test_direct_intake_handover.py",
+    "commercial/direct_handover_views.py",
+    "static/js/field-direct-handovers.js",
+    "e2e/test_prepared_direct_handover.py"
   ]
 }

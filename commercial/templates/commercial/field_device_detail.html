@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block breadcrumbs %}{% url 'commercial:field-device-list' as list_url %}{% breadcrumbs section="Field devices" section_url=list_url current=device.name %}{% endblock %}
+{% block page_meta %}{% page_meta %}
+  <li>{% include "commercial/_field_device_status.html" with device=device plain=True only %}</li>
+  <li>{{ device.client.name }}</li>
+  <li>{{ device.owner.username }}</li>
+{% endpage_meta %}{% endblock %}
+{% block page_actions %}
+  {% if device.revoked_at %}
+    <button type="button" class="btn btn-outline-danger" disabled aria-describedby="field-device-revoked">Revoke device</button>
+  {% else %}
+    <a class="btn btn-outline-danger" href="{% url 'commercial:field-device-revoke' device.pk %}">Revoke device</a>
+  {% endif %}
+{% endblock %}
+{% block content %}
+{% if device.revoked_at %}
+  {% notice tone="neutral" label="Revoked" id="field-device-revoked" %}This registration was already revoked and cannot be reinstated.{% endnotice %}
+{% endif %}
+{% record_layout %}
+  {% fill lead %}
+    {% panel title="Registration details" %}
+      <dl class="vr-facts">
+        {% fact label="Client" value=device.client.name %}
+        {% fact label="Registered by" value=device.owner.username %}
+        {% fact label="Registered" %}<time datetime="{{ device.registered_at|date:'c' }}">{{ device.registered_at|date:"Y-m-d H:i T" }}</time>{% endfact %}
+        {% if device.revoked_at %}
+          {% fact label="Revoked" %}<time datetime="{{ device.revoked_at|date:'c' }}">{{ device.revoked_at|date:"Y-m-d H:i T" }}</time>{% endfact %}
+          {% fact label="Revoked by" value=device.revoked_by.username %}
+          {% fact label="Revocation reason" value=device.revocation_reason|linebreaksbr wide=True %}
+        {% endif %}
+      </dl>
+    {% endpanel %}
+  {% endfill %}
+{% endrecord_layout %}
+{% endblock %}

@@ -77,6 +77,10 @@
           "description": "Any client initially; restrict to one client. Inactive clients remain available for existing records."
         },
         {
+          "label": "Project manager",
+          "description": "My projects keeps only rows of projects whose laboratory project manager is you. Any project (the default) shows everything. The Clients and projects dashboard opens this list with My projects when its switch is on My projects. Quotes with no project are not in My projects."
+        },
+        {
           "label": "Apply",
           "description": "Apply search and filters and return to page 1. Current sorting and page size are kept."
         },
@@ -179,6 +183,7 @@
     "commercial/templates/commercial/quote_list.html",
     "commercial/templates/commercial/_quote_status.html",
     "docs/pages/commercial/commercial-quote-create.json",
-    "docs/pages/commercial/commercial-quote-detail.json"
+    "docs/pages/commercial/commercial-quote-detail.json",
+    "core/project_scope.py"
   ]
 }

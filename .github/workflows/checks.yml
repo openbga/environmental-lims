@@ -10,8 +10,9 @@ concurrency:
   cancel-in-progress: true
 jobs:
   application:
-    # The suite renders real PDFs and takes 10 to 20 minutes depending on the runner.
-    timeout-minutes: 30
+    # Allow time for the populated upgrade and its report after the PDF-heavy test suite, which
+    # alone takes about 40 minutes.
+    timeout-minutes: 75
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -35,20 +36,115 @@ jobs:
           version: "0.13.7"
       - name: Retry package downloads on transient mirror errors
         run: printf '%s\n' 'Acquire::Retries "3";' | sudo tee /etc/apt/apt.conf.d/80-retries
-      - name: Install PDF runtime libraries
-        run: sudo apt-get update && sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core
-      - run: uv sync --frozen
+      - name: Install PDF libraries and PostgreSQL 17 backup tools
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 fonts-dejavu-core postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+      - run: uv sync --locked
       - run: uv run ruff check . && uv run ruff format --check .
       - run: uv run python manage.py check
       - run: uv run python manage.py makemigrations --check --dry-run
+      - name: CHANGELOG.md matches changelog.d/
+        run: uv run python manage.py changelog --check
       - run: uv run python manage.py migrate --noinput
       - name: Collect static assets for template-serving tests
         run: uv run python manage.py collectstatic --noinput
       - run: uv run pytest
+      - name: Check out the installation to upgrade
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # For promotion PRs and pushes to main, use main as it stood before promotion.
+          ref: ${{ (github.ref == 'refs/heads/main' && github.event.before) || (github.base_ref == 'main' && github.event.pull_request.base.sha) || 'refs/heads/main' }}
+          path: .upgrade-baseline
+          persist-credentials: false
+      - name: Create the synthetic baseline and empty restore databases
+        run: |
+          createdb --maintenance-db="$DATABASE_URL" roots_baseline
+          createdb --maintenance-db="$DATABASE_URL" roots_upgrade
+      - name: Capture the previous installation
+        working-directory: .upgrade-baseline
+        env:
+          DATABASE_URL: postgresql://roots:roots@127.0.0.1:5432/roots_baseline
+          DEMO_PASSWORD: disposable-ci-only-upgrade
+          UPGRADE_EVIDENCE_PATH: ${{ runner.temp }}/upgrade-evidence.json
+        run: |
+          echo "Upgrade from $(git rev-parse HEAD) to $(git -C .. rev-parse HEAD)"
+          evidence="$GITHUB_WORKSPACE/scripts/ci/upgrade_evidence.py"
+          uv sync --frozen --no-dev
+          .venv/bin/python manage.py migrate --noinput
+          .venv/bin/python manage.py seed_demo --full
+          UPGRADE_EVIDENCE_MODE=prepare .venv/bin/python manage.py shell --no-imports < "$evidence"
+          UPGRADE_EVIDENCE_MODE=capture .venv/bin/python manage.py shell --no-imports < "$evidence"
+      - name: Restore the PostgreSQL backup and verify it with the previous installation
+        working-directory: .upgrade-baseline
+        shell: bash
+        env:
+          POSTGRES_CONTAINER: ${{ job.services.postgres.id }}
+          DATABASE_URL: postgresql://roots:roots@127.0.0.1:5432/roots_upgrade
+          UPGRADE_EVIDENCE_PATH: ${{ runner.temp }}/upgrade-evidence.json
+          UPGRADE_VERIFIED_COUNTS_PATH: ${{ runner.temp }}/restored-counts.json
+          UPGRADE_HISTORY_CHECKS_PATH: ${{ runner.temp }}/restored-history.json
+        run: |
+          # Use the service's matching PostgreSQL tools. Bash pipefail checks both commands.
+          docker exec "$POSTGRES_CONTAINER" pg_dump -U roots --format=custom roots_baseline |
+            docker exec -i "$POSTGRES_CONTAINER" pg_restore -U roots --dbname=roots_upgrade \
+              --single-transaction --exit-on-error --no-owner --no-privileges
+          UPGRADE_EVIDENCE_MODE=verify .venv/bin/python manage.py shell --no-imports < "$GITHUB_WORKSPACE/scripts/ci/upgrade_evidence.py"
+      - name: Migrate the restored database and verify it with the candidate
+        env:
+          DATABASE_URL: postgresql://roots:roots@127.0.0.1:5432/roots_upgrade
+          UPGRADE_EVIDENCE_PATH: ${{ runner.temp }}/upgrade-evidence.json
+          UPGRADE_VERIFIED_COUNTS_PATH: ${{ runner.temp }}/upgrade-counts.json
+          UPGRADE_HISTORY_CHECKS_PATH: ${{ runner.temp }}/upgraded-history.json
+        run: |
+          .venv/bin/python manage.py shell --no-imports < scripts/ci/upgrade_plan.py > "$RUNNER_TEMP/upgrade-plan.json"
+          .venv/bin/python manage.py migrate --noinput
+          .venv/bin/python manage.py migrate --check
+          .venv/bin/python manage.py verify_stored_files --format json > "$RUNNER_TEMP/stored-file-counts.json"
+          UPGRADE_EVIDENCE_MODE=verify .venv/bin/python manage.py shell --no-imports < scripts/ci/upgrade_evidence.py
+
+      - name: Restore a parallel paired backup and compare files, record counts and history triggers
+        env:
+          DATABASE_URL: postgresql://roots:roots@127.0.0.1:5432/roots_upgrade
+          PGHOST: 127.0.0.1
+          PGUSER: roots
+          PGPASSWORD: roots
+        run: |
+          backup_dir="$RUNNER_TEMP/paired-backup"
+          .venv/bin/python manage.py backup_with_inventory --jobs 2 --output "$backup_dir"
+          createdb roots_paired_restore
+          pg_restore --single-transaction --exit-on-error --no-owner --no-privileges \
+            --dbname=roots_paired_restore "$backup_dir/database.dump"
+          DATABASE_URL=postgresql://roots:roots@127.0.0.1:5432/roots_paired_restore \
+            .venv/bin/python manage.py verify_paired_restore --inventory-dir "$backup_dir"
+
+      - name: Publish notes for the rehearsed upgrade
+        run: |
+          .venv/bin/python scripts/ci/upgrade_notes.py --baseline .upgrade-baseline --candidate . \
+            --repository "$GITHUB_REPOSITORY" --plan "$RUNNER_TEMP/upgrade-plan.json" \
+            --stored-file-counts "$RUNNER_TEMP/stored-file-counts.json" \
+            --history-checks "$RUNNER_TEMP/restored-history.json" "$RUNNER_TEMP/upgraded-history.json" \
+            --restored-counts "$RUNNER_TEMP/restored-counts.json" \
+            --verified-counts "$RUNNER_TEMP/upgrade-counts.json" > "$RUNNER_TEMP/upgrade-notes.md"
+          cat "$RUNNER_TEMP/upgrade-notes.md" >> "$GITHUB_STEP_SUMMARY"
+          # Changelog text in the log is data, including any workflow-command syntax.
+          marker=$(uuidgen)
+          echo "::stop-commands::$marker"
+          cat "$GITHUB_STEP_SUMMARY"
+          echo "::$marker::"
+
+      - name: Upload the rehearsed upgrade notes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: upgrade-rehearsal-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/upgrade-notes.md
+          if-no-files-found: error
 
   browser:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The journeys take 35 to 40 minutes on one worker.
+    timeout-minutes: 70
     services:
       postgres:
         image: postgres:17

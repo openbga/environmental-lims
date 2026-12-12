@@ -1,0 +1,111 @@
+{
+  "id": "client-commercial-submission-from-kit",
+  "routes": [
+    "client_commercial:submission-from-kit"
+  ],
+  "title": "Start from a kit",
+  "purpose": "Create a draft chain of custody from a bottle kit the laboratory packed for your client. The draft has the kit's bottles, preservatives and tests filled in, and the kit's bottle codes as its planned bottle codes.",
+  "summary": "Enter a kit number or a bottle code to start a draft chain of custody with the kit's containers and tests already in it.",
+  "tasks": [
+    {
+      "title": "Start a custody record from a kit",
+      "steps": [
+        "Enter the number printed on the kit, or the code on any of its bottle labels, in [[Kit number or bottle code]]. A keyboard-style scanner can type it for you.",
+        "Select [[Start custody record]]. The draft opens with one sample for each kind of bottle in the kit.",
+        "Open each sample and add where, when and by whom it is collected, then use the usual draft, preparation and submission steps."
+      ]
+    },
+    {
+      "title": "Start again after deleting a draft",
+      "steps": [
+        "Delete the draft submission that was started from the kit. This is only possible before it was submitted.",
+        "Return here and enter the same kit number or bottle code to start a new draft with the same bottle codes."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "A kit starts one custody record at a time. If one already exists, the page names it so you can open it.",
+    "A kit number or bottle code that is unknown, belongs to another client or cannot be used gives the same message. Contact the laboratory if you think the kit is yours.",
+    "The kit decides the project, bottles, preservatives, volumes and tests. Change collection details on each sample; the containers and codes stay the kit's.",
+    "Nothing is sent to the laboratory until you submit the draft, and bottle labels still say PLANNED: they are not laboratory IDs."
+  ],
+  "sections": [
+    {
+      "title": "Access",
+      "paragraphs": [
+        "Sign in with an active client account. A registered sampler in Field work uses the same page. The kit must belong to a project of your client, and the project and client must be active. Staff accounts cannot use this page. There is no list of kits for client users."
+      ]
+    },
+    {
+      "title": "What the draft contains",
+      "paragraphs": [
+        "The draft belongs to the kit's project and uses the kit number as its chain of custody reference, which you can change. Each kind of bottle in the kit becomes one sample (several samples when a kind has more than 20 bottles), named from the kit number and the line, with the kit's tests for that bottle, one container group with the exact volume, unit, container type and preservative as packed, and the kit's bottle codes as planned bottle codes.",
+        "The sampler records what was actually collected on each sample as usual. The collector and location start empty because the kit does not know them."
+      ]
+    },
+    {
+      "title": "Kit",
+      "items": [
+        {
+          "label": "Kit number or bottle code",
+          "description": "Required. A kit number such as KIT-000012, or one of its bottle codes such as KIT-000012-001, as printed on the kit and its labels. Capital or small letters both work; spaces around it are ignored. Any other spelling is refused, and so is text longer than 40 characters: the box keeps everything you type or paste and says so, rather than cutting it."
+        }
+      ]
+    },
+    {
+      "title": "Actions",
+      "items": [
+        {
+          "label": "Start custody record",
+          "description": "Create the draft and open it. The kit, the draft, its samples and the record of who started it are saved together. Sending the same request twice opens the same draft."
+        },
+        {
+          "label": "Cancel / Submissions",
+          "description": "Return to the submissions list without creating anything."
+        }
+      ]
+    },
+    {
+      "title": "Form controls and errors",
+      "items": [
+        {
+          "label": "Required fields and errors",
+          "description": "An asterisk marks a required field. Errors appear beside the field and what you entered stays available for correction."
+        },
+        {
+          "label": "Maximize / Restore size",
+          "description": "This form opens in a dialog; change its size without starting anything. Small screens already use the full screen."
+        },
+        {
+          "label": "Close form / Cancel",
+          "description": "Leave without starting a record. If the dialog detects what you typed, Keep editing returns to it and Discard changes leaves."
+        }
+      ]
+    },
+    {
+      "title": "Errors",
+      "items": [
+        {
+          "label": "This kit number or bottle code does not match a kit you can start a custody record from",
+          "description": "The code is misspelled, unknown, belongs to another client, or the kit cannot be used now, for example its project is inactive or one of its tests is no longer offered. Check the printed number or contact the laboratory."
+        },
+        {
+          "label": "A custody record was already started from this kit",
+          "description": "The message names the submission. Open it from your submissions. If it is still a draft you can delete it to start again; a submitted record keeps the kit."
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "commercial/portal_urls.py",
+    "commercial/portal_views.py",
+    "commercial/kit_custody.py",
+    "commercial/forms.py",
+    "commercial/labels.py",
+    "commercial/templates/commercial/portal/kit_start.html",
+    "commercial/tests/test_kit_custody.py",
+    "core/form_surfaces.py",
+    "static/js/form-dialog.js",
+    "receipt/kit_models.py"
+  ]
+}

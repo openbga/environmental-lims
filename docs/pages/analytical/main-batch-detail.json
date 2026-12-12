@@ -4,14 +4,15 @@
     "analytical:batch-detail"
   ],
   "title": "Analytical batch",
-  "purpose": "Manage one analytical batch’s membership, current results, QC and supporting equipment and preparation information.",
-  "summary": "Work one analytical batch: its tests and current results, QC samples and findings, preparation time and equipment. Submit entered results for review from here.",
+  "purpose": "Manage one analytical batch’s membership, current results, QC, equipment, preparation information and recorded injection sequences.",
+  "summary": "Work one analytical batch, including its tests, current results, QC, preparation time, equipment and recorded injection sequences. Submit entered results for review from here.",
   "tasks": [
     {
       "title": "Enter or import results",
       "steps": [
         "Select [[Enter results]] to type them in the grid.",
-        "Or open [[Import results]] and choose a standard CSV file or a saved mapping."
+        "Or open [[Import results]] and choose a standard CSV file or a saved mapping.",
+        "To retrieve a confirmed upload, select its filename under [[Import source files]]."
       ]
     },
     {
@@ -35,10 +36,12 @@
       ]
     },
     {
-      "title": "Prepare an instrument run list",
+      "title": "Work with instrument runs",
       "steps": [
-        "Select [[Export run list]] to download all batch tests and recorded QC samples.",
-        "Map the CSV columns for your instrument and check sample states, QC and injection order before use."
+        "Select [[Export run list]] for the standard columns. For a tab-separated file or different columns or headings, select [[Export run list with a template]] in Batch details.",
+        "Check sample states, QC and the intended injection order before using the run list.",
+        "After the run, select [[Record injection sequence]] to transcribe the actual injection order.",
+        "In [[Injection sequences]], select the run reference to inspect the current version."
       ]
     }
   ],
@@ -101,8 +104,12 @@
           "description": "Analysts and administrators download a UTF-8 CSV for instrument setup. Every assigned test and direct batch QC sample is included, regardless of filters, pagination or checkboxes. Open and closed analytical batches are allowed. Empty batches produce column headings only. The download changes no records or audit history and is not stored as an issued snapshot."
         },
         {
+          "label": "Export run list with a template",
+          "description": "Analysts and administrators can open a form to download the same batch rows as CSV or TSV with selected columns, headings and column order. Download the example there to prepare a reusable template. The laboratory checks the exported layout against its instrument."
+        },
+        {
           "label": "Import results",
-          "description": "A menu with the two import paths: Standard CSV file opens the standard CSV validation and preview flow; With a saved mapping opens profile-mapped CSV/TSV import."
+          "description": "Standard CSV file opens the standard CSV preview. With a saved mapping opens the mapped CSV, TSV or XLSX preview."
         },
         {
           "label": "Enter results",
@@ -115,11 +122,36 @@
       ]
     },
     {
-      "title": "Run-list CSV",
+      "title": "Import source files",
+      "paragraphs": [
+        "Staff can retrieve confirmed uploads on open and closed batches. The table lists one row per confirmed import for this batch, newest first. Its page links move through imports independently of the sample and result filters.",
+        "No result files imported means this batch has no confirmed result imports. No stored file means the import recorded its source without retaining an upload, including imports completed before file storage was available. If an expected upload is missing, the row shows file unavailable. Contact the deployment administrator to check the backup."
+      ],
+      "items": [
+        {
+          "label": "Source file",
+          "description": "Select the filename to download the exact upload, including every worksheet in an XLSX workbook. The download keeps CSV, TSV, TXT and XLSX filename extensions. Other names have .txt appended. Only rows with stored files offer a download."
+        },
+        {
+          "label": "Worksheet",
+          "description": "The worksheet selected for an XLSX import. A dash means no worksheet was recorded."
+        },
+        {
+          "label": "Bytes",
+          "description": "Size of the original upload in bytes. A dash means the import has no recorded byte count."
+        },
+        {
+          "label": "Imported by / Imported at",
+          "description": "The username and local date and time of the confirmed import."
+        }
+      ]
+    },
+    {
+      "title": "Run-list columns",
       "paragraphs": [
         "This is a generic current inventory for mapping into an instrument workflow. It does not establish eligibility, select aliquots, add missing QC or calibration standards, prescribe injection order or transmit to an instrument. It is not a result-import template. Review the sample disposition, disposal and result states before using it.",
         "Sample-test rows are ordered by lab sample ID, analyte and requested-test identifier, followed by QC rows ordered by type, label and identifier. A sample with several tests repeats. Only QC samples directly attached to this analytical batch appear; preparation-batch QC is not added. QC test, limit and preparation cells are blank because the export does not infer QC analytes.",
-        "The whole file is refused above 2,000 data rows or when text contains tabs, line breaks or a leading control character, or starts with =, +, -, @ or a full-width equivalent after whitespace. The message identifies the row and column to correct; nothing is silently rewritten or partially downloaded. Commas and quotes are preserved using CSV quoting. Use the source record’s correction action where available. For labels with no correction action, retain the original record and prepare replacement work with a safe label; do not edit historical evidence.",
+        "The whole file is refused above 2,000 data rows or when text contains tabs, line breaks or a leading control character, or starts with =, +, -, @ or a full-width equivalent after whitespace. The message identifies the row and column to correct; nothing is silently rewritten or partially downloaded. CSV uses commas between fields and TSV uses tabs. Both preserve literal quotes by doubling them inside quoted fields. Use the source record’s correction action where available. For labels with no correction action, retain the original record and prepare replacement work with a safe label; do not edit historical evidence.",
         "Columns describe current records at download time, not conditions at a historical run. Import identifiers as text in spreadsheet software to retain leading zeros. The limit is exported as an exact decimal without rounding."
       ],
       "items": [
@@ -178,11 +210,11 @@
         },
         {
           "label": "Instrument or equipment",
-          "description": "Choose a nonretired asset, keep the existing linked asset even if now retired, or choose Not recorded to clear it."
+          "description": "Choose a nonretired asset, keep the existing linked asset even if now retired, or choose Not recorded to clear it. When the laboratory has turned on use checks, a new choice must also pass them."
         },
         {
           "label": "Save equipment",
-          "description": "Analysts update the informational primary asset and audit the change. Equipment does not control approval or release."
+          "description": "Analysts update the primary asset and audit the change. Equipment does not control approval or release. With use checks on, an asset that is out of service or retired, has no calibration, failed its latest calibration or is past its calibration due date is refused with the reason, and nothing is saved; a passing choice keeps its evidence in Equipment use checks."
         }
       ]
     },
@@ -378,6 +410,42 @@
       ]
     },
     {
+      "title": "Equipment use checks",
+      "paragraphs": [
+        "Shown to every staff role. Lists the evidence kept each time equipment passed the laboratory's use check when it was chosen for this batch, newest first, up to 50 rows with the total in the heading. With use checks off the panel says no evidence is kept and shows any recorded earlier. The evidence cannot be changed or deleted."
+      ],
+      "items": [
+        {
+          "label": "Checked",
+          "description": "When the check passed, in laboratory local time."
+        },
+        {
+          "label": "Equipment",
+          "description": "Asset ID and name as they were then; the asset ID opens the equipment record."
+        },
+        {
+          "label": "Status",
+          "description": "The asset's status when checked."
+        },
+        {
+          "label": "Calibration relied on",
+          "description": "Date performed of the calibration event the check used."
+        },
+        {
+          "label": "Result",
+          "description": "That calibration's outcome."
+        },
+        {
+          "label": "Due",
+          "description": "The next due date on that calibration, or No due date recorded when the laboratory recorded none."
+        },
+        {
+          "label": "Checked by",
+          "description": "The analyst who chose the equipment."
+        }
+      ]
+    },
+    {
       "title": "Laboratory records",
       "paragraphs": [
         "This section shows today’s records for information. It does not establish conditions when work occurred or grant/block entry, approval or release. Empty stock-use, nonconformance or capability lists say no matching record is shown, not that a staff member is unqualified."
@@ -432,9 +500,30 @@
       ]
     },
     {
+      "title": "Injection sequences",
+      "paragraphs": [
+        "The table lists the current version of each instrument run recorded for this analytical batch. No injection sequences recorded means there is no transcription for the batch yet. The planned run list is a separate tool for setup.",
+        "The table lists the most recently recorded versions first. Its pages are independent of the results and calibration pages and use the same rows-per-page size. Result filters do not hide sequences."
+      ],
+      "items": [
+        {
+          "label": "Record injection sequence",
+          "description": "Analysts and administrators can transcribe actual injection order from an instrument source record on open or closed analytical batches. Preparation batches use their own page."
+        },
+        {
+          "label": "Run reference",
+          "description": "Select the instrument run identifier to open its current sequence, verification positions and all prior versions. Other staff can inspect the records."
+        },
+        {
+          "label": "Current version / Source reference / Recorded at",
+          "description": "The latest revision number, its source record reference and when that version was saved in laboratory local time."
+        }
+      ]
+    },
+    {
       "title": "Recorded calibration evidence",
       "paragraphs": [
-        "The application records curves and verification provenance; it does not fit curves, determine method acceptance, verify independent standard sources or check sequence and bracketing. A calibration link is not required for every test."
+        "A calibration link is optional. It points to the recorded instrument evidence. The calibration record’s Calibration fit worksheet is for inspection only. Follow the laboratory’s procedure for method acceptance, source independence, sequencing and bracketing."
       ],
       "items": [
         {
@@ -486,7 +575,17 @@
     "analytical/calibration.py",
     "analytical/calibration_forms.py",
     "analytical/calibration_views.py",
+    "analytical/templates/analytical/calibration_detail.html",
     "analytical/tests/test_calibration.py",
-    "analytical/tests/test_calibration_views.py"
+    "analytical/tests/test_calibration_views.py",
+    "analytical/run_sequence_views.py",
+    "analytical/run_sequences.py",
+    "analytical/tests/test_run_sequence_views.py",
+    "analytical/import_views.py",
+    "analytical/importing.py",
+    "analytical/tests/test_batch_source_download.py",
+    "e2e/test_workbook_import.py",
+    "analytical/templates/analytical/_equipment_checks.html",
+    "analytical/tests/test_batch_equipment_checks.py"
   ]
 }

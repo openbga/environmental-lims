@@ -4,21 +4,40 @@
     "analytical:calibration-detail"
   ],
   "title": "Calibration evidence",
-  "purpose": "Inspect the frozen instrument-reported curve and the result revisions that explicitly use it.",
-  "summary": "Inspect a recorded curve, its exact standard points and source, and the result revisions linked to it. The evidence stays as recorded even if the catalog or batch equipment changes.",
+  "purpose": "Inspect the recorded instrument model, compare temporary calibration fits, and trace the result revisions that use this evidence.",
+  "summary": "Inspect a calibration’s recorded standards and compare worksheet fits. Find result revisions that used a verification with a failed recovery assessment or one that staff later corrected.",
   "tasks": [
     {
       "title": "Check the curve’s source and points",
       "steps": [
         "Read [[Calibration facts]] and [[Standard points]].",
-        "Compare the model, units and source with the laboratory’s instrument record. The application does not evaluate the fit."
+        "Compare the model, units and source with the laboratory’s instrument record."
       ]
     },
     {
-      "title": "Inspect a result that uses this curve",
+      "title": "Fit a linear or quadratic model",
       "steps": [
-        "In [[Result revisions using this calibration]], select a sample ID.",
-        "Read that revision’s calibration and verification snapshot beside its result."
+        "In [[Calibration fit worksheet]], choose the [[Model]] and [[Weighting]] your method specifies. For [[Linear through origin]], leaving the weighting blank uses equal weights.",
+        "To compare errors, enter a [[Maximum absolute percent error]]. If your method uses a different limit at the lowest concentration, also enter [[Maximum error at lowest concentration]].",
+        "Select [[Calculate fit]]. Review the [[Equation]], fitted coefficients and [[Relative standard error (RSE)]].",
+        "In [[Standard points]], review [[Absolute percent error]] and, if you entered limits, [[Limit comparison]]."
+      ]
+    },
+    {
+      "title": "Inspect the average calibration factor",
+      "steps": [
+        "Choose [[Average calibration factor]] under [[Model]]. Leave [[Weighting]] blank or choose [[Unweighted (equal weights)]].",
+        "Select [[Calculate fit]] and review the [[Mean calibration factor]], [[Sample standard deviation]] and [[Relative standard deviation (RSD)]].",
+        "Check [[Relative standard error (RSE)]] for the overall fit to the recorded concentrations.",
+        "In [[Standard points]], check the factors, predicted responses, residuals, [[Back-calculated concentration]] and [[Absolute percent error]]."
+      ]
+    },
+    {
+      "title": "Trace results affected by a verification",
+      "steps": [
+        "In [[Result revisions using this calibration]], select [[Failed recovery only]] to find revisions whose verification failed its recovery assessment at entry.",
+        "To narrow the list to observations that staff later corrected, select [[Superseded observations only]]. You can also use either filter on its own.",
+        "Select a sample ID to open the exact revision and inspect the observation, recovery percentage and limits recorded for it."
       ]
     },
     {
@@ -31,7 +50,8 @@
   ],
   "good_to_know": [
     "This record is immutable. Recording another curve does not change any existing result or issued report.",
-    "A curve link is optional and explicitly selected for each result revision; it is never inferred for a batch.",
+    "Follow your method and laboratory SOP for model selection and acceptance. [[Linear through origin]], [[Average calibration factor]] and inverse weighting need all concentrations to be positive.",
+    "In [[Quadratic]], a turning or constant curve blocks back-calculation. A response outside the fitted response range blocks it for that point and makes the RSE unavailable.",
     "A selected verification correction holds submission, approval and release until a new result revision records current evidence.",
     "The people who recorded a selected curve or verification cannot review or release its result."
   ],
@@ -55,7 +75,7 @@
         },
         {
           "label": "Instrument-reported model",
-          "description": "The supplied equation, fit and weighting description, retained without evaluating or changing it."
+          "description": "The supplied equation, fit and weighting description stored as instrument evidence."
         },
         {
           "label": "Concentration unit / Response unit",
@@ -76,9 +96,89 @@
       ]
     },
     {
+      "title": "Calibration fit worksheet",
+      "paragraphs": [
+        "Staff who can read the calibration can use the worksheet. Linear and quadratic fits use least squares with a free intercept. Linear through origin fits the slope by least squares with the intercept fixed at zero. Average calibration factor takes the arithmetic mean of observed response divided by concentration for concentration-based external standards. Every model uses each recorded row in the frozen units, including replicates.",
+        "A quadratic fit needs at least three distinct concentrations. Each other model needs at least two. Linear through origin, average calibration factor and either inverse weighting require every concentration to be positive. Linear through origin rejects a recorded zero-concentration standard and adds no observation at zero.",
+        "An explicitly empty or unrecognized model, an incompatible weighting or an invalid limit shows a field error and keeps your entries. When the model cannot use the recorded points, Fit unavailable explains why. The recorded points remain visible in both cases.",
+        "Calculated values display up to 12 significant digits. Predicted responses, residuals, back-calculated concentrations and percent errors use the unrounded coefficients or mean factor. Fits and limits are temporary worksheet comparisons. Links from result revisions refer to the frozen instrument evidence. Use the laboratory’s procedure and configured QC checks for method acceptance."
+      ],
+      "items": [
+        {
+          "label": "Model",
+          "description": "Choose Linear for a straight line with a fitted intercept, Linear through origin for a straight line with a fixed zero intercept, Quadratic for a second-degree polynomial or Average calibration factor to average the standard factors. Linear is selected when you first open the worksheet and when you follow a worksheet link that specifies only a weighting."
+        },
+        {
+          "label": "Weighting",
+          "description": "Linear, Linear through origin and Quadratic offer equal weights, 1/x (inverse concentration) and 1/x² (inverse concentration squared). Inverse weights give lower concentrations more influence per unit of squared response error. Linear and Quadratic require a selection. Leaving Weighting blank for Linear through origin uses equal weights. EPA Method 8000D advises against combining a fixed zero intercept with inverse weighting. Average calibration factor accepts blank or equal weights."
+        },
+        {
+          "label": "Maximum absolute percent error",
+          "description": "Optional general limit, in percent, supplied by the laboratory. A blank limit leaves the comparison columns hidden. Zero is valid. Each limit must be a finite, nonnegative number with at most 14 whole digits, 10 decimal places and 60 input characters."
+        },
+        {
+          "label": "Maximum error at lowest concentration",
+          "description": "Optional limit, in percent, that overrides the general maximum for every point tied at the lowest recorded concentration, including replicates and a recorded zero. This field requires a general maximum. A blank override applies the general maximum to every point."
+        },
+        {
+          "label": "Calculate fit",
+          "description": "Calculate using the selected model and weighting. A successful fit appears alongside the recorded evidence, with a comparison for each standard when you give a maximum. Change a selection or limit and calculate again to compare results."
+        },
+        {
+          "label": "Equation",
+          "description": "Linear shows y = slope × x + intercept. Linear through origin shows y = slope × x. Quadratic shows y = a × x² + b × x + intercept. Average calibration factor shows y = mean factor × x. Here x is the recorded concentration and y is the predicted instrument response."
+        },
+        {
+          "label": "Mean calibration factor",
+          "description": "The arithmetic mean of the calibration factors, in response units per concentration unit. Every recorded point contributes equally, including replicates."
+        },
+        {
+          "label": "Sample standard deviation",
+          "description": "The spread of the individual standard factors in response units per concentration unit. The worksheet uses the number of points minus one as the divisor in the variance calculation."
+        },
+        {
+          "label": "Relative standard deviation (RSD)",
+          "description": "Sample standard deviation divided by the mean factor and multiplied by 100. For a positive mean this equals the RSE because each relative concentration error equals its factor’s deviation from the mean divided by the mean. The worksheet shows an explanation when the mean is zero or negative."
+        },
+        {
+          "label": "Pearson correlation coefficient (r)",
+          "description": "A unitless measure of the strength and direction of the linear relationship between concentration and observed response. It appears only for Linear with Unweighted (equal weights). The coefficient ranges from −1 to +1 and has the same sign as the fitted slope. Each recorded point, including replicates, counts separately. Identical observed responses leave r undefined. With varying responses, zero means there is no linear correlation. The worksheet calculates r from the unrounded fit. Apply your method and laboratory SOP for acceptance."
+        },
+        {
+          "label": "Coefficient of determination (R²)",
+          "description": "A unitless measure shown after a successful Linear or Quadratic fit. It is one minus the sum of weighted squared response residuals divided by the sum of weighted squared deviations of the observed responses from their weighted mean. The calculation uses the selected weights and unrounded fit, with each recorded point, including replicates, counted separately. Identical observed responses leave R² unavailable because there is no response variation. A displayed zero means the fit explains none of the response variation. Use R² to inspect the fit and apply your method and laboratory SOP for acceptance."
+        },
+        {
+          "label": "Relative standard error (RSE)",
+          "description": "Shown for every fitted model. For each recorded point, subtract the recorded concentration from its unrounded back-calculated concentration and divide by the recorded concentration. Square these relative errors, sum them, divide by the degrees of freedom, take the square root and multiply by 100. The selected weights affect the fitted coefficients. Each point, including each replicate, contributes once to RSE. RSE requires a nonzero recorded concentration and a back-calculated concentration for every point, and positive degrees of freedom. For Quadratic, this requires a unique inverse within the recorded range for each point. A zero slope for either linear model or a zero mean calibration factor also leaves RSE unavailable. Apply your method and laboratory SOP for acceptance."
+        },
+        {
+          "label": "RSE degrees of freedom",
+          "description": "The number of recorded points minus the number of fitted terms. Linear through origin uses one term (slope), Linear uses two (slope and intercept), Quadratic uses three (quadratic coefficient, linear coefficient and intercept), and Average calibration factor uses one (the mean factor). Quadratic still uses three terms if its quadratic coefficient is zero. RSE requires a positive difference."
+        },
+        {
+          "label": "Slope / Linear coefficient (b)",
+          "description": "The coefficient of concentration, expressed in response units per concentration unit. For a straight line, it gives the change in response per unit of concentration everywhere."
+        },
+        {
+          "label": "Quadratic coefficient (a)",
+          "description": "The coefficient of concentration squared, expressed in response units per squared concentration unit. It describes the curvature and appears only for a quadratic fit."
+        },
+        {
+          "label": "Intercept",
+          "description": "The response at zero concentration, in response units. Linear and quadratic fit this coefficient. Linear through origin fixes it at zero."
+        },
+        {
+          "label": "Direction over recorded range",
+          "description": "For a quadratic fit, the unrounded coefficients determine whether the fitted response increases, decreases, stays constant or turns between the lowest and highest recorded concentrations. A stationary endpoint indicates zero slope at that endpoint."
+        }
+      ]
+    },
+    {
       "title": "Standard points",
       "paragraphs": [
-        "Between 1 and 50 points are stored. This bound is an application limit, not a method requirement. No curve fitting, fit acceptance, standard-source independence, run sequencing or check bracketing is performed."
+        "The record stores 1 to 50 points. The range is an application limit. A successful worksheet fit adds predicted responses and residuals beside the recorded observations. Average calibration factor also shows the factor for each point.",
+        "A successful fit adds columns for back-calculated concentration and absolute percent error for each original row, including replicates. When either value is unavailable, the table gives the reason. Before a successful fit, the table shows the recorded points."
       ],
       "items": [
         {
@@ -90,8 +190,36 @@
           "description": "Exact supplied decimal text in the frozen concentration unit, including significant trailing zeros. Concentrations cannot be negative."
         },
         {
-          "label": "Response",
+          "label": "Observed response",
           "description": "Exact supplied decimal text in the frozen response unit. Signed negative responses are allowed."
+        },
+        {
+          "label": "Calibration factor",
+          "description": "For average calibration factor, the observed response divided by concentration for the point. The table shows it in response units per concentration unit."
+        },
+        {
+          "label": "Predicted response",
+          "description": "Response calculated from the chosen fit at the recorded concentration, in the frozen response unit."
+        },
+        {
+          "label": "Residual",
+          "description": "Observed response minus predicted response, in the frozen response unit. A positive value means the observation is above the prediction. A negative value means it is below."
+        },
+        {
+          "label": "Back-calculated concentration",
+          "description": "Use the observed response to solve for concentration in the frozen concentration unit. For Linear, subtract the fitted intercept and divide by the slope. For Linear through origin, divide by the slope directly. For Average calibration factor, divide by the mean factor. A negative slope or mean factor can be used, and the calculated concentration can be negative. A zero slope or mean factor leaves the value unavailable for these models. For Quadratic, the response must increase or decrease in a single direction across the recorded concentration range. A stationary endpoint is allowed. Each observed response must lie between or exactly on the fitted responses at the lowest and highest recorded concentrations. This range also applies when the quadratic coefficient is zero and the fitted response is a straight line."
+        },
+        {
+          "label": "Absolute percent error",
+          "description": "The absolute difference between the unrounded back-calculated concentration and the recorded concentration, divided by the recorded concentration and multiplied by 100. A zero recorded concentration or an unavailable back-calculated concentration leaves this value unavailable. Predicted responses and residuals remain visible."
+        },
+        {
+          "label": "Maximum error (%)",
+          "description": "The general maximum or the override that applies to this point. This column appears after a successful calculation with a general maximum."
+        },
+        {
+          "label": "Limit comparison",
+          "description": "At or below limit includes exact equality. Over limit means the absolute percent error exceeds the applicable maximum. The comparison uses the error before display rounding. If the percent error is unavailable, the worksheet shows Cannot compare."
         }
       ]
     },
@@ -100,7 +228,7 @@
       "items": [
         {
           "label": "Sample",
-          "description": "Lab ID opens the complete result revision history, including the linked revision."
+          "description": "Select the lab ID to go directly to the numbered revision in its result history."
         },
         {
           "label": "Analyte",
@@ -112,11 +240,27 @@
         },
         {
           "label": "Calibration verification",
-          "description": "Frozen selected QC label and observation ID, or Not linked. A link never bypasses configured batch QC gates."
+          "description": "The label and observation ID identify the verification originally selected for the revision. Current observation means that observation is still current. Superseded observation means staff have since corrected it. Not linked means the revision cites this calibration without selecting a verification."
+        },
+        {
+          "label": "Recovery at observation entry",
+          "description": "Pass or Fail is the recovery outcome recorded when staff entered the linked QC observation. Not evaluated means the entry recorded no comparison with limits. No recorded assessment means the entry has no recovery outcome available. Not linked means the revision cites this curve without selecting a verification. Open the revision for the recorded percentage and limits when available."
+        },
+        {
+          "label": "Failed recovery only / Include all recovery assessments",
+          "description": "Find revisions that cite a verification with a recorded Fail, including earlier revisions and observations that have since been corrected. Include all recovery assessments removes this filter. A change to the current limits does not recalculate the original assessment."
+        },
+        {
+          "label": "Superseded observations only / Show all result revisions / Clear superseded filter",
+          "description": "Find revisions whose selected observation has since been corrected. Use this with Failed recovery only to see where both conditions apply. Clear superseded filter keeps the recovery filter. Show all result revisions restores the full list when only the superseded filter is active."
+        },
+        {
+          "label": "Clear filters",
+          "description": "If no revisions match or a filter in a saved link is invalid, Clear filters restores the full list. Filtering and clearing start on page one and keep the worksheet settings and rows per page."
         },
         {
           "label": "Rows per page / Page links",
-          "description": "Newest entries first. Choose 25, 50 or 100 rows; First, Previous, Next and Last navigate the complete related history. No linked result revisions means no result has explicitly selected this record."
+          "description": "Newest entries first. Choose 25, 50 or 100 rows; First, Previous, Next and Last navigate the revisions matching the current selection. No linked result revisions means no result has explicitly selected this record."
         }
       ]
     },
@@ -129,12 +273,17 @@
   ],
   "sources": [
     "analytical/calibration.py",
+    "analytical/calibration_fit.py",
     "analytical/calibration_forms.py",
     "analytical/calibration_views.py",
     "analytical/models.py",
+    "analytical/selectors.py",
     "analytical/services.py",
     "analytical/tests/test_calibration.py",
+    "analytical/tests/test_calibration_fit.py",
     "analytical/tests/test_calibration_views.py",
-    "analytical/templates/analytical/calibration_detail.html"
+    "analytical/templates/analytical/calibration_detail.html",
+    "e2e/test_calibration_fit.py",
+    "e2e/test_calibration_evidence.py"
   ]
 }

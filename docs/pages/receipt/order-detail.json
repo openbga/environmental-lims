@@ -23,7 +23,7 @@
     {
       "title": "Fix the details",
       "steps": [
-        "Select [[Edit details]] for the turnaround, purchase order, shipment or instructions.",
+        "Select [[Edit details]] for the turnaround, purchase order, shipment, instructions or QC summary request.",
         "Use [[Change delivery target]] or [[Correct reference]] in the More menu for those two. Each asks for a reason."
       ]
     },
@@ -34,10 +34,10 @@
       ]
     },
     {
-      "title": "Prepare internal charges",
+      "title": "Open or prepare an invoice",
       "steps": [
-        "In [[Draft invoices]], select [[New draft invoice]] and choose an active price list or matching accepted quote version.",
-        "If a draft already exists, select its ID number to review or edit it."
+        "In [[Invoices]], select [[New draft invoice]] and choose an active price list or matching accepted quote version.",
+        "If this order has an active draft or issued invoice, select its number to open it."
       ]
     }
   ],
@@ -86,7 +86,7 @@
     {
       "title": "Order details",
       "paragraphs": [
-        "A card on the order with the shipment and billing details that were entered on the order or carried over from an accepted client submission."
+        "Shows the shipment and billing details entered on the order or carried over from an accepted client submission, along with the order’s current report package preference."
       ],
       "items": [
         {
@@ -110,6 +110,10 @@
           "description": "Declared number in the shipment, or a dash."
         },
         {
+          "label": "Include QC summary in report package",
+          "description": "Yes requests a QC summary text file for this order’s samples in future report packages. No leaves the request off. Each issued report version keeps the preference recorded at release."
+        },
+        {
           "label": "Special instructions",
           "description": "Instructions entered for this chain of custody, or a dash."
         },
@@ -129,7 +133,7 @@
         },
         {
           "label": "Edit details",
-          "description": "Custodians, project managers and administrators open the reasoned edit form for turnaround, purchase order, delivery method, carrier/tracking, coolers/packages and special instructions. Shown only while the order is not cancelled."
+          "description": "Custodians, project managers and administrators open the reasoned edit form for turnaround, purchase order, delivery method, carrier/tracking, coolers/packages, special instructions and the QC summary request. Shown only while the order is not cancelled."
         },
         {
           "label": "Change delivery target",
@@ -235,15 +239,15 @@
       ]
     },
     {
-      "title": "Draft invoices",
+      "title": "Invoices",
       "items": [
         {
           "label": "Draft invoices",
-          "description": "Project managers and administrators see the internal billing panel and can open the draft directory. Other staff do not see it."
+          "description": "Project managers and administrators can open the staff billing directory. It includes drafts, issued invoices, and retained cancelled and voided records."
         },
         {
-          "label": "New draft invoice / ID number",
-          "description": "After physical receipt, create a draft from the order’s current requested tests and an explicit active price list or accepted quote version. A quote must match all received test definitions and quantities, with no extra, missing or duplicate test lines. Quoted fees and discounts copy once; the combined draft may have at most 200 lines and its total cannot be negative. Every test needs a price. An existing active draft is linked instead; cancel it before making a replacement. Empty or cancelled orders cannot start a draft. The source record and custody remain unchanged."
+          "label": "New draft invoice / draft ID / invoice number",
+          "description": "After physical receipt, create a draft from the order’s current requested tests and an explicit active price list or accepted quote version. A quote must match all received test definitions and quantities, with no extra, missing or duplicate test lines. Quoted fees and discounts copy once; the combined draft may have at most 200 lines and its total cannot be negative. Every test needs a price. The panel links to an active draft or issued invoice when one already exists. Cancelling a draft or voiding an issued invoice makes the order available for a replacement. Orders need received requested tests and must be active to start a draft. The source record and custody remain unchanged."
         }
       ]
     }
@@ -254,6 +258,7 @@
     "receipt/forms.py",
     "receipt/models.py",
     "receipt/services.py",
+    "reporting/services.py",
     "accounts/roles.py",
     "templates/receipt/order_detail.html",
     "templates/receipt/labels_menu.html",

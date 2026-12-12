@@ -4,7 +4,6 @@ from uuid import UUID
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db.models import Count
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -14,7 +13,9 @@ from django.views.decorators.http import require_POST
 
 from accounts.roles import RECEIPT_ROLES, has_role, require_role, require_staff
 from analytical.preservation_services import preservation_history
+from commercial.models import InvoiceDraft
 from core.models import AuditEvent
+from core.record_ids import record_id
 
 from .correction_views import correction_events, order_reference_events
 from .defaults import sample_defaults
@@ -42,6 +43,7 @@ from .lists import (
     list_response,
 )
 from .models import Client, Order, Project, Sample
+from .order_scope import order_rows, refine_orders
 from .scheduling import RescheduleForm, schedule_response
 from .services import (
     cancel_order,
@@ -59,6 +61,21 @@ from .services import (
     update_project,
 )
 from .work_status import requested_test_work, sample_route
+
+
+def _received_in_month(queryset, cleaned):
+    """The Samples list's `received_month` and `at_receipt` filters: the samples Laboratory
+    performance counts for that month (core.performance.received_samples), read from the receipt
+    event."""
+    if not cleaned.get("received_month"):
+        return queryset
+    from core import performance
+    from core.months import Month
+
+    month = Month.parse(cleaned["received_month"])
+    return queryset.filter(
+        pk__in=performance.receipt_sample_ids(month, cleaned.get("at_receipt", ""))
+    )
 
 
 @login_required
@@ -88,6 +105,7 @@ def sample_list(request):
             "project": "order__project",
         },
         date_fields=(("received", "received_at"), ("collected", "collected_at")),
+        refine=_received_in_month,
         template="receipt/sample_list.html",
         title="Samples",
         placeholder="Lab ID, client sample ID, client, project or location",
@@ -99,6 +117,8 @@ def sample_list(request):
             "source_type",
             "received_from",
             "received_to",
+            "received_month",
+            "at_receipt",
             "collected_from",
             "collected_to",
         ),
@@ -317,7 +337,8 @@ def project_list(request):
 
 def _create(request, form_class, service, thing, list_name, destination):
     require_role(request.user, "project_manager")
-    initial = {"client": request.GET["client"]} if request.GET.get("client", "").isdigit() else {}
+    client_id = record_id(request.GET.get("client", ""))
+    initial = {"client": str(client_id)} if client_id else {}
     form = form_class(
         request.POST or None, initial=initial if "client" in form_class.base_fields else {}
     )
@@ -372,9 +393,7 @@ def order_list(request):
     require_staff(request.user)
     return list_response(
         request,
-        queryset=Order.objects.select_related("project__client").annotate(
-            sample_count=Count("samples")
-        ),
+        queryset=order_rows(),
         columns=ORDER_COLUMNS,
         default_sort="-created_at",
         form_class=OrderFilter,
@@ -395,7 +414,20 @@ def order_list(request):
         title="Chains of custody",
         placeholder="Reference, PO, tracking number, client or project",
         inline=("client", "priority"),
-        more=("project", "created_from", "created_to"),
+        more=(
+            "project",
+            "manager",
+            "work",
+            "billing",
+            "deadline",
+            "delivered",
+            "delivery",
+            "created_from",
+            "created_to",
+        ),
+        refine=lambda queryset, cleaned: refine_orders(
+            queryset, cleaned, user=request.user, now=timezone.now()
+        ),
     )
 
 
@@ -419,15 +451,24 @@ def order_create(request):
 def order_detail(request, pk):
     require_staff(request.user)
     order = get_object_or_404(Order.objects.select_related("project__client", "created_by"), pk=pk)
+    can_invoice = has_role(request.user, "project_manager")
+    active_invoice = None
+    if can_invoice:
+        active_invoice = (
+            order.invoice_drafts.filter(
+                status__in=[InvoiceDraft.Status.DRAFT, InvoiceDraft.Status.ISSUED]
+            )
+            .select_related("issued_invoice")
+            .only("number", "status", "issued_invoice__number")
+            .first()
+        )
     return render(
         request,
         "receipt/order_detail.html",
         {
             "page_title": order.coc_reference,
-            "can_invoice": has_role(request.user, "project_manager"),
-            "active_invoice_draft": order.invoice_drafts.filter(status="draft").first()
-            if has_role(request.user, "project_manager")
-            else None,
+            "can_invoice": can_invoice,
+            "active_invoice": active_invoice,
             "order": order,
             "label_form": LabelOptionsForm(auto_id="vr-labels-%s"),
             "samples": order.samples.prefetch_related("containers").order_by("lab_id"),

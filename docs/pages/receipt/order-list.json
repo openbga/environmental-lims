@@ -26,12 +26,20 @@
       "steps": [
         "Set [[Turnaround]] to Rush and select [[Apply]]."
       ]
+    },
+    {
+      "title": "List orders delivered in a month",
+      "steps": [
+        "Open [[More filters]], enter the month as YYYY-MM in [[Delivered in]], and optionally set [[Delivery]].",
+        "Select [[Apply]]. This is the list Laboratory performance opens behind its on-time delivery figure."
+      ]
     }
   ],
   "good_to_know": [
     "A chain of custody can exist before any sample arrives. Samples counts only samples actually received.",
     "The delivery target is the date agreed with the client. It is separate from analytical holding times.",
-    "Cancelled chains of custody stay in the list and in searches, marked beside the reference."
+    "Cancelled chains of custody stay in the list and in searches, marked beside the reference.",
+    "Delivered in lists only orders whose every test has been reported. An order with a test still unreported is not delivered yet."
   ],
   "sections": [
     {
@@ -55,8 +63,32 @@
           "description": "More filters: exact project. When Client is selected, Project must belong to it."
         },
         {
+          "label": "Project manager",
+          "description": "My projects keeps only rows of projects whose laboratory project manager is you. Any project (the default) shows everything. The Clients and projects dashboard opens this list with My projects when its switch is on My projects."
+        },
+        {
+          "label": "Work",
+          "description": "Tests not yet reported keeps chains of custody with at least one requested test on a sample not rejected at receipt that the Delivery schedule lists as outstanding work (not reported). The Clients and projects dashboard's most urgent orders open this list sorted by Delivery target."
+        },
+        {
+          "label": "Invoice",
+          "description": "Fully reported, no invoice keeps chains of custody that are not cancelled, have at least one requested test on a sample not rejected at receipt, whose every such test is cited by an issued report version, and that have no invoice draft other than a cancelled one. Cannot be invoiced yet keeps those of them for which no draft invoice can be created now: no active price list prices every test of the order and no accepted quote matches its tests, or the order has no tests or more than a draft holds (the checks of the Draft invoices action). The Clients and projects page counts both."
+        },
+        {
+          "label": "Delivery target",
+          "description": "None set, samples received keeps chains of custody that are not cancelled, have at least one sample received and no delivery target. They cannot be counted as on time."
+        },
+        {
           "label": "Created from / Created to",
           "description": "More filters: inclusive creation dates in laboratory local time; end cannot precede start."
+        },
+        {
+          "label": "Delivered in",
+          "description": "More filters: a calendar month written YYYY-MM, in laboratory time, or last30 or prior30 (the last 30 days and the 30 days before, counted back from now; the Clients and projects page opens these). Lists the orders delivered in that period: the first release at which every test requested by then on its non-rejected samples is cited by an issued report version, so a test added later is new work and does not move the delivery. Cancelled orders and rejected samples are left out. A month in the future, a period that is not one of these, or a month not in the form YYYY-MM is an error and shows no rows."
+        },
+        {
+          "label": "Delivery",
+          "description": "More filters: narrows Delivered in (a month or a rolling period). Any delivered order; On time (delivered at or before the delivery target in effect when it was delivered); Late; With a delivery target (on time or late); or Delivered with no target. The target in effect comes from the order’s recorded changes to its delivery target; a change after delivery does not count, and delivery exactly at the target is on time. Choosing a Delivery without a period is an error. These are the orders Laboratory performance counts."
         },
         {
           "label": "New chain of custody",
@@ -184,6 +216,13 @@
     "tests/test_receipt_grids.py",
     "templates/includes/grid_columns_dialog.html",
     "static/js/grid.js",
-    "receipt/tests/test_master_data.py"
+    "receipt/tests/test_master_data.py",
+    "receipt/order_scope.py",
+    "reporting/delivery.py",
+    "core/project_scope.py",
+    "receipt/filters.py",
+    "receipt/views.py",
+    "core/performance.py",
+    "core/months.py"
   ]
 }

@@ -436,6 +436,9 @@
   --vr-content-pad-y: 1rem;
   --vr-form-width: 48rem;
   --vr-fact-width: 11rem; /* one key-fact track (Record detail) */
+  --vr-field-print-measure-width: 6in; /* conservative content width on Letter and A4 */
+  --vr-field-print-measure-height: 9in; /* leave room for printer margins */
+  --vr-field-camera-width: 28rem;
   --vr-scrollbar-size: 0.75rem;
   --vr-scrollbar-inset: 3px;
   --vr-scrollbar-inset-hover: 2px;
@@ -1732,6 +1735,31 @@ html:hover::-webkit-scrollbar-thumb,
   color: var(--vr-topbar-text-muted);
 }
 
+/* What's new (includes/whats_new_button.html): the unread count, in the current-item fill of the
+   shell so it reads as "for you" in both themes. The link's accessible name carries the count. */
+.vr-whats-new {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--vr-space-1-5);
+}
+
+.vr-whats-new:hover {
+  text-decoration: none;
+}
+
+.vr-topbar-count {
+  min-width: var(--vr-space-5);
+  padding: 0 var(--vr-space-1-5);
+  border-radius: var(--vr-radius-pill);
+  background: var(--vr-shell-current);
+  color: var(--vr-on-shell-current);
+  font-family: var(--vr-font-data);
+  font-size: var(--vr-font-size-1);
+  font-weight: var(--vr-font-weight-bold);
+  line-height: var(--vr-line-height-base);
+  text-align: center;
+}
+
 /* Sample lookup: a field-A box on the shell's field surface. */
 .vr-lookup {
   position: relative;
@@ -2226,6 +2254,12 @@ a.vr-navlink[aria-current="page"]:hover {
   color: var(--vr-text-muted);
 }
 
+@media (display-mode: standalone) {
+  .vr-field-install-hint {
+    display: none;
+  }
+}
+
 .vr-page-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2704,6 +2738,14 @@ a.vr-navlink[aria-current="page"]:hover {
   min-width: 14rem;
 }
 
+/* Instrument labels and seal numbers preserve the spacing transcribed from the source. */
+.vr-table .vr-preserve-space,
+.vr-facts .vr-preserve-space,
+[data-field-print-sheet] .vr-preserve-space {
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
+}
+
 /* A list in a cell (intended tests, containers) wraps its items, so a record table fits its card. */
 .vr-table > tbody > tr > td > ul {
   white-space: normal;
@@ -2826,7 +2868,7 @@ a.vr-navlink[aria-current="page"]:hover {
   text-decoration: none;
 }
 
-[aria-sort] > .vr-sort {
+th[aria-sort] .vr-sort {
   color: var(--vr-text-strong);
 }
 
@@ -2836,7 +2878,7 @@ a.vr-navlink[aria-current="page"]:hover {
   opacity: 0;
 }
 
-[aria-sort] > .vr-sort .vr-icon,
+th[aria-sort] .vr-sort .vr-icon,
 .vr-sort:hover .vr-icon,
 .vr-sort:focus-visible .vr-icon {
   opacity: 1;
@@ -3037,6 +3079,34 @@ a.vr-navlink[aria-current="page"]:hover {
 
 .vr-bulkbar .vr-field {
   margin: 0;
+}
+
+.vr-table-card > .vr-field-camera {
+  padding-inline: var(--vr-panel-inset);
+}
+
+.vr-field-camera-status {
+  margin-block-end: var(--vr-space-2);
+}
+
+.vr-field-camera-status:empty {
+  margin: 0;
+}
+
+.vr-field-camera-preview:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--vr-space-2);
+  margin-block-end: var(--vr-space-3);
+}
+
+.vr-field-camera-preview video {
+  inline-size: min(100%, var(--vr-field-camera-width));
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+  border-radius: var(--vr-radius-lg);
+  background: var(--vr-surface-2);
 }
 
 /* Columns dialog: visibility checkbox, label and move controls per column, as rounded rows. */
@@ -3676,6 +3746,77 @@ fieldset.vr-field > legend {
 
 .vr-history-item > p {
   margin-bottom: 0;
+}
+
+/* What's new (core/whats_new.html): one change per rounded row on the second surface. The type
+   is an uppercase label before the title; summary and technical notes keep their paragraphs. */
+.vr-changes {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--vr-space-1-5);
+  margin: 0;
+  padding: 0;
+}
+
+.vr-change {
+  padding: var(--vr-space-3);
+  border-radius: var(--vr-radius-lg);
+  background: var(--vr-surface-2);
+}
+
+.vr-change-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--vr-space-1) var(--vr-space-2);
+  align-items: baseline;
+}
+
+.vr-change-title {
+  color: var(--vr-text-strong);
+  font-weight: var(--vr-font-weight-bold);
+}
+
+.vr-change-type {
+  color: var(--vr-text-muted);
+  font-size: var(--vr-font-size-1);
+  font-weight: var(--vr-font-weight-bold);
+  letter-spacing: var(--vr-tracking-label);
+  text-transform: uppercase;
+}
+
+.vr-change-meta {
+  margin: var(--vr-space-0-5) 0 var(--vr-space-1);
+  color: var(--vr-text-muted);
+  font-size: var(--vr-font-size-2);
+}
+
+.vr-change-summary > p,
+.vr-change-notes-body > p {
+  margin-bottom: var(--vr-space-1-5);
+}
+
+.vr-change-summary > :last-child,
+.vr-change-notes-body > :last-child {
+  margin-bottom: 0;
+}
+
+.vr-change-more {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--vr-space-1) var(--vr-space-4);
+  margin-top: var(--vr-space-2);
+}
+
+.vr-change-notes > summary {
+  color: var(--vr-text-muted);
+  font-size: var(--vr-font-size-2);
+}
+
+.vr-change-notes-body {
+  margin-top: var(--vr-space-1-5);
+  font-size: var(--vr-font-size-2);
 }
 
 .vr-history-changes {
@@ -5210,6 +5351,70 @@ details.card:not([open]) > summary.card-header {
    The light paper palette whatever the screen mode (its tokens are in the Tokens section), and
    no chrome. */
 
+/* Share the handover layout with the hidden copy used to measure long declarations. */
+[data-field-print-handover] {
+  break-before: page;
+  break-inside: avoid-page;
+  color: var(--vr-text-strong);
+  font-size: var(--vr-font-size-3);
+  line-height: var(--vr-line-height-snug);
+}
+
+[data-field-print-handover] > p:not(.vr-field-print-line) {
+  margin-bottom: var(--vr-space-2);
+}
+
+[data-field-print-handover] .vr-facts {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--vr-space-1);
+  margin-bottom: var(--vr-space-3);
+}
+
+[data-field-print-handover] .vr-facts :is(dt, dd) {
+  display: inline;
+}
+
+[data-field-print-handover] .vr-facts dt {
+  margin-inline-end: var(--vr-space-2);
+  color: inherit;
+  font-size: inherit;
+}
+
+.vr-field-print-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--vr-space-6);
+  break-inside: avoid-page;
+}
+
+.vr-field-print-line {
+  break-inside: avoid;
+  margin: 0 0 var(--vr-space-2);
+  padding-bottom: var(--vr-space-5);
+  border-bottom: var(--vr-border-width) solid var(--vr-text-strong);
+}
+
+.vr-field-print-notes {
+  padding-bottom: 0;
+}
+
+.vr-field-print-notes::after {
+  content: "";
+  display: block;
+  height: var(--vr-space-5);
+  margin-top: var(--vr-space-5);
+  border-top: var(--vr-border-width) solid var(--vr-text-strong);
+}
+
+.vr-field-print-measure {
+  position: fixed;
+  inset: 0 auto auto 0;
+  visibility: hidden;
+  overflow: hidden;
+  inline-size: var(--vr-field-print-measure-width);
+  block-size: var(--vr-field-print-measure-height);
+}
+
 @media print {
   body,
   .vr-app:not(.vr-entrance-page) {
@@ -5270,6 +5475,54 @@ details.card:not([open]) > summary.card-header {
     padding-right: 0;
     background: transparent;
   }
+
+  /* The saved field sheet is printed from both the form dialog and the full page. */
+  body:has(> [data-field-print-sheet]) {
+    min-height: 0;
+    overflow: visible !important; /* Bootstrap locks scrolling while the dialog is open. */
+  }
+
+  body:has(> [data-field-print-sheet]) > :not([data-field-print-sheet]) {
+    display: none !important;
+  }
+
+  [data-field-print-sheet] {
+    padding: var(--vr-space-6) var(--vr-space-6) 0;
+    overflow-wrap: anywhere;
+  }
+
+  [data-field-print-sheet] > .vr-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: var(--vr-space-2);
+  }
+
+  [data-field-print-sheet] > .vr-facts > div {
+    break-inside: avoid;
+  }
+
+  [data-field-print-sheet] > .vr-field-print-shipment {
+    margin-block: var(--vr-space-4);
+  }
+
+  /* Long declarations on the collection copy can continue onto the next page. */
+  [data-field-print-sheet] > .vr-field-print-shipment .vr-facts {
+    display: block;
+  }
+
+  [data-field-print-sheet] > .vr-field-print-shipment .vr-facts > div + div {
+    margin-top: var(--vr-space-2);
+  }
+
+  [data-field-print-containers] {
+    break-inside: avoid-page;
+  }
+
+  [data-field-print-sheet] > h2,
+  .vr-field-print-shipment > h2,
+  .vr-field-print-shipment dt {
+    break-after: avoid-page;
+  }
+
 }
 
 /* core.widgets.ListOrOtherWidget: the text input appears only while "Other" is selected. */

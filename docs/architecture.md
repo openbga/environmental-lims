@@ -2,7 +2,9 @@
 
 Baseline: 2026-11-08. Product policy: `docs/product.md`; installed versions: manifests/lockfiles.
 Confirmed: commercial US water/wastewater and soil lab, one lab organization per deployment.
-Modest volume and online operation are assumptions. No shared tenancy or offline sync.
+Modest volume and online operation are assumptions. No shared tenancy. The one offline
+part is the field chain of custody app (`docs/product.md`, Next): an installable web app served by
+this application that sends append-only records; the server stays the system of record.
 
 ## Stack
 
@@ -41,8 +43,9 @@ This is a judgment about this project, not a framework benchmark. Evidence:
 A React/API split adds contracts and deployment/testing surface without a demonstrated need.
 Use DataTables with its Bootstrap adapter and ColReorder for column presentation only. Keep
 Django-rendered rows, full-queryset filtering/sort links and pagination; disable client sorting,
-search and paging. Browser preferences store column IDs/order/visibility only, with keyboard
-controls and reset. No Ajax row API, server preference model, or second table/query framework.
+search and paging. Per-user preferences (`core/preferences.py`) store column IDs/order/visibility,
+page size and sort on the server, never in the browser, with keyboard controls and reset. No Ajax
+row API or second table/query framework.
 
 ## Application boundaries and integrity
 
@@ -91,8 +94,10 @@ where practical. Separate migration credentials. Application append-only records
 prove resistance to database administrators; stronger tamper evidence is a future policy choice.
 
 Release checks operate on a consistent revision of results, required QC and permissions.
-Use deployment `TIME_ZONE` for new forms/CSV and report snapshots; `Lab.timezone` is a recorded
-setup copy only. Freeze the chosen zone/offsets in issued snapshots; never reinterpret old records.
+Use deployment `TIME_ZONE` for forms, CSV and report snapshots by default. An online field
+collection uses the sampler’s selected zone and records it in the collection audit event.
+`Lab.timezone` is a recorded setup copy only. Freeze the chosen zone and offsets in issued
+snapshots so older records always retain their original interpretation.
 Capture an immutable report snapshot and render its PDF; before committing release, lock and
 recheck that the underlying revision is unchanged. Store snapshot, PDF bytes/hash, version,
 actor and amendment linkage atomically. A render failure leaves no released report. Downloads
@@ -125,9 +130,18 @@ serve pinned assets locally. Django admin is restricted maintenance tooling only
 
 Page help is versioned plain-text content selected from the authorized response's resolved route,
 including distinct form variants. It introduces no record API or database state. The browser keeps
-per-account panel visibility and width preferences, as it does table presentation preferences.
+per-account panel visibility and width preferences; table presentation preferences are per-user
+records on the server.
 Route-coverage checks require help for every HTML page; downloads and transitions are documented
 on their invoking pages. The document-page skill defines the authoring and maintenance standard.
+
+What's new is versioned content too: one entry file per observable change in `changelog.d/`,
+read by the staff What's new page and by `manage.py changelog`, which generates `CHANGELOG.md`
+(checked in CI). Deployments have no version tags, so both group by calendar month. Entries ship
+with the release, with no network request. Which entries a user has seen is a per-user
+presentation preference (`whats_new.seen`), so the unread count follows the account across shared
+workstations without a migration. An account without one has nothing unread: its first page
+records the current entries as seen. The client portal has no What's new.
 
 ## Deployment and recovery
 

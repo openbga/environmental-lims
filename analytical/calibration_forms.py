@@ -10,7 +10,8 @@ from django.utils import timezone
 from catalog.models import TestDefinition
 
 from .forms import local_datetime
-from .models import QCMeasurement, QCType, RunCalibration
+from .models import VALUE_FIELD, QCMeasurement, QCType, RunCalibration
+from .parsing import MAX_TEXT_LENGTH
 
 
 class CalibrationTestChoice(forms.ModelChoiceField):
@@ -73,6 +74,89 @@ class CalibrationForm(forms.Form):
         if not points:
             raise ValidationError("Enter at least one standard point.")
         return points
+
+
+class CalibrationErrorLimitField(forms.DecimalField):
+    def __init__(self, **kwargs):
+        super().__init__(
+            required=False,
+            min_value=0,
+            widget=forms.NumberInput(attrs={"unit": "%", "maxlength": MAX_TEXT_LENGTH}),
+            **VALUE_FIELD,
+            **kwargs,
+        )
+
+    def to_python(self, value):
+        if isinstance(value, str):
+            if len(value) > MAX_TEXT_LENGTH:
+                raise ValidationError(
+                    f"Enter at most {MAX_TEXT_LENGTH} characters.", code="max_length"
+                )
+            if "_" in value:
+                raise ValidationError(self.error_messages["invalid"], code="invalid")
+            value = value.strip()
+        return super().to_python(value)
+
+
+class CalibrationFitForm(forms.Form):
+    model = forms.ChoiceField(
+        choices=[
+            ("", "Choose model"),
+            ("linear", "Linear"),
+            ("linear_origin", "Linear through origin"),
+            ("quadratic", "Quadratic"),
+            ("average_factor", "Average calibration factor"),
+        ],
+        initial="linear",
+        error_messages={
+            "required": "Choose a calibration fit model.",
+            "invalid_choice": "Choose a calibration fit model.",
+        },
+    )
+    weighting = forms.ChoiceField(
+        label="Weighting",
+        required=False,
+        choices=[
+            ("", "Choose weighting"),
+            ("equal", "Unweighted (equal weights)"),
+            ("inverse", "1/x (inverse concentration)"),
+            ("inverse_square", "1/x² (inverse concentration squared)"),
+        ],
+        help_text="Choose a weighting for Linear or Quadratic. For Linear through origin, choose "
+        "a weighting or leave it blank for equal weights. "
+        "Average calibration factor uses equal weights.",
+    )
+    max_error = CalibrationErrorLimitField(
+        label="Maximum absolute percent error",
+        help_text="Optional. Enter the maximum from your method or SOP.",
+    )
+    lowest_max_error = CalibrationErrorLimitField(
+        label="Maximum error at lowest concentration",
+        help_text="Optional. Applies to every point at the lowest recorded concentration. "
+        "Enter the general maximum as well.",
+    )
+
+    def clean_weighting(self):
+        weighting = self.cleaned_data["weighting"]
+        model = self.cleaned_data.get("model")
+        if model == "average_factor" and weighting not in ("", "equal"):
+            raise ValidationError("Average calibration factor uses equal weights.")
+        if not weighting and model not in ("linear_origin", "average_factor"):
+            raise ValidationError("Choose a weighting to calculate the fit.")
+        return weighting or "equal"
+
+    def clean(self):
+        cleaned_data = super().clean()
+        if (
+            cleaned_data.get("lowest_max_error") is not None
+            and "max_error" in cleaned_data
+            and cleaned_data["max_error"] is None
+        ):
+            self.add_error(
+                "max_error",
+                "Enter a general maximum to compare errors at the lowest concentration.",
+            )
+        return cleaned_data
 
 
 def evidence_choices(form, *, batch_id, definition):

@@ -1,0 +1,17 @@
+{% load ui %}
+<section class="vr-field-print-shipment">
+  {% if handover %}<h3 class="h5">Shipment declarations</h3>{% else %}<h2 class="h5">Shipment declarations</h2>{% endif %}
+  <p data-field-print-shipment-missing>The original shipment declarations are unavailable in this copy.</p>
+  <template data-field-print-shipment-template>
+    <dl class="vr-facts" data-field-print-shipment>
+      {% fact label="Planned carrier / tracking" class="vr-preserve-space" %}<span data-field-print-shipment-value="carrier"></span>{% endfact %}
+      {% fact label="Declared coolers / packages" %}<span data-field-print-shipment-value="cooler_count"></span>{% endfact %}
+      {% fact label="Declared custody seal numbers" class="vr-preserve-space" %}<span data-field-print-shipment-value="declared_seal_numbers"></span>{% endfact %}
+    </dl>
+  </template>
+  {% if not handover %}
+    <dl class="vr-facts">
+      {% fact label="Shipment instructions" wide=True class="vr-preserve-space" %}<span data-field-print-value="special_instructions"></span>{% endfact %}
+    </dl>
+  {% endif %}
+</section>

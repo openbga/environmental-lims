@@ -26,6 +26,12 @@
         "Type a submission number, COC reference, client, project or client sample ID in [[Search]], or pick a [[Client]].",
         "Select [[Apply]]."
       ]
+    },
+    {
+      "title": "Find a sampler’s field browser",
+      "steps": [
+        "Select [[Field devices]] to find a registration by device name, client or account."
+      ]
     }
   ],
   "good_to_know": [
@@ -58,6 +64,18 @@
         {
           "label": "Client",
           "description": "Any client initially; restrict to one. Inactive clients remain available for existing records."
+        },
+        {
+          "label": "Expected arrival",
+          "description": "Any (the default); Due today or earlier keeps accepted submissions with planned samples not yet received whose expected arrival is today (laboratory time zone) or earlier; Late keeps those expected before today. Submissions that are not accepted, have no expected arrival or have received every planned sample are left out of both. It is what the Receipt dashboard page's Expected shipments figure counts."
+        },
+        {
+          "label": "Project manager",
+          "description": "My projects keeps only rows of projects whose laboratory project manager is you. Any project (the default) shows everything. The Clients and projects dashboard opens this list with My projects when its switch is on My projects."
+        },
+        {
+          "label": "Project or client",
+          "description": "Any (the default); On an inactive project or client keeps submissions whose project or client is inactive. Accept refuses them until the project or client is active again (Return does not); they stay in the Submitted list. The Clients and projects page counts them as a part of Client submissions awaiting a decision."
         },
         {
           "label": "Apply",
@@ -131,6 +149,15 @@
       "paragraphs": [
         "An empty queue means no eligible declarations have been sent. Clients create and submit declarations through their portal; staff do not create them from this list."
       ]
+    },
+    {
+      "title": "Actions",
+      "items": [
+        {
+          "label": "Field devices",
+          "description": "Open the registry of browsers that client samplers have named. Intake staff can inspect a registration and revoke it with a reason."
+        }
+      ]
     }
   ],
   "sources": [
@@ -148,6 +175,9 @@
     "templates/includes/grid_columns_dialog.html",
     "static/js/grid.js",
     "commercial/submissions.py",
-    "commercial/templates/commercial/submission_list.html"
+    "commercial/templates/commercial/submission_list.html",
+    "commercial/field_device_views.py",
+    "core/dashboard_figures.py",
+    "core/project_scope.py"
   ]
 }

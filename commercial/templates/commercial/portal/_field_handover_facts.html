@@ -1,0 +1,19 @@
+{% load ui %}
+<dl class="vr-facts">
+  {% fact label="Shipment" %}<span data-handover-shipment-number></span>{% endfact %}
+  {% fact label="COC" %}<span data-handover-coc></span>{% endfact %}
+  {% fact label="Accepted version" %}<span data-handover-version></span>{% endfact %}
+  {% if direct %}{% fact label="Client sample ID" class="text-break" %}<span data-handover-client-sample></span>{% endfact %}{% endif %}
+  {% fact label="Sampler" class="text-break" %}<span data-handover-sampler></span>{% endfact %}
+  {% fact label="Field device" class="text-break" %}<span data-handover-device-name></span>{% endfact %}
+  {% fact label="Device handover time (UTC)" %}<time data-handover-time></time>{% endfact %}
+  {% fact label="Device UTC offset" %}<span data-handover-offset></span>{% endfact %}
+  {% if not print_copy %}{% fact label="Bottles handed over" wide=True class="text-break" %}<span data-handover-bottles></span>{% endfact %}{% endif %}
+  {% if not direct %}
+    {% fact label="Carrier" class="text-break" %}<span class="vr-preserve-space" data-handover-carrier></span>{% endfact %}
+    {% fact label="Tracking number" class="text-break" %}<span class="vr-preserve-space" data-handover-tracking></span>{% endfact %}
+  {% endif %}
+  {% fact label="Bottle condition" class="text-break" %}<span class="vr-preserve-space" data-handover-condition></span>{% endfact %}
+  {% fact label="Handover photo" %}<span data-handover-photo></span>{% endfact %}
+  {% fact label="Observed seal numbers" wide=True class="text-break" %}<span class="vr-preserve-space" data-handover-seals></span>{% endfact %}
+</dl>

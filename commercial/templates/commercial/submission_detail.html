@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load ui %}
+{% load ui laboratory_extras %}
 {% comment %}
 Staff review of a client submission. Context: submission, snapshots, snap (shown), data (snap.data), is_latest,
 awaiting, expected (live SubmissionSample rows), none_received, history, accept_form, return_form, reason_form
@@ -15,6 +15,7 @@ Accepting opens an order in intake only. Physical receipt is recorded per sample
 {% endpage_meta %}{% endblock %}
 {% block page_actions %}
 <a class="btn btn-outline-secondary" href="{% url 'commercial:submission-labels' submission.pk %}">{% icon name="printer" %}Planned bottle labels</a>
+<a class="btn btn-outline-secondary" href="{% url 'commercial:submission-custody-sheet' submission.pk snap.number %}">{% icon name="download" %}Download paper custody sheet</a>
 {% if awaiting %}
 {% url 'commercial:submission-accept' submission.pk as accept_url %}{% post_button action=accept_url label="Accept into intake" variant="primary" fields=accept_form %}
 {% endif %}
@@ -36,12 +37,18 @@ Accepting opens an order in intake only. Physical receipt is recorded per sample
       {% fact label="Expected arrival" value=data.expected_arrival|default:"Not stated" %}
       {% fact label="Carrier / tracking" value=data.carrier %}
       {% fact label="Coolers / packages" value=data.cooler_count|default:"—" %}
+      {% fact label="Declared custody seal numbers" wide=True class="vr-preserve-space" value=data.declared_seal_numbers|default:"Not stated" %}
       {% fact label="Client contact" wide=True %}{{ data.contact_name|default:"—" }}{% if data.contact_phone %} · {{ data.contact_phone }}{% endif %}{% endfact %}
       {% if data.quote %}{% fact label="Accepted quote" value=data.quote %}{% endif %}
+      {% if kit_link %}{% fact label="Started from kit" %}<a class="vr-id" href="{% url 'receipt:kit-detail' kit_link.kit_id %}">{{ kit_link.kit.number }}</a>{% endfact %}{% endif %}
       {% if submission.order_id %}{% fact label="Chain of custody" %}<a class="vr-id" href="{% url 'receipt:order-detail' submission.order_id %}">{{ submission.order.coc_reference }}</a>{% endfact %}{% endif %}
       {% fact label="Instructions" wide=True value=data.special_instructions|default:""|linebreaksbr %}
     </dl>
 {% endpanel %}
+{% if snap.outcome == "accepted" %}
+  {% include "commercial/_carrier_dispatches.html" with events=dispatches submission_id=submission.pk download_view="commercial:dispatch-photo-download" only %}
+  {% include "commercial/_direct_handovers.html" with events=direct_handovers shipment_status=submission.status submission_id=submission.pk download_view="commercial:dispatch-photo-download" only %}
+{% endif %}
 {% panel title="Declared samples" heading_id="samples-heading" count=data.samples|length table=True flush=True class="mb-3" %}
   {% include "commercial/_snapshot.html" %}
 {% endpanel %}
@@ -57,7 +64,7 @@ Accepting opens an order in intake only. Physical receipt is recorded per sample
           <th scope="row" class="vr-id">{{ e.client_sample_id }}</th>
           <td>{% matrix_tag matrix=e.matrix source=e.get_source_type_display %}{% if e.sample_type != "sample" %}<div class="vr-muted small">{{ e.get_sample_type_display }}</div>{% endif %}</td>
           <td>{% if e.sample_id %}<a href="{% url 'receipt:sample-detail' e.sample_id %}">Received as <span class="vr-id">{{ e.sample.lab_id }}</span></a>{% else %}<span class="vr-muted">Not received yet</span>{% endif %}</td>
-          <td class="text-end">{% if not e.sample_id %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'commercial:submission-receive' submission.pk e.pk %}">Receive<span class="visually-hidden"> {{ e.client_sample_id }}</span></a>{% endif %}</td>
+          <td class="text-end">{% if not e.sample_id %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'commercial:submission-receive' submission.pk e.pk %}"{% if e.pk in camera_samples %} data-vr-form-document{% endif %}>Receive<span class="visually-hidden"> {{ e.client_sample_id }}</span></a>{% endif %}</td>
         </tr>
         {% endfor %}
       </tbody>
@@ -111,6 +118,24 @@ Accepting opens an order in intake only. Physical receipt is recorded per sample
     {% endform_page %}
 {% endpanel %}
 {% endif %}
-{% history_panel events=history class="mt-3" %}{% endhistory_panel %}
+{% history_panel events=history class="mt-3" %}
+  {% for event in history %}
+    {% if event.delivery_rows %}
+      {% history_item title="Field collection retry refused" at=event.occurred_at actor=event.actor reason=event.reason extra="commercial/_field_delivery_comparison.html" %}
+    {% elif event.action == "submission.carrier_dispatched" %}
+      {% history_item title="Carrier dispatch recorded" at=event.occurred_at detail=event.after.sampler_name %}
+    {% elif event.action == "submission.direct_handover" %}
+      {% history_item title="Direct handover recorded" at=event.occurred_at detail=event.after.sampler_name %}
+    {% elif event.action == "submission.dispatch_photo_added" %}
+      {% history_item title="Handover photo added" at=event.occurred_at actor=event.actor %}
+    {% elif event.action == "submission.sample_collected" %}
+      {% history_item title=event.action|action_label at=event.occurred_at actor=event.actor reason=event.reason detail=event.detail extra="commercial/_field_delivery_clock.html" %}
+    {% elif event.collection_time_confirmation or event.planned_bottle_links %}
+      {% history_item title=event.action|action_label at=event.occurred_at actor=event.actor reason=event.reason changes=event.changes detail=event.detail extra="commercial/_sample_receipt_history.html" %}
+    {% else %}
+      {% history_item title=event.action|action_label at=event.occurred_at actor=event.actor reason=event.reason changes=event.changes detail=event.detail %}
+    {% endif %}
+  {% endfor %}
+{% endhistory_panel %}
 {% endblock %}
 {% block record_foot %}{% record_foot identifier=submission.number %}{% endblock %}

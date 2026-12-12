@@ -11,6 +11,8 @@
       "title": "Accept a submission into intake",
       "steps": [
         "Review the shipment and Declared samples of the latest submitted version.",
+        "If the sampler saved a device check, open [[Collection device clock check]] on the collection’s History entry to see how far apart the clocks appeared to be.",
+        "To check when a field collection was sent, open [[Field delivery clock comparison]] on its History entry.",
         "Select [[Accept into intake]]. A chain of custody order opens with no samples received yet."
       ]
     },
@@ -24,7 +26,10 @@
     {
       "title": "Receive a sample that arrived",
       "steps": [
-        "Under Receive samples, select [[Receive]] on that sample and record the actual receipt."
+        "Check [[Carrier dispatches]] for tracking or [[Direct handovers]] for a walk-in delivery. Compare any handover photos with the bottles and seals that arrived.",
+        "Under Receive samples, select [[Receive]] on that sample and record the actual receipt.",
+        "In History, check any collection time confirmation, changed values and the reason for each correction.",
+        "To trace a labeled bottle after receipt, find the receipt entry in History and read the laboratory container label beside the planned bottle code."
       ]
     },
     {
@@ -33,11 +38,19 @@
         "Under Shipment not arriving, give the [[Reason]] and select [[Cancel expected shipment]].",
         "This works only while no sample has been received. [[Reinstate]] undoes it, with a reason."
       ]
+    },
+    {
+      "title": "Print a custody sheet for the field",
+      "steps": [
+        "Under Submitted versions, open the version that will accompany the shipment.",
+        "Select [[Download paper custody sheet]] and print the PDF. Future downloads of this version use the same saved copy.",
+        "Enter the actual collection details and sign each handover on paper."
+      ]
     }
   ],
   "good_to_know": [
     "Acceptance records no physical receipt. Samples stay expected until each is received.",
-    "Receiving records what actually arrived. The client's original declaration is never changed.",
+    "If a received collection detail differs from the accepted declaration, History shows what changed and why. The original submission stays on file.",
     "Planned bottle labels say PLANNED and carry no lab ID. Printing them records nothing.",
     "A linked quote does not prove it covers every test or sample declared.",
     "If the client resubmitted after you opened the page, your decision is refused. Reload and review the latest version."
@@ -76,12 +89,20 @@
           "description": "Declared package count; not a verified receipt count. A dash is shown when blank or zero."
         },
         {
+          "label": "Declared custody seal numbers",
+          "description": "The shipment seal numbers the client supplied in the version you selected. Each version keeps its own declaration. Compare the accepted version with the physical seals at receipt."
+        },
+        {
           "label": "Client contact",
           "description": "Declared contact name and optional phone for this shipment."
         },
         {
           "label": "Accepted quote",
           "description": "Optional quote number linked by the client. Linking does not prove that every intended test or sample count is covered."
+        },
+        {
+          "label": "Started from kit",
+          "description": "Appears when the client started this record from a packed kit. It opens the kit. The history lists who started it and when."
         },
         {
           "label": "Chain of custody",
@@ -106,7 +127,7 @@
         },
         {
           "label": "Collected",
-          "description": "Declared collection time; composites also show start time. Not collected yet and an optional Planned date distinguish an uncollected sample from an observed collection."
+          "description": "Declared collection time, with both start and end for a composite. A version that preserves field times shows the site’s time zone and the UTC offset at each end. Portal-entered times use laboratory time. Earlier versions show the times saved when they were submitted. Not collected yet and an optional Planned date identify an uncollected sample."
         },
         {
           "label": "Location · collector",
@@ -118,7 +139,7 @@
         },
         {
           "label": "Containers",
-          "description": "Declared quantity × description and optional preservation; not a verified condition or preservation check."
+          "description": "Declared quantity × description and optional preservation; not a verified condition or preservation check. Containers that came from a kit name the kit."
         }
       ]
     },
@@ -131,11 +152,11 @@
         },
         {
           "label": "Receipt",
-          "description": "Not received yet, or Received as with a lab ID linking to the actual sample record."
+          "description": "Not received yet, or Received as with a lab ID linking to the actual sample record. A receipt recorded directly on the order can leave this row showing Not received yet. If that direct receipt has a matching original or current client sample ID, the declared sample’s bottle codes are unavailable for dispatch. Check the chain of custody for the receipt."
         },
         {
           "label": "Receive",
-          "description": "For each not-yet-received sample while Accepted, open receipt inspection. It can record different verified values without altering the original declaration."
+          "description": "Open receipt inspection for an outstanding sample on an accepted shipment. If its declaration has planned bottle codes, you can scan a bottle label on its container row. Receipt records your verified values and keeps the original declaration."
         }
       ]
     },
@@ -189,6 +210,10 @@
         {
           "label": "Client submissions",
           "description": "Return to the staff queue."
+        },
+        {
+          "label": "Download paper custody sheet",
+          "description": "Download the PDF for the selected submitted version. The first download saves a PDF of the frozen declaration, including any shipment seal numbers. If the version includes a device position for a sample, the sheet prints its latitude, longitude, reported accuracy in metres and capture time in UTC. A sample’s field readings and preservation steps print under the label field data, not laboratory results, with any 15-minute warning. Newer sheets show the submitted draft revision and list planned codes by container. A label printed before collection or a draft edit may show an earlier revision. A change to the plan can reassign a code. If the revisions differ, check the bottle description, quantity and preservative with the laboratory before relying on the label. Earlier versions omit the codes. Clients and intake staff get that same file on later downloads. When the version preserves the sampler’s site zone, the sheet prints that zone and each collection time with its UTC offset. You can print it after a return, resubmission, acceptance or cancellation. Use the paper spaces for collection details, the containers transferred and signatures. Printing creates no electronic receipt or custody event. If the sheet is too large to print, contact the laboratory to arrange a paper chain of custody. If generation temporarily fails, try again. If the saved file fails its integrity check, contact the laboratory."
         }
       ]
     },
@@ -206,13 +231,97 @@
       ]
     },
     {
+      "title": "Carrier dispatches",
+      "paragraphs": [
+        "On the accepted version, read the common-carrier handovers from newest to oldest. You can still read them if the shipment is cancelled. Use Receive when the sample physically arrives. The receipt form shows that sample’s bottles alongside the condition, observed seal numbers and photos from each matching dispatch. It suggests the carrier when it handled every declared bottle."
+      ],
+      "items": [
+        {
+          "label": "Handed over / Handed over (device clock) / Recorded by laboratory / Relinquished by / Field device",
+          "description": "A dispatch recorded online shows the laboratory’s time under Handed over. A handover first saved on the device shows the device’s local time and UTC offset at handover, then the time the laboratory first recorded it. Relinquished by and Field device identify the sampler and their registered browser."
+        },
+        {
+          "label": "Carrier / Tracking number / Bottle condition / Observed seal numbers",
+          "description": "Details the sampler entered at handover. Compare them with the shipment plan and with the bottles and seals that arrive at the laboratory. Observed seal numbers shows Not recorded when the sampler left it blank."
+        },
+        {
+          "label": "Bottles handed over / Accepted version",
+          "description": "The listed codes identify the bottles handed to the carrier in that dispatch. Other bottles from the same sample or shipment may travel separately. Each entry refers to the version intake accepted. For more than eight bottles, select Show followed by the bottle count to see the full code list."
+        },
+        {
+          "label": "No carrier dispatch has been recorded for this version.",
+          "description": "The laboratory has no electronic carrier handover for this version. Review the paper custody record for any handovers recorded there."
+        },
+        {
+          "label": "Handover photos / Download bottle label / Download custody seal / Download cooler",
+          "description": "The count includes a photo sent with a saved handover and any photos subsequently attached to that dispatch. Each download beside its recorded time gives you the original file the laboratory checked. No photos recorded means this dispatch has no confirmed attachment."
+        }
+      ]
+    },
+    {
+      "title": "Direct handovers",
+      "paragraphs": [
+        "Handovers from registered client samplers to laboratory intake appear on the accepted version you selected."
+      ],
+      "items": [
+        {
+          "label": "Relinquished by / Handed over / Field device",
+          "description": "The sampler’s account name and registered browser identify who handed over the bottles. For a handover recorded online, Handed over is the laboratory’s time."
+        },
+        {
+          "label": "Handed over (device clock) / Recorded by laboratory",
+          "description": "For a handover saved on the device, the first time shows when the sampler saved it, with the observed UTC offset. The second shows when the laboratory recorded the delivery. Physical receipt has its own time and custodian."
+        },
+        {
+          "label": "Accepted version / Bottles handed over",
+          "description": "Check the client sample ID, accepted version and list of planned bottle codes. Each direct handover covers one whole sample."
+        },
+        {
+          "label": "Bottle condition at handover / Observed seal numbers",
+          "description": "Read the sampler’s description of the bottles and any seal identifiers they recorded when delivering the sample."
+        },
+        {
+          "label": "Handover photos / Download bottle label / Download custody seal / Download cooler",
+          "description": "Download an original photo of the label, seal or cooler for this sample’s direct handover. The count includes any photo sent with the saved observations and any later attachments. Each time shows when the laboratory received the file. The links stay available after physical receipt."
+        },
+        {
+          "label": "Status",
+          "description": "Pending laboratory confirmation means the sampler recorded delivery. Confirmed by laboratory means the receiving custodian explicitly confirmed the handover at physical receipt. Received without direct confirmation means the laboratory received the sample without a linked confirmation. Shipment cancelled before receipt means intake must reinstate the shipment before it can receive it."
+        },
+        {
+          "label": "Confirmed by / Received at / Confirmed at",
+          "description": "For a confirmed handover, see who received the bottles, the physical receipt time the custodian entered and when the laboratory recorded their confirmation."
+        },
+        {
+          "label": "Seal condition at receipt / Conditions at receipt",
+          "description": "For a confirmed handover, compare the custodian’s seal observation and the condition of each bottle on arrival with the sampler’s observations. Each planned code appears beside its assigned laboratory container label."
+        }
+      ]
+    },
+    {
       "title": "History",
       "paragraphs": [
-        "Shows recorded events in oldest-first order. Each event identifies action, time, actor and any reason. Changes and their audit event save together. The timeline does not display every stored before-and-after value."
+        "Shows recorded events in oldest-first order. Each event identifies action, time, actor and any reason. Changes and their audit event save together. The timeline does not display every stored before-and-after value.",
+        "When a registered sampler sends a whole shipment from Field work, the submission event shows the version and registered browser name alongside the sending account and time.",
+        "After a draft is sent, its history includes collection events recorded from a registered field browser. The actor identifies the signed-in account that entered the collection. The event shows the collection time zone when it was recorded.",
+        "Device position on the collection history entry shows the latitude and longitude in degrees, accuracy radius in metres and time the device took the reading in UTC. Use it alongside the sampler’s description of the site.",
+        "Sampler’s field readings, field preservation and any Recorded more than 15 minutes after collection warning appear on the collection history entry and under Sampler’s field data in Declared samples. They are the sampler’s own readings with their unit, time and instrument, declared and not verified, and never laboratory results. The warning is a conditional note under 40 CFR 136.3 Table II. It is advice to weigh at receipt, not a rejection. If the client corrected the collection time after the sampler delivered the collection, the entry says so and shows the original collection time the observations and any warning refer to. A submitted version cannot be changed afterwards. The original reading stays here if the draft’s location or collection time later changes.",
+        "Collection device clock check appears when the sampler included a usable check on the first successful delivery. Checked at (UTC) is when the laboratory server read its clock. Estimated clock difference gives the range in milliseconds at that moment, including an allowance for timer rounding. A range spanning zero means either clock could be ahead. Round trip is the time the browser measured from request to reply. Use the sampler’s declared site times for the collection itself.",
+        "Open Field delivery clock comparison for the browser’s dispatch time in its reported UTC offset, the server’s receipt time in UTC and the difference in milliseconds. Earlier or later compares dispatch with receipt and includes network transit. For a save made offline, dispatch is the later send after reconnecting. The sampler enters the collection time separately.",
+        "A retry preserves the first successful delivery’s times. The comparison is unavailable for older records and when the browser supplied no usable clock reading.",
+        "Field collection retry refused identifies a second delivery from a field browser that used the same identifier with different details. Compare Originally recorded with Refused retry for the client sample ID and each difference. The comparison shows collection instants in UTC and identifies changes to the coordinates, accuracy, position capture time or field readings and preservation steps. A change of named time zone can explain a refused retry even when the two entries describe the same instant. The original collection stays on record. If it belongs to another submission unavailable to intake staff, you see only the refused entry.",
+        "When intake changes a declared collection detail, the receipt entry identifies the lab sample ID and accepted version. Each changed field shows its declared and received values. The reason, receiving staff member and time are recorded together. Earlier receipts have only the history recorded at the time.",
+        "Collection time confirmed identifies a receipt where staff checked the collection time against the field record because the device clock was outside the laboratory’s limit. The receipt event identifies who confirmed it and when. The UTC check time and estimated difference come from the sample’s field check. The limit shown is the one used at receipt.",
+        "Under Planned bottle links, each code the receiver entered appears beside the laboratory container label assigned to that bottle. Only matched bottles appear. Receipts without recorded links have no list.",
+        "Handover photo added identifies the sampler and when the laboratory received the file. Download the original from the corresponding entry in Carrier dispatches or Direct handovers on the accepted version."
       ]
     }
   ],
   "sources": [
+    "commercial/field_readings.py",
+    "commercial/templates/commercial/_field_data_facts.html",
+    "commercial/tests/test_field_readings.py",
+    "commercial/templates/commercial/pdf/custody_sheet.html",
     "commercial/urls.py",
     "commercial/views.py",
     "commercial/models.py",
@@ -220,17 +329,44 @@
     "commercial/permissions.py",
     "accounts/roles.py",
     "commercial/submissions.py",
+    "commercial/tests/test_submission_collection_times.py",
+    "commercial/field_devices.py",
     "commercial/selectors.py",
     "commercial/labels.py",
     "receipt/services.py",
     "commercial/templates/commercial/submission_detail.html",
     "commercial/templates/commercial/_snapshot.html",
+    "commercial/templates/commercial/_field_delivery_comparison.html",
+    "commercial/templates/commercial/_field_delivery_clock.html",
+    "commercial/templates/commercial/_field_position.html",
+    "commercial/field_collection_clock.py",
+    "commercial/tests/test_field_delivery_history.py",
     "templates/includes/history_panel.html",
     "commercial/tests/test_submissions.py",
     "commercial/tests/test_cancellation.py",
     "commercial/tests/test_workflow.py",
     "templates/includes/form_dialog.html",
     "static/js/form-dialog.js",
-    "receipt/models.py"
+    "receipt/models.py",
+    "commercial/custody_views.py",
+    "commercial/custody_pdf.py",
+    "commercial/tests/test_custody_pdf.py",
+    "templates/includes/history_item.html",
+    "commercial/templates/commercial/pdf/custody_sheet.html",
+    "commercial/tests/test_receipt_clock_confirmation.py",
+    "commercial/templates/commercial/_receipt_clock_check.html",
+    "commercial/templates/commercial/_sample_receipt_history.html",
+    "commercial/tests/test_receipt_bottle_code_views.py",
+    "commercial/field_dispatch.py",
+    "commercial/templates/commercial/_carrier_dispatches.html",
+    "commercial/templates/commercial/_dispatch_photo_links.html",
+    "commercial/tests/test_field_dispatch.py",
+    "e2e/test_dispatch_photos.py",
+    "commercial/dispatch_photo_views.py",
+    "commercial/dispatch_photos.py",
+    "commercial/direct_handover.py",
+    "commercial/templates/commercial/_direct_handovers.html",
+    "commercial/templates/commercial/_handover_times.html",
+    "e2e/test_direct_intake_handover.py"
   ]
 }

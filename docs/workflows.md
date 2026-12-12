@@ -8,9 +8,11 @@ Synthetic catalog values in the demo seed are demonstration data, not approved m
 
 ## Time zones
 
-All collection and receipt times are interpreted in the configured lab time zone and stored with
-time zone support. Naive form and CSV timestamps use the deployment `TIME_ZONE`; explicit UTC
-offsets retain their instant. `Lab.timezone` is a recorded setup copy, not a parsing override.
+Collection and receipt times use the configured lab time zone by default. On a registered field
+browser, a sampler can choose the site’s time zone for collection. The application stores the
+resulting instant and records the named zone in the collection history. Other form and CSV
+timestamps without an offset use the deployment `TIME_ZONE`. Explicit offsets retain their
+instant. `Lab.timezone` is a recorded setup copy, not a parsing override.
 New reports freeze the chosen zone and timestamp offsets; issued reports retain their original
 presentation even if deployment settings later change.
 
@@ -39,7 +41,7 @@ replace sample dispositions, QC checks or release authority. Clearing the hold r
 unless it is edited; the reason and old/new values stay in the client's history. Hold notes do
 not appear in the client portal, report snapshots, PDFs or deliverables.
 
-## Draft invoices
+## Draft and issued invoices
 
 Project managers and administrators prepare an internal draft from a received chain of custody
 and an explicitly selected active price list or accepted quote version. Each current requested
@@ -47,8 +49,7 @@ test contributes one line; missing prices prevent creation. The draft records it
 prices at creation, so changes to the order, client, requested tests or price list do not silently
 change its amounts. Sample disposition is evidence for the preparer to consider, not a billing
 decision. Staff can change billing details and line descriptions, quantities and prices with a
-reason, or cancel a draft while preserving its history. Only one active draft is allowed per
-order. An accepted quote must belong to the same client and this project or no project. Its
+reason, or cancel a draft while preserving its history. An accepted quote must belong to the same client and this project or no project. Its
 entire set of test definitions and quantities must match the received order, one quote line per
 test definition; ambiguous or incomplete test coverage is refused. Each quoted fee or discount
 is copied once after the test lines, with its quantity and signed whole-cent USD price. Test
@@ -59,7 +60,26 @@ orders, and quote terms do not replace the billing snapshot. Staff can also add 
 with a reason; it is marked Manually added, with no sample, requested test or quote link.
 Additions use the same amount and line bounds, reject stale or cancelled drafts and retain
 attributed before/after history. Every line remains present: correct an unwanted amount to zero
-with a reason. Drafts stay internal; issued invoices and accounting exports remain planned.
+with a reason. Staff may also set, change or clear an optional due date with a reason and find
+drafts within an inclusive date range. When a draft has no due date and its payment terms are
+Net 15, 30, 45 or 60 days, the issue preview offers a date calculated from the invoice date.
+Select **Use proposed due date** to include it, or leave the box clear to issue without a date. An entered date always
+carries through. Project managers and administrators can issue the reviewed draft and
+download its numbered PDF for manual delivery. On an issued invoice, **Download accounting CSV**
+exports the saved charges for mapping into the ledger. Check the invoice number before importing a file
+again. If an exported invoice is later voided, reconcile the void in the ledger. The portal has
+no invoice access. One draft or issued invoice can be active per order. To correct an issued invoice, void it with a reason, then
+create a fresh draft from the order. Review the new draft against the current sources.
+The original invoice number, PDF and issue history stay available after a void.
+
+A manually added Tax line records an externally determined nonnegative whole-cent USD amount
+at quantity one. Describe its basis or assessment source in Description and give a Reason.
+Separate assessments may have separate lines. Tax has no sample, test or quote source; its
+amount is included in the exact total and its kind and origin remain fixed through reasoned
+edits and cancellation. To remove an amount from the total, correct it to zero with a reason.
+No tax line means no recorded assessment, not a finding that tax is zero. Staff determine the
+applicable tax outside the application and review it whenever charges change: no rates,
+taxability, exemptions or automatic calculation or recalculation are supplied.
 
 ## Spreadsheet import of setup records
 
@@ -113,7 +133,8 @@ their method.
 Use **Correct sample details** for reasoned receipt corrections: identity, collector, location,
 collection times, receipt observations, requested tests (add, or withdraw when no result, external
 dispatch or QC parent depends on it) and matrix. Each change needs a reason and keeps earlier values.
-Collection clocks, observations and matrix lock once analytical, QC or external work exists. Tests
+Collection clocks and matrix lock once analytical, preparation, QC or external work exists; receipt
+observations stay correctable until an issued report lists the sample. Tests
 added after report issue are reported separately; issued reports never change. Corrections are
 refused after physical disposal and never rewrite custody or source observations. Reprint affected
 labels as needed. Correct a mistyped COC reference from the order page until an issued report lists
@@ -204,8 +225,11 @@ Preview the mapping against the target batch before importing. Each import retai
 hash and mapping used; changing a saved profile does not reinterpret previous observations.
 XLSX imports stored numeric text without binary-float conversion or display formatting. Text
 identifiers and analysis timestamps are required; formulas, merged cells, typed dates and error
-cells in the selected sheet are refused. Hidden rows and columns are included. The original
-workbook is not retained; its hash, worksheet and source rows are recorded. Repeated-file checks
+cells in the selected sheet are refused. Hidden rows and columns are included. After confirming
+a standard CSV or mapped upload, staff can open **Import source files** on the batch to
+download the original. The download contains the entire uploaded file, including unselected
+sheets in a workbook. Previewing a file saves no copy. Imports made before source file storage
+retain their existing audit and row evidence. Repeated-file checks
 include the worksheet, and confirmation rechecks source selection as well as current results.
 These are operator-defined mappings, not validated vendor instrument adapters. Legacy XLS and
 macro-enabled workbooks remain outside this workflow. Setup spreadsheet import remains CSV-only.
@@ -221,13 +245,59 @@ sample states against the intended instrument run. This download changes no reco
 retained as an issued snapshot. Its complete column reference and refusal states are in the
 batch's Help drawer.
 
+Use **Export run list with a template** when the instrument needs different headings, a
+different column order or tab separators. Download the example, edit the two rows and save
+them as a UTF-8 CSV. Choose that file under **Run list template**, select CSV or TSV under
+**Output format**, then select **Download run list**. Use the same template for either format.
+
+### Actual injection order
+
+On an analytical batch, **Record injection sequence** transcribes a completed run from an
+identified source. Use the instrument labels, including repeat injections. Staff can inspect
+the nearest verification on each side of a sample. Under **Verification intervals**, check
+how many sample injections fall between verifications and whether either end is missing.
+Enter the maximum from your method or SOP to compare the counts for this version.
+Check the original run and the method before using that observation. To correct a transcription, open its current version and give
+a reason. Previous versions stay available.
+
 ### Recorded run calibration
 
 On an analytical batch, **Record calibration** keeps an instrument-reported curve for one test:
 the source reference, fit/equation description and standard points exactly as entered, with
 concentration and response units. This is separate from equipment maintenance/calibration events.
-It does not fit a curve, judge its quality or assert that a method's calibration requirements were
-met. A closed batch still accepts evidence because closing freezes membership only.
+On the calibration detail page, select **Model** and **Weighting** in the **Calibration fit worksheet**,
+then select **Calculate fit**. Linear needs at least two distinct concentrations. Quadratic needs
+at least three and shows the direction of the fitted curve over the recorded concentration range.
+For **Linear** and **Quadratic**, read **Coefficient of determination (R²)** alongside the
+standard residuals. R² uses the selected weighting and includes each replicate. When all
+observed responses are equal, there is no response variation to compare and R² is unavailable.
+For **Linear** with **Unweighted (equal weights)**, read **Pearson correlation coefficient (r)**
+to see the direction and strength of the linear association between concentration and response.
+A negative r means response tends to decrease as concentration increases.
+
+Choose **Linear through origin** when the method calls for a fixed zero intercept. A blank
+**Weighting** uses equal weights. Choose **1/x** or **1/x²** only when the method allows it.
+EPA Method 8000D advises against combining inverse weighting with a fixed zero intercept.
+Every point must have a positive concentration, and at least two concentrations must differ.
+The worksheet fits the slope to all recorded points, including replicates.
+Inverse weighting needs positive concentrations at every point for the free-intercept models. The residual is the recorded
+response minus the predicted response. Compare each standard’s back-calculated concentration
+with the concentration entered for it. For **Quadratic**, first check the direction shown under
+**Calibration fit worksheet**. If the curve turns inside the recorded range or is constant,
+the worksheet explains why it cannot give a concentration. For an increasing or decreasing
+curve, a standard can be back-calculated when its observed response falls between the fitted
+responses at the lowest and highest recorded concentrations, including either endpoint.
+Absolute percent error is the size of that difference divided by the entered concentration,
+times 100. Back-calculation is unavailable for a linear fit with zero slope or an average
+factor of zero. A zero entered concentration prevents the percentage comparison.
+
+Read **Relative standard error (RSE)** to inspect the error across all standards, including
+replicates. A line through the origin and an average calibration factor each need at least
+two points at distinct positive concentrations. A line with a fitted intercept needs at least
+three recorded points and a quadratic needs four. If any recorded concentration is zero or a standard has no
+back-calculated concentration, the worksheet explains why RSE is unavailable. Follow the
+laboratory's method and SOP for acceptance. A closed batch still accepts evidence because
+closing freezes membership only.
 
 The single-result entry/correction form offers optional **Calibration** and **Calibration
 verification** choices for its batch and test. The check must be a current calibration-verification
@@ -360,7 +430,7 @@ rewriting prior revisions or issued PDFs. External results remain as supplied.
 
 ## Electronic record retention
 
-Staff can read **Electronic record retention** at `/lab/record-retention/`. It starts as **Not
+Staff can read **Record retention** at `/lab/record-retention/`. It starts as **Not
 recorded**. A deployment administrator with the `admin` role records or clears the laboratory's
 statement under **Administration → Core → Lab**, with a required reason and stale-edit protection.
 Changes preserve the prior statement and attribution. No duration or automatic deletion is inferred.
@@ -388,6 +458,18 @@ and their shared password, for a public demonstration; see the README. It never 
 become shared demonstration accounts: whoever signs in to one cannot open its password, email
 address or two-factor pages, and no password-reset link is mailed for it. Nothing else sets that
 restriction, and no page removes it.
+
+
+### Client email notices
+
+The admin role turns on the emails to client users (Client notice settings); all start off. A
+receipt, a hold, a report release or an amendment then writes one notice for each of the client's
+active portal users who have an address and have not switched that notice off. The email goes out
+just after the event commits and holds no results; its link opens the portal after sign-in. When the
+mail server fails, the receipt or release stands, the notice shows Failed on the Client notices page
+and a project manager or admin sends it again; a deployer can also schedule
+`send_client_notices`. Recipients are checked again at send time. Rules and assumptions are in
+`docs/product.md` (Client email notices).
 
 ## Tables and page help
 

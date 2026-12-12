@@ -26,6 +26,7 @@ urlpatterns = [
     path("inventory/materials/<int:pk>/edit/", inventory_views.material_edit, name="material-edit"),
     # equipment
     path("equipment/", equipment_views.equipment_list, name="equipment-list"),
+    path("equipment/use-checks/", equipment_views.use_check_setting, name="equipment-use-checks"),
     path("equipment/new/", equipment_views.equipment_edit, name="equipment-create"),
     path("equipment/<int:pk>/", equipment_views.equipment_detail, name="equipment-detail"),
     path("equipment/<int:pk>/edit/", equipment_views.equipment_edit, name="equipment-edit"),
@@ -35,6 +36,20 @@ urlpatterns = [
         "equipment/<int:pk>/events/<int:event_pk>/correct/",
         equipment_views.event_edit,
         name="event-correct",
+    ),
+    path(
+        "equipment/<int:pk>/events/<int:event_pk>/accept/",
+        equipment_views.event_accept,
+        name="event-accept",
+    ),
+    path("failure-reviews/<int:pk>/", equipment_views.failure_review, name="failure-review"),
+    path(
+        "failure-reviews/<int:pk>/items/<int:item_pk>/decide/",
+        equipment_views.review_decide,
+        name="failure-review-decide",
+    ),
+    path(
+        "failure-reviews/<int:pk>/close/", equipment_views.review_close, name="failure-review-close"
     ),
     # training
     path("training/", training_views.training_list, name="training-list"),

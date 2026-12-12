@@ -8,6 +8,7 @@ Money is Decimal(USD) end to end; issued quote versions and submitted snapshots 
 import uuid
 
 from django.conf import settings
+from django.core.exceptions import ValidationError
 from django.db import models
 
 from catalog.models import TestDefinition
@@ -16,6 +17,96 @@ from receipt.models import Client, Order, Project, Sample
 MONEY = {"max_digits": 12, "decimal_places": 2}
 MISSING_TITLE = "Title not recorded"
 MISSING_CLIENT = "Client not recorded"
+MAX_DISPATCH_PHOTO_BYTES = 10 * 1024 * 1024
+
+
+class FieldDevice(models.Model):
+    """A browser registration tied to the account and client at enrollment."""
+
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="field_devices"
+    )
+    client = models.ForeignKey(Client, on_delete=models.PROTECT, related_name="field_devices")
+    browser_id = models.UUIDField(editable=False)
+    name = models.CharField(max_length=80)
+    registered_at = models.DateTimeField(auto_now_add=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revoked_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    revocation_reason = models.TextField(blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["owner", "client", "browser_id"], name="field_device_enrollment_unique"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(
+                    revoked_at__isnull=True, revoked_by__isnull=True, revocation_reason=""
+                )
+                | (
+                    models.Q(revoked_at__isnull=False, revoked_by__isnull=False)
+                    & ~models.Q(revocation_reason="")
+                ),
+                name="field_device_revocation_attributed",
+            ),
+        ]
+
+    def __str__(self):
+        return self.name
+
+
+class FieldCollectionDelivery(models.Model):
+    """Link a registered device's delivery identifier to the collection it recorded."""
+
+    device = models.ForeignKey(FieldDevice, on_delete=models.PROTECT)
+    delivery_id = models.UUIDField()
+    event = models.OneToOneField("core.AuditEvent", on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["device", "delivery_id"], name="field_collection_delivery_unique"
+            )
+        ]
+
+
+class DispatchPhotoManager(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().defer("content")
+
+    def with_content(self):
+        return super().get_queryset()
+
+
+class DispatchPhoto(models.Model):
+    """Original photographic evidence added to a sampler's recorded custody handover."""
+
+    class Kind(models.TextChoices):
+        LABEL = "label", "Bottle label"
+        SEAL = "seal", "Custody seal"
+        COOLER = "cooler", "Cooler"
+
+    dispatch = models.ForeignKey("core.AuditEvent", on_delete=models.PROTECT, related_name="photos")
+    device = models.ForeignKey(FieldDevice, on_delete=models.PROTECT)
+    kind = models.CharField(max_length=8, choices=Kind)
+    content = models.BinaryField()
+    content_type = models.CharField(max_length=16)
+    size = models.PositiveIntegerField()
+    sha256 = models.CharField(max_length=64)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    objects = DispatchPhotoManager()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["dispatch", "sha256"], name="dispatch_photo_unique"),
+            models.CheckConstraint(
+                condition=models.Q(size__gt=0, size__lte=MAX_DISPATCH_PHOTO_BYTES),
+                name="dispatch_photo_size",
+            ),
+        ]
 
 
 class PriceList(models.Model):
@@ -47,11 +138,13 @@ class PriceListItem(models.Model):
 
 
 class InvoiceDraft(models.Model):
-    """Internal billing worksheet; never an issued invoice or a client balance."""
+    """Billing worksheet and lifecycle of the invoice for one order."""
 
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"
         CANCELLED = "cancelled", "Cancelled"
+        ISSUED = "issued", "Issued"
+        VOIDED = "voided", "Voided"
 
     number = models.CharField(max_length=20, unique=True)
     order = models.ForeignKey(Order, on_delete=models.PROTECT, related_name="invoice_drafts")
@@ -78,6 +171,7 @@ class InvoiceDraft(models.Model):
     billing_email = models.EmailField(blank=True)
     billing_address = models.TextField(blank=True)
     payment_terms = models.CharField(max_length=16, blank=True, choices=Client.PaymentTerms.choices)
+    due_date = models.DateField(null=True, blank=True)
     po_number = models.CharField(max_length=60, blank=True)
     total = models.DecimalField(max_digits=14, decimal_places=2)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -95,8 +189,8 @@ class InvoiceDraft(models.Model):
         constraints = [
             models.UniqueConstraint(
                 fields=["order"],
-                condition=models.Q(status="draft"),
-                name="invoice_one_active_draft",
+                condition=models.Q(status__in=["draft", "issued"]),
+                name="invoice_one_active_per_order",
             ),
             models.CheckConstraint(
                 condition=models.Q(total__gte=0), name="invoice_total_nonnegative"
@@ -121,14 +215,16 @@ class InvoiceDraft(models.Model):
             ),
             models.CheckConstraint(
                 condition=models.Q(
-                    status="draft",
+                    status__in=["draft", "issued"],
                     cancelled_at__isnull=True,
                     cancelled_by__isnull=True,
                     cancel_reason="",
                 )
                 | (
                     models.Q(
-                        status="cancelled", cancelled_at__isnull=False, cancelled_by__isnull=False
+                        status__in=["cancelled", "voided"],
+                        cancelled_at__isnull=False,
+                        cancelled_by__isnull=False,
                     )
                     & ~models.Q(cancel_reason="")
                 ),
@@ -140,11 +236,34 @@ class InvoiceDraft(models.Model):
         return self.number
 
 
+class IssuedInvoice(models.Model):
+    """Frozen bill and the original PDF served on every download, including after a void."""
+
+    draft = models.OneToOneField(
+        InvoiceDraft, on_delete=models.PROTECT, related_name="issued_invoice"
+    )
+    number = models.CharField(max_length=24, unique=True)
+    issued_at = models.DateTimeField()
+    issued_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    snapshot = models.JSONField()
+    pdf = models.BinaryField()
+    sha256 = models.CharField(max_length=64)
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise ValidationError("Issued invoices cannot be changed.")
+        return super().save(*args, **kwargs)
+
+    def delete(self, *args, **kwargs):
+        raise ValidationError("Issued invoices cannot be deleted.")
+
+
 class InvoiceDraftLine(models.Model):
     class Kind(models.TextChoices):
         TEST = "test", "Test"
         FEE = "fee", "Fee"
         ADJUSTMENT = "adjustment", "Discount"
+        TAX = "tax", "Tax"
 
     draft = models.ForeignKey(InvoiceDraft, on_delete=models.PROTECT, related_name="lines")
     position = models.PositiveSmallIntegerField()
@@ -222,6 +341,12 @@ class InvoiceDraftLine(models.Model):
                         & (
                             models.Q(kind="fee", unit_price__gte=0)
                             | models.Q(kind="adjustment", unit_price__lte=0)
+                            | models.Q(
+                                kind="tax",
+                                unit_price__gte=0,
+                                quantity=1,
+                                source_quote_line__isnull=True,
+                            )
                         )
                     )
                 ),
@@ -393,6 +518,7 @@ class Submission(models.Model):
     expected_arrival = models.DateField(null=True, blank=True)
     carrier = models.CharField(max_length=160, blank=True, verbose_name="Carrier / tracking")
     cooler_count = models.PositiveSmallIntegerField(null=True, blank=True)
+    declared_seal_numbers = models.CharField(max_length=500, blank=True, default="", db_default="")
     contact_name = models.CharField(max_length=160, blank=True)
     contact_phone = models.CharField(max_length=40, blank=True)
     special_instructions = models.TextField(blank=True)
@@ -489,6 +615,39 @@ class SubmissionContainer(models.Model):
         ]
 
 
+class SubmissionKit(models.Model):
+    """The packed kit a draft chain of custody was started from. A kit has at most one: the row
+    goes when the draft is discarded, which frees the kit, and stays for every other outcome."""
+
+    submission = models.OneToOneField(Submission, on_delete=models.CASCADE, related_name="kit_link")
+    kit = models.OneToOneField("receipt.Kit", on_delete=models.PROTECT, related_name="custody_link")
+    started_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    started_at = models.DateTimeField(auto_now_add=True)
+
+
+class SubmissionBottle(models.Model):
+    """One packed bottle assigned to a planned sample. Its code is that bottle's planned code, in
+    the order of `position`, spread across the sample's containers by their quantities."""
+
+    sample = models.ForeignKey(
+        SubmissionSample, on_delete=models.CASCADE, related_name="kit_bottles"
+    )
+    kit_bottle = models.OneToOneField(
+        "receipt.KitBottle", on_delete=models.PROTECT, related_name="custody_bottle"
+    )
+    position = models.PositiveSmallIntegerField()
+
+    class Meta:
+        ordering = ["sample_id", "position"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["sample", "position"], name="submission_bottle_position"
+            )
+        ]
+
+
 class SubmissionSnapshot(models.Model):
     """Exactly what the client submitted, frozen, with the laboratory's decision on it."""
 
@@ -517,3 +676,17 @@ class SubmissionSnapshot(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["submission", "number"], name="submission_snapshot_no")
         ]
+
+
+class CustodySheetFile(models.Model):
+    """The first paper custody PDF prepared for download for a submitted version."""
+
+    snapshot = models.OneToOneField(
+        SubmissionSnapshot,
+        on_delete=models.PROTECT,
+        primary_key=True,
+        related_name="custody_sheet_file",
+    )
+    content = models.BinaryField()
+    sha256 = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)

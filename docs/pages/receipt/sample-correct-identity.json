@@ -64,7 +64,7 @@
       "items": [
         {
           "label": "Client sample ID",
-          "description": "Required corrected client identifier, up to 120 characters; it does not change the laboratory accession."
+          "description": "Required corrected client identifier, up to 120 characters; it does not change the laboratory accession. When staff received a sample directly on an accepted client order, both the original ID at receipt and the current ID identify its bottles for carrier dispatch checks."
         },
         {
           "label": "Sample type",
@@ -126,7 +126,9 @@
     "receipt/tests/test_preparation_dependencies.py",
     "accounts/roles.py",
     "receipt/vocabulary.py",
-    "receipt/tests/test_master_data.py"
+    "receipt/tests/test_master_data.py",
+    "commercial/field_dispatch.py",
+    "commercial/tests/test_field_dispatch.py"
   ],
   "match": {
     "section": "identity"

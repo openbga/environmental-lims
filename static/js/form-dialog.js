@@ -41,6 +41,7 @@
     var directDestination = null;
     var currentUrl = "";
     var retryUrl = null;
+    var retrySource = null;
     var localForm = null;
     var requests = new Set();
     var disabledControls = new Map();
@@ -154,6 +155,7 @@
       if (window.vrInitTestPickers) {
         window.vrInitTestPickers(content);
       }
+      content.dispatchEvent(new CustomEvent("vr:form-ready", { bubbles: true }));
       if (needsFocus) {
         needsFocus = false;
         focusForm(); // Enable and focus in this callback, before another edit can begin.
@@ -167,7 +169,8 @@
       if (oldRetry) {
         oldRetry.remove();
       }
-      text.replaceChildren(document.createTextNode(message));
+      var renderedMessage = document.createTextNode(message);
+      text.replaceChildren(renderedMessage);
       errorRegion.hidden = false;
       if (retry) {
         var button = window.vrUi.button("Try again", "secondary", true);
@@ -175,6 +178,7 @@
         button.setAttribute("data-vr-form-retry", "");
         text.after(button);
       }
+      return renderedMessage;
     }
 
     function discardModal() {
@@ -307,6 +311,7 @@
       begin(source);
       dirty = false;
       retryUrl = url;
+      retrySource = source || retrySource;
       currentUrl = url;
       clearPageActions();
       var route = routeFor(new URL(url, window.location.href));
@@ -319,12 +324,66 @@
         content.append(status);
         title.textContent = "Loading form";
       }
+      if (alternateLoad(false)) {
+        return;
+      }
       // HTMX owns transport, CSRF inheritance, submitter values, and script execution.
       window.htmx.ajax("GET", url, {
         source: element, target: content, swap: "innerHTML", headers: { "X-VR-Form": "1" },
       }).catch(function () {
         // htmx:sendError / responseError provides the visible recovery message.
       });
+    }
+
+    // A page can supply a previously authorized form fragment for this link.
+    // Both fragments and server responses use the same dialog initialization.
+    function alternateLoad(transportFailed) {
+      var url = retryUrl;
+      if (!url) {
+        return false;
+      }
+      settling = true;
+      var handled = !content.dispatchEvent(new CustomEvent("vr:form-load", {
+        bubbles: true, cancelable: true,
+        detail: {
+          url: url, source: retrySource, transportFailed: transportFailed,
+          show: function (page) {
+            errorRegion.hidden = true;
+            content.replaceChildren(page);
+            enhancePage();
+            settling = false;
+            finishReady();
+            var retained;
+            return function (message, preserve) {
+              if (page.parentElement === content || retained && retained.parentElement === content) {
+                retained = preserve && dirty ? preserve() : null;
+                dirty = Boolean(retained);
+                content.replaceChildren();
+                if (retained) {
+                  content.append(retained);
+                }
+                clearPageActions();
+                retryUrl = url;
+                var renderedMessage = showError(message, true);
+                title.focus();
+                return renderedMessage;
+              }
+            };
+          },
+          fail: function (message) {
+            content.replaceChildren();
+            title.textContent = "Form unavailable";
+            showError(message, true);
+            settling = false;
+            finishReady();
+          },
+        },
+      }));
+      if (!handled) {
+        settling = false;
+      }
+      setBusy();
+      return handled;
     }
 
     function enhancePage() {
@@ -343,8 +402,15 @@
           destination = part;
         });
       }
-      var heading = page.querySelector(".vr-page-header h1, h1");
+      // The page's heading names the dialog. Account pages (allauth) have no page title: their
+      // heading is in the body, so it moves to the dialog title rather than showing twice.
+      var heading = Array.from(page.querySelectorAll("h1")).find(function (h1) {
+        return h1.textContent.trim();
+      });
       title.textContent = heading ? heading.textContent.trim() : "Form";
+      if (heading && !heading.closest(".vr-page-header")) {
+        heading.hidden = true;
+      }
       setSize(page.getAttribute("data-vr-form-size"));
       // Query-only sort/pager links belong to the form URL, while the document stays
       // on its background record. Resolve them once so modified clicks work too.
@@ -363,6 +429,9 @@
         var action = form.getAttribute("action") || currentUrl;
         action = new URL(action, new URL(currentUrl, window.location.href)).href;
         form.action = action;
+        if (form.hasAttribute("data-vr-download-form")) {
+          return; // Let the browser handle the attachment or display the returned form errors.
+        }
         form.setAttribute(method === "post" ? "hx-post" : "hx-get", action);
         form.setAttribute("hx-target", "#vr-form-content");
         form.setAttribute("hx-swap", "innerHTML");
@@ -431,6 +500,7 @@
     }
 
     // Capture links before HTMX's delegated handlers, retaining native modified/download links.
+    // Some forms need a new document for their response's browser permissions to take effect.
     document.addEventListener("click", function (event) {
       if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
         return;
@@ -458,7 +528,7 @@
             directDestination = link.href;
           }
           close();
-        } else if (route) {
+        } else if (route && !link.hasAttribute("data-vr-form-document")) {
           load(url.href, link);
         } else {
           window.location.assign(url.href);
@@ -481,7 +551,12 @@
         target.setAttribute("aria-pressed", full ? "true" : "false");
         modal.handleUpdate();
       } else if (target.hasAttribute("data-vr-form-retry") && retryUrl) {
-        load(retryUrl);
+        confirmLeave(function () {
+          if (!content.querySelector("[data-vr-form-page]")) {
+            content.replaceChildren();
+          }
+          load(retryUrl);
+        });
       }
     });
 
@@ -534,6 +609,11 @@
         }
       });
     });
+    content.addEventListener("vr:form-saved", function (event) {
+      if (active && event.target.matches("form")) {
+        dirty = false;
+      }
+    });
     document.addEventListener("submit", function (event) {
       if (!active || !content.contains(event.target)) {
         return;
@@ -548,6 +628,8 @@
           dirty = false;
           event.target.requestSubmit(event.submitter || undefined);
         });
+      } else if (event.target.hasAttribute("data-vr-download-form")) {
+        dirty = false; // A download does not leave the page.
       } else if (localForm && event.target === localForm.form) {
         nativeLeaving = true;
       }
@@ -579,6 +661,8 @@
       allowedHide = false;
       restoreLocal();
       content.replaceChildren();
+      retryUrl = null;
+      retrySource = null;
       clearPageActions();
       setBackgroundInert(false);
       if (opener && opener.isConnected) {
@@ -657,6 +741,18 @@
     ["htmx:sendError", "htmx:timeout", "htmx:responseError"].forEach(function (name) {
       document.addEventListener(name, function (event) {
         if (isDialogRequest(event)) {
+          var form = event.detail.elt;
+          var unavailable = name !== "htmx:responseError" || [408, 502, 503, 504].includes(event.detail.xhr.status);
+          if (form === element && unavailable && alternateLoad(true)) {
+            return;
+          }
+          var uncertain = name !== "htmx:responseError" || event.detail.xhr.status >= 500;
+          var confirmation = uncertain && form && form.matches("form") &&
+            form.querySelector("[data-vr-unconfirmed-message]");
+          if (confirmation) {
+            showError(confirmation.getAttribute("data-vr-unconfirmed-message"), false);
+            return;
+          }
           showError(name === "htmx:responseError" && event.detail.xhr.status === 403 ?
             "You do not have permission for this action. Your input was kept." :
             "The request could not be completed. Your input was kept; check the connection and try again.", Boolean(retryUrl));

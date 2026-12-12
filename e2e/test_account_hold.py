@@ -45,9 +45,11 @@ def test_account_hold_notice_at_receipt_and_release_stays_internal(page: Page, d
     page.goto(f"/orders/{order.pk}/")
     expect(page.get_by_role("status").filter(has_text="Informational notice")).to_contain_text(NOTE)
     page.get_by_role("link", name="Receive next sample", exact=True).click()
-    expect(page.get_by_role("status").filter(has_text="Informational notice")).to_contain_text(NOTE)
-    expect(page.get_by_role("button", name="Receive sample", exact=True)).to_be_enabled()
-    page.locator("#vr-form-dialog").get_by_role("button", name="Close form", exact=True).click()
+    expect(dialog.get_by_role("status").filter(has_text="Informational notice")).to_contain_text(
+        NOTE
+    )
+    expect(dialog.get_by_role("button", name="Receive sample", exact=True)).to_be_enabled()
+    dialog.get_by_role("button", name="Close form", exact=True).click()
     sign_out(page)
 
     sign_in(page, "demo_approver", demo.password)

@@ -1,0 +1,6 @@
+{% load ui %}
+<dl class="vr-facts">
+  {% fact label="Checked at (UTC)" %}<time datetime="{{ check.checked_iso }}">{{ check.checked_display }}</time>{% endfact %}
+  {% fact label="Estimated clock difference" value=check.difference %}
+  {% fact label="Lab clock difference limit" %}{{ check.threshold_minutes }} minute{{ check.threshold_minutes|pluralize }}{% endfact %}
+</dl>

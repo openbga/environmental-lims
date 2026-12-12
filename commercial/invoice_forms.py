@@ -10,7 +10,7 @@ from core.lookups import RemoteSelect
 from receipt.forms import StyledForm
 from receipt.models import Client
 
-from .forms import FilterForm, GroupedForm
+from .forms import DATE, FilterForm, GroupedForm
 from .invoices import (
     BILLING_FIELDS,
     MAX_LINES,
@@ -28,6 +28,16 @@ class InvoiceFilter(FilterForm):
     status = forms.ChoiceField(
         required=False, choices=[("", "All statuses"), *InvoiceDraft.Status.choices]
     )
+
+    due_from = forms.DateField(required=False, label="Due from", widget=DATE)
+    due_through = forms.DateField(required=False, label="Due through", widget=DATE)
+
+    def clean(self):
+        data = super().clean()
+        start, end = data.get("due_from"), data.get("due_through")
+        if start and end and start > end:
+            self.add_error("due_through", "Due through must be on or after Due from.")
+        return data
 
 
 class InvoiceQuoteSelect(RemoteSelect):
@@ -125,20 +135,30 @@ class InvoiceEditForm(GroupedForm, StyledForm, forms.Form):
     payment_terms = forms.ChoiceField(
         required=False,
         choices=[("", "Not recorded"), *Client.PaymentTerms.choices],
-        help_text="Recorded terms only; no due date or payment is calculated.",
+        help_text="Net terms can suggest a due date when you issue the invoice.",
+    )
+    due_date = forms.DateField(
+        required=False,
+        label="Due date",
+        widget=DATE,
+        help_text=(
+            "Enter the agreed date to use on the issued invoice. "
+            "Leave blank if you haven’t agreed on a date."
+        ),
     )
     po_number = forms.CharField(max_length=60, required=False, label="Purchase order")
     reason = forms.CharField(
         max_length=2000, label="Reason for change", widget=forms.Textarea(attrs={"rows": 2})
     )
     groups = (
-        ("Billing snapshot", list(BILLING_FIELDS)),
+        ("Billing snapshot", [*BILLING_FIELDS, "due_date"]),
         ("Change record", ["reason"]),
     )
 
     def __init__(self, *args, draft, **kwargs):
         super().__init__(*args, **kwargs)
         self.initial.update({name: getattr(draft, name) for name in BILLING_FIELDS})
+        self.initial["due_date"] = draft.due_date
         self.initial["expected_revision"] = draft.revision
 
 
@@ -173,6 +193,13 @@ class InvoiceLineForm(StyledForm, forms.Form):
             )
         return value
 
+    def clean_quantity(self):
+        value = self.cleaned_data["quantity"]
+        if self.source_line is not None and self.source_line.kind == InvoiceDraftLine.Kind.TAX:
+            if value != 1:
+                raise forms.ValidationError("Tax quantity must be exactly 1.")
+        return value
+
     def clean_unit_price(self):
         value = self.cleaned_data["unit_price"]
         if self.source_line is not None:
@@ -180,7 +207,7 @@ class InvoiceLineForm(StyledForm, forms.Form):
                 if value > 0:
                     raise forms.ValidationError("A discount price must be zero or negative.")
             elif value < 0:
-                raise forms.ValidationError("A test or fee price must be nonnegative.")
+                raise forms.ValidationError("A test, fee or tax price must be nonnegative.")
         return value
 
 
@@ -190,13 +217,18 @@ class InvoiceAddLineForm(StyledForm, forms.Form):
         choices=[
             (InvoiceDraftLine.Kind.FEE, "Fee"),
             (InvoiceDraftLine.Kind.ADJUSTMENT, "Discount"),
+            (InvoiceDraftLine.Kind.TAX, "Tax"),
         ]
     )
-    description = forms.CharField(max_length=400)
+    description = forms.CharField(
+        max_length=400,
+        help_text="For tax, identify the basis or source of the entered assessment.",
+    )
     quantity = forms.IntegerField(
         min_value=1,
         max_value=MAX_QUANTITY,
         initial=1,
+        help_text="Tax quantity must be exactly 1.",
         widget=forms.NumberInput(attrs={"inputmode": "numeric"}),
     )
     unit_price = forms.DecimalField(
@@ -206,7 +238,8 @@ class InvoiceAddLineForm(StyledForm, forms.Form):
         decimal_places=2,
         label="Unit price",
         help_text=(
-            "Whole cents in USD. Fees must be nonnegative; discounts must be zero or negative."
+            "Whole cents in USD. Fees and tax must be nonnegative; "
+            "discounts must be zero or negative."
         ),
         widget=forms.NumberInput(attrs={"unit": "USD"}),
     )
@@ -216,6 +249,8 @@ class InvoiceAddLineForm(StyledForm, forms.Form):
 
     def clean(self):
         data = super().clean()
+        if data.get("kind") == InvoiceDraftLine.Kind.TAX and data.get("quantity", 1) != 1:
+            self.add_error("quantity", "Tax quantity must be exactly 1.")
         if all(name in data for name in ("kind", "quantity", "unit_price")):
             try:
                 _money(data["unit_price"], data["quantity"], 1, kind=data["kind"])
@@ -257,4 +292,41 @@ class InvoiceCancelForm(StyledForm, forms.Form):
     expected_revision = forms.IntegerField(widget=forms.HiddenInput)
     reason = forms.CharField(
         max_length=2000, label="Reason for cancellation", widget=forms.Textarea(attrs={"rows": 3})
+    )
+
+
+class InvoiceIssueForm(StyledForm, forms.Form):
+    expected_revision = forms.IntegerField(
+        widget=forms.HiddenInput, min_value=1, label="Draft revision"
+    )
+    proposed_due_date = forms.DateField(
+        required=False, input_formats=["%Y-%m-%d"], widget=forms.HiddenInput
+    )
+    use_proposed_due_date = forms.BooleanField(
+        required=False,
+        label="Use proposed due date",
+        widget=forms.CheckboxInput(
+            attrs={
+                "aria-describedby": "invoice-proposed-due-date id_use_proposed_due_date_helptext",
+            }
+        ),
+        help_text=(
+            "The proposal adds the term’s calendar days to the invoice date. "
+            "Leave unchecked to issue without a due date."
+        ),
+    )
+
+    def clean(self):
+        data = super().clean()
+        if data.get("use_proposed_due_date") and not data.get("proposed_due_date"):
+            raise ValidationError("Reload the preview and review the proposed due date.")
+        return data
+
+
+class InvoiceVoidForm(StyledForm, forms.Form):
+    expected_revision = forms.IntegerField(
+        widget=forms.HiddenInput, min_value=1, label="Invoice revision"
+    )
+    reason = forms.CharField(
+        max_length=2000, label="Reason for voiding", widget=forms.Textarea(attrs={"rows": 3})
     )

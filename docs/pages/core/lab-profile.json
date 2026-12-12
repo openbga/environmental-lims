@@ -31,13 +31,21 @@
       "steps": [
         "Check the Status and Print on reports columns. A certificate prints only within its validity dates."
       ]
+    },
+    {
+      "title": "Find certificates that need attention",
+      "steps": [
+        "Open the page from the Laboratory dashboard’s certificates figure, or add state=attention to the address.",
+        "Read the certificates expired or ending within 60 days, then select [[Show all certificates]] for the full list."
+      ]
     }
   ],
   "good_to_know": [
     "Changes apply to reports issued from now on. An issued report never changes.",
     "Removing the logo or a certificate does not touch reports already issued.",
     "The application does not check any result against a certificate. It prints what you recorded.",
-    "The laboratory name is set at installation and cannot be changed here."
+    "The laboratory name is set at installation and cannot be changed here.",
+    "The attention view is a filter on this list only. It changes no certificate and does not change what reports print."
   ],
   "sections": [
     {
@@ -91,6 +99,14 @@
         "The certifications and accreditations your laboratory records, in list position order. The application keeps no register of what a certificate covers and does not check any result against a certificate."
       ],
       "items": [
+        {
+          "label": "Expired or ending within 60 days (attention view)",
+          "description": "A filtered view of the list, opened by the Laboratory dashboard’s certificate figure (address ending state=attention). It lists certificates whose Valid until date has passed or falls within the next 60 days of today in the laboratory time zone, both days included. A certificate with no Valid until date is never listed. The panel then shows Expired or ending within 60 days and the Show all certificates button. When none qualify, the list says No certificate needs attention. Any other state value is not recognised: the list shows an error and no certificates, and Show all certificates returns to the full list."
+        },
+        {
+          "label": "Show all certificates",
+          "description": "Shown only in the attention view. Clears the filter and lists every certificate."
+        },
         {
           "label": "Issuing authority",
           "description": "The body that issued the certificate. For the admin role it opens the certificate’s edit form."
@@ -152,6 +168,8 @@
     "templates/includes/nav_staff.html",
     "templates/includes/confirm_dialog.html",
     "tests/test_lab_profile.py",
-    "tests/test_lab_profile_pages.py"
+    "tests/test_lab_profile_pages.py",
+    "tests/test_dashboard.py",
+    "core/dashboard_figures.py"
   ]
 }

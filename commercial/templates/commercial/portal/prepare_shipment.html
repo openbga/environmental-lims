@@ -1,0 +1,84 @@
+{% extends "layouts/portal.html" %}
+{% load ui l10n %}
+{% block breadcrumbs %}
+{% url 'client_commercial:submission-list' as list_url %}{% url 'client_commercial:submission-detail' shipment.pk as detail_url %}
+{% breadcrumbs section="Submissions" section_url=list_url record=shipment.number record_url=detail_url current=page_title %}
+{% endblock %}
+{% block page_meta %}{% page_meta %}
+  <li>{{ shipment.number }} · Draft revision {{ shipment.revision|unlocalize }}</li>
+  <li>{{ shipment.project.name }}</li>
+  <li>COC {{ shipment.coc_reference }}</li>
+{% endpage_meta %}{% endblock %}
+{% block page_intro %}<p class="vr-page-intro">Prepare this shipment while connected to reopen its declaration and eligible sample forms in Field work offline.</p>{% endblock %}
+{% block page_actions %}
+  {% url 'field:review-shipment' shipment.pk as review_url %}
+  <a class="btn {% if declaration or samples %}btn-outline-secondary{% else %}btn-primary{% endif %}" href="{{ review_url }}" data-field-review-url="{{ review_url }}" role="link" tabindex="0">Review shipment</a>
+  <p class="vr-form-note mb-0" id="field-review-offline" data-field-review-offline role="status" hidden>Reconnect to review the latest draft.</p>
+{% endblock %}
+{% block content %}
+<noscript>{% notice tone="info" %}Enable JavaScript to read the shipment or prepare samples offline. You can review the shipment and open samples while connected.{% endnotice %}</noscript>
+{% if declaration %}
+<div class="mb-3" data-field-shipment-declaration hidden data-scope="{{ field_scope }}"
+     data-server-now="{{ field_server_now|unlocalize }}" data-verified-at="{{ field_verified_at|unlocalize }}"
+     data-offline-until="{{ field_offline_until|unlocalize }}" data-expired-message="{{ declaration_expired }}">
+  <p class="vr-form-note" role="status" tabindex="-1" data-field-declaration-status hidden></p>
+  {% panel title="Prepared shipment declaration" collapsible=True flush=True %}
+    {% panel_section %}
+      <p class="vr-muted">Read-only copy of the draft as saved at the laboratory at the load time shown below. It excludes unsent changes on this device.</p>
+      <dl class="vr-facts">
+        {% fact label="Shipment" value=declaration.number class="vr-id" %}
+        {% fact label="Draft revision" value=declaration.draft_revision|unlocalize %}
+        {% fact label="Loaded" %}<time datetime="{{ loaded_at|date:'c' }}">{{ loaded_at|date:"Y-m-d H:i:s T" }}</time>{% endfact %}
+        {% fact label="Project" value=declaration.project.name %}
+        {% fact label="COC reference" value=declaration.coc_reference empty="Not stated" class="vr-id" %}
+      </dl>
+      {% include "commercial/portal/_shipment_declaration_facts.html" with declaration=declaration browser_name=browser_name only %}
+    {% endpanel_section %}
+    {% panel_section rule=True %}
+      <h3 class="h5">Samples <span class="vr-count">{{ declaration.samples|length }}</span></h3>
+      {% if not declaration.samples %}{% empty_state title="No samples yet" body="No samples were declared at this draft revision." %}{% endif %}
+    {% endpanel_section %}
+    {% for sample in declaration.samples %}
+      {% panel_section rule=True %}
+        <h4 class="h5 vr-id text-break">{{ sample.client_sample_id }}</h4>
+        {% include "commercial/portal/_shipment_sample_facts.html" with sample=sample only %}
+      {% endpanel_section %}
+    {% endfor %}
+  {% endpanel %}
+</div>
+{% else %}
+{% notice tone="info" %}{{ declaration_unavailable }}{% endnotice %}
+{% endif %}
+{% if samples %}{% notice tone="info" %}For samples marked Ready offline, you can close this tab and look up a bottle code in Field work while disconnected.{% endnotice %}{% endif %}
+{% include "commercial/portal/_field_saved_collections.html" with field_scope=field_scope field_collection_check_url=field_collection_check_url csrf_token=csrf_token panel_class="mb-3" only %}
+{% panel title="Uncollected samples" heading_id="shipment-samples-heading" count=samples|length table=True %}
+  {% include "commercial/portal/_field_preparation.html" with shipment=shipment field_server_now=field_server_now field_verified_at=field_verified_at field_offline_until=field_offline_until only %}
+  {% if samples %}
+  {# form: filter — look up a prepared form in this shipment #}<form class="vr-bulkbar" role="search" aria-label="Find a prepared sample by bottle code" data-field-shipment-lookup hidden novalidate>
+    {% field field=bottle_lookup_form.bottle_code %}
+    <button class="btn btn-outline-secondary" type="submit" disabled>Open prepared sample</button>
+  </form>
+  <p class="vr-form-note" id="prepared-bottle-hint" data-field-shipment-bottle-hint hidden>Scan or type the full code. Compare the printed label revision with the draft revision in the form.</p>
+  {% include "commercial/portal/_field_bottle_camera.html" only %}
+  <p class="vr-form-note" id="prepared-bottle-status" role="status" tabindex="-1" data-field-shipment-bottle-status hidden></p>
+  {% endif %}
+  {% list_results items=samples noun="uncollected samples" empty_title="No samples awaiting collection" empty_body="This draft has no uncollected samples to prepare." %}
+  <div class="vr-table-wrap">
+    <table class="table table-hover vr-table" aria-labelledby="shipment-samples-heading">
+      <thead><tr><th scope="col">Sample ID</th><th scope="col">Collection location</th><th scope="col">Planned collection</th></tr></thead>
+      <tbody>
+        {% for sample in samples %}
+        <tr data-field-plan data-submission-id="{{ shipment.pk|unlocalize }}" data-sample-id="{{ sample.pk|unlocalize }}">
+          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'field:collect-sample' shipment.pk sample.pk %}">{{ sample.client_sample_id }}</a>
+            {% if sample.has_requested_tests %}<span class="vr-form-note" data-field-plan-ready hidden>Ready offline</span>{% else %}<span class="vr-form-note">No tests requested</span>{% endif %}
+          </th>
+          <td>{{ sample.collection_location|default:"—" }}</td>
+          <td>{% if sample.planned_collection_on %}<time datetime="{{ sample.planned_collection_on|date:'Y-m-d' }}">{{ sample.planned_collection_on|date:"Y-m-d" }}</time>{% else %}—{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endlist_results %}
+{% endpanel %}
+{% endblock %}

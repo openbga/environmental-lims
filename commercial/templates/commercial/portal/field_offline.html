@@ -1,0 +1,67 @@
+{% load static ui l10n %}<!doctype html>
+<html lang="en" data-bs-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="form-action 'none'">
+  <script src="{{ theme_url }}"></script>
+  <title>Field work offline · OpenBGA Environmental LIMS</title>
+  <link rel="icon" href="{% static 'img/mark.svg' %}" type="image/svg+xml">
+  {% for url in styles %}<link rel="stylesheet" href="{{ url }}">{% endfor %}
+</head>
+<body class="vr-app vr-portal" data-vr-icons="{% static 'img/icons.svg' %}">
+  <a class="visually-hidden-focusable vr-skip" href="#main">Skip to main content</a>
+  <header class="vr-topbar vr-topbar-portal">{% brand %}</header>
+  <div class="vr-shell">
+    <main class="vr-main" id="main" tabindex="-1" data-field-offline data-field-launch-url="{{ launch_url }}"
+          data-photo-max-bytes="{{ handover_photo_max_bytes|unlocalize }}" data-collection-check-url="{{ status_url }}" data-csrf-cookie-name="{{ csrf_cookie_name }}">
+      <div class="vr-page-header">
+        <div class="vr-page-header-row">
+          <h1 class="vr-page-title">Field work offline</h1>
+          <div class="vr-page-actions" data-field-offline-actions>
+            <button type="button" class="btn btn-outline-secondary" data-field-offline-back hidden>Back to prepared samples</button>
+            <a class="btn btn-outline-secondary" data-field-offline-online hidden>Review current collection online</a>
+            <a class="btn btn-outline-secondary" href="{{ launch_url }}">Reconnect to Field work</a>
+          </div>
+        </div>
+      </div>
+      {% panel title="Prepared field work" class="mb-3" %}
+        <p role="status" data-field-offline-status>Checking the field work prepared on this browser…</p>
+        <div data-field-offline-shipments hidden>
+          <h3 class="h5">Prepared shipments</h3>
+          <ul class="list-group"></ul>
+        </div>
+        <div data-field-offline-dispatches hidden>
+          <h3 class="h5">Prepared carrier dispatches</h3>
+          <ul class="list-group"></ul>
+        </div>
+        <div data-field-offline-direct-handovers hidden>
+          <h3 class="h5">Prepared direct handovers</h3>
+          <ul class="list-group"></ul>
+        </div>
+        <div data-field-offline-lookup hidden>
+          <h3 class="h5">Prepared samples</h3>
+          {# form: filter — find a matching plan in this browser only #}<form class="row g-2 align-items-end" role="search" aria-label="Find a prepared sample by bottle code" method="dialog" novalidate>
+            <div class="col-md-auto">{% field field=bottle_lookup_form.bottle_code %}</div>
+            <div class="col-md-auto"><div class="vr-filter-actions">
+              <button class="btn btn-outline-secondary" type="submit" disabled>Open prepared sample</button>
+            </div></div>
+          </form>
+          <p class="vr-form-note mb-0" id="prepared-bottle-hint">Scan or type the full code printed on the bottle label.</p>
+          <p class="vr-form-note mb-0" id="prepared-bottle-status" role="status"></p>
+          {% include "includes/bottle_camera.html" with preview_id="field-camera-preview" launch_button=True only %}
+        </div>
+        <ul class="list-group" data-field-offline-list hidden></ul>
+      {% endpanel %}
+      {% include "commercial/portal/_field_handover_print.html" only %}
+      {% include "commercial/portal/_field_handover_print.html" with direct=True only %}
+      {% for kind, label in handover_photo_kinds %}
+        <template data-handover-photo-kind="{{ kind }}">{{ label }}</template>
+      {% endfor %}
+      <div data-field-offline-form></div>
+    </main>
+  </div>
+  {% for url in scripts %}<script src="{{ url }}" defer></script>{% endfor %}
+</body>
+</html>

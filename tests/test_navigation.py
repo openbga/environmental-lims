@@ -57,11 +57,14 @@ ENTRANCE_ROUTES = {
 # Not pages: POST-only actions that redirect, and downloads, PDFs, archives and probes.
 NON_PAGE_ROUTES = {
     "announcement-withdraw",
+    "client-notice-resend",
     "lab-logo-remove",
     "lab-logo-image",
     "lab-certificate-remove",
     "receipt:order-cancel",
     "receipt:order-reinstate",
+    "commercial:invoice-accounting-csv",
+    "commercial:invoice-pdf",
     "commercial:quote-issue",
     "commercial:quote-revise",
     "commercial:quote-withdraw",
@@ -75,7 +78,9 @@ NON_PAGE_ROUTES = {
     "analytical:batch-preparation",
     "analytical:batch-equipment",
     "analytical:batch-submit",
+    "analytical:batch-import-source-download",
     "analytical:batch-run-list",
+    "analytical:batch-run-list-template-example",
     "analytical:mdl-close",
     "reporting:report-release",
     "client_commercial:quote-accept",
@@ -84,6 +89,18 @@ NON_PAGE_ROUTES = {
     "client_commercial:submission-discard",
     "client_commercial:sample-delete",
     "commercial:submission-labels",
+    "commercial:submission-custody-sheet",
+    "commercial:dispatch-photo-download",
+    "client_commercial:submission-draft-worksheet",
+    "client_commercial:submission-draft-labels",
+    "client_commercial:submission-custody-sheet",
+    "client_commercial:dispatch-photo-download",
+    "field:manifest",
+    "field:offline-shell",
+    "field:service-worker",
+    "field:collection-status",
+    "field:deliver-carrier-dispatch",
+    "field:deliver-direct-handover",
     "health",
     "lookup",
     "preference",
@@ -91,6 +108,11 @@ NON_PAGE_ROUTES = {
     "laboratory:evidence",
     "portal:edd-download",
     "portal:report-pdf",
+    "portal:report-package",
+    "portal:report-results-csv",
+    "portal:report-results-xlsx",
+    "portal:csv-template-example",
+    "receipt:kit-labels",
     "receipt:order-labels",
     "receipt:sample-labels",
     "receipt:subcontract-source-download",
@@ -232,7 +254,7 @@ def test_every_staff_destination_has_an_explicit_menu_rule_and_one_section():
 COMMON_MENU = {"dashboard", "training", "nonconformances"}
 ROLE_MENUS = {
     "custodian": COMMON_MENU
-    | {"client-submissions", "orders", "samples", "storage", "schedule", "subcontracts"},
+    | {"client-submissions", "kits", "orders", "samples", "storage", "schedule", "subcontracts"},
     "analyst": COMMON_MENU
     | {
         "worklist",
@@ -268,12 +290,14 @@ ROLE_MENUS = {
         "client-submissions",
         "clients",
         "projects",
+        "kits",
         "orders",
         "samples",
         "storage",
         "schedule",
         "subcontracts",
         "reports",
+        "client-notices",
         "spreadsheet-import",
     },
     "admin": STAFF_KEYS - {"accounts-roles"},
@@ -368,6 +392,12 @@ def test_staff_menu_respects_account_boundaries(staff, kind):
 
 
 def test_pages_without_arguments_mark_their_declared_item(client, admin_user, client_user):
+    # Field collection pages require the signed-in client's registered browser.
+    client.force_login(client_user)
+    registration = reverse("field:device")
+    client.get(registration)
+    assert client.post(registration, {"name": "Navigation test tablet"}).status_code == 302
+
     rendered = 0
     for name, key in ROUTE_ITEMS.items():
         url = no_argument_url(name) if not name.startswith("admin:") else None

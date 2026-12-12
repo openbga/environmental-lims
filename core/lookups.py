@@ -19,7 +19,7 @@ from django import forms
 from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import EmptyPage, Paginator
 from django.db.models import Q
 from django.http import Http404, JsonResponse
@@ -27,6 +27,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_GET
 
 from accounts.roles import require_staff
+from core.record_ids import record_id
 
 MAX_QUERY = 100  # characters of search text considered
 
@@ -135,6 +136,34 @@ register(
 )
 register(
     Lookup(
+        "kit-templates",
+        staff(
+            lambda request: (
+                model("receipt.KitTemplate")
+                .objects.filter(
+                    is_active=True, project__is_active=True, project__client__is_active=True
+                )
+                .select_related("project__client")
+            )
+        ),
+        ("name", "project__name", "project__number", "project__client__name"),
+        ("project__client__name", "project__name", "name", "pk"),
+        label=lambda template: f"{template.project.client.name} / {template}",
+    )
+)
+register(
+    Lookup(
+        "all-kit-templates",
+        staff(
+            lambda request: model("receipt.KitTemplate").objects.select_related("project__client")
+        ),
+        ("name", "project__name", "project__number", "project__client__name"),
+        ("project__client__name", "project__name", "name", "pk"),
+        label=lambda template: f"{template.project.client.name} / {template}",
+    )
+)
+register(
+    Lookup(
         "portal-projects",
         portal_client(lambda request: model("receipt.Project").objects.select_related("client")),
         ("name", "number"),
@@ -235,6 +264,20 @@ def lookup(request, name):
     return JsonResponse({"results": results, "more": page.has_next()})
 
 
+def _is_key(model_field, value):
+    """Whether `value` can be a key of `model_field`; an integer key needs ASCII digits within the
+    bigint range (`core.record_ids`), so an absurd or malformed id selects nothing."""
+    if model_field.get_internal_type().endswith(("AutoField", "IntegerField")) and (
+        record_id(value) is None
+    ):
+        return False
+    try:
+        model_field.clean(value, None)
+    except ValidationError, ValueError, OverflowError:
+        return False
+    return True
+
+
 class RemoteSelect(forms.Select):
     """A select whose options load from a registered lookup as the user types.
 
@@ -261,6 +304,14 @@ class RemoteSelect(forms.Select):
         if not self.allow_multiple_selected and field.empty_label is not None:
             options.append(self.create_option(name, "", field.empty_label, not selected, 0))
         to_field = field.to_field_name or "pk"
+        # A value the key field cannot hold (a malformed id in a query string) selects nothing;
+        # the form field's own validation reports it.
+        model_field = (
+            field.queryset.model._meta.pk
+            if to_field == "pk"
+            else field.queryset.model._meta.get_field(to_field)
+        )
+        selected = {value for value in selected if _is_key(model_field, value)}
         chosen = field.queryset.filter(**{f"{to_field}__in": selected}) if selected else []
         for obj in chosen:
             option_value = field.prepare_value(obj)

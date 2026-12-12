@@ -29,10 +29,10 @@
     }
   ],
   "good_to_know": [
-    "Due dates come from the latest uncorrected calibration and maintenance events. No interval is calculated for you.",
+    "Calibration due comes from the latest calibration that counts: a failure, or a passing one accepted by someone else. Maintenance due comes from the latest uncorrected event.",
     "A date is overdue only after it has passed. Not scheduled means no due date was recorded.",
     "An asset can be overdue for one kind of event and due soon for the other.",
-    "Retired assets are left out of the Overdue and Due soon filters and show a dash for due dates."
+    "Awaiting acceptance and Review open show beside the status. Due can list them, and Calibration I may accept applies the rules the Accept action enforces."
   ],
   "sections": [
     {
@@ -47,6 +47,22 @@
         {
           "label": "New equipment",
           "description": "Admin and reviewer roles can register an asset. Open Asset ID to see the record and event history."
+        },
+        {
+          "label": "Use checks",
+          "description": "Admin role only. Opens the setting that turns the batch equipment use check on or off. Other roles do not see the button."
+        },
+        {
+          "label": "Use checks on notice",
+          "description": "Shown to every staff role while the setting is on: equipment chosen for a batch is refused when out of service or retired, without a calibration, failed at its latest calibration or past its calibration due date."
+        },
+        {
+          "label": "Awaiting your acceptance",
+          "description": "Shown to the reviewer and admin roles when passing calibrations await their acceptance: how many assets, with a link that applies the Calibration I may accept filter."
+        },
+        {
+          "label": "Calibration of … awaits acceptance",
+          "description": "Under Calibration due: a passing calibration nobody has accepted yet, with its date. It does not set the due date until it is accepted."
         }
       ]
     },
@@ -63,7 +79,7 @@
         },
         {
           "label": "Due",
-          "description": "All by default. Overdue selects non-retired assets with either due date before today. Due soon selects either due date from today through the chosen horizon inclusive. No due date recorded requires In service and both due dates missing. Last event not acceptable selects non-retired assets whose latest calibration or maintenance outcome is Not acceptable. An asset can have one overdue kind and one due-soon kind."
+          "description": "All by default. Overdue selects non-retired assets with either due date (the calibration date is that of the latest counted calibration) before today. Due soon selects either due date from today through the chosen horizon inclusive. No due date recorded requires In service and both due dates missing. Last event not acceptable selects non-retired assets whose latest calibration or maintenance outcome is Not acceptable. An asset can have one overdue kind and one due-soon kind. Calibration awaiting acceptance selects equipment with a passing calibration nobody has accepted. Calibration I may accept selects equipment with one you may accept (not one you recorded or performed, and only for the reviewer and admin roles). Failure review open selects equipment with a review not yet closed."
         },
         {
           "label": "Due within",
@@ -168,6 +184,8 @@
     "templates/includes/pagination.html",
     "templates/includes/sort_header.html",
     "templates/includes/grid_columns_dialog.html",
-    "static/js/grid.js"
+    "static/js/grid.js",
+    "laboratory/tests/test_equipment_history.py",
+    "laboratory/calibration.py"
   ]
 }
