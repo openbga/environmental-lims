@@ -1,14 +1,14 @@
 # OpenBGA Environmental LIMS: product scope
 
-OpenBGA Environmental LIMS is a free, open-source laboratory information management system (LIMS) for US environmental testing labs. This document says what the product must do, why, and in what order. It does not prescribe architecture. Domain claims cite public sources, linked under Evidence and limits so they stay checkable after cloning. Researched 2026-11-08.
+OpenBGA Environmental LIMS is a free, open-source laboratory information management system (LIMS) for environmental testing labs. This document says what the product must do, why, and in what order. It does not prescribe architecture. Domain claims cite public sources, linked under Evidence and limits so they stay checkable after cloning. Researched 2026-11-08.
 
 ## Working assumptions
 
-Confirmed: lab type (commercial US water, wastewater and soil lab) and one lab organization per deployment. Everything else, including first-release program and discipline focus, is a working default that can widen later (see Project decisions).
+Confirmed: lab type (commercial water, wastewater and soil lab) and one lab organization per deployment. Everything else, including first-release program and discipline focus, is a working default that can widen later (see Project decisions).
 
 | Assumption | Consequence |
 |---|---|
-| Commercial US water, wastewater and soil lab | First release works chemistry first (metals, nutrients, solids, BOD; organics later). Drinking water compliance, microbiology and other disciplines are deferred, not excluded, and the model should not block them |
+| Commercial water, wastewater and soil lab | First release works chemistry first (metals, nutrients, solids, BOD; organics later). Drinking water compliance, microbiology and other disciplines are deferred, not excluded, and the model should not block them |
 | One lab organization per deployment | No tenant isolation layer. Clients are records inside the lab, not separate tenants |
 | Staff roles plus client access | Roles: admin, sample custodian, analyst, reviewer, project manager. Authorization is a permission a lab grants to qualified staff, which may be the same people as reviewers. Clients see only their own work |
 | Samples come from clients under a chain of custody (COC) | Receipt is a formal, recorded event, not a status flip |
@@ -1739,7 +1739,7 @@ The project wants clean, reusable code, standard libraries and components, a pro
 
 | # | Decision | Status | Effect |
 |---|---|---|---|
-| 1 | Lab type: commercial US water, wastewater and soil lab | Confirmed | Sets the product's audience |
+| 1 | Lab type: commercial water, wastewater and soil lab | Confirmed | Sets the product's audience. The owner removed the US-only market scope on 2026-12-13 |
 | 2 | Tenancy: one lab organization per deployment | Confirmed | No multi-lab isolation layer. Clients are records inside the lab |
 | 3 | First-release focus: chemistry first, with drinking water compliance, microbiology and other disciplines deferred | Working default, not an exclusion | Contributors may widen scope when it is cheap and does not distort the core. Microbiology (counts, most probable number) and drinking water program reporting would change the result model |
 | 4 | Client access: read-only client view in milestone 1, client-submitted COC in milestone 2 | Working default | Revisit only if client-entered orders are wanted in the first release |
