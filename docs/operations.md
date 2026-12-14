@@ -333,6 +333,9 @@ union all select 'issued_invoices', count(*), max(id)::text from commercial_issu
    new custody sheet trigger. Likewise, backups made before migration
    `commercial.0016_dispatch_photo` use their source release for comparison. After migration,
    new inventories include the handover photo category and its immutable-row trigger.
+   Backups made before migration `receipt.0016_receipt_photo` likewise use their source
+   release for comparison. After migration, new inventories include the `Receipt photos`
+   category and its immutable-row trigger, `receipt_photo_immutable`.
 
    To save the comparison for a recovery script, run:
 

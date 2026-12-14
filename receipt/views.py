@@ -192,7 +192,7 @@ def _photo_history(user, sample, receipt_photo):
                 ),
                 "extra": "receipt/_history_photo_link.html",
                 "photo_url": reverse("receipt:sample-receipt-photo", args=[sample.pk]),
-                "photo_label": f"Download the laboratory receipt photo of {sample.lab_id}",
+                "photo_label": f"laboratory receipt photo of {sample.lab_id}",
             }
         )
     may_download = has_role(user, *INTAKE_ROLES)
@@ -213,7 +213,7 @@ def _photo_history(user, sample, receipt_photo):
                     "commercial:dispatch-photo-download",
                     args=[submission_id, handover.pk, photo.pk],
                 ),
-                "photo_label": f"Download the sampler’s {photo.get_kind_display().lower()} photo",
+                "photo_label": f"sampler’s {photo.get_kind_display().lower()} photo",
             }
         )
     return items

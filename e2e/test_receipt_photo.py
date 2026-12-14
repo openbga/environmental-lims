@@ -15,12 +15,19 @@ from test_dispatch_photos import photo_file
 from test_field_dispatch import accepted_shipment as accepted_shipment
 from test_receipt import container, fill_receipt
 
-from receipt.models import Client, ReceiptPhoto
+from receipt.models import Client, ReceiptPhoto, Sample
+from receipt.photos import PHOTO_EMPTY, PHOTO_TOO_LARGE
 
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.only_browser("chromium")]
 
 PHOTO = "Laboratory receipt photo"
 EVIDENCE = os.environ.get("RECEIPT_PHOTO_EVIDENCE_DIR")
+# Larger than the 12 MiB request body limit: without the field check it never reaches the form.
+LARGE_PHOTO = {
+    "name": "large-damage.jpg",
+    "mimeType": "image/jpeg",
+    "buffer": b"\xff\xd8\xff" + bytes(15 * 1024 * 1024),
+}
 
 
 def shot(page, name):
@@ -37,6 +44,34 @@ def shot(page, name):
     page.evaluate("document.documentElement.setAttribute('data-bs-theme', 'light')")
 
 
+def refuse_on_the_field(scope, upload, message, kept_label, kept_value):
+    """A refused photo shows the server's message on its field, the form is not sent, every other
+    entry stays, and Remove file clears the refusal."""
+    page = scope if isinstance(scope, Page) else scope.page
+    photo = field(scope, PHOTO)
+    photo.set_input_files(upload)
+    error = scope.get_by_role("alert").filter(has_text=message)
+    expect(error).to_be_visible()
+    expect(photo).to_have_attribute("aria-invalid", "true")
+    expect(photo).to_have_attribute("aria-describedby", re.compile(r"_photo_error"))
+    url = page.url
+    scope.get_by_role("button", name="Receive sample", exact=True).click()
+    expect(error).to_be_visible()
+    expect(photo).to_be_focused()
+    expect(field(scope, kept_label)).to_have_value(kept_value)
+    expect(page.get_by_text("The request could not be completed")).to_have_count(0)
+    assert page.url == url
+    return error
+
+
+def remove_refused_file(scope, error):
+    scope.get_by_role("button", name="Remove file", exact=True).click()
+    expect(error).to_have_count(0)
+    expect(field(scope, PHOTO)).not_to_have_attribute("aria-invalid", "true")
+    expect(field(scope, PHOTO)).to_be_focused()
+    expect(scope.locator("[data-vr-file-name]")).to_have_text("No file chosen")
+
+
 def check_history_and_download(page, sample, original, custodian_name):
     page.goto(reverse("receipt:sample-detail", args=[sample.pk]))
     history = page.get_by_role("region", name="History")
@@ -46,7 +81,9 @@ def check_history_and_download(page, sample, original, custodian_name):
     photo = ReceiptPhoto.objects.get(sample=sample)
     expect(entry).to_contain_text(photo.sha256)
     link = entry.get_by_role(
-        "link", name=f"Download the laboratory receipt photo of {sample.lab_id}", exact=True
+        "link",
+        name=f"Download original photo (laboratory receipt photo of {sample.lab_id})",
+        exact=True,
     )
     with page.expect_download() as download:
         link.click()
@@ -77,6 +114,18 @@ def test_receipt_photos_stay_staff_evidence_through_a_correction(
     if EVIDENCE:
         receipt.locator(".vr-file-field").scroll_into_view_if_needed()
         page.screenshot(path=Path(EVIDENCE) / "intake-receive-dialog-light.png")
+
+    # A file over the request body limit is refused on the field before anything is sent.
+    error = refuse_on_the_field(
+        receipt,
+        LARGE_PHOTO,
+        PHOTO_TOO_LARGE,
+        "Discrepancy",
+        "One bottle arrived broken in the cooler.",
+    )
+    expect(field(receipt, "Cooler temperature")).to_have_value("3.900")
+    assert not shipment.order.samples.exists()
+    remove_refused_file(receipt, error)
 
     # A renamed non-image is refused inline; the entries stay and nothing is received.
     field(receipt, PHOTO).set_input_files(
@@ -115,8 +164,14 @@ def test_receipt_photos_stay_staff_evidence_through_a_correction(
     field(page, "Discrepancy").fill("Custody seal torn on arrival.")
     pick(field(page, "Disposition"), label="Qualify")
     field(page, "Disposition note").fill("Client informed of the torn seal.")
+    refuse_on_the_field(
+        page, LARGE_PHOTO, PHOTO_TOO_LARGE, "Discrepancy", "Custody seal torn on arrival."
+    )
+    assert not Sample.objects.filter(order__coc_reference="E2E-COC-PHOTO").exists()
+    # Choosing an acceptable file clears the refusal.
     paper_image = photo_file("synthetic-torn-seal.jpg", "JPEG", "slategray")
     field(page, PHOTO).set_input_files(paper_image)
+    expect(page.get_by_text(PHOTO_TOO_LARGE)).to_have_count(0)
     expect(page.locator("[data-vr-file-name]")).to_contain_text("synthetic-torn-seal.jpg")
     page.get_by_role("button", name="Receive sample", exact=True).click()
     expect(page.get_by_role("status").first).to_contain_text(re.compile(r"Received VR-\d+"))
@@ -188,3 +243,27 @@ def test_receipt_photos_stay_staff_evidence_through_a_correction(
                     scheme,
                 )
                 page.screenshot(path=Path(EVIDENCE) / f"receive-form-{label}-{scheme}.png")
+
+
+def test_new_sample_receive_refuses_an_empty_or_oversized_photo_at_390_px_dark(
+    page: Page, demo: Lab
+):
+    samples = Sample.objects.count()
+    sign_in(page, "demo_custodian", demo.password)
+    page.set_viewport_size(NARROW)
+    page.goto(reverse("receipt:sample-create"))
+    page.evaluate("document.documentElement.setAttribute('data-bs-theme', 'dark')")
+    field(page, "Discrepancy").fill("Seal torn.")
+    empty = {"name": "empty.png", "mimeType": "image/png", "buffer": b""}
+    error = refuse_on_the_field(page, empty, PHOTO_EMPTY, "Discrepancy", "Seal torn.")
+    error.scroll_into_view_if_needed()
+    if EVIDENCE:
+        page.screenshot(path=Path(EVIDENCE) / "photo-refused-390-dark.png")
+    # The message replaces the earlier one when another file is refused.
+    error = refuse_on_the_field(page, LARGE_PHOTO, PHOTO_TOO_LARGE, "Discrepancy", "Seal torn.")
+    expect(page.get_by_role("alert").filter(has_text=PHOTO_EMPTY)).to_have_count(0)
+    overflow = page.evaluate("document.documentElement.scrollWidth - window.innerWidth")
+    assert overflow <= 0, overflow
+    remove_refused_file(page, error)
+    assert Sample.objects.count() == samples
+    assert not page.console_errors

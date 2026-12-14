@@ -17,13 +17,17 @@ PHOTO_HELP = (
     "16 million pixels. Staff can download the original file from the sample's history; "
     "clients cannot."
 )
+# The page shows these on the field as soon as a file is chosen (static/js/receipt-photo.js), so a
+# file larger than the request body limit never reaches the server; the server check still decides.
+PHOTO_EMPTY = "The photo file is empty."
+PHOTO_TOO_LARGE = f"Use a photo that is at most {MAX_PHOTO_MIB} MiB."
 
 
 def read_receipt_photo(uploaded):
     """Return (content, sha256, content type) of a valid photo, or raise a field error."""
     from commercial.dispatch_photos import photo_content_type  # commercial imports receipt
 
-    too_large = ValidationError({FIELD: f"Use a photo that is at most {MAX_PHOTO_MIB} MiB."})
+    too_large = ValidationError({FIELD: PHOTO_TOO_LARGE})
     size = getattr(uploaded, "size", None)
     if size is not None and size > MAX_RECEIPT_PHOTO_BYTES:
         raise too_large
@@ -34,7 +38,7 @@ def read_receipt_photo(uploaded):
     except (AttributeError, OSError, ValueError) as exc:
         raise ValidationError({FIELD: "The photo file could not be read."}) from exc
     if not content:
-        raise ValidationError({FIELD: "The photo file is empty."})
+        raise ValidationError({FIELD: PHOTO_EMPTY})
     if len(content) > MAX_RECEIPT_PHOTO_BYTES:
         raise too_large
     try:

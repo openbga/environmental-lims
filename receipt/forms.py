@@ -7,7 +7,7 @@ from core.lookups import RemoteSelect
 from core.widgets import ListOrOtherField, SuggestInput
 
 from . import photos
-from .models import Client, ClientContact, Order, Project, Sample
+from .models import MAX_RECEIPT_PHOTO_BYTES, Client, ClientContact, Order, Project, Sample
 from .vocabulary import (
     CONTACT_ROLES,
     CONTAINER_CONDITIONS,
@@ -301,7 +301,16 @@ class ReceiptForm(StyledForm, forms.ModelForm):
     receipt_photo = forms.FileField(
         required=False,
         label="Laboratory receipt photo",
-        widget=forms.FileInput(attrs={"accept": photos.PHOTO_ACCEPT}),
+        widget=forms.FileInput(
+            attrs={
+                "accept": photos.PHOTO_ACCEPT,
+                "data-receipt-photo": "",
+                "data-photo-max-bytes": MAX_RECEIPT_PHOTO_BYTES,
+                "data-photo-empty": photos.PHOTO_EMPTY,
+                "data-photo-too-large": photos.PHOTO_TOO_LARGE,
+            }
+        ),
+        error_messages={"empty": photos.PHOTO_EMPTY},
         help_text=photos.PHOTO_HELP,
     )
 

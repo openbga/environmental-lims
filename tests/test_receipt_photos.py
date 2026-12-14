@@ -1,7 +1,9 @@
 """A custodian's optional original photo of the condition seen at laboratory receipt."""
 
 import hashlib
+import html
 import io
+import re
 from datetime import timedelta
 from decimal import Decimal
 from importlib import import_module
@@ -9,6 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 from django.apps import apps
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db import DatabaseError, connection, transaction
@@ -18,7 +21,7 @@ from PIL import Image
 
 from accounts.models import User
 from core.models import AuditEvent
-from receipt import corrections
+from receipt import corrections, photos
 from receipt.models import (
     MAX_RECEIPT_PHOTO_BYTES,
     CustodyEvent,
@@ -119,6 +122,15 @@ def test_new_sample_receipt_keeps_the_original_photo_with_attributed_history(
     assert "Attached at receipt by Casey Custodian" in body
     assert photo.sha256 in body
     assert url in body
+    # The history link's accessible name starts with its visible text (label in name).
+    links = [
+        link
+        for link in re.findall(rf'<a href="{re.escape(url)}"[^>]*>.*?</a>', body, re.S)
+        if "Download original photo" in link
+    ]
+    assert len(links) == 1 and "aria-label" not in links[0]
+    name = " ".join(html.unescape(re.sub(r"<[^>]+>", "", links[0])).split())
+    assert name == f"Download original photo (laboratory receipt photo of {sample.lab_id})"
     download = client.get(url)
     assert download.status_code == 200
     assert hashlib.sha256(download.content).hexdigest() == photo.sha256
@@ -187,10 +199,10 @@ def test_photo_is_optional(client, staff, receipt_data):
         ([upload(b"%PDF-1.7 synthetic, not an image", name="damage.png")], "JPEG or PNG"),
         ([upload(b"GIF89a" + bytes(32), name="damage.jpg", content_type="image/jpeg")], "JPEG"),
         ([upload(picture()[:-12], name="truncated.png")], "JPEG or PNG"),
-        ([upload(b"", name="empty.png")], "empty"),
+        ([upload(b"", name="empty.png")], photos.PHOTO_EMPTY),
         (
             [upload(b"\x89PNG" + bytes(MAX_RECEIPT_PHOTO_BYTES), name="huge.png")],
-            "at most 10 MiB",
+            photos.PHOTO_TOO_LARGE,
         ),
         ([upload(), upload(picture("navy"), name="second.png")], "one receipt photo"),
     ],
@@ -330,3 +342,34 @@ def test_photo_error_shows_with_other_field_errors(client, staff, receipt_data):
     )
     errors = response.context["form"].errors
     assert "seal_condition" in errors and "JPEG or PNG" in errors["receipt_photo"][0]
+
+
+def photo_input(page):
+    tag = re.search(r'<input type="file" name="receipt_photo"[^>]*>', page.content.decode())
+    assert tag, "no receipt photo input"
+    return tag.group(0)
+
+
+def test_photo_field_refuses_empty_and_oversized_files_before_sending(client, staff, receipt_data):
+    """A file over the request body limit never reaches the form, so the page refuses an empty or
+    oversized file on the field itself, with the server's limit and messages."""
+    custodian = staff("photo-custodian", "custodian")
+    order = create_order(actor=custodian, project=receipt_data["project"], coc_reference="COC-L")
+    client.force_login(custodian)
+    for url in (
+        reverse("receipt:sample-create"),
+        reverse("receipt:order-add-sample", args=[order.pk]),
+    ):
+        page = client.get(url)
+        tag = photo_input(page)
+        assert "data-receipt-photo" in tag
+        assert f'data-photo-max-bytes="{MAX_RECEIPT_PHOTO_BYTES}"' in tag
+        assert f'data-photo-too-large="{photos.PHOTO_TOO_LARGE}"' in tag
+        assert f'data-photo-empty="{photos.PHOTO_EMPTY}"' in tag
+        assert b"js/receipt-photo" in page.content
+        # The same page in the form dialog loads the check with the fragment.
+        fragment = client.get(url, headers={"X-VR-Form": "1"})
+        assert "data-receipt-photo" in photo_input(fragment)
+        assert b"js/receipt-photo" in fragment.content
+    assert photos.PHOTO_TOO_LARGE == "Use a photo that is at most 10 MiB."
+    assert MAX_RECEIPT_PHOTO_BYTES < settings.MAX_REQUEST_BODY_BYTES

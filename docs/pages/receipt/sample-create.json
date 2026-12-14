@@ -146,7 +146,7 @@
         },
         {
           "label": "Laboratory receipt photo",
-          "description": "Optional. One original photo of the condition you see at receipt, such as a broken bottle or damaged seal. Use a still JPEG or PNG up to 10 MiB and 16 million pixels; the file's content is checked, not its name, so a renamed PDF or an animated image is refused. A second file, an empty or damaged file, or one that is too large is refused with an error on this field and nothing is saved; reselect the photo after any error. The photo is saved unchanged with its SHA-256, the receipt custody event, who attached it and when, all in the same save as the receipt. It is staff evidence: clients cannot open it. It never decides the disposition."
+          "description": "Optional. One original photo of the condition you see at receipt, such as a broken bottle or damaged seal. Use a still JPEG or PNG up to 10 MiB and 16 million pixels; the file's content is checked, not its name, so a renamed PDF or an animated image is refused. An empty file or one larger than 10 MiB is refused on this field as soon as you choose it, and the form is not sent: choose another file or select Remove file to receive without a photo. Your other entries stay as typed. A second file, or a file that is damaged or not an accepted image, is refused with an error on this field when you receive, and nothing is saved; reselect the photo after any error. If the page's scripts did not run, a file over the 12 MiB upload limit is refused before the form is checked, with the general message that the request body is too large; go back and choose a smaller file. The photo is saved unchanged with its SHA-256, the receipt custody event, who attached it and when, all in the same save as the receipt. It is staff evidence: clients cannot open it. It never decides the disposition."
         },
         {
           "label": "Disposition",
@@ -228,6 +228,7 @@
     "receipt/tests/test_account_hold.py",
     "core/notices.py",
     "receipt/photos.py",
+    "static/js/receipt-photo.js",
     "tests/test_receipt_photos.py"
   ]
 }

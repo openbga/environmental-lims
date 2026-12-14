@@ -1,4 +1,5 @@
 {% comment %}
 Download link of a photo in a sample's history (the extra part of {% history_item %}, rendered in
-the loop's context). Parameters: item.photo_url, item.photo_label (the link's accessible name).
-{% endcomment %}{% load ui %}<a href="{{ item.photo_url }}" download aria-label="{{ item.photo_label }}">{% icon name="download" %}Download original photo</a>
+the loop's context). Parameters: item.photo_url, item.photo_label (which photo, read after the
+visible text so the accessible name starts with it, e.g. "laboratory receipt photo of VR-…").
+{% endcomment %}{% load ui %}<a href="{{ item.photo_url }}" download>{% icon name="download" %}Download original photo<span class="visually-hidden"> ({{ item.photo_label }})</span></a>
