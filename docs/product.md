@@ -1615,7 +1615,7 @@ short holding times have started.
 ### Review (`reviewer`)
 
 Decisions: which batch to review next, what is blocked by QC or holding time, which results are
-due to the client soon.
+due to the client soon, which calibrations to accept.
 
 | Figure | Definition | Opens |
 | --- | --- | --- |
@@ -1626,9 +1626,7 @@ due to the client soon.
 | Awaiting review and due today or overdue | Submitted result revisions whose order is overdue or due today | Review list (add a `deadline` filter) |
 | MDL studies past 13 months | Latest calculation older than 13 months (40 CFR 136 Appendix B, as already cited) | MDL studies, `due=overdue` |
 | Laboratory records | Equipment calibration or maintenance overdue, and a link to Lab overview for lots, nonconformances and training | Equipment list `due=overdue`; Lab overview |
-
-When equipment checks step 3 (independent acceptance) is built, add "Calibrations awaiting
-acceptance": passing calibrations not yet accepted, excluding those the reviewer recorded.
+| Equipment awaiting your calibration acceptance | Equipment with a passing, unaccepted calibration that the reviewer may accept, each asset once: not one the reviewer recorded or performed, not in a correction chain the reviewer is part of, not on a retired asset (the Accept action's independence rule) | Equipment list, `due=accept` |
 
 ### Release (release authority)
 

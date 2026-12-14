@@ -271,7 +271,8 @@ PAGES = (
     Page(
         "review",
         "Review",
-        "Which batch to review next, what QC or holding time holds and what is due to clients.",
+        "Which batch to review next, what QC or holding time holds, what is due to clients"
+        " and which calibrations to accept.",
         _is_review,
         (
             Section(
