@@ -26,7 +26,8 @@
     "Once the sample is on an issued report, observations can no longer be corrected here.",
     "Approved results may depend on these values. The page warns you, and affected screening or review must be repeated.",
     "An earlier Hold or Reject can keep blocking work until it is reassessed.",
-    "The original reading and earlier values stay in the history."
+    "The original reading and earlier values stay in the history.",
+    "A receipt photo stays with the original inspection. A correction never changes or replaces it."
   ],
   "sections": [
     {
@@ -134,7 +135,8 @@
     "analytical/preservation_services.py",
     "receipt/vocabulary.py",
     "receipt/tests/test_master_data.py",
-    "core/widgets.py"
+    "core/widgets.py",
+    "tests/test_receipt_photos.py"
   ],
   "match": {
     "section": "observations"

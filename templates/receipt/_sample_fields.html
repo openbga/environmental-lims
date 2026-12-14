@@ -8,7 +8,7 @@ that sample's declared bottles), direct_handover (sampler's transfer to intake) 
 field sample whose clock check requires confirmation).
 {% endcomment %}
 {% load ui %}
-{% with placed="|project|coc_reference|relinquished_by|direct_handover_id|client_sample_id|sample_type|matrix|source_type|collection_type|collection_started_at|collected_at|collection_location|collector_name|remarks|declaration_change_reason|collection_time_confirmed|received_at|cooler_temperature|temperature_instrument|coolant|seal_condition|preservation_check|container_description|container_condition|current_location|tests|discrepancy|disposition|disposition_note|" %}
+{% with placed="|project|coc_reference|relinquished_by|direct_handover_id|client_sample_id|sample_type|matrix|source_type|collection_type|collection_started_at|collected_at|collection_location|collector_name|remarks|declaration_change_reason|collection_time_confirmed|received_at|cooler_temperature|temperature_instrument|coolant|seal_condition|preservation_check|container_description|container_condition|current_location|tests|discrepancy|receipt_photo|disposition|disposition_note|" %}
 <fieldset class="vr-form-section">
   <legend>Sample and collection</legend>
   {% if form.collection_time_confirmed %}
@@ -90,6 +90,7 @@ field sample whose clock check requires confirmation).
   <legend>Discrepancy and disposition</legend>
   <div class="row g-3">
     {% if form.discrepancy %}<div class="col-12">{{ form.discrepancy.as_field_group }}</div>{% endif %}
+    {% if form.receipt_photo %}<div class="col-12">{{ form.receipt_photo.as_field_group }}</div>{% endif %}
     {% if form.disposition %}<div class="col-md-4">{{ form.disposition.as_field_group }}</div>{% endif %}
     {% if form.disposition_note %}<div class="col-md-8">{{ form.disposition_note.as_field_group }}</div>{% endif %}
   </div>

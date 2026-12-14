@@ -40,6 +40,7 @@ def test_inventory_matches_and_includes_auto_created_through_table(reference):
         ("commercial_dispatchphoto", "dispatch_photo_immutable"),
         ("core_auditevent", "audit_immutable"),
         ("receipt_custodyevent", "custody_immutable"),
+        ("receipt_receiptphoto", "receipt_photo_immutable"),
         ("laboratory_equipmentevent", "equipment_event_immutable"),
         ("analytical_batchequipmentcheck", "batch_equipment_check_immutable"),
         ("laboratory_calibrationacceptance", "calibration_acceptance_immutable"),
