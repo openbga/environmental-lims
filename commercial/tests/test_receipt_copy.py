@@ -297,3 +297,48 @@ def test_copy_reads_in_a_fixed_number_of_queries(client, lab, django_assert_num_
     with django_assert_num_queries(len(one)):
         response = client.get(copy_url(sub))
     assertContains(response, "4 of 6 samples received")
+
+
+def test_copy_shows_nothing_of_the_laboratorys_receipt_photo(client, lab):
+    """#227 merged after #222: the staff receipt photo stays off the client's copy."""
+    from receipt.models import ReceiptPhoto
+    from receipt.photos import size_text
+
+    from .test_receipt_photo_intake import photo_file, picture
+
+    sub = two_sample_shipment(lab)
+    upload = photo_file(picture())
+    upload.name = "damage-q7731.png"
+    sample, _ = receive_first(lab, sub, receipt_photo=upload)
+    photo = ReceiptPhoto.objects.get(sample=sample)
+    download_url = reverse("receipt:sample-receipt-photo", args=[sample.pk])
+
+    client.force_login(lab["a"]["user"])
+    response = client.get(copy_url(sub))
+    assert response.status_code == 200
+    html = response.content.decode()
+    assert sample.lab_id in html  # the photographed sample itself is on the copy
+    for hidden in (
+        download_url,
+        "receipt-photo",
+        "Receipt photo",
+        "receipt photo",
+        "Laboratory receipt photo attached",
+        "Attached at receipt by",
+        "None attached",
+        "PNG",
+        photo.sha256,
+        photo.sha256[:12],
+        "damage-q7731",
+        size_text(photo.size),
+    ):
+        assert hidden not in html, hidden
+    # Beyond the page help saying laboratory photos are not shown, and the portal-wide dialog
+    # route for the client's own dispatch photo upload, no photo wording reaches the copy.
+    help_sentence = "laboratory photos and the names or contact details of laboratory staff"
+    dialog_route = "/photos/add/$"
+    assert html.count(help_sentence) == 1
+    rest = html.replace(help_sentence, "").replace(dialog_route, "")
+    assert "photo" not in rest.lower()
+
+    assert client.get(download_url).status_code == 403
