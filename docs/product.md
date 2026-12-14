@@ -1222,11 +1222,12 @@ Lab Ops (checked 2026-12-01 at its default branch) records supply orders and one
 ticket forms. A supply order lists catalog items by code, name, unit and quantity, with needed-by,
 ship date and tracking; a pickup has ready time, container count, handling, site contact,
 courier and picked-up time. Its catalog items carry no container, preservative or test as data.
-It has no API yet. Its roadmap (read 2026-12-01, while being revised) plans an inbound API: part 1
-system tokens with scopes and idempotency keys, part 2 ticket links and look-up of tickets by a
-linked record, part 3 reading a client's supply orders and pickups with an orders scope, by account
-code and ticket number or the caller's own reference, or changed since a time. Opening orders or
-pickups from another product is under its Exploring. Lab Ops owns that API's definition.
+The [inbound API](https://github.com/openbga/lab-ops/blob/aa6cd066f1eeaca2868533b42a16e47b024f8e11/docs/inbound-api.md#supply-orders-and-pickups)
+(checked 2026-12-14) publishes account-scoped reads by ticket number, by the caller's own reference
+or changed since a time. A separate scope permits posting links with an idempotency key. The
+connection must have the matching client, site and category grants. The first planned increment
+uses a connection limited to supply-order categories. Pickup matching waits for agreement on
+how the connection identifies eligible pickup tickets. Lab Ops owns the API definition.
 
 - **Who holds what.** This product holds the bottle catalog, kit templates, packed kits, their
   labels and the custody record, because containers and preservatives follow method rules
@@ -1717,6 +1718,26 @@ Sample acceptance covers adherence to holding times (EL-V1M2 5.8.6). These say w
 laboratory reviews; the definitions above and the choice of figures are the project's own, and
 no figure states that the laboratory meets a requirement. Proficiency-testing figures wait for
 proficiency-testing records (Later, quality system records).
+
+## Next: receipt and bench evidence
+
+These increments are planned. Each uses existing records and can be verified with synthetic
+samples and files.
+
+| Increment | Scope and rules |
+|---|---|
+| [Photograph damage at laboratory receipt](../website/about/roadmap/index.html#receipt-photos) | A custodian may attach one original image when receiving a sample. Save the validated, bounded file and its checksum with the attributed receipt. Staff with access to the sample can retrieve it from receipt history. Keep it with the original inspection through any correction and distinguish it from a sampler’s handover photo. The receipt decision still follows the existing rules. Staff images stay in the laboratory workspace. |
+| [Use a recorded percent solids result](../website/about/roadmap/index.html#percent-solids-source) | An analyst explicitly selects a current, approved, unqualified numeric percent solids worksheet result for the same soil sample. Save the exact percentage consumed by the calculation and the source revision with the new result revision. Validate eligibility at save, including the worksheet kind, unit and the existing permitted range for the correction. Review shows the source weighings and flags a later source correction. Saved values and issued reports keep their original inputs. Manual entry with its source stays available. |
+| [Give clients a copy of what the lab received](../website/about/roadmap/index.html#client-receipt-summary) | A client can print structured receipt facts for their own accepted portal submission after the first sample is physically received. Show declared and laboratory sample IDs, receipt time, which containers arrived, and their recorded condition and disposition. Distinguish samples awaiting receipt and later corrections from the original observations. Keep the accepted declaration and its PDF as submitted. The receipt copy uses an explicit field list and excludes the discrepancy description and disposition note written at receipt, other staff notes, photos and staff contact details. Whether the copy shows the discrepancy description is an open owner decision; the default is condition and disposition only. |
+
+Sources checked 2026-12-14. The US EPA's [ERLN Laboratory Requirements Document v1.6](https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=P100ZP8I.TXT)
+§4.4 describes recording condition, reconciling the shipment and returning a custody copy in
+that program. An [EPA program procedure](https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=P100WICF.TXT)
+for antimicrobial products (§12.1(f)) illustrates using photos to document condition at receipt.
+[SW-846 Method 6010D](https://www.epa.gov/sites/default/files/2015-12/documents/6010d.pdf)
+§§11.5 and 12.2 describe the separate determination used in the existing dry-weight worksheet.
+The client copy’s fields, the optional staff photo at receipt, and the worksheet’s choice and
+freezing of a source result are product decisions.
 
 ## Quality bar for implementers
 
