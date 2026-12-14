@@ -1,5 +1,12 @@
-{% load catalog_extras %}
+{% load catalog_extras ui %}
+{% comment %}Weight basis and percent solids of a soil revision. Parameter: rev (ResultRevision, with
+solids_source__result and solids_source__batch loaded). A percent solids taken from a recorded result
+shows that result's own text, links to its revision and says when that result was corrected later;
+the value this revision was worked with never changes.{% endcomment %}
 {% if rev.matrix == "soil" %}
 <span>{{ rev.get_result_basis_display }}</span>
-{% if rev.percent_solids is not None %}<div class="small">{{ rev.percent_solids|plain_decimal }}% solids · {{ rev.solids_reference }}</div>{% else %}<div class="vr-muted small">Percent solids not recorded</div>{% endif %}
+{% if rev.percent_solids is not None %}<div class="small">{% if rev.solids_source_id %}{{ rev.solids_source.supplied_text }}{% else %}{{ rev.percent_solids|plain_decimal }}{% endif %}% solids · {{ rev.solids_reference }}</div>
+{% if rev.solids_source_id %}<div class="small"><a href="{% url 'analytical:result-detail' rev.solids_source.result_id %}#revision-{{ rev.solids_source.number }}">Percent solids result, revision {{ rev.solids_source.number }}<span class="visually-hidden"> used by {{ rev.analyte_name }} revision {{ rev.number }}</span></a></div>
+{% if rev.solids_source_corrected %}<div class="small">{% status label="Source corrected" tone="warning" plain=True %} The percent solids result now has revision {{ rev.solids_source.result.latest_number }}. This result keeps the value it was worked with.</div>{% endif %}{% endif %}
+{% else %}<div class="vr-muted small">Percent solids not recorded</div>{% endif %}
 {% elif rev.result_basis == "unknown" %}<span class="vr-muted small">Basis not recorded</span>{% endif %}
