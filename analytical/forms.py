@@ -21,7 +21,7 @@ from laboratory.models import Equipment
 from receipt.models import Client, Sample
 from receipt.scheduling import DEADLINES
 
-from . import calculations, importing, worksheets
+from . import calculations, importing, solids_sources, worksheets
 from . import import_profiles as ip
 from .models import (
     Batch,
@@ -468,6 +468,14 @@ class BasisForm(forms.Form):
         ],
         help_text="Required for soil. Values and reporting limits are not converted.",
     )
+    # The choices are the sample's approved percent solids results, set by the view.
+    solids_source = forms.IntegerField(
+        label="Percent solids result",
+        required=False,
+        widget=forms.Select,
+        help_text="An approved percent solids result recorded for this sample. Its exact value "
+        "and revision are kept with this result. Leave it unset to type a value and its source.",
+    )
     percent_solids = raw_text(
         "Percent solids",
         unit="%",
@@ -498,7 +506,10 @@ class ReadingsMixin:
                 # The entry form already has this field (percent solids): say what it is for.
                 if reading.entry_field in self.fields:
                     self.fields[reading.entry_field].help_text = (
-                        "Required by this calculation." if small else reading.help
+                        "Required unless a recorded result is chosen."
+                        if small
+                        else f"{reading.help} Not needed when you choose a recorded percent "
+                        "solids result."
                     )
                 continue
             name = worksheets.reading_field(reading.key)
@@ -537,15 +548,39 @@ class ReadingsMixin:
             self.fields["result_basis"].help_text = calculation.soil_basis_reason
         if self.needs_solids and "solids_reference" in self.fields:
             self.fields["solids_reference"].help_text = (
-                "Required: where it comes from."
+                "Required with a typed value."
                 if small
-                else "Required: where this percent solids comes from, for example the sample's "
-                "percent solids result and its batch."
+                else "Required with a typed value: where this percent solids comes from, for "
+                "example a determination recorded outside the system."
             )
 
     @property
     def reading_fields(self):
         return [self[name] for name in self.reading_names]
+
+    def offer_solids(self, revisions, *, small=False):
+        """Offer the sample's approved percent solids results (solids_sources.offered). A
+        posted choice that is no longer offered stays selected, so the refusal shows beside it."""
+        if "solids_source" not in self.fields:
+            return
+        self.solids_offered = list(revisions)
+        choices = [
+            (
+                "",
+                "None: type the value and its source"
+                if self.solids_offered
+                else "No approved percent solids result for this sample",
+            ),
+            *((revision.pk, solids_sources.label(revision)) for revision in self.solids_offered),
+        ]
+        posted = str(self.data.get(self.add_prefix("solids_source"), "")).strip()
+        if posted and posted not in {str(pk) for pk, _ in choices}:
+            choices.append((posted, f"Percent solids result {posted} (no longer offered)"))
+        self.fields["solids_source"].widget.choices = choices
+        if small:  # the dense grid: the page help explains the rest
+            self.fields["solids_source"].help_text = "Its exact value and revision are kept."
+
+    solids_offered = ()
 
     @property
     def needs_solids(self):
@@ -688,6 +723,8 @@ class ResultRowForm(ReadingsMixin, BasisForm):
             return False
         if typed("result_basis") not in ("", self.offered_basis()):
             return False
+        if data.get("solids_source") is not None:
+            return False
         return not any(
             typed(name)
             for name in (
@@ -765,9 +802,6 @@ class CorrectionForm(ReadingsMixin, BasisForm):
         del self.fields["supplied_text"]
         if calculation.sets_limit:
             del self.fields["reporting_limit_applied"]
-        if self.needs_solids and "percent_solids" in self.fields:
-            self.fields["percent_solids"].required = True
-            self.fields["solids_reference"].required = True
         moved = (*self.reading_names, "report_nd")
         order = [name for name in self.fields if name not in moved]
         at = order.index("prepared_aliquot_id") + 1
