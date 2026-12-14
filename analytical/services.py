@@ -19,7 +19,7 @@ from core.audit import record_event
 from core.concurrency import check_original_state
 from receipt.models import RequestedTest, Sample, SampleStorage, Subcontract
 
-from . import calibration, holding, worksheets
+from . import calibration, holding, solids_sources, worksheets
 from .independence import revision_conflict
 from .models import (
     Batch,
@@ -131,6 +131,17 @@ def disposed_on(sample_id):
 
 def _disposed_message(disposed_at):
     return f"the sample was disposed of on {timezone.localtime(disposed_at):%Y-%m-%d}"
+
+
+def lock_results(result_ids):
+    """Lock Result rows in primary-key order, the order release and storage take them."""
+    ids = sorted({pk for pk in result_ids if pk is not None})
+    list(
+        Result.objects.select_for_update(of=("self",))
+        .filter(pk__in=ids)
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
 
 
 def lock_result(result_id):
@@ -1054,6 +1065,7 @@ def enter_result_locked(
     result_basis="",
     percent_solids=None,
     solids_reference="",
+    solids_source_id=None,
     prepared_aliquot_id=None,
     source=ResultRevision.Source.MANUAL,
     source_detail="",
@@ -1094,6 +1106,20 @@ def enter_result_locked(
         raise ValidationError({"reason": "Give the reason for the correction or reanalysis."})
     if latest and latest.status == "draft" and not reason:
         reason = "Entry revised before submission."
+    # A recorded percent solids result, checked first: it supplies the percent solids and its
+    # source, which the calculation and the basis checks then read as if typed.
+    cited = None
+    if source == ResultRevision.Source.MANUAL:
+        cited = solids_sources.cite(
+            result=result,
+            source_id=solids_source_id,
+            percent_solids=percent_solids,
+            solids_reference=solids_reference,
+        )
+    elif solids_source_id not in (None, ""):
+        raise ValidationError("A file import cannot name a percent solids result.")
+    if cited is not None:
+        percent_solids, solids_reference = cited.percent_solids, cited.reference
     worked, calculation_errors = None, {}
     # The rule is read under the method policy lock taken with the batch; save_config takes
     # the same lock, so a rule cannot change between this read and the write below.
@@ -1196,6 +1222,7 @@ def enter_result_locked(
         result_basis=cleaned["result_basis"],
         percent_solids=cleaned["percent_solids"],
         solids_reference=cleaned["solids_reference"],
+        solids_source=cited.revision if cited else None,
         dilution_factor=cleaned["dilution"],
         qualifiers=cleaned["qualifiers"],
         analysis_started_at=analysis_started_at,
@@ -1229,6 +1256,7 @@ def enter_result_locked(
             "method": f"{revision.method_code} ({revision.method_version})",
             "supplied_text": revision.supplied_text,
             **revision.basis_snapshot,
+            **({"solids_source": solids_sources.audit(cited)} if cited else {}),
             "kind": revision.kind,
             "unit": revision.unit,
             "reporting_limit_applied": _fmt(revision.reporting_limit_applied),
@@ -1258,6 +1286,9 @@ def enter_result(*, actor, result_id, **entry):
     if batch_id:
         aliquot = resolve_aliquot(entry.get("prepared_aliquot_id"))
         lock_batch(batch_id, aliquot_ids=[aliquot.pk] if aliquot else [])
+    # A cited percent solids result is locked with this one, in primary-key order as release
+    # locks results, so it cannot be corrected between the checks and the commit.
+    lock_results([result_id, solids_sources.source_result_id(entry.get("solids_source_id"))])
     result = lock_result(result_id)
     if result.batch_id != batch_id:
         raise ValidationError("The batch assignment changed. Reload and retry.")

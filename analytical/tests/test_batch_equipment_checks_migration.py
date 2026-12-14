@@ -15,6 +15,15 @@ from .conftest import accept
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
+
+@pytest.fixture(autouse=True)
+def _back_to_the_latest_schema():
+    """Reversing to 0015 first reverses the later analytical migrations, which a refused 0017
+    reversal does not reapply. Leave the schema as the next test expects it."""
+    yield
+    MigrationExecutor(connection).migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
+
+
 ANALYTICAL_ONLY = [("analytical", "0015_import_source_files")]
 LABORATORY_ONLY = [("laboratory", "0001_laboratory_records")]
 TRIGGERS = ("equipment_event_immutable", "batch_equipment_check_immutable")

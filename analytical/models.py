@@ -740,6 +740,11 @@ class ResultRevision(models.Model):
     )
     percent_solids = models.DecimalField(null=True, blank=True, **VALUE_FIELD)
     solids_reference = models.CharField(max_length=240, blank=True, default="")
+    # The approved percent solids result revision the analyst chose for percent_solids, when
+    # the value came from a result recorded here rather than being typed (solids_sources.py).
+    solids_source = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="solids_uses"
+    )
     dilution_factor = models.DecimalField(max_digits=14, decimal_places=4)
     qualifiers = models.JSONField(
         default=list, help_text="Snapshot: [{code, description, holding_time}]."
@@ -787,6 +792,13 @@ class ResultRevision(models.Model):
             "solids_reference": self.solids_reference,
         }
 
+    @property
+    def solids_source_corrected(self):
+        """Whether the percent solids result this revision cites has a later revision. The
+        value this revision was worked with stays as saved; the flag is read, never stored."""
+        source = self.solids_source
+        return source is not None and source.result.latest_number != source.number
+
     class Meta:
         ordering = ["result_id", "number"]
         constraints = [
@@ -807,6 +819,10 @@ class ResultRevision(models.Model):
                 condition=Q(percent_solids__isnull=True, solids_reference="")
                 | (Q(percent_solids__isnull=False) & ~Q(solids_reference="")),
                 name="analytical_solids_reference_pair",
+            ),
+            models.CheckConstraint(
+                condition=Q(solids_source__isnull=True) | Q(percent_solids__isnull=False),
+                name="analytical_solids_source_value",
             ),
             models.CheckConstraint(
                 condition=Q(matrix="soil")
