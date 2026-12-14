@@ -25,7 +25,8 @@
     {
       "title": "Record a problem found at receipt",
       "steps": [
-        "Describe it in [[Discrepancy]], choose the [[Disposition]] and explain it in [[Disposition note]]."
+        "Describe it in [[Discrepancy]], choose the [[Disposition]] and explain it in [[Disposition note]].",
+        "Optionally attach one photo of the damage in [[Laboratory receipt photo]]."
       ]
     }
   ],
@@ -53,7 +54,7 @@
         },
         {
           "label": "Defaults reused from",
-          "description": "When reached through a reuse link, shows the same-order source laboratory/client IDs and all prefilled shared values. It copies matrix, sample source, collector, original relinquishing custodian, active matching tests, and container types/preservatives; all remain editable."
+          "description": "When reached through a reuse link, shows the same-order source laboratory/client IDs and all prefilled shared values. It copies matrix, sample source, collector, original relinquishing custodian, active matching tests, and container types/preservatives; all remain editable. A receipt photo is never copied."
         },
         {
           "label": "Skipped tests",
@@ -152,6 +153,10 @@
         {
           "label": "Discrepancy",
           "description": "Optional free text describing anything that differs from the chain of custody or labels. If entered, a disposition note is required."
+        },
+        {
+          "label": "Laboratory receipt photo",
+          "description": "Optional. One original photo of the condition you see at receipt, such as a broken bottle or damaged seal. Use a still JPEG or PNG up to 10 MiB and 16 million pixels; the file's content is checked, not its name, so a renamed PDF or an animated image is refused. A second file, an empty or damaged file, or one that is too large is refused with an error on this field and nothing is saved; reselect the photo after any error. The photo is saved unchanged with its SHA-256, the receipt custody event, who attached it and when, all in the same save as the receipt. It is staff evidence: clients cannot open it. It never decides the disposition."
         },
         {
           "label": "Disposition",
@@ -268,6 +273,8 @@
     "receipt/tests/test_account_hold.py",
     "commercial/field_dispatch.py",
     "commercial/tests/test_field_dispatch.py",
-    "core/notices.py"
+    "core/notices.py",
+    "receipt/photos.py",
+    "tests/test_receipt_photos.py"
   ]
 }

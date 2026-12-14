@@ -157,6 +157,10 @@
           "description": "Observed receipt conditions as recorded, including any text entered under Other…; distinct from later test-specific screening."
         },
         {
+          "label": "Receipt photo",
+          "description": "The one original photo the custodian attached when receiving this sample, or None attached. Download returns the unchanged file (JPEG or PNG) named after the laboratory ID; the line shows its type, who attached it and when. Any signed-in staff member who can open this sample can download it. Client accounts cannot open it, and portal pages never show it. A receipt correction does not change or replace it."
+        },
+        {
           "label": "Current location",
           "description": "Latest recorded sample custody location."
         },
@@ -254,7 +258,7 @@
       "items": [
         {
           "label": "History",
-          "description": "Chronological receipt/transfers/disposal, disposition changes, corrections and preservation assessments, including actor, event time, reason and old/new values where relevant. Custody entries also name relinquishing/receiving custodians, movement and recorded time. Superseded preservation assessments remain visible."
+          "description": "Chronological receipt/transfers/disposal, disposition changes, corrections and preservation assessments, including actor, event time, reason and old/new values where relevant. Custody entries also name relinquishing/receiving custodians, movement and recorded time. Superseded preservation assessments remain visible. Photos appear as their own entries. Laboratory receipt photo attached names the custodian, the file type, size and SHA-256 checksum, and offers Download original photo. A sampler's photo from a direct handover or carrier dispatch of this sample is listed as the sampler's, with the sampler's name and the step at which it was taken; it stays with the handover on the client's submission, and only custodians, project managers and administrators get its download link."
         },
         {
           "label": "To location",
@@ -300,6 +304,10 @@
     "analytical/preservation.py",
     "receipt/vocabulary.py",
     "core/widgets.py",
-    "receipt/tests/test_master_data.py"
+    "receipt/tests/test_master_data.py",
+    "receipt/photos.py",
+    "templates/receipt/_history_photo_link.html",
+    "tests/test_receipt_photos.py",
+    "commercial/tests/test_receipt_photo_intake.py"
   ]
 }
