@@ -87,7 +87,9 @@ def test_result_page_shows_the_limit_before_rounding_and_corrects_with_new_solid
         assert text in page, text
     form = response.context["form"]
     assert form["result_basis"].value() == "dry"  # offered, as in the grid
-    assert form.fields["percent_solids"].required and form.fields["solids_reference"].required
+    # Not required on the field: a recorded percent solids result can supply both. The service
+    # still refuses the entry without one or the other.
+    assert "Not needed when you choose a recorded" in form.fields["percent_solids"].help_text
     assert "reporting_limit_applied" not in form.fields and "supplied_text" not in form.fields
     correction = {
         "calculation_token": "solid_dry_mg_l:1",
@@ -102,10 +104,9 @@ def test_result_page_shows_the_limit_before_rounding_and_corrects_with_new_solid
         "expected_revision": response.context["form"].initial["expected_revision"],
     }
     missing = client.post(url, correction)
-    assert missing.status_code == 200 and missing.context["form"].errors.keys() >= {
-        "percent_solids",
-        "solids_reference",
-    }
+    assert missing.status_code == 200 and "percent_solids" in missing.context["form"].errors
+    typed_alone = client.post(url, {**correction, "percent_solids": "81.6"})
+    assert "solids_reference" in typed_alone.context["form"].errors
     saved = client.post(url, {**correction, "percent_solids": "81.6", "solids_reference": SOURCE})
     assert saved.status_code == 302
     latest = ResultRevision.objects.get(result=result, number=2)

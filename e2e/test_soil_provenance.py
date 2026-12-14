@@ -225,12 +225,12 @@ def test_soil_basis_is_explicit_reviewed_checked_and_frozen_in_the_delivered_rep
 
     pick(row_a.get_by_label("Result basis"), label="Dry weight")
     row_a.get_by_text("Supplied percent solids (optional)").click()
-    row_a.get_by_label(re.compile("^Percent solids")).fill("82.125")
+    row_a.get_by_label(re.compile("^Percent solids for")).fill("82.125")
     page.get_by_role("button", name=re.compile(r"^Save \d+ rows? on this page as entered")).click()
     expect(row_errors(page, row_a)).to_contain_text("Solids source reference")
     assert not ResultRevision.objects.filter(result__batch=batch).exists()
     row_a = grid_row(page, lab_a)
-    expect(row_a.get_by_label(re.compile("^Percent solids"))).to_have_value(
+    expect(row_a.get_by_label(re.compile("^Percent solids for"))).to_have_value(
         "82.125"
     )  # details stay open
     expect(native_select(row_a.get_by_label("Result basis"))).to_have_value("dry")
