@@ -241,7 +241,7 @@
         },
         {
           "label": "Percent solids result",
-          "description": "For soil: the sample's current, approved, unqualified numeric percent solids results worked on the percent solids worksheet, in %, greater than 0 and at most 100, shown with their exact value, batch, revision and approval date. Choosing one saves its exact text as the percent solids and names that revision as the source; the source reference is written for you. It is checked again when you save: another sample's result, one not approved, qualified, not a number, from another worksheet or corrected since the page opened is refused with the reason and your input kept. Choosing one and also typing a value is refused."
+          "description": "For soil: the sample's current, approved, unqualified numeric percent solids results worked on the percent solids worksheet, in %, greater than 0 and at most 100, shown with their exact value, batch, revision and approval date. A percent solids result is not offered its own revisions: a result cannot take its percent solids from itself. Choosing one saves its exact text as the percent solids and names that revision as the source; the source reference is written for you. It is checked again when you save: another sample's result, one not approved, qualified, not a number, from another worksheet or corrected since the page opened is refused with the reason and your input kept; a choice the list no longer has keeps its label, followed by (no longer offered). Choosing one and also typing a value is refused."
         },
         {
           "label": "Percent solids",

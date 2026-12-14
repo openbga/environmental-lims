@@ -55,6 +55,16 @@ def offered(sample_ids):
     return found
 
 
+def offered_to(result, found):
+    """What `offered` found for one result: its sample's revisions without its own, which
+    `cite` would refuse (a result is never its own source)."""
+    return [
+        revision
+        for revision in found.get(result.requested_test.sample_id, ())
+        if revision.result_id != result.pk
+    ]
+
+
 def label(revision):
     """How a page names a source: its exact reported text, batch and revision."""
     approved = revision.reviewed_at.strftime("%Y-%m-%d") if revision.reviewed_at else ""
@@ -62,6 +72,27 @@ def label(revision):
         f"{revision.supplied_text} % · batch {revision.batch.number} · revision "
         f"{revision.number}{f', approved {approved}' if approved else ''}"
     )
+
+
+def kept_label(source_id, sample_id):
+    """The label a posted choice had when it is no longer offered, so a refused entry shows the
+    analyst the result they chose. None for an id that names no approved percent solids
+    result of the sample, which no page ever offered."""
+    pk = _pk(source_id)
+    if pk is None:
+        return None
+    revision = (
+        ResultRevision.objects.select_related("batch")
+        .filter(
+            pk=pk,
+            result__requested_test__sample_id=sample_id,
+            status=ResultRevision.Status.APPROVED,
+            unit=UNIT,
+            worksheet__calculation=CALCULATION,
+        )
+        .first()
+    )
+    return label(revision) if revision else None
 
 
 def reference(revision, lab_id):
@@ -109,11 +140,12 @@ def cite(*, result, source_id, percent_solids=None, solids_reference=""):
     pk = _pk(source_id)
     if pk is None:
         _refuse("Choose a percent solids result from the list.")
-    typed = str(percent_solids or "").strip() or str(solids_reference or "").strip()
-    if typed:
+    # A typed zero is typed (the test clean_basis uses): it must not let the choice win quietly.
+    typed = percent_solids is not None and str(percent_solids).strip() != ""
+    if typed or str(solids_reference or "").strip():
         _refuse(
-            "Choose a recorded percent solids result, or type the percent solids and its "
-            "source, not both. Clear the typed value and source to use the recorded result."
+            "Choose a recorded result or type a value and its source, not both. Clear the "
+            "typed value and source to use the recorded result."
         )
     source = (
         ResultRevision.objects.select_related("result__requested_test__sample", "batch")
@@ -139,8 +171,7 @@ def cite(*, result, source_id, percent_solids=None, solids_reference=""):
     if source.number != source.result.latest_number:
         _refuse(
             f"That percent solids result was corrected after this page was opened: revision "
-            f"{source.result.latest_number} is now its latest. Nothing was saved. Reload the "
-            "page and choose again."
+            f"{source.result.latest_number} is now its latest. Reload the page and choose again."
         )
     if source.status != ResultRevision.Status.APPROVED or source.result.status != (
         Result.Status.APPROVED

@@ -558,9 +558,10 @@ class ReadingsMixin:
     def reading_fields(self):
         return [self[name] for name in self.reading_names]
 
-    def offer_solids(self, revisions, *, small=False):
-        """Offer the sample's approved percent solids results (solids_sources.offered). A
-        posted choice that is no longer offered stays selected, so the refusal shows beside it."""
+    def offer_solids(self, revisions, *, sample_id, small=False):
+        """Offer the sample's approved percent solids results (solids_sources.offered_to). A
+        posted choice that is no longer offered stays selected under the label it had, so the
+        refusal shows beside the result the analyst chose."""
         if "solids_source" not in self.fields:
             return
         self.solids_offered = list(revisions)
@@ -575,7 +576,13 @@ class ReadingsMixin:
         ]
         posted = str(self.data.get(self.add_prefix("solids_source"), "")).strip()
         if posted and posted not in {str(pk) for pk, _ in choices}:
-            choices.append((posted, f"Percent solids result {posted} (no longer offered)"))
+            kept = solids_sources.kept_label(posted, sample_id)
+            choices.append(
+                (
+                    posted,
+                    f"{kept} (no longer offered)" if kept else "A result that was not offered",
+                )
+            )
         self.fields["solids_source"].widget.choices = choices
         if small:  # the dense grid: the page help explains the rest
             self.fields["solids_source"].help_text = "Its exact value and revision are kept."

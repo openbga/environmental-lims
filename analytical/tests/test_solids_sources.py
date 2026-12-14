@@ -180,6 +180,46 @@ def test_a_qualified_percent_solids_result_is_not_a_source(soil, rules, analyst,
     assert "qualified (J)" in refused(analyst, soil["results"]["Nitrate"], cited(source))
 
 
+def test_a_non_detect_percent_solids_result_is_not_a_source(soil, rules, analyst, reviewer):
+    # 81.60 % under a reporting limit of 99 %, reported as ND: approved, with no number to use.
+    source = approved_solids(soil, analyst, reviewer, reporting_limit_applied="99", report_nd=True)
+    assert (source.supplied_text, source.value) == ("ND", None)
+    assert not solids_sources.offered([soil["sample"].pk])
+    assert "not a number (ND)" in refused(analyst, soil["results"]["Nitrate"], cited(source))
+
+
+def test_a_result_is_not_offered_or_accepted_as_its_own_source(
+    soil, rules, analyst, reviewer, client
+):
+    source = approved_solids(soil, analyst, reviewer)
+    solids, nitrate = soil["results"]["Solids"], soil["results"]["Nitrate"]
+    # Its own current, approved revision passes every other check: only "itself" refuses it.
+    own = weighed(solids_source_id=source.pk, reason="Synthetic: reweighed")
+    assert "from itself" in refused(analyst, solids, own)
+    found = solids_sources.offered([soil["sample"].pk])
+    assert solids_sources.offered_to(solids, found) == []
+    assert [r.pk for r in solids_sources.offered_to(nitrate, found)] == [source.pk]
+    # The correction form does not list it for the percent solids result (the grid only takes
+    # results that are not approved, so it never could), and lists it for the nitrate.
+    client.force_login(analyst)
+    form = client.get(reverse("analytical:result-detail", args=[solids.pk])).context["form"]
+    assert dict(form.fields["solids_source"].widget.choices) == {
+        "": "No approved percent solids result for this sample"
+    }
+    form = client.get(reverse("analytical:result-detail", args=[nitrate.pk])).context["form"]
+    assert source.pk in dict(form.fields["solids_source"].widget.choices)
+
+
+def test_a_typed_zero_beside_a_chosen_result_is_typed(soil, rules, analyst, reviewer):
+    """A percent solids of zero is a typed value, as text or as a number: the entry is refused
+    as "not both" rather than the chosen result quietly replacing it."""
+    source = approved_solids(soil, analyst, reviewer)
+    nitrate = soil["results"]["Nitrate"]
+    for zero in (D("0"), 0, "0"):
+        assert "not both" in refused(analyst, nitrate, cited(source, percent_solids=zero))
+    assert not ResultRevision.objects.filter(result=nitrate).exists()
+
+
 def test_a_file_import_cannot_name_a_source(soil, rules, analyst, reviewer):
     source = approved_solids(soil, analyst, reviewer)
     with pytest.raises(ValidationError, match="file import cannot name"):
@@ -242,6 +282,11 @@ def test_the_grid_offers_the_approved_result_and_saves_the_choice(
 ):
     source = approved_solids(soil, analyst, reviewer)
     nitrate = soil["results"]["Nitrate"]
+    # Another sample's approved percent solids result, in the same batch.
+    other_solids = another_soil_sample(soil, analyst)[soil["defs"]["Solids"].pk]
+    other_source = svc.enter_result(actor=analyst, result_id=other_solids.pk, **weighed())
+    svc.submit_result(actor=analyst, revision_id=other_source.pk)
+    svc.approve_result(actor=reviewer, revision_id=other_source.pk, note="Synthetic review.")
     client.force_login(analyst)
     url = reverse("analytical:batch-entry", args=[soil["batch"].pk])
     response = client.get(url)
@@ -261,6 +306,17 @@ def test_the_grid_offers_the_approved_result_and_saves_the_choice(
     page = stale.content.decode()
     assert stale.status_code == 200 and "corrected after this page was opened" in page
     assert "1.84" in page and f'value="{source.pk}" selected' in page
+    # The choice kept is named as the analyst saw it, never by its database id.
+    kept = dict(stale.context["formset"][0].fields["solids_source"].widget.choices)[str(source.pk)]
+    assert kept == f"{solids_sources.label(source)} (no longer offered)"
+    assert kept.startswith(f"81.60 % · batch {source.batch.number} · revision 1")
+    assert f"Percent solids result {source.pk}" not in page
+    # A posted id no page offered for this sample is not described from the database.
+    for crafted in (other_source.pk, 0):
+        row["solids_source"] = str(crafted)
+        refusal = client.post(url, grid(soil["batch"], [(nitrate, row)]))
+        choices = dict(refusal.context["formset"][0].fields["solids_source"].widget.choices)
+        assert choices[str(crafted)] == "A result that was not offered"
     assert not ResultRevision.objects.filter(result=nitrate).exists()
     # Approve the correction; the new revision is offered and saves.
     correction = ResultRevision.objects.get(result=soil["results"]["Solids"], number=2)

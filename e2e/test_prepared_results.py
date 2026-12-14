@@ -358,6 +358,10 @@ def test_dry_weight_result_from_the_sample_s_approved_percent_solids_result(page
     expect(
         page.get_by_text("That percent solids result is entered, not approved.").first
     ).to_be_visible()
+    # The refusal wraps under the select instead of widening the grid's Soil basis column.
+    refused = entry_row(page, entered_only).locator(".vr-entry-solids")
+    reason = refused.locator(".vr-field-errors").filter(has_text="entered, not approved")
+    assert reason.bounding_box()["width"] <= refused.locator(".ts-wrapper").bounding_box()["width"]
     assert not ResultRevision.objects.filter(
         result__requested_test__definition=definitions["mg/kg"]
     ).exists()

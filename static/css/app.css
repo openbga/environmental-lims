@@ -2854,6 +2854,13 @@ a.vr-navlink[aria-current="page"]:hover {
   max-width: 22rem;
 }
 
+/* Percent solids beside a soil entry (batch_entry.html): as wide as its select may grow, so
+   the chosen result, the notes and a refusal wrap there instead of widening the column. */
+.vr-table .vr-entry-solids {
+  width: 22rem;
+  white-space: normal;
+}
+
 /* Sortable headers: the sorted column is in the strong text colour with its arrow. */
 .vr-sort {
   display: inline-flex;

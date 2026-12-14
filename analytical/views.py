@@ -1008,7 +1008,7 @@ def _entry_solids(formset, by_id):
     """Offer each soil row its sample's approved percent solids results. The service checks a
     chosen one again when the row is saved."""
     soil = {
-        r.requested_test.sample_id: r
+        r.requested_test.sample_id
         for r in by_id.values()
         if r.requested_test.sample.matrix == "soil"
     }
@@ -1016,7 +1016,11 @@ def _entry_solids(formset, by_id):
     for form in formset:
         result = by_id.get(f.parse_id(form["result_id"].value()))
         if result is not None and result.requested_test.sample_id in soil:
-            form.offer_solids(offered.get(result.requested_test.sample_id, ()), small=True)
+            form.offer_solids(
+                solids_sources.offered_to(result, offered),
+                sample_id=result.requested_test.sample_id,
+                small=True,
+            )
 
 
 def _entry_aliquot_choices(formset, by_id):
@@ -1295,7 +1299,10 @@ def result_detail(request, pk):
             del form.fields[name]
     else:
         sample_id = result.requested_test.sample_id
-        form.offer_solids(solids_sources.offered([sample_id]).get(sample_id, ()))
+        form.offer_solids(
+            solids_sources.offered_to(result, solids_sources.offered([sample_id])),
+            sample_id=sample_id,
+        )
     definition = result.requested_test.definition
     calculation = _calculation_for(worksheets.active_rules([definition.pk]).get(definition.pk))
     if definition.reporting_limit is not None:

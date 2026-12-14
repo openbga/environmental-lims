@@ -70,7 +70,7 @@ cannot nest inside this POST form, and the form's sticky action row must stay la
             <td>{% if result.latest %}<span class="vr-muted small">{% with rev=result.latest %}{% include "analytical/_revision_value.html" %}{% endwith %} · {{ result.get_status_display }}</span>{% else %}<span class="vr-muted">—</span>{% endif %}</td>
             {% if batch.matrix == "soil" %}<td>
               <label class="visually-hidden" for="{{ form.result_basis.id_for_label }}">Result basis</label>{{ form.result_basis }}
-              <details class="mt-2"{% if form.needs_solids or form.solids_offered or form.solids_source.errors or form.percent_solids.errors or form.solids_reference.errors %} open{% endif %}><summary class="small">{% if form.needs_solids %}Percent solids for the dry-weight correction (required){% else %}Supplied percent solids (optional){% endif %}</summary>
+              <details class="mt-2 vr-entry-solids"{% if form.needs_solids or form.solids_offered or form.solids_source.errors or form.percent_solids.errors or form.solids_reference.errors %} open{% endif %}><summary class="small">{% if form.needs_solids %}Percent solids for the dry-weight correction (required){% else %}Supplied percent solids (optional){% endif %}</summary>
                 {{ form.solids_source.as_field_group }}{{ form.percent_solids.as_field_group }}{{ form.solids_reference.as_field_group }}
               </details>
             </td>{% endif %}
