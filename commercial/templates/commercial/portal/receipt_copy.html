@@ -1,0 +1,94 @@
+{% extends "layouts/portal.html" %}
+{% load commercial_extras ui %}
+{% comment %}
+Client receipt copy: what the laboratory recorded when it received the samples of one of the
+client's submissions, printable from the browser. Context: submission (scoped to the client),
+received, expected, history and sample_total from commercial.submissions.receipt_copy, and lab (layout
+context) to name the laboratory on the printout. Rows are plain dicts holding only the allowed
+fields; the discrepancy description, disposition note, staff notes, photos and staff names never
+reach this template. The accepted declaration and its custody sheet are not changed by this page.
+{% endcomment %}
+{% block breadcrumbs %}{% url 'client_commercial:submission-list' as list_url %}{% url 'client_commercial:submission-detail' submission.pk as record_url %}{% breadcrumbs section="Submissions" section_url=list_url record=submission.number record_url=record_url current="Receipt copy" %}{% endblock %}
+{% block page_heading %}Receipt copy{% endblock %}
+{% block page_meta %}{% page_meta %}
+  <li><span class="vr-id">{{ submission.number }}</span></li>
+  <li>{{ submission.project.name }}</li>
+  <li>COC <span class="vr-id">{{ submission.coc_reference }}</span></li>
+  {% if received %}<li>{{ received|length }} of {{ sample_total }} sample{{ sample_total|pluralize }} received</li>{% endif %}
+{% endpage_meta %}{% endblock %}
+{% block page_intro %}<p class="vr-page-intro">What {{ lab.name|default:"the laboratory" }} recorded when your samples arrived. Your accepted declaration and its paper custody sheet stay as you submitted them.</p>{% endblock %}
+{% block page_actions %}{% if received %}<button class="btn btn-outline-secondary" type="button" data-vr-print>{% icon name="printer" %}Print</button>{% endif %}{% endblock %}
+{% block content %}
+{% if not received %}
+{% panel title="Received samples" heading_id="received-heading" class="mb-3" %}
+  {% url 'client_commercial:submission-detail' submission.pk as back_url %}
+  {% empty_state title="Nothing received yet" body="The laboratory has not recorded receipt of any sample on this submission. This copy fills in as each sample is received." action_url=back_url action_label="Back to the submission" %}
+{% endpanel %}
+{% else %}
+{% panel title="Received samples" heading_id="received-heading" count=received|length flush=True class="mb-3" %}
+  {% for row in received %}
+    {% panel_section rule=forloop.counter0 %}
+      <h3 class="h5 vr-id text-break" id="received-{{ forloop.counter }}">{{ row.client_sample_id }}</h3>
+      <dl class="vr-facts">
+        {% fact label="Your sample ID" value=row.client_sample_id class="vr-id text-break" %}
+        {% fact label="Lab ID" value=row.lab_id class="vr-id" %}
+        {% fact label="Received" %}<time datetime="{{ row.received_at|date:'c' }}">{{ row.received_at|date:"Y-m-d H:i T" }}</time>{% endfact %}
+        {% for fact in row.facts %}
+          {% fact label=fact.label %}
+            {{ fact.value|default:"Not recorded" }}
+            {% if fact.at_receipt is not None %}<div class="vr-muted small">Corrected after receipt. Recorded at receipt: <del class="vr-prior">{{ fact.at_receipt|default:"blank" }}</del></div>{% endif %}
+          {% endfact %}
+        {% endfor %}
+        {% fact label="Declared containers" wide=True %}
+          {% if row.declared_containers %}
+            <ul class="list-unstyled mb-0">{% for container in row.declared_containers %}<li>{{ container.quantity }} × {{ container|container_display }} · {{ container.preservation|default:"Preservative not stated" }}</li>{% endfor %}</ul>
+          {% else %}None declared{% endif %}
+        {% endfact %}
+      </dl>
+      <h4 class="h6">Containers received</h4>
+      <div class="vr-table-wrap">
+        <table class="table vr-table">
+          <caption class="visually-hidden">Containers received for {{ row.client_sample_id }}</caption>
+          <thead><tr><th scope="col">Lab container</th><th scope="col">Planned bottle code</th><th scope="col">Container</th><th scope="col">Preservation</th><th scope="col">Condition at receipt</th></tr></thead>
+          <tbody>
+            {% for container in row.containers %}
+              <tr>
+                <th scope="row" class="vr-id vr-nowrap">{{ container.label }}</th>
+                <td class="vr-id">{{ container.planned_code|default:"—" }}</td>
+                <td>{{ container.description|default:"—" }}</td>
+                <td>{{ container.preservation|default:"—" }}</td>
+                <td>{{ container.condition|default:"Not recorded" }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endpanel_section %}
+  {% endfor %}
+{% endpanel %}
+{% if expected %}
+{% panel title="Still expected" heading_id="expected-heading" count=expected|length table=True class="mb-3" %}
+  <div class="vr-table-wrap">
+    <table class="table vr-table">
+      <caption class="visually-hidden">Samples on {{ submission.number }} the laboratory has not received yet</caption>
+      <thead><tr><th scope="col">Your sample ID</th><th scope="col">Declared containers</th></tr></thead>
+      <tbody>
+        {% for row in expected %}
+          <tr>
+            <th scope="row" class="vr-id text-break">{{ row.client_sample_id }}</th>
+            <td>{% for container in row.declared_containers %}<div>{{ container.quantity }} × {{ container|container_display }} · {{ container.preservation|default:"Preservative not stated" }}</div>{% empty %}None declared{% endfor %}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endpanel %}
+{% endif %}
+{% if history %}
+{% history_panel events=history title="Corrections after receipt" heading_id="corrections-heading" class="mb-3" %}
+  {% for correction in history %}{% with title=correction.client_sample_id|add:" ("|add:correction.lab_id|add:") corrected by the laboratory" %}{% history_item title=title at=correction.at changes=correction.changes %}{% endwith %}{% endfor %}
+{% endhistory_panel %}
+{% endif %}
+{% endif %}
+{% endblock %}
+{% block record_foot %}{% record_foot identifier=submission.number %}{% endblock %}

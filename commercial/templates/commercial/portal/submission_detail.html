@@ -3,7 +3,7 @@
 {% comment %}
 Client submission. Context: submission, kit_number (when started from a kit), samples (prefetched), snapshots, returned (latest returned snapshot),
 editable, planned_label_count, planned_label_limit, declared_seal_numbers (live when editable,
-frozen otherwise), submit_form.
+frozen otherwise), submit_form, received_count (samples the laboratory received; offers the receipt copy).
 Clients can edit draft and returned submissions.
 {% endcomment %}
 {% block extra_js %}{{ block.super }}
@@ -26,6 +26,7 @@ Clients can edit draft and returned submissions.
 <a class="btn btn-outline-secondary" href="{% url 'client_commercial:sample-create' submission.pk %}">{% icon name="plus-lg" %}Add sample</a>
 {% url 'client_commercial:submission-submit' submission.pk as submit_url %}{% post_button action=submit_url label="Submit to laboratory" variant="primary" fields=submit_form %}
 {% endif %}
+{% if received_count %}<a class="btn btn-outline-secondary" href="{% url 'client_commercial:submission-receipt-copy' submission.pk %}">Receipt copy</a>{% endif %}
 {% endblock %}
 {% block content %}
 {% if direct_handovers %}

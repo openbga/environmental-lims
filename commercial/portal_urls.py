@@ -33,6 +33,11 @@ urlpatterns = [
         dispatch_photo_views.client_download,
         name="dispatch-photo-download",
     ),
+    path(
+        "submissions/<int:pk>/receipt-copy/",
+        views.submission_receipt_copy,
+        name="submission-receipt-copy",
+    ),
     path("submissions/<int:pk>/edit/", views.submission_edit, name="submission-edit"),
     path("submissions/<int:pk>/submit/", views.submission_submit, name="submission-submit"),
     path("submissions/<int:pk>/discard/", views.submission_discard, name="submission-discard"),

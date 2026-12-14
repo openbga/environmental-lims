@@ -630,6 +630,23 @@ or location. Staff can read the original and received values against the accepte
 submission history. Completing an undeclared collection detail requires no explanation. Physical
 inspection and disposition follow the existing receipt workflow.
 
+As of 2026-12-14, once the laboratory receives the first sample of an accepted portal submission,
+the client can open Receipt copy from the submission and print it from the browser. For each
+received sample, in declared order, it shows the declared sample ID, lab ID, receipt time, the
+declared containers, each container the laboratory labelled with its preservation, recorded
+condition and any planned bottle code matched at receipt, and the recorded custody seal,
+preservation check, cooler temperature as read, coolant and disposition. Declared samples without
+a receipt are listed as still expected. When staff later correct one of these observations or
+change the disposition, the copy shows the current value with the value recorded at receipt struck
+through, and lists each correction with its time but without its reason or author. The copy is
+built from that explicit field list: the discrepancy description and disposition note written at
+receipt, other staff notes, the thermometer, staff photos and staff names or contact details are
+not shown. Another client's request is treated as missing. Reading or printing the copy records
+nothing, and the accepted declaration and its paper custody sheet stay as submitted. Owner
+decisions still open, with these defaults: the copy shows condition and disposition without the
+discrepancy description; there is no issued PDF or client acknowledgement; custodian names and
+staff photos stay off the copy. Samples that did not come from a portal submission have no copy.
+
 Clients can declare the custody seal numbers on a shipment in the portal. Each submitted version
 keeps its own seal numbers, including letters and leading zeros, and prints them on its paper
 custody sheet. Intake staff compare the accepted version with the seals on arrival and record
@@ -1746,7 +1763,6 @@ samples and files.
 |---|---|
 | [Photograph damage at laboratory receipt](../website/about/roadmap/index.html#receipt-photos) | A custodian may attach one original image when receiving a sample. Save the validated, bounded file and its checksum with the attributed receipt. Staff with access to the sample can retrieve it from receipt history. Keep it with the original inspection through any correction and distinguish it from a sampler’s handover photo. The receipt decision still follows the existing rules. Staff images stay in the laboratory workspace. |
 | [Use a recorded percent solids result](../website/about/roadmap/index.html#percent-solids-source) | An analyst explicitly selects a current, approved, unqualified numeric percent solids worksheet result for the same soil sample. Save the exact percentage consumed by the calculation and the source revision with the new result revision. Validate eligibility at save, including the worksheet kind, unit and the existing permitted range for the correction. Review shows the source weighings and flags a later source correction. Saved values and issued reports keep their original inputs. Manual entry with its source stays available. |
-| [Give clients a copy of what the lab received](../website/about/roadmap/index.html#client-receipt-summary) | A client can print structured receipt facts for their own accepted portal submission after the first sample is physically received. Show declared and laboratory sample IDs, receipt time, which containers arrived, and their recorded condition and disposition. Distinguish samples awaiting receipt and later corrections from the original observations. Keep the accepted declaration and its PDF as submitted. The receipt copy uses an explicit field list and excludes the discrepancy description and disposition note written at receipt, other staff notes, photos and staff contact details. Whether the copy shows the discrepancy description is an open owner decision; the default is condition and disposition only. |
 
 Sources checked 2026-12-14. The US EPA's [ERLN Laboratory Requirements Document v1.6](https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=P100ZP8I.TXT)
 §4.4 describes recording condition, reconciling the shipment and returning a custody copy in
@@ -1754,8 +1770,9 @@ that program. An [EPA program procedure](https://nepis.epa.gov/Exe/ZyPURL.cgi?Do
 for antimicrobial products (§12.1(f)) illustrates using photos to document condition at receipt.
 [SW-846 Method 6010D](https://www.epa.gov/sites/default/files/2015-12/documents/6010d.pdf)
 §§11.5 and 12.2 describe the separate determination used in the existing dry-weight worksheet.
-The client copy’s fields, the optional staff photo at receipt, and the worksheet’s choice and
-freezing of a source result are product decisions.
+The client receipt copy’s fields (built 2026-12-14, described with portal submissions above), the
+optional staff photo at receipt, and the worksheet’s choice and freezing of a source result are
+product decisions.
 
 ## Quality bar for implementers
 

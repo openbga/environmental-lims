@@ -11,13 +11,14 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 from django.utils import timezone
 
 from core.audit import record_event, snapshot
 from core.models import AuditEvent
+from receipt import corrections
 from receipt import services as receipt
-from receipt.models import Order, Project, Sample
+from receipt.models import Container, Order, Project, Sample
 
 from . import field_collection_clock, field_readings
 from .labels import (
@@ -1162,3 +1163,84 @@ def prefill_receipt(expected):
         "tests": tests,
     }
     return form_initial, containers[:20]
+
+
+def _planned_codes_by_lab_label(submission):
+    """{laboratory container label: planned bottle code} matched when intake received samples."""
+    from .direct_handover import RECEIPT_ACTION
+
+    codes = {}
+    for links in _submission_events(submission, RECEIPT_ACTION).values_list(
+        "after__planned_bottle_links", flat=True
+    ):
+        for link in links or ():
+            if isinstance(link, dict) and link.get("lab_label") and link.get("planned_code"):
+                codes[link["lab_label"]] = link["planned_code"]
+    return codes
+
+
+def receipt_copy(submission):
+    """What the laboratory recorded at receipt, for the client's printable copy of their own
+    submission. The caller has already scoped `submission` to the signed-in client.
+
+    `received` lists each received sample in declared order: the declared sample ID and
+    containers (from the accepted version), the lab ID, the receipt time, the containers the
+    laboratory labelled with their condition and any planned bottle code matched at receipt,
+    and the allowed receipt facts with their later corrections
+    (`receipt.corrections.client_receipt_record`). `expected` lists declared samples with no
+    receipt yet. `history` holds every received sample's corrections, oldest first, with its IDs.
+    Only the fields named here and in `CLIENT_RECEIPT_FIELDS` are copied, so no discrepancy text,
+    disposition note, staff notes, photos or staff identities reach the page. It only reads; the
+    accepted declaration and its custody sheet stay as submitted."""
+    accepted = (
+        submission.snapshots.filter(outcome=SubmissionSnapshot.Outcome.ACCEPTED)
+        .order_by("number")
+        .last()
+    )
+    declared = {
+        row.get("id"): row for row in (accepted.data.get("samples", []) if accepted else ())
+    }
+    rows = list(
+        submission.samples.select_related("sample")
+        .prefetch_related(Prefetch("sample__containers", queryset=Container.objects.order_by("pk")))
+        .order_by("position", "pk")
+    )
+    received_samples = [row.sample for row in rows if row.sample_id]
+    facts = corrections.client_receipt_record(received_samples) if received_samples else {}
+    codes = _planned_codes_by_lab_label(submission) if received_samples else {}
+    received, expected = [], []
+    for row in rows:
+        declaration = declared.get(row.pk, {})
+        entry = {
+            "client_sample_id": declaration.get("client_sample_id") or row.client_sample_id,
+            "declared_containers": declaration.get("containers", []),
+        }
+        if row.sample_id is None:
+            expected.append(entry)
+            continue
+        sample = row.sample
+        entry.update(
+            lab_id=sample.lab_id,
+            received_at=sample.received_at,
+            containers=[
+                {
+                    "label": container.label,
+                    "planned_code": codes.get(container.label, ""),
+                    "description": container.description,
+                    "preservation": container.preservation,
+                    "condition": container.condition,
+                }
+                for container in sample.containers.all()
+            ],
+            **facts[sample.pk],
+        )
+        received.append(entry)
+    history = sorted(
+        (
+            {**correction, "client_sample_id": entry["client_sample_id"], "lab_id": entry["lab_id"]}
+            for entry in received
+            for correction in entry["corrections"]
+        ),
+        key=lambda correction: correction["at"],
+    )
+    return {"accepted": accepted, "received": received, "expected": expected, "history": history}

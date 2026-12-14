@@ -439,6 +439,7 @@ PORTAL_NAV = (
             "client_commercial:submission-create",
             "client_commercial:submission-from-kit",
             "client_commercial:submission-detail",
+            "client_commercial:submission-receipt-copy",
             "client_commercial:submission-edit",
             "client_commercial:sample-create",
             "client_commercial:sample-edit",

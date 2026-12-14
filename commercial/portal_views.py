@@ -352,6 +352,29 @@ def submission_detail(request, pk):
             "direct_handovers": direct_handovers,
             "declared_seal_numbers": declared_seal_numbers,
             "submit_form": SubmissionActionForm(initial={"expected_revision": submission.revision}),
+            "received_count": sum(1 for s in samples if s.sample_id),
+        },
+    )
+
+
+@client_required
+def submission_receipt_copy(request, pk):
+    """A printable copy of what the laboratory recorded when it received the client's samples.
+    Another client's submission is missing (404), like every portal record."""
+    submission = get_object_or_404(
+        _client_submissions(request.user).select_related("project"), pk=pk
+    )
+    copy = submissions.receipt_copy(submission)
+    return render(
+        request,
+        "commercial/portal/receipt_copy.html",
+        {
+            "page_title": "Receipt copy",
+            "submission": submission,
+            "received": copy["received"],
+            "expected": copy["expected"],
+            "history": copy["history"],
+            "sample_total": len(copy["received"]) + len(copy["expected"]),
         },
     )
 
