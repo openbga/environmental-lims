@@ -1726,9 +1726,9 @@ samples and files.
 
 | Increment | Scope and rules |
 |---|---|
-| [Photograph damage at laboratory receipt](../website/about/roadmap/index.html#receipt-photos) | A custodian may attach one original image when receiving a sample from an accepted portal submission. Save the validated, bounded file and its checksum with the attributed receipt. Staff with access to the sample can retrieve it from receipt history. Keep it with the original inspection through any correction and distinguish it from a sampler’s handover photo. The receipt decision still follows the existing rules. Staff images stay in the laboratory workspace. |
+| [Photograph damage at laboratory receipt](../website/about/roadmap/index.html#receipt-photos) | A custodian may attach one original image when receiving a sample. Save the validated, bounded file and its checksum with the attributed receipt. Staff with access to the sample can retrieve it from receipt history. Keep it with the original inspection through any correction and distinguish it from a sampler’s handover photo. The receipt decision still follows the existing rules. Staff images stay in the laboratory workspace. |
 | [Use a recorded percent solids result](../website/about/roadmap/index.html#percent-solids-source) | An analyst explicitly selects a current, approved, unqualified numeric percent solids worksheet result for the same soil sample. Save the exact percentage consumed by the calculation and the source revision with the new result revision. Validate eligibility at save, including the worksheet kind, unit and the existing permitted range for the correction. Review shows the source weighings and flags a later source correction. Saved values and issued reports keep their original inputs. Manual entry with its source stays available. |
-| [Give clients a copy of what the lab received](../website/about/roadmap/index.html#client-receipt-summary) | A client can print structured receipt facts for their own accepted portal submission after the first sample is physically received. Show declared and laboratory sample IDs, receipt time, which containers arrived, and their recorded condition and disposition. Distinguish samples awaiting receipt and later corrections from the original observations. Keep the accepted declaration and its PDF as submitted. The receipt copy uses an explicit field list and excludes staff notes, photos and staff contact details. |
+| [Give clients a copy of what the lab received](../website/about/roadmap/index.html#client-receipt-summary) | A client can print structured receipt facts for their own accepted portal submission after the first sample is physically received. Show declared and laboratory sample IDs, receipt time, which containers arrived, and their recorded condition and disposition. Distinguish samples awaiting receipt and later corrections from the original observations. Keep the accepted declaration and its PDF as submitted. The receipt copy uses an explicit field list and excludes the discrepancy description and disposition note written at receipt, other staff notes, photos and staff contact details. Whether the copy shows the discrepancy description is an open owner decision; the default is condition and disposition only. |
 
 Sources checked 2026-12-14. The US EPA's [ERLN Laboratory Requirements Document v1.6](https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=P100ZP8I.TXT)
 §4.4 describes recording condition, reconciling the shipment and returning a custody copy in
@@ -1736,8 +1736,8 @@ that program. An [EPA program procedure](https://nepis.epa.gov/Exe/ZyPURL.cgi?Do
 for antimicrobial products (§12.1(f)) illustrates using photos to document condition at receipt.
 [SW-846 Method 6010D](https://www.epa.gov/sites/default/files/2015-12/documents/6010d.pdf)
 §§11.5 and 12.2 describe the separate determination used in the existing dry-weight worksheet.
-The portal fields, inclusion of an optional staff photo, and the worksheet’s choice and freezing
-of a source result are product decisions.
+The client copy’s fields, the optional staff photo at receipt, and the worksheet’s choice and
+freezing of a source result are product decisions.
 
 ## Quality bar for implementers
 
