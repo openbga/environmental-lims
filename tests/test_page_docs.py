@@ -43,6 +43,7 @@ NON_PAGE_ROUTES = {
     "receipt:kit-labels": "PDF planned bottle labels from packed kit detail",
     "receipt:order-labels": "PDF labels from order detail",
     "receipt:sample-labels": "PDF labels from sample detail",
+    "receipt:sample-receipt-photo": "Original receipt photo from the sample history",
     "receipt:order-cancel": "POST action on order detail",
     "receipt:order-reinstate": "POST action on order detail",
     "commercial:invoice-accounting-csv": "Issued invoice line download from invoice detail",

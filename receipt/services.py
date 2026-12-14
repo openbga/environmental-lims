@@ -9,6 +9,7 @@ from accounts.roles import RECEIPT_ROLES, require_role
 from core import notices
 from core.audit import record_event, snapshot
 
+from . import photos
 from .models import (
     Client,
     Container,
@@ -412,9 +413,22 @@ def custody_name(actor):
 
 @transaction.atomic
 def receive_order_sample(
-    *, actor, order_id, expected_revision, tests, containers, relinquished_by, **data
+    *,
+    actor,
+    order_id,
+    expected_revision,
+    tests,
+    containers,
+    relinquished_by,
+    receipt_photo=None,
+    **data,
 ):
+    """Record one received sample with its containers, tests and receipt custody event.
+
+    `receipt_photo` is an optional uploaded image of the condition seen at receipt. It is checked
+    before anything is written and saved with the receipt custody event in the same transaction."""
     require_role(actor, *RECEIPT_ROLES)
+    photo = photos.read_receipt_photo(receipt_photo) if receipt_photo is not None else None
     location = data.get("collection_location", "").strip()
     if not location:
         raise ValidationError({"collection_location": "Record the sample collection location."})
@@ -491,6 +505,11 @@ def receive_order_sample(
         received_by=custody_name(actor),
         reason="Initial sample receipt",
     )
+    stored_photo = (
+        photos.store_receipt_photo(actor=actor, sample=sample, custody_event=event, photo=photo)
+        if photo is not None
+        else None
+    )
     audit = record_event(
         actor=actor,
         action="sample.received",
@@ -503,6 +522,11 @@ def receive_order_sample(
             "requested_test_ids": [t.pk for t in tests],
             "containers": container_records,
             "custody_event_id": str(event.pk),
+            **(
+                {"receipt_photo": photos.audit_details(stored_photo)}
+                if stored_photo is not None
+                else {}
+            ),
         },
         reason=sample.disposition_note,
     )

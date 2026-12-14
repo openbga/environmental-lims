@@ -13,7 +13,7 @@
         "Compare the labels and seals with the declaration and any [[Carrier dispatches for this sample]]. Check [[Relinquished by]] against the handover paperwork.",
         "If a declared collection detail differs, enter the actual value and explain the difference in [[Reason for changing declared details]].",
         "Enter the actual [[Collected / composite ended at]] time, [[Received at]], [[Cooler temperature]] and the inspection fields.",
-        "Confirm the [[Tests]] and each container's [[Condition at receipt]], then select [[Receive sample]]."
+        "Confirm the [[Tests]] and each container's [[Condition at receipt]]. Optionally attach one [[Laboratory receipt photo]] of damage, then select [[Receive sample]]."
       ]
     },
     {
@@ -238,6 +238,10 @@
           "description": "Optional description of differences or problems found at receipt. Any discrepancy requires a disposition note."
         },
         {
+          "label": "Laboratory receipt photo",
+          "description": "Optional. One original photo of the condition you see at receipt, such as a broken bottle or damaged seal. Use a still JPEG or PNG up to 10 MiB and 16 million pixels; the file's content is checked, not its name, so a renamed PDF or an animated image is refused. An empty file or one larger than 10 MiB is refused on this field as soon as you choose it, and the form is not sent: choose another file or select Remove file to receive without a photo. Your other entries stay as typed. A second file, or a file that is damaged or not an accepted image, is refused with an error on this field when you receive, and nothing is saved; reselect the photo after any error. If the page's scripts did not run, a file over the 12 MiB upload limit is refused before the form is checked, with the general message that the request body is too large; go back and choose a smaller file. The photo is saved unchanged with its SHA-256, the receipt custody event, who attached it and when, all in the same save as the receipt. It is staff evidence: clients cannot open it. It never decides the disposition. It is separate from the sampler's handover photos shown above: those stay with the handover on the client's submission and are labelled as the sampler's."
+        },
+        {
           "label": "Disposition",
           "description": "Proceed by default, Qualify, Hold or Reject. Records the receiving decision; does not erase observations or declare method compliance."
         },
@@ -379,6 +383,10 @@
     "templates/includes/bottle_camera.html",
     "e2e/test_receipt_bottle_camera.py",
     "commercial/direct_handover.py",
-    "e2e/test_direct_intake_handover.py"
+    "e2e/test_direct_intake_handover.py",
+    "receipt/photos.py",
+    "static/js/receipt-photo.js",
+    "tests/test_receipt_photos.py",
+    "commercial/tests/test_receipt_photo_intake.py"
   ]
 }
