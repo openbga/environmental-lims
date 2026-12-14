@@ -516,6 +516,10 @@ The same list is shown in the application under What's new.
 
 ### Low impact
 
+- **Fixed:** Dashboard lanes wrap beside the Help panel instead of overlapping their counts (2026-12-14, Dashboard, [#230](https://github.com/openbga/environmental-lims/pull/230))
+
+  The lanes on each dashboard page and on the client portal Home now size to the space the page has, not to the window. With Help open, or on a narrower window, they wrap onto more rows so every count stays clear of its label; a wide page without Help still shows five lanes to a row.
+
 - **Changed:** Delivery schedule stages leave out work on rejected samples (2026-12-11, Delivery schedule)
 
   Choosing a stage on the Delivery schedule other than Reported or All work now leaves out tests on samples rejected at receipt, as Outstanding work already did, unless you choose a disposition. Laboratory counts each stage the same way, so its figure equals the list.
