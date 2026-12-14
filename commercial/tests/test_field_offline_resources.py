@@ -31,6 +31,8 @@ def test_offline_resources_are_public_even_when_requested_by_a_signed_in_sampler
 
     assert b"data-field-offline" in anonymous_shell.content
     assert b"Prepared direct handovers" in anonymous_shell.content
+    assert b"Prepared projects" in anonymous_shell.content
+    assert b"Saved new collections" in anonymous_shell.content
     assert b"form-action 'none'" in anonymous_shell.content
     assert "geolocation=(self)" in anonymous_shell["Permissions-Policy"]
     assert "camera=(self)" in anonymous_shell["Permissions-Policy"]
@@ -70,6 +72,14 @@ def test_worker_cache_resources_are_bound_to_the_public_shell_and_static_assets(
     assert "/static/js/field-carrier-handovers.js" in config["assets"]
     assert "/static/js/field-direct-handovers.js" in config["assets"]
     assert "/static/js/field-collections.js" in config["assets"]
+    # Starting an unplanned collection offline needs the test picker and its own module,
+    # loaded before the collection script that wires them into the shell.
+    assets = config["assets"]
+    assert (
+        assets.index("/static/js/test-picker.js")
+        < assets.index("/static/js/field-new-collections.js")
+        < assets.index("/static/js/field-collections.js")
+    )
 
 
 @pytest.mark.parametrize("route", ["field:offline-shell", "field:service-worker"])
