@@ -8,8 +8,8 @@
     "page": "review"
   },
   "title": "Review",
-  "purpose": "See which batches and results await your review, what QC or holding time holds back, what is due to clients and which quality records are overdue.",
-  "summary": "Batches and external results you may review, what is due to clients, MDL calculations to review, QC failures with no disposition, MDL studies past 13 months and overdue equipment.",
+  "purpose": "See which batches, results and calibrations await your review or acceptance, what QC or holding time holds back, what is due to clients and which quality records are overdue.",
+  "summary": "Batches and external results you may review, what is due to clients, MDL calculations to review, equipment calibrations to accept, QC failures with no disposition, MDL studies past 13 months and overdue equipment.",
   "tasks": [
     {
       "title": "Review the next batch",
@@ -38,13 +38,20 @@
         "Select [[MDL calculations awaiting review]].",
         "Open the study and record the decision."
       ]
+    },
+    {
+      "title": "Accept a calibration",
+      "steps": [
+        "Select [[Equipment awaiting your calibration acceptance]]; the equipment list opens filtered to Calibration I may accept.",
+        "Open the asset and select Accept on its pending calibration."
+      ]
     }
   ],
   "good_to_know": [
     "A batch counts only if it holds a result you may review. Results you entered or submitted are never yours to review, and a note counts batches holding only those.",
     "Held means a QC failure with no disposition or a submitted result whose holding time was exceeded or could not be evaluated. The batch page can hold approval for more reasons.",
     "Due today can include a target earlier today that has already passed, so it can overlap overdue.",
-    "Every figure links to a list with the same count.",
+    "Every figure links to a list with the same count. Equipment counts once, however many of its calibrations you may accept.",
     "Lab overview covers lots, nonconformances and training."
   ],
   "sections": [
@@ -108,6 +115,15 @@
       ]
     },
     {
+      "title": "Calibration acceptance",
+      "items": [
+        {
+          "label": "Equipment awaiting your calibration acceptance",
+          "description": "Equipment, other than retired assets, with at least one passing calibration you may accept now: nobody has accepted it, no correction replaced it, and you did not record or perform it or any calibration it corrects. Failing calibrations never count. Each asset counts once, however many of its calibrations qualify. Only the reviewer and admin roles may accept, so the figure is 0 for anyone else. Opens Equipment filtered to Calibration I may accept, the same rule the Accept action applies; accepting the last eligible calibration of an asset removes it from the figure."
+        }
+      ]
+    },
+    {
       "title": "QC failures",
       "items": [
         {
@@ -163,6 +179,9 @@
     "analytical/forms.py",
     "analytical/mdl_views.py",
     "receipt/subcontracts.py",
-    "receipt/scheduling.py"
+    "receipt/scheduling.py",
+    "laboratory/calibration.py",
+    "laboratory/selectors.py",
+    "laboratory/equipment_views.py"
   ]
 }

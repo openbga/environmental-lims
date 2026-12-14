@@ -282,6 +282,13 @@ PAGES = (
                 _lines("review_batches", "review_due", "external_for_review"),
             ),
             Section("mdl", "MDL studies", "work", "bench", _lines("mdl_awaiting_review")),
+            Section(
+                "calibrations",
+                "Calibration acceptance",
+                "work",
+                "lab",
+                _lines("calibrations_to_accept"),
+            ),
             Section("qc", "QC failures", "risk", "bench", _section_of("qc_failure_queues")),
             Section("records", "Quality records", "risk", "lab", _section_of("quality_records")),
         ),

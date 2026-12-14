@@ -1392,7 +1392,9 @@ A figure about acting uses the gate of the service that performs the action, sha
 what a reviewer may review is `analytical.independence` (not the person's own entry, submission or
 calibration evidence, tested on the same current results for the batch count, the deadline parts
 and the held part), `mdl_services.reviewable_study_ids` (the MDL review: not the calculator or an
-input contributor, newest calculation, unchanged data) and `receipt.subcontracts.reviewable_by`;
+input contributor, newest calculation, unchanged data), `receipt.subcontracts.reviewable_by` and
+`laboratory.calibration.acceptable_by` (calibration acceptance, counted on Review as equipment, each
+asset once, opening the equipment list's `due=accept` filter);
 what a person may release is `reporting.queries.releasable_reports` (explicit release permission,
 including a direct grant; not their own results or external entries; and every other check the
 release service makes, which `reporting.content.gate_blocked_reports` runs over all candidate drafts

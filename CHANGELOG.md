@@ -6,7 +6,7 @@ What was added or changed in OpenBGA Environmental LIMS, newest first. Changes a
 grouped by the calendar month they were merged in and ranked from high to low impact.
 The same list is shown in the application under What's new.
 
-## December 2026 (2026-12-01 to 2026-12-11)
+## December 2026 (2026-12-01 to 2026-12-14)
 
 ### High impact
 
@@ -177,6 +177,10 @@ The same list is shown in the application under What's new.
   > The PDF renders on request. Each sheet supports up to 1 MiB of frozen declaration data and 3,000 test and container entries combined. Shipment instructions and field notes share a limit of 64 KiB and 2,000 line breaks. A download that exceeds these limits or the 10 MiB PDF limit returns a message to arrange a paper copy with the laboratory.
 
 ### Medium impact
+
+- **Added:** See equipment awaiting your calibration acceptance on the Review dashboard (2026-12-14, Dashboard, [#219](https://github.com/openbga/environmental-lims/pull/219))
+
+  The Review dashboard counts the equipment with a passing calibration you may accept, each asset once, using the same independence rules as the Accept action. The figure opens Equipment filtered to Calibration I may accept, so the count and the list always agree.
 
 - **Added:** Open the records behind a month of performance from the lists (2026-12-11, Chains of custody)
 
