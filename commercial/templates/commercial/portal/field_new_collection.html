@@ -1,0 +1,86 @@
+{% extends "layouts/portal.html" %}
+{% load l10n static ui %}
+{% comment %}
+Start an unplanned collection for one project on a registered browser. Context: project, form
+(FieldNewCollectionForm, or None when this sign-in cannot start new work), start_unavailable,
+prepared_at, sources_json, field_* from field_collection_access.collection_context.
+The form has no submit: static/js/field-new-collections.js saves the entries in this browser
+only. Preparation stores the [data-field-new-collection] element for Field work offline.
+{% endcomment %}
+{% block breadcrumbs %}{% url 'field:new-collections' as list_url %}{% breadcrumbs section="New collections" section_url=list_url current=page_title %}{% endblock %}
+{% block page_meta %}{% page_meta %}
+  <li>{{ project.name }}</li>
+  {% if project.number %}<li>Project <span class="vr-id">{{ project.number }}</span></li>{% endif %}
+{% endpage_meta %}{% endblock %}
+{% block content %}
+{% url 'field:new-collections' as cancel_url %}
+{% if start_unavailable %}
+  {% notice tone="warning" label="Unavailable" blocking=True %}{{ start_unavailable }} <a href="{{ cancel_url }}">New collections</a>{% endnotice %}
+{% else %}
+  <div data-field-new-collection data-scope="{{ field_scope }}" data-bound="false"
+       data-project-id="{{ project.pk|unlocalize }}" data-project-name="{{ project.name }}" data-project-number="{{ project.number }}"
+       data-prepared-at="{{ field_server_now|unlocalize }}" data-server-now="{{ field_server_now|unlocalize }}"
+       data-verified-at="{{ field_verified_at|unlocalize }}" data-offline-until="{{ field_offline_until|unlocalize }}"
+       data-sources="{{ sources_json }}">
+    {% panel title="Project" class="mb-3" %}
+      <dl class="vr-facts">
+        {% fact label="Project" value=project.name %}
+        {% fact label="Project number" value=project.number|default:None empty="Not stated" class="vr-id" %}
+        {% fact label="Site or facility" value=project.site_address|default:None empty="Not stated" %}
+        {% fact label="Choices prepared" %}<time datetime="{{ prepared_at|date:'c' }}" data-field-prepared-time>{{ prepared_at|date:"Y-m-d H:i T" }}</time>{% endfact %}
+      </dl>
+      <p class="vr-muted mb-0">The project, test and container choices are the ones your portal offered at this time. A saved collection stays on this browser. The laboratory does not receive it from this form.</p>
+    {% endpanel %}
+    {% notice tone="info" label="On this device" hook="field-new-collection-status" hidden=True %}<span data-vr-notice-text></span>{% endnotice %}
+    {% form_page form=form formset=form.containers formset_label="container details" cancel_url=cancel_url no_submit=True note="Enter the local date and time at the sampling site." %}
+      <fieldset class="vr-form-section">
+        <legend>Sample</legend>
+        <div class="row g-3">
+          <div class="col-md-6">{{ form.client_sample_id.as_field_group }}</div>
+          <div class="col-md-6">{{ form.sample_type.as_field_group }}</div>
+          <div class="col-md-6">{{ form.matrix.as_field_group }}</div>
+          <div class="col-md-6">{{ form.source_type.as_field_group }}</div>
+        </div>
+      </fieldset>
+      <fieldset class="vr-form-section">
+        <legend>Collection</legend>
+        <div class="row g-3">
+          <div class="col-md-6">{{ form.collection_type.as_field_group }}</div>
+          <div class="col-md-6">{{ form.time_zone.as_field_group }}</div>
+          <div class="col-md-6" data-field-composite-only>{{ form.collection_started_at.as_field_group }}</div>
+          <div class="col-md-6">{{ form.collected_at.as_field_group }}</div>
+          <div class="col-md-6">{{ form.collector_name.as_field_group }}</div>
+          <div class="col-md-6">{{ form.collection_location.as_field_group }}</div>
+        </div>
+      </fieldset>
+      <fieldset class="vr-form-section">
+        <legend>Intended tests</legend>
+        {{ form.tests.as_field_group }}
+      </fieldset>
+      {% with formset=form.containers prefix=form.containers.prefix %}
+      <fieldset class="vr-form-section" id="containers">
+        <legend>Containers</legend>
+        {{ formset.management_form }}
+        <div class="vr-container-rows" id="{{ prefix }}-rows">
+          {% for cform in formset %}{% include "commercial/portal/_container_row.html" with number=forloop.counter %}{% endfor %}
+        </div>
+        <template id="{{ prefix }}-empty">{% include "commercial/portal/_container_row.html" with cform=formset.empty_form number="__num__" %}</template>
+        <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+          <button class="btn btn-outline-secondary btn-sm" type="button" data-formset-add="{{ prefix }}" hidden>{% icon name="plus-lg" %}Add container type</button>
+          <span class="form-text">Group identical bottles with a quantity. At most 20 containers per sample.</span>
+        </div>
+      </fieldset>
+      {% endwith %}
+      {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+      {% fill actions %}
+        <button type="button" class="btn btn-outline-danger order-first me-auto" data-field-discard hidden>Discard saved collection</button>
+        <button type="button" class="btn btn-primary" data-field-save hidden>Save on this device</button>
+      {% endfill %}
+    {% endform_page %}
+    <template data-field-clock-options>{% field field=form.occurrence_template %}</template>
+  </div>
+{% endif %}
+{% endblock %}
+{% block extra_js %}{{ block.super }}
+  {% if form %}<script src="{% static 'js/test-picker.js' %}" defer></script>{% endif %}
+{% endblock %}

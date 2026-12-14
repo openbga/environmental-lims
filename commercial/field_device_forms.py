@@ -9,8 +9,11 @@ from django import forms
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from catalog.models import TestDefinition
 from receipt.forms import StyledForm
 from receipt.labels import MAX_LABELS
+from receipt.models import Sample
+from receipt.widgets import RequestedTestsField
 
 from . import (
     dispatch_photos,
@@ -20,7 +23,13 @@ from . import (
     field_position,
     field_readings,
 )
-from .forms import DATETIME, FilterForm, SubmissionActionForm
+from .forms import (
+    DATETIME,
+    FilterForm,
+    SubmissionActionForm,
+    SubmissionContainerFormSet,
+    SubmissionSampleForm,
+)
 from .models import DispatchPhoto, FieldDevice, SubmissionSample
 
 PHOTO_KINDS = [("", "Choose a type"), *DispatchPhoto.Kind.choices]
@@ -230,6 +239,34 @@ def _occurrence_label(position, instant, zone):
     return f"{position} occurrence ({local.tzname()}, UTC{':'.join(offset_parts)})"
 
 
+def collection_time_zone_choices(default_zone):
+    """The laboratory zone first, then named locations and UTC, as the field forms offer them."""
+    lab_zone = timezone.get_default_timezone()
+    zones = field_devices.collection_time_zones()
+    locations = {name for name in zones if "/" in name and not name.startswith("Etc/")}
+    if default_zone in zones:
+        locations.add(default_zone)
+    other_locations = sorted((locations | {"UTC"}) - {lab_zone.key})
+    return [
+        ("", "Choose a time zone"),
+        *(
+            (zone, zone.replace("_", " ").replace("/", " / "))
+            for zone in [lab_zone.key, *other_locations]
+        ),
+    ]
+
+
+def occurrence_template():
+    """The shared radio field markup used when the browser detects a repeated time."""
+    template = forms.Form()
+    template.fields["occurrence"] = forms.ChoiceField(
+        choices=[("first", "First occurrence"), ("second", "Second occurrence")],
+        widget=forms.RadioSelect,
+        help_text="This local time occurs twice. Select the actual occurrence.",
+    )
+    return template["occurrence"]
+
+
 def field_readings_unit_names():
     """Unit controls start with a value for a single-unit parameter, so they never signal input."""
     return {field_readings.reading_field(p.key, "unit") for p in field_readings.PARAMETERS}
@@ -380,7 +417,6 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm, FieldDataField
         self.sample = sample
         self.original = original
         lab_zone = timezone.get_default_timezone()
-        zones = field_devices.collection_time_zones()
         default_zone = (
             field_devices.historical_zone_key(original.get("time_zone"))
             if original
@@ -418,17 +454,7 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm, FieldDataField
             # A form opened before deployment can still correct an invalid entry and resubmit.
             del self.fields["delivery_id"]
         zone_field = self.fields["time_zone"]
-        locations = {name for name in zones if "/" in name and not name.startswith("Etc/")}
-        if default_zone in zones:
-            locations.add(default_zone)
-        other_locations = sorted((locations | {"UTC"}) - {lab_zone.key})
-        zone_field.choices = [
-            ("", "Choose a time zone"),
-            *(
-                (zone, zone.replace("_", " ").replace("/", " / "))
-                for zone in [lab_zone.key, *other_locations]
-            ),
-        ]
+        zone_field.choices = collection_time_zone_choices(default_zone)
         zone_name = self.add_prefix("time_zone")
         # Already-open forms have no selector. Retain their earlier default for a delivery retry.
         self._legacy_zone = self.is_bound and zone_name not in self.data
@@ -462,14 +488,7 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm, FieldDataField
 
     @property
     def occurrence_template(self):
-        """The shared radio field markup used when the browser detects a repeated time."""
-        template = forms.Form()
-        template.fields["occurrence"] = forms.ChoiceField(
-            choices=[("first", "First occurrence"), ("second", "Second occurrence")],
-            widget=forms.RadioSelect,
-            help_text="This local time occurs twice. Select the actual occurrence.",
-        )
-        return template["occurrence"]
+        return occurrence_template()
 
     def _add_occurrence_fields(self):
         for name, label in self._occurrence_labels.items():
@@ -646,3 +665,81 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm, FieldDataField
         except forms.ValidationError as exc:
             for name, messages in exc.message_dict.items():
                 self.add_error(name if name in self.fields else None, messages)
+
+
+class FieldNewCollectionForm(StyledForm, forms.Form):
+    """An unplanned sample started on a registered browser, possibly without a connection.
+
+    The browser keeps the entries. It renders with the same project, test and container choices
+    the portal offers for a new sample, and no request in this increment submits it.
+    """
+
+    delivery_id = forms.UUIDField(widget=forms.HiddenInput(attrs={"data-vr-new-uuid": ""}))
+    client_sample_id = forms.CharField(
+        label="Your sample ID",
+        max_length=SubmissionSample._meta.get_field("client_sample_id").max_length,
+        help_text="The ID you write on the bottle labels.",
+    )
+    sample_type = forms.ChoiceField(
+        label="Field designation",
+        choices=SubmissionSample._meta.get_field("sample_type").choices,
+        initial=SubmissionSample._meta.get_field("sample_type").default,
+        help_text="Mark field blanks, trip blanks and field duplicates.",
+    )
+    collection_type = forms.ChoiceField(
+        label="Collection type",
+        choices=SubmissionSample._meta.get_field("collection_type").choices,
+        initial=SubmissionSample._meta.get_field("collection_type").default,
+    )
+    matrix = forms.ChoiceField(
+        choices=[("", "Choose a matrix"), *SubmissionSample._meta.get_field("matrix").choices]
+    )
+    source_type = forms.ChoiceField(
+        required=False,
+        label="Sample source",
+        choices=[("", "Not stated"), *Sample.source_choices()],
+        help_text="What was sampled. It must belong to the matrix.",
+    )
+    time_zone = forms.ChoiceField(
+        label="Collection time zone",
+        help_text="Choose the time zone where you collected the sample. Search by city or region.",
+    )
+    collection_started_at = CollectionLocalTimeField(
+        required=False,
+        label="Collection started at",
+        widget=DATETIME,
+        help_text="Composite samples only.",
+    )
+    collected_at = CollectionLocalTimeField(
+        label="Collected at",
+        widget=DATETIME,
+        help_text="For a composite, enter when collection ended.",
+    )
+    collector_name = forms.CharField(
+        label="Collector",
+        max_length=SubmissionSample._meta.get_field("collector_name").max_length,
+    )
+    collection_location = forms.CharField(
+        max_length=SubmissionSample._meta.get_field("collection_location").max_length,
+        help_text="Name the place, for example Outfall 001 sampling port.",
+    )
+    tests = RequestedTestsField(
+        label="Intended tests",
+        queryset=TestDefinition.objects.none(),
+        help_text="Choose tests for the sample matrix. The laboratory confirms them at receipt.",
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # The portal's own sample form decides which tests a client can request.
+        self.fields["tests"].queryset = SubmissionSampleForm.base_fields["tests"].queryset.all()
+        lab_zone = timezone.get_default_timezone().key
+        self.fields["time_zone"].choices = collection_time_zone_choices(lab_zone)
+        self.fields["time_zone"].initial = lab_zone
+        for name in ("collection_started_at", "collected_at"):
+            self.fields[name].widget.attrs["data-vr-time-zone-field"] = self.add_prefix("time_zone")
+        self.containers = SubmissionContainerFormSet(prefix="containers")
+
+    @property
+    def occurrence_template(self):
+        return occurrence_template()

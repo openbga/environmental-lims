@@ -1,0 +1,55 @@
+{% extends "layouts/portal.html" %}
+{% load l10n ui %}
+{% comment %}
+Projects a registered client sampler can prepare to start an unplanned collection offline.
+Context: page_obj (eligible projects), grid context from commercial.lists.grid_response,
+field_* from field_collection_access.collection_context, start_unavailable (why this sign-in
+cannot prepare new work, or "").
+{% endcomment %}
+{% block breadcrumbs %}{% url 'client_commercial:submission-list' as list_url %}{% breadcrumbs section="Submissions" section_url=list_url current=page_title %}{% endblock %}
+{% block page_actions %}
+<a class="btn btn-outline-secondary" href="{% url 'field:planned-samples' %}">Planned samples</a>
+<a class="btn btn-outline-secondary" href="{% url 'field:device' %}">Field device</a>
+{% endblock %}
+{% block content %}
+{% include "commercial/portal/_field_saved_new_collections.html" with field_scope=field_scope field_collection_check_url=field_collection_check_url csrf_token=csrf_token panel_class="mb-3" only %}
+{% if start_unavailable %}
+  {% notice tone="warning" label="Unavailable" blocking=True class="mb-3" %}{{ start_unavailable }}{% endnotice %}
+{% endif %}
+{% panel title="Projects for new collections" heading_id="new-collection-projects-heading" table=True hidden_title=True %}
+  {% grid_toolbar label="Filter projects" placeholder="Project name, number, site or permit" grid="field.new-collections" inline=inline invalid=filter_form.errors chips=active_filters sort=sort %}
+  {% if not start_unavailable %}
+    <div class="vr-bulkbar" role="group" aria-label="Prepare projects for offline use" data-field-project-preparation hidden
+         data-scope="{{ field_scope }}" data-server-now="{{ field_server_now|unlocalize }}"
+         data-verified-at="{{ field_verified_at|unlocalize }}" data-offline-until="{{ field_offline_until|unlocalize }}">
+      <button type="button" class="btn btn-outline-secondary" data-field-prepare-projects disabled>Prepare for offline use</button>
+      <p class="vr-form-note mb-0" role="status" data-field-project-preparation-status></p>
+    </div>
+  {% endif %}
+  {% url 'field:device' as device_url %}
+  {% list_results items=page_obj noun="projects" filtered=filtered invalid=filter_form.errors clear_url=request.path error_body=filter_form.q.errors|striptags no_results_title="No projects match these filters" empty_title="No active projects" empty_body="The laboratory sets up your client's projects. Active projects appear here." action_url=device_url action_label="Field device" %}
+  <div class="vr-table-wrap">
+    <table class="table table-hover vr-table" data-vr-grid="field.new-collections" data-vr-grid-version="1" aria-labelledby="new-collection-projects-heading">
+      <thead><tr>
+        <th scope="col" data-vr-col="select" data-vr-col-locked data-vr-col-label="Select" data-field-project-selection hidden>{% select_all name="field_projects" label="Select all projects on this page" %}</th>
+        {% sort_header label="Project" asc="project" desc="-project" col="project" locked=True %}
+        {% sort_header label="Project number" asc="number" desc="-number" col="number" %}
+        {% sort_header label="Site or facility" asc="site" desc="-site" col="site" %}
+      </tr></thead>
+      <tbody>
+        {% for project in page_obj %}
+        <tr data-field-project data-project-id="{{ project.pk|unlocalize }}">
+          <td data-field-project-selection hidden>{% row_select name="field_projects" value=project.pk label="Select "|add:project.name %}</td>
+          <th scope="row"><a class="vr-row-link" href="{% url 'field:new-collection' project.pk %}">{{ project.name }}</a>
+            <span class="vr-form-note" data-field-project-ready hidden></span>
+          </th>
+          <td class="vr-id">{{ project.number|default:"—" }}</td>
+          <td>{{ project.site_address|default:"—" }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endlist_results %}
+{% endpanel %}
+{% endblock %}

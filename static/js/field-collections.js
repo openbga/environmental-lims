@@ -6,6 +6,8 @@
   const DATABASE = "vr-field-collections";
   const HANDOVER_DATABASE = "vr-field-carrier-handovers";
   const DIRECT_HANDOVER_DATABASE = "vr-field-direct-handovers";
+  // Unplanned collections stay apart from planned drafts, which every recovery check sends by ID.
+  const NEW_COLLECTION_DATABASE = "vr-field-new-collections";
   const KEY = ["scope", "submission_id", "sample_id"];
   // The sampler's optional readings and preservation steps. Django owns the units and the rules.
   const FIELD_DATA_PARAMETERS = [
@@ -176,6 +178,60 @@
     });
   }
 
+  function newCollectionTransaction(mode, operation) {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open(NEW_COLLECTION_DATABASE, 1);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        db.createObjectStore("revoked", { keyPath: "scope" });
+        db.createObjectStore("collections", { keyPath: ["scope", "delivery_id"] }).createIndex("scope", "scope");
+      };
+      request.onerror = () => reject(request.error);
+      request.onblocked = () => reject(new Error("Browser storage is blocked."));
+      request.onsuccess = () => {
+        const db = request.result;
+        db.onversionchange = () => db.close();
+        const tx = db.transaction(["collections", "revoked"], mode);
+        let result;
+        tx.oncomplete = () => {
+          db.close();
+          resolve(result);
+        };
+        tx.onabort = () => {
+          db.close();
+          reject(tx.error);
+        };
+        operation(tx.objectStore("collections"), tx.objectStore("revoked"), (value) => { result = value; });
+      };
+    });
+  }
+
+  function purgeNewCollections(scope) {
+    return newCollectionTransaction("readwrite", (collections, revoked) => {
+      revoked.put({ scope });
+      deleteScope(collections, scope);
+    });
+  }
+
+  // The registration tombstone in the collection database also guards a separate store.
+  async function accessNewCollections(scope, mode, operation) {
+    const revokedEarlier = await transaction("readonly", (_drafts, revoked, done) => {
+      const guard = revoked.get(scope);
+      guard.onsuccess = () => done(Boolean(guard.result));
+    });
+    if (revokedEarlier) {
+      await purgeNewCollections(scope).catch(() => {});
+      return REVOKED;
+    }
+    return newCollectionTransaction(mode, (collections, revoked, done) => {
+      const guard = revoked.get(scope);
+      guard.onsuccess = () => {
+        if (guard.result) done(REVOKED);
+        else operation(collections, done);
+      };
+    });
+  }
+
   function purgeHandovers(scope, name) {
     return handoverTransaction(name, "readwrite", (handovers, revoked) => {
       revoked.put({ scope });
@@ -291,9 +347,10 @@
     }, ["prepared", "preparationClock"]);
     const results = await Promise.allSettled([
       collections, purgeHandovers(scope, HANDOVER_DATABASE), purgeHandovers(scope, DIRECT_HANDOVER_DATABASE),
+      purgeNewCollections(scope),
     ]);
     preparedWork?.notify({ scope, state: REVOKED, handoversPurged: results[1].status === "fulfilled",
-      directHandoversPurged: results[2].status === "fulfilled" });
+      directHandoversPurged: results[2].status === "fulfilled", newCollectionsPurged: results[3].status === "fulfilled" });
     const failed = results.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;
   }
@@ -309,6 +366,7 @@
       // also checked at each handover access if the notification never arrives.
       if (!event.detail.handoversPurged) purgeHandovers(event.detail.scope, HANDOVER_DATABASE).catch(() => {});
       if (!event.detail.directHandoversPurged) purgeHandovers(event.detail.scope, DIRECT_HANDOVER_DATABASE).catch(() => {});
+      if (!event.detail.newCollectionsPurged) purgeNewCollections(event.detail.scope).catch(() => {});
     }
   });
 
@@ -338,6 +396,8 @@
     if (!response.ok || result?.scope !== scope || !Array.isArray(result.entries)) {
       throw new Error(RECONNECT);
     }
+    // Other panels on the page can rely on this check instead of repeating it.
+    document.dispatchEvent(new CustomEvent("vr:field-registration-confirmed", { detail: { scope } }));
     if (preparedWork) {
       // Persist a definitive refusal before acknowledging or removing a saved draft.
       const verifiedAt = String(result.verified_at);
@@ -3760,6 +3820,11 @@
   const handoverPrint = window.vrHandoverPrint?.(handoverField);
   const initHandovers = window.vrCarrierHandovers?.(handoverField, handoverPrint);
   const initDirectHandovers = window.vrDirectHandovers?.(handoverField, handoverPrint);
+  const newCollections = window.vrNewCollections?.({
+    preparedWork, accessNewCollections, collectionClocks, localSaveError, commitDates, confirmDiscard,
+    readRegistration, denyAccess, occurrenceOffset, elapsedTimer, REVOKED, UNVERIFIED, STORAGE_UNAVAILABLE, RECONNECT, CONNECTION_TIMEOUT,
+    SCOPE_HEADER, STATE_HEADER, PREPARATION_EXPIRED, PREPARATION_UNVERIFIED, PREPARATION_REVOKED,
+  });
 
   function init() {
     initHandovers?.();
@@ -3773,6 +3838,9 @@
           initHandovers();
         } else if (root.hasAttribute("data-field-direct-handover")) {
           initDirectHandovers();
+        } else if (root.hasAttribute("data-field-new-collection")) {
+          root.dataset.fieldReady = "";
+          newCollections?.form(root, offlineForm);
         } else {
           root.dataset.fieldReady = "";
           collection(root, offlineForm);
@@ -3787,7 +3855,7 @@
           await readRegistration(check, csrf, [], AbortSignal.timeout(CONNECTION_TIMEOUT), false,
             [{ submission_id: submissionId, expected_revision: revision }]).catch(() => {});
         }
-      });
+      }, newCollections);
     }
     updateShipmentReview();
     document.querySelectorAll("[data-field-shipment-declaration]:not([data-field-ready])").forEach((root) => {
@@ -3811,6 +3879,20 @@
       root.dataset.fieldReady = "";
       recovery(root);
     });
+    if (newCollections) {
+      document.querySelectorAll("[data-field-new-collection][data-scope]:not([data-field-ready])").forEach((root) => {
+        root.dataset.fieldReady = "";
+        newCollections.form(root);
+      });
+      document.querySelectorAll("[data-field-project-preparation]:not([data-field-ready])").forEach((root) => {
+        root.dataset.fieldReady = "";
+        newCollections.preparation(root);
+      });
+      document.querySelectorAll("[data-field-new-recovery]:not([data-field-ready])").forEach((root) => {
+        root.dataset.fieldReady = "";
+        newCollections.recovery(root);
+      });
+    }
     document.querySelectorAll("[data-field-clock]:not([data-field-ready])").forEach((root) => {
       root.dataset.fieldReady = "";
       deviceClock(root);

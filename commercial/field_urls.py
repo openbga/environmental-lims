@@ -1,6 +1,12 @@
 from django.urls import path
 
-from . import direct_handover_views, dispatch_photo_views, field_device_views, field_offline_views
+from . import (
+    direct_handover_views,
+    dispatch_photo_views,
+    field_device_views,
+    field_new_collection_views,
+    field_offline_views,
+)
 
 app_name = "field"
 urlpatterns = [
@@ -9,6 +15,16 @@ urlpatterns = [
     path("offline/", field_offline_views.field_offline_shell, name="offline-shell"),
     path("service-worker.js", field_offline_views.field_service_worker, name="service-worker"),
     path("planned-samples/", field_device_views.planned_samples, name="planned-samples"),
+    path(
+        "new-collections/",
+        field_new_collection_views.new_collections,
+        name="new-collections",
+    ),
+    path(
+        "new-collections/<int:project_id>/",
+        field_new_collection_views.new_collection,
+        name="new-collection",
+    ),
     path(
         "shipments/<int:submission_id>/prepare/",
         field_device_views.prepare_shipment,
