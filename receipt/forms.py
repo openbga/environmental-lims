@@ -6,7 +6,8 @@ from catalog.models import TestDefinition
 from core.lookups import RemoteSelect
 from core.widgets import ListOrOtherField, SuggestInput
 
-from .models import Client, ClientContact, Order, Project, Sample
+from . import photos
+from .models import MAX_RECEIPT_PHOTO_BYTES, Client, ClientContact, Order, Project, Sample
 from .vocabulary import (
     CONTACT_ROLES,
     CONTAINER_CONDITIONS,
@@ -297,6 +298,21 @@ class ReceiptForm(StyledForm, forms.ModelForm):
     relinquished_by = forms.CharField(
         max_length=160, help_text="Who handed the samples over, as signed on the chain of custody."
     )
+    receipt_photo = forms.FileField(
+        required=False,
+        label="Laboratory receipt photo",
+        widget=forms.FileInput(
+            attrs={
+                "accept": photos.PHOTO_ACCEPT,
+                "data-receipt-photo": "",
+                "data-photo-max-bytes": MAX_RECEIPT_PHOTO_BYTES,
+                "data-photo-empty": photos.PHOTO_EMPTY,
+                "data-photo-too-large": photos.PHOTO_TOO_LARGE,
+            }
+        ),
+        error_messages={"empty": photos.PHOTO_EMPTY},
+        help_text=photos.PHOTO_HELP,
+    )
 
     class Meta:
         model = Sample
@@ -363,6 +379,24 @@ class ReceiptForm(StyledForm, forms.ModelForm):
         self.fields["coolant"].required = True
         self.fields["coolant"].choices = [("", "Select…"), *Sample.Coolant.choices]
         self.fields["sample_type"].required = False
+
+    def is_multipart(self):
+        """The error summary asks to reselect a file only when a photo was sent; otherwise it says
+        every entry was kept. The templates set the form encoding themselves."""
+        return bool(self.is_bound and self.files.get(self.add_prefix("receipt_photo")))
+
+    def clean_receipt_photo(self):
+        uploaded = self.cleaned_data.get("receipt_photo")
+        name = self.add_prefix("receipt_photo")
+        sent = self.files.getlist(name) if hasattr(self.files, "getlist") else []
+        if len(sent) > 1:
+            raise forms.ValidationError("Attach one receipt photo per sample.")
+        if uploaded:
+            try:
+                photos.read_receipt_photo(uploaded)
+            except forms.ValidationError as exc:
+                raise forms.ValidationError(exc.message_dict[photos.FIELD]) from exc
+        return uploaded or None
 
     def clean(self):
         data = super().clean()

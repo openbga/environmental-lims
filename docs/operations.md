@@ -241,7 +241,8 @@ union all select 'issued_invoices', count(*), max(id)::text from commercial_issu
    records and nonconformance events. Each issued report version and each issued or voided
    invoice must have its file. Custody sheet checks validate stored PDFs against their
    recorded SHA-256. A submission version gets a stored PDF on its first successful download.
-   The `Handover photos` category checks each stored photo’s byte length and SHA-256.
+   The `Handover photos` (sampler) and `Receipt photos` (laboratory receipt) categories check
+   each stored photo’s byte length and SHA-256.
    Compare against the file inventory saved with the backup to detect a missing sheet or photo.
    For each original and amended report, the command also recalculates the checksum of the
    frozen report content used for result downloads. It compares that checksum with the one
@@ -332,6 +333,9 @@ union all select 'issued_invoices', count(*), max(id)::text from commercial_issu
    new custody sheet trigger. Likewise, backups made before migration
    `commercial.0016_dispatch_photo` use their source release for comparison. After migration,
    new inventories include the handover photo category and its immutable-row trigger.
+   Backups made before migration `receipt.0016_receipt_photo` likewise use their source
+   release for comparison. After migration, new inventories include the `Receipt photos`
+   category and its immutable-row trigger, `receipt_photo_immutable`.
 
    To save the comparison for a recovery script, run:
 

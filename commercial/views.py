@@ -705,6 +705,7 @@ def submission_receive(request, pk, sample_pk):
     post = request.POST if request.method == "POST" else None
     form = ExpectedSampleReceiptForm(
         post,
+        request.FILES if post is not None else None,
         initial={**initial, "expected_revision": order.revision},
         clock_confirmation_required=confirmation is not None,
         direct_handover=None if independently_received else direct,

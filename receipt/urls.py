@@ -12,6 +12,11 @@ from . import (
 app_name = "receipt"
 urlpatterns = [
     path(
+        "samples/<uuid:pk>/receipt-photo/",
+        views.sample_receipt_photo,
+        name="sample-receipt-photo",
+    ),
+    path(
         "samples/<uuid:pk>/correct/<str:section>/",
         correction_views.sample_correct,
         name="sample-correct",

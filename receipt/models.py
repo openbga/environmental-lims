@@ -476,6 +476,60 @@ class CustodyEvent(models.Model):
         ordering = ["occurred_at", "recorded_at", "id"]
 
 
+MAX_RECEIPT_PHOTO_BYTES = 10 * 1024 * 1024
+
+
+class ReceiptPhotoManager(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().defer("content")
+
+    def with_content(self):
+        return super().get_queryset()
+
+
+class ReceiptPhoto(models.Model):
+    """The one original photo a custodian attached to a sample's laboratory receipt.
+
+    It belongs to the receipt custody event (the original inspection), so a later correction of
+    the receipt observations never changes or replaces it. A database trigger refuses updates and
+    deletes."""
+
+    sample = models.OneToOneField(Sample, on_delete=models.PROTECT, related_name="receipt_photo")
+    custody_event = models.OneToOneField(
+        CustodyEvent, on_delete=models.PROTECT, related_name="receipt_photo"
+    )
+    attached_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    attached_at = models.DateTimeField(auto_now_add=True)
+    content = models.BinaryField()
+    content_type = models.CharField(max_length=16)
+    size = models.PositiveIntegerField()
+    sha256 = models.CharField(max_length=64)
+
+    objects = ReceiptPhotoManager()
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(size__gt=0, size__lte=MAX_RECEIPT_PHOTO_BYTES),
+                name="receipt_photo_size",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(content_type__in=("image/jpeg", "image/png")),
+                name="receipt_photo_type",
+            ),
+        ]
+
+    @property
+    def extension(self):
+        return "jpg" if self.content_type == "image/jpeg" else "png"
+
+    @property
+    def format_label(self):
+        return "JPEG" if self.content_type == "image/jpeg" else "PNG"
+
+
 from .kit_models import Kit, KitBottle, KitLine, KitTemplate, KitTemplateLine  # noqa: E402, F401
 from .storage_models import SampleStorage  # noqa: E402, F401
 from .subcontract_models import Subcontract, SubcontractResult  # noqa: E402, F401

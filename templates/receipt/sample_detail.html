@@ -51,6 +51,7 @@
           {% fact label="Coolant on arrival" empty="Not recorded" %}{% if sample.coolant %}{{ sample.get_coolant_display }}{% endif %}{% endfact %}
           {% fact label="Preservation check" wide=True value=sample.preservation_check %}
           {% fact label="Custody seal" value=sample.seal_condition %}
+          {% fact label="Receipt photo" wide=True empty="None attached" %}{% if receipt_photo %}<a href="{% url 'receipt:sample-receipt-photo' sample.pk %}" download>{% icon name="download" %}Download<span class="visually-hidden"> the laboratory receipt photo</span></a> <span class="vr-muted small">{{ receipt_photo.format_label }}, attached by {{ receipt_photo.attached_by.get_full_name|default:receipt_photo.attached_by.get_username }}, <time datetime="{{ receipt_photo.attached_at|date:'c' }}">{{ receipt_photo.attached_at|date:"Y-m-d H:i T" }}</time></span>{% endif %}{% endfact %}
           {% fact label="Current location" value=sample.current_location %}
           {% fact label="Physical storage" %}<a href="{% url 'receipt:sample-storage' sample.pk %}">Retention and disposal</a>{% endfact %}
           {% if sample.remarks %}{% fact label="Sample remarks" wide=True value=sample.remarks|linebreaksbr %}{% endif %}
@@ -117,8 +118,8 @@
 
     <div class="mb-3">{% laboratory_context request.user sample=sample equipment=test_equipment %}</div>
 
-    {% history_panel events=history empty_title="No history recorded" empty_body="Custody transfers, disposition changes, corrections and preservation assessments are listed here." %}
-      {% for item in history %}{% history_item title=item.title at=item.at actor=item.actor by=item.by reason=item.reason changes=item.changes detail=item.detail %}{% endfor %}
+    {% history_panel events=history empty_title="No history recorded" empty_body="Custody transfers, disposition changes, corrections, receipt photos and preservation assessments are listed here." %}
+      {% for item in history %}{% history_item title=item.title at=item.at actor=item.actor by=item.by reason=item.reason changes=item.changes detail=item.detail extra=item.extra %}{% endfor %}
     {% endhistory_panel %}
 {% endrecord_layout %}
 {% endblock %}

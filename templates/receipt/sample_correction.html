@@ -26,7 +26,7 @@ after), ...]).
   {% elif section == "collection" %}
   <p class="vr-form-note">Collection type and times can be corrected only before any analytical, QC or external work exists for this sample, because holding times are evaluated from them. The earlier values stay in the history below.</p>
   {% elif section == "observations" %}
-  <p class="vr-form-note">Corrects a mistyped receipt observation. The reading as written, and every earlier value, stay in the history below. To change the decision about a discrepancy, use Change disposition.</p>
+  <p class="vr-form-note">Corrects a mistyped receipt observation. The reading as written, and every earlier value, stay in the history below. To change the decision about a discrepancy, use Change disposition. A receipt photo stays with the original inspection; a correction does not change or replace it.</p>
   {% if dependent_results %}
   {% notice tone="warning" label="Approved work depends on this" %}{{ dependent_results }} approved result{{ dependent_results|pluralize }} for this sample {{ dependent_results|pluralize:"is,are" }} not yet in an issued report. A correction changes what the report will show, and any screening or review that relied on the earlier values must be repeated. Nothing already issued changes.{% endnotice %}
   {% endif %}

@@ -115,6 +115,7 @@ NON_PAGE_ROUTES = {
     "receipt:kit-labels",
     "receipt:order-labels",
     "receipt:sample-labels",
+    "receipt:sample-receipt-photo",
     "receipt:subcontract-source-download",
     "reporting:edd-download",
     "reporting:report-preview-pdf",
