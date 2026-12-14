@@ -1411,7 +1411,9 @@ A figure about acting uses the gate of the service that performs the action, sha
 what a reviewer may review is `analytical.independence` (not the person's own entry, submission or
 calibration evidence, tested on the same current results for the batch count, the deadline parts
 and the held part), `mdl_services.reviewable_study_ids` (the MDL review: not the calculator or an
-input contributor, newest calculation, unchanged data) and `receipt.subcontracts.reviewable_by`;
+input contributor, newest calculation, unchanged data), `receipt.subcontracts.reviewable_by` and
+`laboratory.calibration.acceptable_by` (calibration acceptance, counted on Review as equipment, each
+asset once, opening the equipment list's `due=accept` filter);
 what a person may release is `reporting.queries.releasable_reports` (explicit release permission,
 including a direct grant; not their own results or external entries; and every other check the
 release service makes, which `reporting.content.gate_blocked_reports` runs over all candidate drafts
@@ -1632,7 +1634,7 @@ short holding times have started.
 ### Review (`reviewer`)
 
 Decisions: which batch to review next, what is blocked by QC or holding time, which results are
-due to the client soon.
+due to the client soon, which calibrations to accept.
 
 | Figure | Definition | Opens |
 | --- | --- | --- |
@@ -1643,9 +1645,7 @@ due to the client soon.
 | Awaiting review and due today or overdue | Submitted result revisions whose order is overdue or due today | Review list (add a `deadline` filter) |
 | MDL studies past 13 months | Latest calculation older than 13 months (40 CFR 136 Appendix B, as already cited) | MDL studies, `due=overdue` |
 | Laboratory records | Equipment calibration or maintenance overdue, and a link to Lab overview for lots, nonconformances and training | Equipment list `due=overdue`; Lab overview |
-
-When equipment checks step 3 (independent acceptance) is built, add "Calibrations awaiting
-acceptance": passing calibrations not yet accepted, excluding those the reviewer recorded.
+| Equipment awaiting your calibration acceptance | Equipment with a passing, unaccepted calibration that the reviewer may accept, each asset once: not one the reviewer recorded or performed, not in a correction chain the reviewer is part of, not on a retired asset (the Accept action's independence rule) | Equipment list, `due=accept` |
 
 ### Release (release authority)
 

@@ -182,6 +182,10 @@ The same list is shown in the application under What's new.
 
 ### Medium impact
 
+- **Added:** See equipment awaiting your calibration acceptance on the Review dashboard (2026-12-14, Dashboard, [#219](https://github.com/openbga/environmental-lims/pull/219))
+
+  The Review dashboard counts the equipment with a passing calibration you may accept, each asset once, using the same independence rules as the Accept action. The figure opens Equipment filtered to Calibration I may accept, so the count and the list always agree.
+
 - **Added:** Open the records behind a month of performance from the lists (2026-12-11, Chains of custody)
 
   Chains of custody can be filtered by the month they were delivered in and by whether they were delivered on time, late, with a delivery target or with none. Samples can be filtered by the month received and by what happened at receipt, read from the receipt record. Batches & QC can be filtered by the month closed and by a corrective action of reanalysis or rejected data. Two new lists open the same way: Reviewed results lists approved and returned result revisions, and Issued report versions lists every version of every report, with its amendment reason.

@@ -215,6 +215,7 @@ PAGE_FIGURES = {
         "Awaiting review and due today or overdue: due today",
         "External source results awaiting review",
         "MDL calculations awaiting review",
+        "Equipment awaiting your calibration acceptance",
         "Open analytical batches with a QC failure",
         "Open preparation batches with a QC failure",
         "MDL studies past 13 months",
@@ -2102,6 +2103,127 @@ def test_mdl_review_figure_and_its_link_are_what_the_review_service_accepts(
     assert actionable(independent) == set() and figure(independent)[1] == 0
     # An account without the reviewer role has nothing.
     assert mdl_services.reviewable_study_ids(staff("mdl-analyst", "analyst")) == []
+
+
+# ------------------------------------------------- Review: calibrations awaiting your acceptance
+
+CALIBRATIONS = "Equipment awaiting your calibration acceptance"
+
+
+def calibration_record(actor, asset, *, performer=None, outcome="acceptable", **extra):
+    from laboratory import equipment as equipment_service
+
+    return equipment_service.record_equipment_event(
+        actor=actor,
+        equipment_id=asset.pk,
+        kind="calibration",
+        performed_on=timezone.localdate(),
+        performed_by=performer or actor,
+        outcome=outcome,
+        **extra,
+    )
+
+
+def make_asset(admin, asset_id):
+    from laboratory.models import Equipment
+
+    return Equipment.objects.create(
+        asset_id=asset_id, name="Synthetic balance", location="Bench", created_by=admin
+    )
+
+
+def test_calibration_figure_is_the_equipment_the_reviewer_may_accept(
+    client, staff, figures_match_lists
+):
+    """One row per asset with a passing calibration the reviewer may accept, the Equipment list's
+    Calibration I may accept filter for the same account: not one they recorded or performed, a
+    correction in a chain they recorded or performed, a failure, an accepted one or a retired
+    asset. Accepting the only pending event of an asset removes it from the figure."""
+    from laboratory import calibration
+    from laboratory.models import Equipment
+
+    admin, analyst = staff("cal-admin", "admin"), staff("cal-analyst", "analyst")
+    reviewer, other = staff("cal-reviewer", "reviewer"), staff("cal-other", "reviewer")
+    assets = {
+        key: make_asset(admin, key)
+        for key in ("ELIG", "TWICE", "OWN", "PERF", "FAIL", "DONE", "CHAIN", "RETIRED")
+    }
+    eligible = calibration_record(analyst, assets["ELIG"])
+    calibration_record(analyst, assets["TWICE"])  # two eligible entries, one asset
+    calibration_record(admin, assets["TWICE"], performer=analyst)
+    calibration_record(reviewer, assets["OWN"])  # recorded by the reviewer
+    calibration_record(analyst, assets["PERF"], performer=reviewer)  # performed by the reviewer
+    calibration_record(analyst, assets["FAIL"], outcome="not_acceptable")
+    done = calibration_record(analyst, assets["DONE"])
+    calibration.accept_calibration(
+        actor=other, equipment_id=assets["DONE"].pk, event_id=done.pk, note=""
+    )
+    original = calibration_record(reviewer, assets["CHAIN"])  # the reviewer is in the chain
+    calibration_record(
+        analyst, assets["CHAIN"], corrects_id=original.pk, correction_reason="Wrong date."
+    )
+    calibration_record(analyst, assets["RETIRED"])
+    Equipment.objects.filter(pk=assets["RETIRED"].pk).update(status="retired")
+
+    def listed(user):
+        client.force_login(user)
+        found = client.get(reverse("laboratory:equipment-list"), {"due": "accept"})
+        return {row.asset_id for row in found.context["page_obj"]}
+
+    def figure(user):
+        client.force_login(user)
+        response = client.get(page_url("review"))
+        return response, queue(response, CALIBRATIONS)
+
+    response, item = figure(reviewer)
+    assert listed(reviewer) == {"ELIG", "TWICE"}
+    assert item["count"] == 2  # TWICE once, although two of its calibrations are eligible
+    assert item["url"] == f"{reverse('laboratory:equipment-list')}?due=accept"
+    figures_match_lists(client, response, PAGE_FIGURES["review"])
+    # Another reviewer, outside every chain, may accept the reviewer's own work too.
+    response, item = figure(other)
+    assert listed(other) == {"ELIG", "TWICE", "OWN", "PERF", "CHAIN"} and item["count"] == 5
+    figures_match_lists(client, response, PAGE_FIGURES["review"])
+
+    # Accept the only pending event of ELIG through the workflow: the figure drops by one.
+    client.force_login(reviewer)
+    accepted = client.post(
+        reverse("laboratory:event-accept", args=[assets["ELIG"].pk, eligible.pk]),
+        {"note": "Certificate checked."},
+    )
+    assert accepted.status_code == 302
+    response, item = figure(reviewer)
+    assert item["count"] == 1 and listed(reviewer) == {"TWICE"}
+    figures_match_lists(client, response, PAGE_FIGURES["review"])
+
+
+def test_calibration_figure_is_counted_in_a_fixed_number_of_queries(staff):
+    """The figure's cost does not grow with the number of assets or calibrations."""
+    reviewer, admin = staff("calq-reviewer", "reviewer"), staff("calq-admin", "admin")
+    analyst = staff("calq-analyst", "analyst")
+
+    def build(start, count):
+        for index in range(start, start + count):
+            asset = make_asset(admin, f"CALQ-{index}")
+            calibration_record(analyst, asset)  # the reviewer may accept it
+            mine = calibration_record(reviewer, asset)  # not theirs to accept
+            calibration_record(  # a correction of their own record: not theirs either
+                analyst, asset, corrects_id=mine.pk, correction_reason="Wrong date."
+            )
+            calibration_record(analyst, asset, outcome="not_acceptable")
+
+    def measure():
+        ctx = dashboards.Context(reviewer)
+        with CaptureQueriesContext(connection) as captured:
+            item = dashboard_figures.calibrations_to_accept(ctx)
+        return item["count"], len(captured)
+
+    build(0, 2)
+    few = measure()
+    build(2, 20)
+    many = measure()
+    assert few[0] == 2 and many[0] == 22
+    assert many[1] == few[1], (few, many)
 
 
 def release_world(staff, receipt_data):
