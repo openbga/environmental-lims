@@ -10,9 +10,13 @@ to do, not a disagreement. Do not build another process manual.
 
 ## Scope
 
-A US environmental laboratory LIMS: one lab organization per deployment, staff and
+An environmental laboratory LIMS: one lab organization per deployment, staff and
 client portal, receipt/custody through analytical work, QC, review and versioned reports.
-Commercial US water/wastewater and soil scope and one lab per deployment are confirmed.
+Commercial water/wastewater and soil scope and one lab per deployment are confirmed.
+Owner decision 2026-12-13: the product is for laboratories anywhere, so the earlier US-only scope
+was removed. Do not name a country market in product copy or put US positioning back. Naming the
+jurisdiction of a regulation, method or unit (40 CFR, US dollars) stays fine; do not claim support
+for other countries' regulations. Multiple languages is a planned roadmap item.
 Unresolved laboratory policies remain explicit assumptions; use synthetic data.
 Owner decision 2026-11-16: the product is OpenBGA Environmental LIMS, an open-source project of BGASoft Inc.,
 published in the public repository `openbga/environmental-lims` (renamed from `openbga/smart-roots-lims`;

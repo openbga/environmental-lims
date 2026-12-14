@@ -1,6 +1,6 @@
 # Contributing to OpenBGA Environmental LIMS
 
-Thank you for your interest. OpenBGA Environmental LIMS is a LIMS for commercial US water, wastewater and
+Thank you for your interest. OpenBGA Environmental LIMS is a LIMS for commercial water, wastewater and
 soil laboratories. Bug reports, fixes, documentation and focused improvements are welcome and
 are reviewed on a best-effort basis.
 

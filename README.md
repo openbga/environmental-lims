@@ -2,7 +2,7 @@
 
 [![checks](https://github.com/openbga/environmental-lims/actions/workflows/checks.yml/badge.svg)](https://github.com/openbga/environmental-lims/actions/workflows/checks.yml)
 
-OpenBGA Environmental LIMS is an environmental laboratory LIMS for one commercial US water, wastewater and soil
+OpenBGA Environmental LIMS is an environmental laboratory LIMS for one commercial water, wastewater and soil
 lab per deployment, and an open-source project of BGASoft Inc. Built with Django, PostgreSQL and
 Bootstrap/HTMX. AGPL-3.0-only. Source: <https://github.com/openbga/environmental-lims>.
 
