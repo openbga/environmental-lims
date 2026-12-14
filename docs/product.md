@@ -1757,6 +1757,32 @@ for antimicrobial products (§12.1(f)) illustrates using photos to document cond
 The client copy’s fields, the optional staff photo at receipt, and the worksheet’s choice and
 freezing of a source result are product decisions.
 
+## Next: temperature and QC limit records
+
+These increments are planned. Each extends existing equipment, receipt or QC records and can be
+verified with synthetic records.
+
+| Increment | Scope and rules |
+|---|---|
+| [Apply a thermometer’s correction at receipt](../website/about/roadmap/index.html#thermometer-correction) | A calibration event for a thermometer may carry one exact correction in °C. At receipt the custodian may choose an in-service thermometer from the equipment register. The receipt keeps the reading exactly as typed, the thermometer, the correction taken from its latest acceptable calibration, and the corrected temperature (reading plus correction). The preservation screen evaluates the unrounded corrected value and shows both. Without a registered thermometer or a recorded correction, the screen uses the reading as today and says that no correction was applied. A receipt correction keeps the original reading, thermometer and correction. Earlier receipts are not recalculated. |
+| [Record sample refrigerator temperatures](../website/about/roadmap/index.html#storage-temperatures) | An administrator sets an inclusive acceptable range in °C on equipment used to store samples. Custodians and analysts record a reading with its time and thermometer. The reading is kept exactly as typed; a registered thermometer’s correction applies as at receipt. A reading outside the range is flagged on the equipment record and counted on the Laboratory dashboard, which also shows when each unit was last read. Readings are never edited: a correction adds a record with a reason. Staff only. |
+| [Update QC limits from a control chart](../website/about/roadmap/index.html#qc-limit-updates) | From a control chart an administrator selects points and sees their count, mean, sample standard deviation and mean ± 3s, with and without points marked as suspect. Adoption saves new bounds, a reason, an effective time and the selected points as a new limit version; the adopted bounds may differ from the calculation. A QC measurement is judged against the limit version in force at its analysis start, so a later change neither creates nor lifts a hold on QC analyzed earlier. Approved results and issued reports are unchanged. Fewer than 20 points is shown, not refused. |
+
+Sources checked 2026-12-14. EPA’s drinking water certification manual
+([EPA 815-R-05-004](https://nepis.epa.gov/Exe/ZyPDF.cgi?Dockey=30006MXP.txt), fifth edition,
+January 2005) Chapter IV, 7.1.5, keeps each thermometer’s calibration date and correction factor
+and checks infrared thermometers daily; Chapter V, 3.9.2, records the calibrated-corrected
+refrigerator temperature daily for microbiology. The US EPA’s
+[ERLN Laboratory Requirements Document v1.6](https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=P100ZP8I.TXT)
+§4.4.11 records where samples are stored and §4.10.4 lists storage temperature records.
+[40 CFR 136.3](https://www.ecfr.gov/current/title-40/part-136/section-136.3) Table II footnote 18
+sets ≤6 °C for aqueous samples. [SW-846 Method 8000D](https://www.epa.gov/sites/default/files/2015-12/documents/8000d.pdf)
+Rev. 5 (March 2018) §§9.6.1–9.6.5 and 9.6.10 describe in-house limits as the mean ± 3s of at
+least 20 results, regular updates, and evaluation against the limits in place at analysis; it
+is guidance for chromatographic methods. The program documents are not rules for every
+commercial laboratory. Adding the correction to the reading, one correction per calibration,
+who records and adopts, and the effective time on limits are product decisions.
+
 ## Quality bar for implementers
 
 The project wants clean, reusable code, standard libraries and components, a professional interface, and no overengineering. For this domain that means:
