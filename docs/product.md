@@ -1764,24 +1764,30 @@ verified with synthetic records.
 
 | Increment | Scope and rules |
 |---|---|
-| [Apply a thermometer’s correction at receipt](../website/about/roadmap/index.html#thermometer-correction) | A calibration event for a thermometer may carry one exact correction in °C. At receipt the custodian may choose an in-service thermometer from the equipment register. The receipt keeps the reading exactly as typed, the thermometer, the correction taken from its latest acceptable calibration, and the corrected temperature (reading plus correction). The preservation screen evaluates the unrounded corrected value and shows both. Without a registered thermometer or a recorded correction, the screen uses the reading as today and says that no correction was applied. A receipt correction keeps the original reading, thermometer and correction. Earlier receipts are not recalculated. |
-| [Record sample refrigerator temperatures](../website/about/roadmap/index.html#storage-temperatures) | An administrator sets an inclusive acceptable range in °C on equipment used to store samples. Custodians and analysts record a reading with its time and thermometer. The reading is kept exactly as typed; a registered thermometer’s correction applies as at receipt. A reading outside the range is flagged on the equipment record and counted on the Laboratory dashboard, which also shows when each unit was last read. Readings are never edited: a correction adds a record with a reason. Staff only. |
-| [Update QC limits from a control chart](../website/about/roadmap/index.html#qc-limit-updates) | From a control chart an administrator selects points and sees their count, mean, sample standard deviation and mean ± 3s, with and without points marked as suspect. Adoption saves new bounds, a reason, an effective time and the selected points as a new limit version; the adopted bounds may differ from the calculation. A QC measurement is judged against the limit version in force at its analysis start, so a later change neither creates nor lifts a hold on QC analyzed earlier. Approved results and issued reports are unchanged. Fewer than 20 points is shown, not refused. |
+| [Apply a thermometer’s correction at receipt](../website/about/roadmap/index.html#thermometer-correction) | A calibration event for a thermometer may carry one exact correction in °C. At receipt the custodian may choose an in-service thermometer from the equipment register. The receipt keeps the reading exactly as typed, the thermometer, the correction taken from the calibration that counts for the equipment check (the latest accepted passing one; a newer calibration awaiting acceptance does not replace it), and the corrected temperature (reading plus correction). The preservation screen evaluates the unrounded corrected value and shows both. Without a registered thermometer, or when the calibration that counts is a failure or has no correction, the screen uses the reading as today and says that no correction was applied. New report versions print the reading, the correction and the corrected temperature; issued versions are unchanged. A receipt correction keeps the original reading, thermometer and correction. Earlier receipts are not recalculated. |
+| [Record sample refrigerator temperatures](../website/about/roadmap/index.html#storage-temperatures) | Reviewers and administrators, who manage the equipment register, set an inclusive acceptable range in °C on equipment used to store samples. Custodians and analysts record a reading with its time and thermometer. The reading is kept exactly as typed; a registered thermometer’s correction applies as at receipt. A reading outside the range is flagged on the equipment record and counted on the Laboratory dashboard, which also shows when each unit was last read. Readings are never edited: a correction adds a record with a reason. Staff only. |
+| [Update QC limits from a control chart](../website/about/roadmap/index.html#qc-limit-updates) | From a control chart an administrator selects points and sees their count, mean, sample standard deviation and mean ± 3s, with and without points marked as suspect, beside the limits in force. Adoption saves new bounds, a reason, an effective time no earlier than the adoption and the selected points as a new limit version; the adopted bounds may differ from the calculation. A QC measurement is judged against the version in force at its analysis start, so an adopted version changes nothing for QC analyzed before it takes effect. Existing limits, and limits added on the configuration form or by the CSV setup import, count as in force from the start. Changes on the form or by import change the version in force now and keep today’s rule: every current QC measurement that version covers, on open or closed batches, is evaluated again, and a failure holds release of approved results until a reviewer records a corrective action or the QC is corrected. Approved results and issued reports are unchanged. Fewer than 20 points is shown, not refused. |
 
 Sources checked 2026-12-14. EPA’s drinking water certification manual
 ([EPA 815-R-05-004](https://nepis.epa.gov/Exe/ZyPDF.cgi?Dockey=30006MXP.txt), fifth edition,
 January 2005) Chapter IV, 7.1.5, keeps each thermometer’s calibration date and correction factor
 and checks infrared thermometers daily; Chapter V, 3.9.2, records the calibrated-corrected
-refrigerator temperature daily for microbiology. The US EPA’s
+temperature of the microbiology laboratory’s refrigerator on each day it is in use and the
+laboratory is staffed; Chapter IV, 7.2.8, charts laboratory fortified blank recoveries and sets
+control limits at the mean ± 3S of 20 to 30 results, recalculated after every five to ten new
+results, which should not exceed the method’s. The US EPA’s
 [ERLN Laboratory Requirements Document v1.6](https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=P100ZP8I.TXT)
 §4.4.11 records where samples are stored and §4.10.4 lists storage temperature records.
 [40 CFR 136.3](https://www.ecfr.gov/current/title-40/part-136/section-136.3) Table II footnote 18
-sets ≤6 °C for aqueous samples. [SW-846 Method 8000D](https://www.epa.gov/sites/default/files/2015-12/documents/8000d.pdf)
+sets ≤6 °C for aqueous samples, and [40 CFR 136.7](https://www.ecfr.gov/current/title-40/part-136/section-136.7)(c)(1)(viii)
+lists control charts among the QC elements of a laboratory’s procedure when a Part 136 method has
+no QC of its own. [SW-846 Method 8000D](https://www.epa.gov/sites/default/files/2015-12/documents/8000d.pdf)
 Rev. 5 (March 2018) §§9.6.1–9.6.5 and 9.6.10 describe in-house limits as the mean ± 3s of at
 least 20 results, regular updates, and evaluation against the limits in place at analysis; it
-is guidance for chromatographic methods. The program documents are not rules for every
-commercial laboratory. Adding the correction to the reading, one correction per calibration,
-who records and adopts, and the effective time on limits are product decisions.
+is guidance for chromatographic methods. The ERLN document is a program requirement and the
+manual and 8000D are guidance; none is a rule for every commercial laboratory. Adding the
+correction to the reading, one correction per calibration, who records and adopts, and the
+effective time on limits are product decisions.
 
 ## Quality bar for implementers
 
