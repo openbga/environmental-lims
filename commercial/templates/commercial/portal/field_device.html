@@ -6,7 +6,7 @@
   <li>{% include "commercial/_field_device_status.html" with device=device plain=True only %}</li>
 {% endpage_meta %}{% endblock %}
 {% block page_actions %}
-{% if device and not device.revoked_at %}<a class="btn btn-outline-secondary" href="{% url 'client_commercial:submission-from-kit' %}">{% icon name="box-seam" %}Start from a kit</a><a class="btn btn-primary" href="{% url 'field:planned-samples' %}">Planned samples</a>{% endif %}
+{% if device and not device.revoked_at %}<a class="btn btn-outline-secondary" href="{% url 'client_commercial:submission-from-kit' %}">{% icon name="box-seam" %}Start from a kit</a><a class="btn btn-outline-secondary" href="{% url 'field:new-collections' %}">New collections</a><a class="btn btn-primary" href="{% url 'field:planned-samples' %}">Planned samples</a>{% endif %}
 {% endblock %}
 {% block content %}
 {% if device %}
@@ -34,6 +34,7 @@
     {% endfill %}
     {% if not device.revoked_at %}
       {% include "commercial/portal/_field_saved_collections.html" with field_scope=field_scope field_collection_check_url=field_collection_check_url csrf_token=csrf_token only %}
+      {% include "commercial/portal/_field_saved_new_collections.html" with field_scope=field_scope field_collection_check_url=field_collection_check_url csrf_token=csrf_token only %}
       {% include "commercial/portal/_field_saved_handovers.html" with panel_title="Saved carrier handovers" field_scope=field_scope field_collection_check_url=field_collection_check_url handover_photo_kinds=handover_photo_kinds handover_photo_max_bytes=handover_photo_max_bytes csrf_token=csrf_token only %}
       {% include "commercial/portal/_field_saved_handovers.html" with panel_title="Saved direct handovers" direct=True field_scope=field_scope field_collection_check_url=field_collection_check_url handover_photo_kinds=handover_photo_kinds handover_photo_max_bytes=handover_photo_max_bytes csrf_token=csrf_token only %}
       <div data-field-clock data-scope="{{ field_scope }}" data-collection-check-url="{{ field_collection_check_url }}" hidden>

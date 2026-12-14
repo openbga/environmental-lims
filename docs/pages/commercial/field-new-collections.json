@@ -1,0 +1,54 @@
+{
+  "id": "field-new-collections",
+  "routes": ["field:new-collections"],
+  "title": "New collections",
+  "purpose": "Prepare your client’s projects on a registered browser so you can start a sample nobody planned in the portal, including without a connection.",
+  "summary": "Prepare the projects you may sample before leaving coverage. In the field you can then start and save a new sample for a prepared project on this browser, even without signal.",
+  "tasks": [
+    {"title": "Prepare projects before a field visit", "steps": [
+      "While connected, select the projects you may sample and choose [[Prepare for offline use]].",
+      "Check for Ready offline and the time the choices were prepared beside each project name."
+    ]},
+    {"title": "Start a sample nobody planned", "steps": [
+      "Without signal, open the Field work icon or the Field device address ending in /field/ in the same browser.",
+      "Under [[Prepared projects]], choose the project. Enter the sample and select [[Save on this device]].",
+      "While connected, you can also open the project name here to use the same form."
+    ]},
+    {"title": "Review collections saved on this browser", "steps": [
+      "Open this page or [[Field device]] while connected with the account and registered browser you used.",
+      "Under [[Saved new collections]], expand [[View saved details]] to check the entries."
+    ]}
+  ],
+  "good_to_know": [
+    "A saved new collection stays on this browser. The laboratory has not received it, and this page does not send it.",
+    "The form offers the projects, tests and container choices your portal offered when you prepared the project.",
+    "Prepared projects follow your sign-in. Signing out, switching accounts or the end of the offline period closes them, but saved entries stay on the device.",
+    "Use the device’s screen lock and encryption. Saved entries are readable by anyone who can open this browser profile."
+  ],
+  "sections": [
+    {"title": "Who can use this page", "items": [
+      {"label": "Access", "description": "Your signed-in client account and this browser need an active field registration. Without one, the page returns you to Field device. Staff accounts cannot use it."},
+      {"label": "Projects listed", "description": "Your client’s active projects, the same ones the portal offers for a new submission. A project the laboratory makes inactive, or a client that is no longer active, disappears from the list. Another client’s projects never appear."}
+    ]},
+    {"title": "Prepare projects for offline use", "items": [
+      {"label": "Select all projects on this page", "description": "Select individual rows or use the checkbox in the heading to select the projects on the current page."},
+      {"label": "Prepare for offline use", "description": "While connected on an active registration, stores the start form of each selected project in this browser for the current sign-in. It includes the project, the tests your portal offers, the container types and preservatives, sample types, matrices, sample sources and time zones as of that moment. To open the forms after closing this tab, allow cookies, site storage and the browser’s background worker. Preparing again replaces the earlier choices for that project."},
+      {"label": "Ready offline · Choices prepared", "description": "Shows that the project’s form is stored in this browser for the current sign-in, and when the laboratory supplied its choices. Reloading keeps the marker while the offline period lasts."},
+      {"label": "Unavailable", "description": "Shown when this sign-in cannot start new work on the device: the offline period after sign-in has ended, the sign-in predates field preparation, or the laboratory has disabled offline collection. Sign in again while connected to prepare projects."},
+      {"label": "Preparation problems", "description": "If a project cannot be prepared, reconnect and try again. A revoked or unverified registration stops preparation. A project that became unavailable since the list loaded is left out."}
+    ]},
+    {"title": "Saved new collections", "items": [
+      {"label": "Saved new collections", "description": "Lists the unplanned collections saved on this browser for your registration after the laboratory confirms the registration while you are connected. Only the registration is checked; the entries themselves are not sent. Each shows the sample ID and project, marked Saved on this device · Not sent to the laboratory. Entries remain after your offline period ends."},
+      {"label": "View saved details", "description": "Shows the project, when its choices were prepared, when the entry was saved, the sample ID, field designation, matrix, sample source, collection type, time zone, start and end times with any UTC offset chosen, collector, location, intended tests and containers with quantity and preservative."},
+      {"label": "Discard saved collection / Keep saved collection / Discard", "description": "Removes the entry from this browser after you confirm with Discard. The laboratory never received it, so discarding removes the only copy. Keep saved collection closes the confirmation."}
+    ]},
+    {"title": "Read the list", "items": [
+      {"label": "Project", "description": "Opens Start new collection for that project while connected."},
+      {"label": "Project number / Site or facility", "description": "The project reference and the site recorded by the laboratory, to tell similar projects apart."},
+      {"label": "Search / Apply / Clear all", "description": "Search up to 200 characters across project name, project number, site and permit or program ID."},
+      {"label": "Column headings / Columns / Rows per page", "description": "Select a heading to sort the full list. Columns controls which optional columns you see. Choose 25, 50 or 100 rows per page."},
+      {"label": "Planned samples / Field device", "description": "Open the samples planned on your client’s draft shipments, or return to your browser registration."}
+    ]}
+  ],
+  "sources": ["commercial/field_new_collection_views.py", "commercial/field_new_collections.py", "commercial/field_urls.py", "commercial/templates/commercial/portal/field_new_collections.html", "commercial/templates/commercial/portal/_field_saved_new_collections.html", "static/js/field-new-collections.js", "static/js/field-offline.js", "commercial/field_collection_access.py", "commercial/tests/test_field_new_collections.py", "e2e/test_field_new_collection.py", "commercial/lists.py"]
+}

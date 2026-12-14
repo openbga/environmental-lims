@@ -796,6 +796,24 @@ confirms the draft has changed or is no longer available, the browser retires it
 saved declaration. Enrolling staff samplers remains
 planned.
 
+As of 2026-12-14, a registered client sampler can start a sample that nobody planned in the
+portal. While connected, the sampler prepares any of the client's active projects (the projects
+the portal offers for a new submission) on New collections. Preparation stores, for the current
+sign-in and registration, the project with the test, container type, preservative, sample type,
+matrix, source and time zone choices the portal offered at that time, and shows when they were
+loaded. Without signal, Field work lists the prepared projects. The sampler enters a sample ID,
+field designation, matrix, source, named location, collector, grab or composite times in the
+site's time zone, intended tests and containers with quantities and preservation, and saves the
+entry on the device under an identifier made there. The device checks the same entries the portal
+requires, flags a source or test outside the matrix, a time later than the device clock or skipped
+by a clock change, and a composite start after its end. The entry can be reopened and changed
+after closing the app during the same sign-in and offline period. While connected, Field device
+and New collections list the browser's saved entries for that registration after a registration
+check that sends no observations. Expiry, a new sign-in or another account closes the prepared
+projects and leaves saved entries on the device; revocation clears them on the next contact.
+Nothing reaches the laboratory yet: sending a new collection as a chain of custody, numbered
+labels for unplanned bottles and photos at collection remain planned.
+
 As of 2026-12-07, a registered client sampler can record a common-carrier dispatch while
 connected, at the time the bottles change hands. The laboratory must have accepted the
 shipment. The sampler selects the bottle codes from the accepted declaration, identifies
