@@ -18,6 +18,14 @@ The same list is shown in the application under What's new.
 
   > Migrations `laboratory.0004_thermometer_correction` and `receipt.0017_receipt_thermometer_correction` add empty columns and two check constraints; no existing row is rewritten, so earlier receipts keep their reading, preservation screen finding and recorded assessments. Reversing either migration is refused once a calibration carries a correction or a receipt names a register thermometer, including as part of reversing an earlier migration; keep the schema when rolling back the application. The synthetic demo seed adds two receipt thermometers (DEMO-TH-01 without a correction, DEMO-TH-02 with +0.06 °C).
 
+- **Added:** Attach photos to a field collection from the sampler's registered browser (2026-12-15, Submissions, [#252](https://github.com/openbga/environmental-lims/pull/252))
+
+  On the shipment, open Field collections to attach up to six photos of the sampling point, sample or bottle label. Use the registered browser that recorded the collection while connected. Clients and intake staff can download the originals and see when they reached the laboratory without changing the submitted version or custody sheet.
+
+  Technical notes:
+
+  > Migration `commercial.0019_collection_photo` stores the originals in PostgreSQL and protects them from updates and deletion. It cannot be reversed once a collection has a photo. The file inventory, `verify_stored_files` and upgrade notes now include Collection photos. Allow for up to six JPEG or PNG files of 10 MiB each per collection in database and backup storage.
+
 - **Added:** Send a new field collection saved offline to the laboratory (2026-12-15, Submissions, [#235](https://github.com/openbga/environmental-lims/pull/235))
 
   After reconnecting, a registered client sampler can review each unplanned collection saved on the browser under Saved new collections on Field device or New collections and choose Send to the laboratory. The laboratory checks it again and records it in one step as a submitted chain of custody for the project, with the sampler, registered browser, site time zone and one frozen version, which intake accepts and receives as any submission. Resending after a lost confirmation returns the same submission, a changed entry under the same identity is refused and shown to intake beside the original, and a retired test or inactive project leaves the saved entry on the device with the reasons. Preparation and save times now show in the laboratory's time zone.

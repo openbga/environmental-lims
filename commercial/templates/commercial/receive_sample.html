@@ -4,8 +4,9 @@
 Receipt form for one expected sample. The accepted version's seal numbers appear beside the
 separate physical seal inspection control. Context adds: submission, expected, declared_seal_numbers,
 bottle_plan (accepted draft revision, container groups when codes are available, and
-new_collection when the accepted version was sent from a field device as a new collection) and field_data
-(the sampler's readings and preservation steps from the accepted version, when recorded).
+new_collection when the accepted version was sent from a field device as a new collection), field_data
+(the sampler's readings and preservation steps from the accepted version, when recorded) and
+field_collection (the accepted version's field collection event with its `sampler_photos`, or None).
 {% endcomment %}
 {% block breadcrumbs %}{% url 'commercial:submission-list' as list_url %}{% url 'commercial:submission-detail' submission.pk as record_url %}{% breadcrumbs section="Client submissions" section_url=list_url record=submission.number record_url=record_url current=page_title %}{% endblock %}
 {% block content %}
@@ -15,10 +16,18 @@ new_collection when the accepted version was sent from a field device as a new c
     {% if not expected.collected_at %}<br><strong>The client declared no collection time.</strong> Enter the actual collection time from the chain of custody paperwork; receipt cannot be recorded without it.{% endif %}
     {% if expected.field_notes %}<br>Field notes: {{ expected.field_notes }}{% endif %}
 {% endnotice %}
-{% if field_data %}
+{% if field_data or field_collection.sampler_photos %}
 {% panel title="Sampler’s field data" heading_id="sampler-field-data-heading" class="mb-3" %}
-  <dl class="vr-facts">{% include "commercial/_field_data_facts.html" with field_data=field_data only %}</dl>
-  <p class="vr-muted mb-0">Declared by the sampler in the submitted version, not verified. These are field data and are not copied into results.</p>
+  <dl class="vr-facts">
+    {% if field_data %}{% include "commercial/_field_data_facts.html" with field_data=field_data only %}{% endif %}
+    {% if field_collection.sampler_photos %}
+      {% fact wide=True %}
+        {% fill label %}Sampler’s collection photos ({{ field_collection.sampler_photos|length }}){% endfill %}
+        {% include "commercial/_collection_photo_links.html" with event=field_collection submission_id=submission.pk download_view="commercial:collection-photo-download" only %}
+      {% endfact %}
+    {% endif %}
+  </dl>
+  <p class="vr-muted mb-0">{% if field_data %}Declared by the sampler in the submitted version, not verified. These are field data and are not copied into results.{% endif %}{% if field_collection.sampler_photos %} The sampler attached the photos to the collection; they are not part of the submitted version. A photo you take at receipt is recorded separately.{% endif %}</p>
 {% endpanel %}
 {% endif %}
 {{ block.super }}

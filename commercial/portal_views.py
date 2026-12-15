@@ -11,7 +11,7 @@ from core.record_ids import record_id
 from receipt.kit_models import kit_number
 from receipt.labels import MAX_LABELS
 
-from . import direct_handover, field_dispatch, kit_custody, quotes, submissions
+from . import collection_photos, direct_handover, field_dispatch, kit_custody, quotes, submissions
 from .forms import (
     AcceptForm,
     DeclineForm,
@@ -356,6 +356,7 @@ def submission_detail(request, pk):
             "handover_open": handover_open,
             "handover_samples": handover_samples,
             "direct_handovers": direct_handovers,
+            "field_collections": collection_photos.collection_rows(submission),
             "declared_seal_numbers": declared_seal_numbers,
             "submit_form": SubmissionActionForm(initial={"expected_revision": submission.revision}),
             "received_count": sum(1 for s in samples if s.sample_id),

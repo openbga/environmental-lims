@@ -453,6 +453,7 @@ PORTAL_NAV = (
             "field:carrier-dispatch",
             "field:direct-handover",
             "field:add-dispatch-photo",
+            "field:add-collection-photo",
         ),
     ),
     NavItem("portal-samples", "Samples", "portal:sample-list"),

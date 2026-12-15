@@ -1,0 +1,35 @@
+{% extends "layouts/portal.html" %}
+{% load static ui %}
+{% comment %}
+Attach one original photo to a recorded field collection. Context: shipment, collection (the
+submission.sample_collected event with `photos` and `collected`), device, form, photo_count, photo_limit.
+{% endcomment %}
+{% block extra_js %}{{ block.super }}
+  {% if not form_dialog %}<script src="{% static 'js/dispatch-photos.js' %}" defer></script>{% endif %}
+{% endblock %}
+{% block breadcrumbs %}{% url 'client_commercial:submission-list' as list_url %}{% url 'client_commercial:submission-detail' shipment.pk as record_url %}{% breadcrumbs section="Submissions" section_url=list_url record=shipment.number record_url=record_url current=page_title %}{% endblock %}
+{% block page_meta %}{% page_meta %}
+  <li>Shipment <span class="vr-id">{{ shipment.number }}</span></li>
+  <li>Client sample ID <span class="vr-id text-break">{{ collection.after.client_sample_id }}</span></li>
+  {% if collection.collected %}<li>Collected <time datetime="{{ collection.collected.iso }}">{{ collection.collected.display }}</time></li>{% endif %}
+  <li>Field device {{ device.name }}</li>
+{% endpage_meta %}{% endblock %}
+{% block content %}
+{% url 'client_commercial:submission-detail' shipment.pk as cancel_url %}
+<p>Attach a photo of the sampling point, the sample or a bottle label from this collection. Use this registered field device while connected. The laboratory keeps the original file unchanged, including any location or camera details it carries, and records when it arrived separately from the collection time. The photo does not change the recorded collection or a submitted version.</p>
+<p>{{ photo_count }} of {{ photo_limit }} collection photos confirmed.{% if photo_count >= photo_limit %} To confirm a previous upload, submit the same file with the same choice of what it shows.{% endif %}</p>
+{% if photo_count %}
+{% panel title="Attached photos" heading_id="attached-collection-photos-heading" class="mb-3" %}
+  {% include "commercial/_collection_photo_links.html" with event=collection submission_id=shipment.pk download_view="client_commercial:collection-photo-download" only %}
+{% endpanel %}
+{% endif %}
+{% form_page form=form id="collection-photo-form" cancel_url=cancel_url multipart=True no_submit=True %}
+  <fieldset class="vr-form-section">
+    {% for field in form.visible_fields %}{{ field.as_field_group }}{% endfor %}
+    {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+    <p class="vr-form-note" role="status" data-photo-status>A secure connection and JavaScript are required to add a collection photo.</p>
+    <span hidden data-vr-unconfirmed-message="The upload could not be confirmed. Check your connection and submit the same photo again."></span>
+  </fieldset>
+  {% fill actions %}<button type="submit" class="btn btn-primary order-last" disabled>Add collection photo</button>{% endfill %}
+{% endform_page %}
+{% endblock %}
