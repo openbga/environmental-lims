@@ -5,11 +5,13 @@ from hashlib import sha256
 import pytest
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.urls import reverse
 
 from commercial import collection_photos, field_devices
 from commercial.field_collection_access import RECORDED_HEADER, SCOPE_HEADER
 from commercial.field_new_collections import NEW_COLLECTION_CONFLICT
 from commercial.models import CollectionPhoto, FieldCollectionDelivery, Submission
+from commercial.views import _field_delivery_comparisons
 from core.models import AuditEvent
 
 from .test_dispatch_photos import picture
@@ -53,7 +55,7 @@ def delivery(lab, sampler, request):
     return saved, deliver
 
 
-def test_collection_and_original_are_one_receipt_on_retry(delivery, sampler):
+def test_collection_and_original_are_one_receipt_on_retry(delivery, sampler, lab):
     saved, deliver = delivery
     client, device, scope = sampler
     image = picture(format="JPEG")
@@ -96,7 +98,26 @@ def test_collection_and_original_are_one_receipt_on_retry(delivery, sampler):
     assert conflicts.count() == 3
     assert all(event.before["delivery_photo"] == expected for event in conflicts)
     assert CollectionPhoto.objects.count() == FieldCollectionDelivery.objects.count() == 1
-    assert Submission.objects.count() == 1
+    submission = Submission.objects.get()
+    _field_delivery_comparisons(conflicts, submission)
+    rows = [row for event in conflicts for row in event.delivery_rows if row[0].startswith("Photo")]
+    other_hash = sha256(picture("orange")).hexdigest()
+    assert ("Photo subject", "Sampling point", "Bottle label") in rows
+    assert ("Photo SHA-256", original.sha256, other_hash) in rows
+    assert ("Photo SHA-256", original.sha256, None) in rows
+    if saved:
+        # Intake cannot see a private draft under a reused delivery identifier.
+        hidden = next(event for event in conflicts if not event.after.get("delivery_photo"))
+        hidden.before = {**hidden.before, "submission_id": str(submission.pk + 999)}
+        _field_delivery_comparisons([hidden], submission)
+        assert not hidden.original_visible
+        assert not any(label.startswith("Photo") for label, *_ in hidden.delivery_rows)
+    else:
+        staff = type(client)()
+        staff.force_login(lab["custodian"])
+        response = staff.get(reverse("commercial:submission-detail", args=[submission.pk]))
+        assert response.status_code == 200
+        assert b"Photo subject" in response.content and other_hash.encode() in response.content
     # A later attachment must not change what the saved delivery originally contained.
     for colour in ("red", "green", "black", "grey", "yellow"):
         values = photo(picture(colour))

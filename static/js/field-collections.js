@@ -81,6 +81,7 @@
   const PRINT_UNAVAILABLE = "Printing is unavailable here. Open the site in this browser’s full view and try again.";
   const PRINT_FAILED = "Could not print the saved collection. Check your browser settings and try again.";
   const CONNECTION_TIMEOUT = 8000;
+  const PHOTO_DELIVERY_TIMEOUT = 180_000;
   const CLOCK_OFFLINE = "Reconnect to check the device clock.";
   const CLOCK_FAILED = "Could not check the device clock. Check your connection and try again.";
   const CLOCK_INCONSISTENT = "The device clock changed or its timers were too imprecise during the check. Try again.";
@@ -101,19 +102,25 @@
   const forms = new WeakMap();
   const preparations = new WeakMap();
   const zoneFormats = new Map();
+  // Older tabs post only the text fields and delete the whole row on success.
+  // Only raise the version when saving the first photo, retaining every store,
+  // index, observation and revocation marker. Earlier tabs then fail to reopen.
+  let plannedVersion = 2;
+  let newVersion = 1;
   let connection;
   const preparedWork = window.vrPreparedWork?.(database);
 
   function database() {
     if (!connection) {
       connection = new Promise((resolve, reject) => {
-        const request = indexedDB.open(DATABASE, 2);
+        const request = indexedDB.open(DATABASE, plannedVersion);
         request.onupgradeneeded = (event) => {
           const db = request.result;
           if (event.oldVersion < 1) {
             db.createObjectStore("drafts", { keyPath: KEY }).createIndex("scope", "scope");
             db.createObjectStore("revoked", { keyPath: "scope" });
           }
+          if (event.oldVersion >= 2) return;
           const plans = db.createObjectStore("prepared", { keyPath: KEY });
           plans.createIndex("scope", "scope");
           plans.createIndex("labels", ["scope", "windowKey", "sample", "shipment", "revision", "delivery_id"]);
@@ -131,6 +138,10 @@
         };
       }).catch((error) => {
         connection = null;
+        if (error?.name === "VersionError" && plannedVersion === 2) {
+          plannedVersion = 3;
+          return database();
+        }
         throw error;
       });
     }
@@ -180,9 +191,11 @@
   }
 
   function newCollectionTransaction(mode, operation) {
+    const version = newVersion;
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open(NEW_COLLECTION_DATABASE, 1);
-      request.onupgradeneeded = () => {
+      const request = indexedDB.open(NEW_COLLECTION_DATABASE, version);
+      request.onupgradeneeded = (event) => {
+        if (event.oldVersion >= 1) return;
         const db = request.result;
         db.createObjectStore("revoked", { keyPath: "scope" });
         db.createObjectStore("collections", { keyPath: ["scope", "delivery_id"] }).createIndex("scope", "scope");
@@ -204,6 +217,12 @@
         };
         operation(tx.objectStore("collections"), tx.objectStore("revoked"), (value) => { result = value; });
       };
+    }).catch((error) => {
+      if (error?.name === "VersionError" && version === 1) {
+        newVersion = 2;
+        return newCollectionTransaction(mode, operation);
+      }
+      throw error;
     });
   }
 
@@ -215,7 +234,7 @@
   }
 
   // The registration tombstone in the collection database also guards a separate store.
-  async function accessNewCollections(scope, mode, operation) {
+  async function accessNewCollections(scope, mode, operation, withPhoto = false) {
     const revokedEarlier = await transaction("readonly", (_drafts, revoked, done) => {
       const guard = revoked.get(scope);
       guard.onsuccess = () => done(Boolean(guard.result));
@@ -224,6 +243,7 @@
       await purgeNewCollections(scope).catch(() => {});
       return REVOKED;
     }
+    if (withPhoto) newVersion = 2;
     return newCollectionTransaction(mode, (collections, revoked, done) => {
       const guard = revoked.get(scope);
       guard.onsuccess = () => {
@@ -287,7 +307,15 @@
     });
   }
 
-  function replace(entryKey, before, after, offlineForm, queuedBySampler = false) {
+  async function replace(entryKey, before, after, offlineForm, queuedBySampler = false) {
+    if (after?.photo && plannedVersion < 3) {
+      const old = await database();
+      if (old.version < 3 && plannedVersion < 3) {
+        plannedVersion = 3;
+        old.close();
+        connection = null;
+      }
+    }
     // The version check, offline access checks and write share one transaction across tabs.
     return transaction("readwrite", (drafts, revoked, done) => {
       function write() {
@@ -3252,7 +3280,7 @@
       outcomeMessage = undefined;
       button?.setAttribute("aria-disabled", "true");
       status.textContent = automatic ? "Checking the queued collection…" : "Checking the saved collection…";
-      const timeout = setTimeout(() => request.abort(), CONNECTION_TIMEOUT);
+      let timeout = setTimeout(() => request.abort(), CONNECTION_TIMEOUT);
       let dispatched = false;
       let refreshNeeded = false;
       let reloading = false;
@@ -3298,6 +3326,10 @@
         }
 
         const body = deliveryBody(pending);
+        if (pending.photo) {
+          clearTimeout(timeout);
+          timeout = setTimeout(() => request.abort(), PHOTO_DELIVERY_TIMEOUT);
+        }
         status.textContent = automatic ? "Sending queued collection…" : "Sending collection…";
         const response = fetch(url, {
           method: "POST", body, credentials: "same-origin", redirect: "manual", cache: "no-store",
@@ -3847,7 +3879,7 @@
     accessHandovers, notifyHandovers, preparedWork, elapsedTimer, readRegistration, denyAccess, confirmDiscard, localSaveError,
     printFocus, printSheet,
     REVOKED, UNVERIFIED, STORAGE_UNAVAILABLE, SCOPE_HEADER, STATE_HEADER, CONNECTION_TIMEOUT,
-    PHOTO_DELIVERY_TIMEOUT: 180_000,
+    PHOTO_DELIVERY_TIMEOUT,
     directChangeKey: "vr-field-direct-handover-changed",
   };
   const handoverPrint = window.vrHandoverPrint?.(handoverField);
@@ -3856,7 +3888,7 @@
   const newCollections = window.vrNewCollections?.({
     preparedWork, accessNewCollections, collectionClocks, localSaveError, commitDates, confirmDiscard, photos, printSheet, RECORDED_HEADER,
     readRegistration, denyAccess, occurrenceOffset, elapsedTimer, REVOKED, UNVERIFIED, STORAGE_UNAVAILABLE, RECONNECT, CONNECTION_TIMEOUT,
-    SCOPE_HEADER, STATE_HEADER, PREPARATION_EXPIRED, PREPARATION_UNVERIFIED, PREPARATION_REVOKED,
+    SCOPE_HEADER, STATE_HEADER, PHOTO_DELIVERY_TIMEOUT, PREPARATION_EXPIRED, PREPARATION_UNVERIFIED, PREPARATION_REVOKED,
   });
 
   function init() {

@@ -43,6 +43,29 @@ from commercial.models import CollectionPhoto, FieldCollectionDelivery
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.only_browser("chromium")]
 
 
+def assert_old_tab_cannot_strip_photo(page, name, previous):
+    # The previous client opens explicit versions and only sends text fields.
+    # It must not see, dispatch or delete any new row containing a photo.
+    old_tab = page.context.new_page()
+    try:
+        old_tab.goto(page.url)
+        assert (
+            old_tab.evaluate(
+                """
+            ([name, version]) => new Promise((resolve, reject) => {
+                const opening = indexedDB.open(name, version);
+                opening.onsuccess = () => { opening.result.close(); resolve("opened"); };
+                opening.onblocked = () => reject(new Error("Another tab blocked the upgrade."));
+                opening.onerror = () => resolve(opening.error.name);
+            })""",
+                [name, previous],
+            )
+            == "VersionError"
+        )
+    finally:
+        old_tab.close()
+
+
 def include_photo(form, image, kind="sampling_point"):
     pick(field(form, "Photo shows"), kind)
     field(form, "Photo file").set_input_files(image)
@@ -80,6 +103,7 @@ def test_planned_photo_survives_reopening_and_serial_queue(page, demo, planned_s
     image = photo_file("creek.jpg", "JPEG", "darkgreen")
     include_photo(form, image)
     queue_collection(form)
+    assert_old_tab_cannot_strip_photo(offline, "vr-field-collections", 2)
     offline = launch_field_offline(offline)
     form = open_reopened_sample(offline, first)
     expect(form.locator("[data-field-collection-photo-status]")).to_contain_text("Sampling point")
@@ -126,11 +150,32 @@ def test_new_collection_reopens_prints_and_retries_the_same_photo(page, demo):
     fill_grab(form, water_test())
     image = photo_file("sample.png", "PNG", "darkblue")
     include_photo(form, image, "sample")
+    offline.evaluate("""() => {
+        const read = Blob.prototype.arrayBuffer;
+        Blob.prototype.arrayBuffer = async function() {
+            Blob.prototype.arrayBuffer = read;
+            await new Promise(done => { window.finishPhotoRead = done; });
+            return read.call(this);
+        };
+    }""")
     save(form)
+    offline.wait_for_function("!!window.finishPhotoRead")
+    field(form, "Collection location").fill("Rechecked location")
+    offline.evaluate("window.finishPhotoRead()")
+    expect(form.locator("[data-field-new-collection-status]")).to_contain_text("newer changes")
+    offline.once("dialog", lambda dialog: dialog.dismiss())
+    offline.locator("[data-field-offline-back]").click()
+    expect(field(form, "Collection location")).to_have_value("Rechecked location")
+    save(form)
+    expect(form.locator("[data-field-new-collection-status]")).to_contain_text(
+        "Saved on this device"
+    )
     expect(form.locator("[data-field-collection-photo-status]")).to_contain_text("Sample · Saved")
+    assert_old_tab_cannot_strip_photo(offline, "vr-field-new-collections", 1)
     offline = launch_field_offline(offline)
     saved_button(offline).click()
     form = offline.locator("[data-field-offline-form]")
+    expect(field(form, "Collection location")).to_have_value("Rechecked location")
     print_saved(form, "[data-field-new-print]", "Sample")
     device = open_field_connected(offline)
     panel = saved_panel(device)

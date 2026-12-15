@@ -36,7 +36,7 @@ The same list is shown in the application under What's new.
 
   Technical notes:
 
-  > Reopen Field work online and prepare forms again to get the new controls. Each saved collection can hold a JPEG or PNG up to 10 MiB and 16 million pixels, including any embedded details. Allow room on field devices and for multipart uploads. The photo counts toward the six permitted per recorded collection.
+  > Reopen Field work online and prepare forms again to get the new controls. Each saved collection can hold a JPEG or PNG up to 10 MiB and 16 million pixels, including any embedded details. Allow room on field devices and for multipart uploads. The photo counts toward the six permitted per recorded collection. Saving the first photo updates that browser store in place. Reopen older tabs online before sending. Keep the updated app available for any saved work during a rollback.
 
 - **Added:** Adopt QC limits from a control chart as a new version with an effective time (2026-12-14, QC control charts, [#238](https://github.com/openbga/environmental-lims/pull/238))
 

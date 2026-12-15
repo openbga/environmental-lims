@@ -1003,7 +1003,7 @@ Browser capabilities reviewed 2026-12-01, with barcode lookup updated 2026-12-06
 | Supported barcode formats depend on the browser and platform | Planned bottle lookups prefer the native Code 128 reader and include a local decoder for browsers without it. Typed entry and keyboard scanners also work | [WICG Shape Detection, consulted 2026-12-06](https://wicg.github.io/shape-detection-api/#barcode-detection-api) |
 | Camera and geolocation need a secure context and the person's permission; position accuracy is reported in metres | Field pages that host a registered sampler’s collection form allow same-origin geolocation. Planned samples, shipment preparation and Field work offline also allow same-origin camera access for bottle lookup. The carrier dispatch form permits the camera when the accepted version has bottles available to hand over. | [MDN getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia); [MDN accuracy](https://developer.mozilla.org/en-US/docs/Web/API/GeolocationCoordinates/accuracy) |
 | A secure page can compute SHA-256 with Web Crypto | The browser hashes the original photo for online attachment and locally saved handovers and collections | [W3C Web Cryptography API, digest](https://www.w3.org/TR/webcrypto/#SubtleCrypto-method-digest) (checked 2026-12-08) |
-| IndexedDB can store a file or blob as a record value | A handover can keep the selected image bytes with its observations when the capture tab closes | [W3C Indexed Database API, values](https://www.w3.org/TR/IndexedDB-3/#value-construct) (working draft, checked 2026-12-09) |
+| IndexedDB can store a file or blob as a record value | A handover or collection can keep the selected image bytes with its observations when the capture tab closes | [W3C Indexed Database API, values](https://www.w3.org/TR/IndexedDB-3/#value-construct) (working draft, checked 2026-12-09) |
 | `Clear-Site-Data` is supported on current Safari and Chrome for Android | Revoking a device clears its stored data at its next contact; a device that never reconnects keeps what it held | [MDN browser compat data](https://raw.githubusercontent.com/mdn/browser-compat-data/main/http/headers/Clear-Site-Data.json) |
 
 Rules:
@@ -1023,8 +1023,8 @@ Rules:
   record whole or not at all, in one transaction with its audit events. The same identifier with
   the same content returns the stored record; with different content it is refused and kept for
   staff. Nothing sent from the field overwrites a laboratory record. A submitted field record is
-  frozen; a later change is a correction with a reason. A handover saved for a carrier or direct
-  delivery to intake can carry one photo. The sampler can attach more photos to either
+  frozen; a later change is a correction with a reason. A saved collection or a handover to a
+  carrier or directly to intake can carry one photo. The sampler can attach more photos to either
   recorded handover, or to a recorded collection, one at a time. Each counts when its stored bytes match the SHA-256
   the device computed.
 - **Time.** From 2026-12-04, the first successful delivery of a field collection can record

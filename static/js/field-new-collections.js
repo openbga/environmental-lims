@@ -8,7 +8,7 @@ window.vrNewCollections = function (field) {
   const {
     preparedWork, accessNewCollections, collectionClocks, localSaveError, commitDates, confirmDiscard, photos, printSheet, RECORDED_HEADER,
     readRegistration, denyAccess, occurrenceOffset, elapsedTimer, REVOKED, UNVERIFIED, STORAGE_UNAVAILABLE,
-    RECONNECT, CONNECTION_TIMEOUT, SCOPE_HEADER, STATE_HEADER, PREPARATION_EXPIRED, PREPARATION_UNVERIFIED,
+    RECONNECT, CONNECTION_TIMEOUT, PHOTO_DELIVERY_TIMEOUT, SCOPE_HEADER, STATE_HEADER, PREPARATION_EXPIRED, PREPARATION_UNVERIFIED,
     PREPARATION_REVOKED,
   } = field;
   if (!preparedWork) return null;
@@ -87,7 +87,7 @@ window.vrNewCollections = function (field) {
           done("ok");
         }
       };
-    });
+    }, Boolean(after?.photo));
   }
 
   // The offline list shows the saves of the open sign-in and registration only.
@@ -130,6 +130,10 @@ window.vrNewCollections = function (field) {
     let saved = null;
     let busy = false;
     let expiryTimer;
+    let edits = 0;
+    const noteEdit = () => { edits += 1; };
+    entry.addEventListener("input", noteEdit);
+    entry.addEventListener("change", noteEdit);
     const photo = photos.capture(entry, field, () => photo.render(saved, busy));
     const print = printButton(() => saved, (error) => showStatus(error, "warning"), denial);
     print.hidden = true;
@@ -343,6 +347,8 @@ window.vrNewCollections = function (field) {
         showStatus(NO_IDENTIFIER + " Your entries were not saved.", "warning");
         return;
       }
+      const capturedEdits = edits;
+      const snapshot = JSON.stringify(current);
       busy = true;
       photo.render(saved, true);
       try {
@@ -372,9 +378,15 @@ window.vrNewCollections = function (field) {
         } else if (result === "conflict") {
           showStatus(CHANGED_ELSEWHERE, "warning");
         } else {
+          const unchanged = capturedEdits === edits && snapshot === JSON.stringify(read());
           photo.saved();
           showSaved(record);
-          entry.dispatchEvent(new Event("vr:form-saved", { bubbles: true }));
+          if (unchanged) {
+            entry.dispatchEvent(new Event("vr:form-saved", { bubbles: true }));
+          } else {
+            showStatus("The earlier entry was saved. You have newer changes in the form. Save again to keep them.", "warning");
+            entry.dispatchEvent(new Event("change", { bubbles: true }));
+          }
           notify(scope);
         }
       } catch {
@@ -840,7 +852,7 @@ window.vrNewCollections = function (field) {
         try {
           response = await fetch(sendUrl, {
             method: "POST", body: sendBody(attempt, csrf), credentials: "same-origin", redirect: "manual",
-            cache: "no-store", signal: AbortSignal.timeout(CONNECTION_TIMEOUT),
+            cache: "no-store", signal: AbortSignal.timeout(attempt.photo ? PHOTO_DELIVERY_TIMEOUT : CONNECTION_TIMEOUT),
             headers: { "X-CSRFToken": csrf, [SCOPE_HEADER]: scope },
           });
           result = await response.json().catch(() => null);

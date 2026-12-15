@@ -11,4 +11,4 @@ On a registered browser, save one original photo of the sampling point, sample o
 
 ## Technical notes
 
-Reopen Field work online and prepare forms again to get the new controls. Each saved collection can hold a JPEG or PNG up to 10 MiB and 16 million pixels, including any embedded details. Allow room on field devices and for multipart uploads. The photo counts toward the six permitted per recorded collection.
+Reopen Field work online and prepare forms again to get the new controls. Each saved collection can hold a JPEG or PNG up to 10 MiB and 16 million pixels, including any embedded details. Allow room on field devices and for multipart uploads. The photo counts toward the six permitted per recorded collection. Saving the first photo updates that browser store in place. Reopen older tabs online before sending. Keep the updated app available for any saved work during a rollback.
