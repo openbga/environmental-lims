@@ -1,5 +1,5 @@
 {% extends "layouts/portal.html" %}
-{% load l10n static ui %}
+{% load l10n static tz ui %}
 {% comment %}
 Start an unplanned collection for one project on a registered browser. Context: project, form
 (FieldNewCollectionForm, or None when this sign-in cannot start new work), start_unavailable,
@@ -13,7 +13,7 @@ only. Preparation stores the [data-field-new-collection] element for Field work 
   {% if project.number %}<li>Project <span class="vr-id">{{ project.number }}</span></li>{% endif %}
 {% endpage_meta %}{% endblock %}
 {% block content %}
-{% url 'field:new-collections' as cancel_url %}
+{% url 'field:new-collections' as cancel_url %}{% get_current_timezone as lab_zone %}
 {% if start_unavailable %}
   {% notice tone="warning" label="Unavailable" blocking=True %}{{ start_unavailable }} <a href="{{ cancel_url }}">New collections</a>{% endnotice %}
 {% else %}
@@ -21,7 +21,7 @@ only. Preparation stores the [data-field-new-collection] element for Field work 
        data-project-id="{{ project.pk|unlocalize }}" data-project-name="{{ project.name }}" data-project-number="{{ project.number }}"
        data-prepared-at="{{ field_server_now|unlocalize }}" data-server-now="{{ field_server_now|unlocalize }}"
        data-verified-at="{{ field_verified_at|unlocalize }}" data-offline-until="{{ field_offline_until|unlocalize }}"
-       data-sources="{{ sources_json }}">
+       data-sources="{{ sources_json }}" data-lab-zone="{{ lab_zone }}">
     {% panel title="Project" class="mb-3" %}
       <dl class="vr-facts">
         {% fact label="Project" value=project.name %}

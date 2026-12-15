@@ -828,8 +828,22 @@ after closing the app during the same sign-in and offline period. While connecte
 and New collections list the browser's saved entries for that registration after a registration
 check that sends no observations. Expiry, a new sign-in or another account closes the prepared
 projects and leaves saved entries on the device; revocation clears them on the next contact.
-Nothing reaches the laboratory yet: sending a new collection as a chain of custody, numbered
-labels for unplanned bottles and photos at collection remain planned.
+
+As of 2026-12-15, the sampler can send each saved new collection from Saved new collections on
+Field device or New collections while connected, from the registration that saved it, including
+an entry saved under an earlier sign-in. The server checks the entry again as the portal checks a
+new sample (active project of the sampler's client, tests still offered and matching the matrix,
+source within the matrix, local times valid in the named zone with the chosen occurrence and not
+in the future, composite order, containers) and, in one transaction, creates the submission with
+the sample, the collection keyed by the device's delivery identifier with its site time zone and
+delivery clock, and one submitted version marked as sent from that browser. Its chain of custody
+reference is the submission number, since no paper reference exists yet. Intake accepts and
+receives it as any portal submission; laboratory IDs and the first custody event come at physical
+receipt. The same identifier with the same content returns the existing submission. With
+different content, the original version stays unchanged and the attempt is recorded once for
+intake to compare in the submission history. A refused send records nothing and leaves the entry
+and its reasons on the device. Numbered labels for unplanned bottles and photos at collection
+remain planned. Preparation and save times on these pages are shown in the laboratory's zone.
 
 As of 2026-12-07, a registered client sampler can record a common-carrier dispatch while
 connected, at the time the bottles change hands. The laboratory must have accepted the

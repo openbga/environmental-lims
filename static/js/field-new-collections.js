@@ -1,6 +1,7 @@
 // Unplanned collections started on a registered browser, with or without a connection.
-// The prepared project choices and the sampler's entries stay in this browser. No request in
-// this file carries the entries: the laboratory receives nothing until a later delivery step.
+// The prepared project choices and the sampler's entries stay in this browser. The only request
+// that carries an entry is Send to the laboratory on the connected review list, which turns one
+// saved entry into a submitted chain of custody and removes the copy once the laboratory confirms it.
 window.vrNewCollections = function (field) {
   "use strict";
 
@@ -23,8 +24,33 @@ window.vrNewCollections = function (field) {
   const LAUNCH_UNAVAILABLE = "This browser cannot reopen Field work offline. Check that it allows site storage " +
     "and background workers, then prepare again.";
 
+  const NO_IDENTIFIER = "This browser cannot make a delivery identifier for a new collection. " +
+    "Open Field work in a current browser over a secure connection.";
+  const SEND_UNCONFIRMED = "The laboratory did not confirm this collection. It stays on this device. " +
+    "Check your connection and send it again: the laboratory records it once.";
+  const SEND_FAILED = "The laboratory could not accept this collection. Your saved entries stay on this device.";
+  const SEND_CONFLICT = "The laboratory already has a different collection under this saved entry.";
+
   const notify = (scope) => preparedWork.notify({ scope, state: "drafts-changed" });
   const version = () => crypto.getRandomValues(new Uint32Array(4)).join("-");
+  const newDeliveryId = () => (window.crypto?.randomUUID ? crypto.randomUUID() : "");
+
+  // A preparation or save time in the laboratory's zone, as the server shows it ("2026-12-14 10:44 EST").
+  function labTime(milliseconds, zone) {
+    // Milliseconds as a number or digits (a prepared revision), or an ISO time (a save).
+    const date = new Date(/^\d+$/.test(String(milliseconds)) ? Number(milliseconds) : milliseconds);
+    if (!Number.isFinite(date.getTime())) return "";
+    const options = { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
+      hourCycle: "h23", timeZoneName: "short" };
+    let parts;
+    try {
+      parts = new Intl.DateTimeFormat("en-US", { ...options, ...(zone ? { timeZone: zone } : {}) }).formatToParts(date);
+    } catch {
+      parts = new Intl.DateTimeFormat("en-US", options).formatToParts(date);
+    }
+    const part = (type) => parts.find((item) => item.type === type)?.value || "";
+    return `${part("year")}-${part("month")}-${part("day")} ${part("hour")}:${part("minute")} ${part("timeZoneName")}`;
+  }
   const optionText = (select, value) =>
     Array.from(select?.options || []).find((option) => option.value === value)?.textContent.trim() || value;
 
@@ -91,6 +117,7 @@ window.vrNewCollections = function (field) {
     const verifiedAt = String(offlineForm?.verifiedAt || root.dataset.verifiedAt);
     const offlineUntil = Number(offlineForm?.offlineUntil || root.dataset.offlineUntil);
     const serverNow = Number(root.dataset.serverNow);
+    const labZone = root.dataset.labZone || "";
     const elapsed = elapsedTimer();
     const identity = window.vrFieldIdentity?.current();
     const loginMarker = offlineForm?.loginMarker ||
@@ -113,7 +140,7 @@ window.vrNewCollections = function (field) {
       // Formsets and the test picker start from htmx:load on pages they did not load with.
       document.dispatchEvent(new CustomEvent("htmx:load", { detail: { elt: root } }));
     }
-    if (!delivery.value && crypto.randomUUID) delivery.value = crypto.randomUUID();
+    if (!delivery.value) delivery.value = newDeliveryId();
     const clocks = collectionClocks(root, entry);
 
     function showStatus(message, tone = "info") {
@@ -288,7 +315,7 @@ window.vrNewCollections = function (field) {
       saved = record;
       discard.hidden = false;
       save.disabled = false;
-      showStatus(`Saved on this device ${new Date(record.savedAt).toLocaleString()}. ${NOT_RECEIVED}`);
+      showStatus(`Saved on this device ${labTime(record.savedAt, labZone)}. ${NOT_RECEIVED}`);
     }
 
     async function onSave() {
@@ -298,6 +325,10 @@ window.vrNewCollections = function (field) {
       if (invalid) {
         showStatus(REVIEW_FIELDS, "warning");
         (invalid.tomselect?.focus_node || invalid).focus();
+        return;
+      }
+      if (!delivery.value) {
+        showStatus(NO_IDENTIFIER + " Your entries were not saved.", "warning");
         return;
       }
       busy = true;
@@ -313,7 +344,7 @@ window.vrNewCollections = function (field) {
         const record = {
           scope, delivery_id: fields.delivery_id, projectId: root.dataset.projectId,
           project: { name: root.dataset.projectName, number: root.dataset.projectNumber || "" },
-          preparedAt: Number(root.dataset.preparedAt), verifiedAt,
+          preparedAt: Number(root.dataset.preparedAt), verifiedAt, labZone,
           signInKey: offlineForm?.windowKey || await preparedWork.signInKey(loginMarker),
           savedAt: new Date().toISOString(), version: version(), fields, labels: labels(fields),
         };
@@ -406,7 +437,7 @@ window.vrNewCollections = function (field) {
         saved = null;
         discard.hidden = true;
         // A later save is a new collection on this device.
-        delivery.value = crypto.randomUUID();
+        delivery.value = newDeliveryId();
         showStatus("Saved collection discarded from this device. The entries in this form are not saved.", "warning");
         save.focus();
         notify(scope);
@@ -437,6 +468,7 @@ window.vrNewCollections = function (field) {
     const panel = root.closest(".vr-table-card") || document;
     const { scope, verifiedAt } = root.dataset;
     const offlineUntil = Number(root.dataset.offlineUntil);
+    const labZone = root.dataset.labZone || "";
     const elapsed = elapsedTimer();
     let serverBase = Number(root.dataset.serverNow);
     const now = () => serverBase + elapsed();
@@ -460,7 +492,7 @@ window.vrNewCollections = function (field) {
         if (row.box) row.box.disabled = locked;
         const at = preparedAt.get(row.id);
         row.ready.hidden = !at || Boolean(blocked);
-        row.ready.textContent = at ? `Ready offline · Choices prepared ${new Date(at).toLocaleString()}` : "";
+        row.ready.textContent = at ? `Ready offline · Choices prepared ${labTime(at, labZone)}` : "";
       });
       button.disabled = locked || !rows.some((row) => row.box?.checked);
       const count = blocked ? 0 : rows.filter((row) => preparedAt.has(row.id)).length;
@@ -618,8 +650,9 @@ window.vrNewCollections = function (field) {
     return items;
   }
 
-  function details(record) {
+  function details(record, labZone) {
     const { fields, labels: names } = record;
+    const zone = record.labZone || labZone;
     const box = document.createElement("details");
     box.className = "w-100";
     const summary = document.createElement("summary");
@@ -630,8 +663,8 @@ window.vrNewCollections = function (field) {
       `${fields[name].replace("T", " ")}${fields[name + "_occurrence"] ? " (" + occurrenceOffset(fields, name) + ")" : ""}` : "";
     facts.append(
       fact("Project", [record.project.name, record.project.number].filter(Boolean).join(" · ")),
-      fact("Choices prepared", new Date(record.preparedAt).toLocaleString()),
-      fact("Saved on this device", new Date(record.savedAt).toLocaleString()),
+      fact("Choices prepared", labTime(record.preparedAt, zone)),
+      fact("Saved on this device", labTime(record.savedAt, zone)),
       fact("Your sample ID", fields.client_sample_id),
       fact("Field designation", names.sample_type),
       fact("Matrix", names.matrix),
@@ -653,13 +686,40 @@ window.vrNewCollections = function (field) {
     return box;
   }
 
+  // The saved entry as the Start new collection form would post it, with the device's send time.
+  function sendBody(record, csrf) {
+    const body = new URLSearchParams();
+    const { fields } = record;
+    body.set("csrfmiddlewaretoken", csrf);
+    body.set("project", record.projectId);
+    for (const [name, value] of Object.entries(fields)) {
+      if (name !== "tests" && name !== "containers") body.set(name, value);
+    }
+    fields.tests.forEach((id) => body.append("tests", id));
+    body.set("containers-TOTAL_FORMS", String(fields.containers.length));
+    body.set("containers-INITIAL_FORMS", "0");
+    fields.containers.forEach((container, index) => {
+      body.set(`containers-${index}-description`, container.description);
+      body.set(`containers-${index}-preservation`, container.preservation || "");
+      body.set(`containers-${index}-quantity`, String(container.quantity));
+    });
+    const sentAt = new Date();
+    body.set("device_sent_at", sentAt.toISOString());
+    body.set("device_utc_offset_minutes", String(-sentAt.getTimezoneOffset()));
+    return body;
+  }
+
   function recovery(root) {
-    const { scope } = root.dataset;
+    const { scope, sendUrl } = root.dataset;
+    const labZone = root.dataset.labZone || "";
     const status = root.querySelector("[data-field-new-recovery-status]");
     const list = root.querySelector("[data-field-new-recovery-list]");
+    const sentList = root.querySelector("[data-field-new-sent-list]");
+    const refusalTemplate = root.querySelector("template[data-field-new-refusal]");
     const csrf = root.querySelector("[name=csrfmiddlewaretoken]").value;
     let request = 0;
     let denied = "";
+    let sending = false;
     root.hidden = false;
 
     function show(message, rows = []) {
@@ -670,6 +730,105 @@ window.vrNewCollections = function (field) {
       if (focused) status.focus();
     }
 
+    function refusal(record) {
+      const notice = refusalTemplate.content.firstElementChild.cloneNode(true);
+      const text = notice.querySelector("[data-vr-notice-text]");
+      const { error, problems = [], submission, url } = record.refusal;
+      text.append(error || SEND_FAILED);
+      if (submission && url) {
+        const link = document.createElement("a");
+        link.href = url;
+        link.textContent = `Open ${submission}`;
+        text.append(" ", link);
+      }
+      const reasons = notice.querySelector("[data-field-new-refusal-problems]");
+      for (const problem of problems) {
+        const reason = document.createElement("li");
+        reason.textContent = [problem.label, problem.messages.join(" ")].filter(Boolean).join(": ");
+        reasons.append(reason);
+      }
+      reasons.hidden = !problems.length;
+      return notice;
+    }
+
+    // One saved entry goes to the laboratory. The copy stays until the laboratory confirms it.
+    async function send(record, button) {
+      if (sending || denied || !navigator.onLine) return;
+      sending = true;
+      list.querySelectorAll("[data-field-new-send]").forEach((item) => { item.disabled = true; });
+      const label = `${record.fields.client_sample_id} · ${record.project.name}`;
+      status.textContent = `Sending ${label} to the laboratory…`;
+      let outcome = SEND_UNCONFIRMED;
+      try {
+        // Claim this copy so an edit in another tab is not lost behind the send.
+        const attempt = { ...record, sendAttemptedAt: new Date().toISOString(), version: version() };
+        const claim = await replace(scope, record.delivery_id, record, attempt);
+        if (claim === REVOKED) {
+          denied = PREPARATION_REVOKED;
+          outcome = PREPARATION_REVOKED;
+          return;
+        }
+        if (claim !== "ok") {
+          outcome = CHANGED_ELSEWHERE;
+          return;
+        }
+        let response;
+        let result = null;
+        try {
+          response = await fetch(sendUrl, {
+            method: "POST", body: sendBody(attempt, csrf), credentials: "same-origin", redirect: "manual",
+            cache: "no-store", signal: AbortSignal.timeout(CONNECTION_TIMEOUT),
+            headers: { "X-CSRFToken": csrf, [SCOPE_HEADER]: scope },
+          });
+          result = await response.json().catch(() => null);
+        } catch {
+          return;
+        }
+        const state = response.headers.get(STATE_HEADER) || result?.state;
+        if (response.type === "opaqueredirect" || response.status === 401 || response.status === 403) {
+          denied = state === REVOKED ? PREPARATION_REVOKED : RECONNECT;
+          outcome = denied;
+          await denyAccess(scope, state === REVOKED ? REVOKED : UNVERIFIED);
+          return;
+        }
+        if (response.ok && result?.submission) {
+          const removed = await replace(scope, record.delivery_id, attempt, undefined);
+          const message = `${label} was sent to the laboratory as ${result.submission}.`;
+          const item = document.createElement("li");
+          item.className = "mb-2";
+          const link = document.createElement("a");
+          link.href = result.url;
+          link.textContent = `Open ${result.submission}`;
+          item.append(message + " ", link);
+          sentList.append(item);
+          sentList.hidden = false;
+          outcome = removed === "ok" ? message :
+            `${message} The saved copy on this device changed in another tab and was kept.`;
+          if (removed === "ok") notify(scope);
+          return;
+        }
+        if ([404, 409, 422].includes(response.status) && result?.error) {
+          const kept = { ...attempt, version: version(), refusal: {
+            state: result.state, error: result.state === "delivery-conflict" ? result.error :
+              result.state === "project-unavailable" ? result.error : SEND_FAILED,
+            problems: Array.isArray(result.problems) ? result.problems : [],
+            submission: result.submission || "", url: result.url || "", at: new Date().toISOString(),
+          } };
+          await replace(scope, record.delivery_id, attempt, kept);
+          outcome = result.state === "delivery-conflict" ? `${label}: ${SEND_CONFLICT}` :
+            `${label} was not sent. ${SEND_FAILED}`;
+          return;
+        }
+      } catch {
+        outcome = STORAGE_UNAVAILABLE + " The saved collection was kept.";
+      } finally {
+        sending = false;
+        if (denied) show(denied);
+        else await refresh(outcome);
+        if (!denied && button?.isConnected) button.focus();
+      }
+    }
+
     function item(record) {
       const row = document.createElement("li");
       row.className = "d-flex flex-column align-items-start gap-2 mb-3";
@@ -678,6 +837,13 @@ window.vrNewCollections = function (field) {
       const heading = document.createElement("p");
       heading.className = "mb-0";
       heading.textContent = `${label} — Saved on this device · Not sent to the laboratory`;
+      const actions = document.createElement("div");
+      actions.className = "d-flex flex-wrap gap-2";
+      const submit = window.vrUi.button("Send to the laboratory", "primary", true);
+      submit.dataset.fieldNewSend = "";
+      submit.setAttribute("aria-label", "Send to the laboratory: " + label);
+      submit.disabled = sending;
+      submit.addEventListener("click", () => send(record, submit));
       const remove = window.vrUi.button("Discard saved collection", "destructive", true);
       remove.setAttribute("aria-label", "Discard saved collection for " + label);
       confirmDiscard(remove, async () => {
@@ -691,7 +857,8 @@ window.vrNewCollections = function (field) {
           remove.disabled = false;
         }
       });
-      row.append(heading, details(record), remove);
+      actions.append(submit, remove);
+      row.append(heading, ...(record.refusal ? [refusal(record)] : []), details(record, labZone), actions);
       return row;
     }
 
@@ -719,9 +886,12 @@ window.vrNewCollections = function (field) {
 
     // Saved entries are shown once the laboratory confirms this registration. Only the
     // registration scope goes to the laboratory for that check, never the entries. Where the
-    // saved planned collections panel already checks this registration, reuse its check.
+    // saved planned collections panel already checks this registration, reuse its check, and
+    // check here too if that check has not confirmed the registration in time.
     const sharedCheck = Array.from(document.querySelectorAll("[data-field-recovery]"))
       .some((panel) => panel.dataset.scope === scope);
+    let ownCheck = !sharedCheck;
+    let fallback;
     let confirmed = false;
 
     async function refresh(outcome = "") {
@@ -729,15 +899,20 @@ window.vrNewCollections = function (field) {
       if (!navigator.onLine) {
         confirmed = false;
         ++request;
-        show("Reconnect to review new collections saved on this browser.");
+        show("Reconnect to review and send new collections saved on this browser.");
         return;
       }
       if (confirmed) {
         await render(outcome);
         return;
       }
-      if (sharedCheck) {
+      if (!ownCheck) {
         show("Checking saved new collections…");
+        clearTimeout(fallback);
+        fallback = setTimeout(() => {
+          ownCheck = true;
+          refresh();
+        }, CONNECTION_TIMEOUT + 1000);
         return;
       }
       const run = ++request;
@@ -760,23 +935,25 @@ window.vrNewCollections = function (field) {
 
     document.addEventListener("vr:field-registration-confirmed", (event) => {
       if (event.detail?.scope === scope && !denied && navigator.onLine) {
+        clearTimeout(fallback);
         confirmed = true;
         render();
       }
     });
     document.addEventListener("vr:field-access-denied", (event) => {
       if (event.detail.scope === scope) {
+        clearTimeout(fallback);
         denied = event.detail.state === REVOKED ? PREPARATION_REVOKED : RECONNECT;
         show(denied);
       }
     });
     document.addEventListener("vr:field-drafts-changed", (event) => {
-      if (event.detail?.scope === scope) refresh();
+      if (event.detail?.scope === scope && !sending) refresh();
     });
     window.addEventListener("online", () => refresh());
     window.addEventListener("offline", () => refresh());
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) refresh();
+      if (!document.hidden && !sending) refresh();
     });
     window.addEventListener("pageshow", (event) => {
       if (event.persisted) refresh();
@@ -784,5 +961,5 @@ window.vrNewCollections = function (field) {
     refresh();
   }
 
-  return { form, preparation, recovery, list };
+  return { form, preparation, recovery, list, labTime };
 };

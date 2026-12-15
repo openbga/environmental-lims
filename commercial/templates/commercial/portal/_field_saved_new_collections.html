@@ -1,12 +1,16 @@
-{% load ui %}{% comment %}
+{% load tz ui %}{% comment %}
 Unplanned collections saved on this browser for the current registration. Context: field_scope,
 field_collection_check_url, csrf_token, panel_class. static/js/field-new-collections.js lists them
-only after the laboratory confirms the registration; the entries themselves never leave the device.
-{% endcomment %}
-<div data-field-new-recovery data-scope="{{ field_scope }}" data-collection-check-url="{{ field_collection_check_url }}" hidden>
+only after the laboratory confirms the registration. Send to the laboratory posts one saved entry
+to field:send-new-collection; nothing else leaves the device.
+{% endcomment %}{% get_current_timezone as lab_zone %}
+<div data-field-new-recovery data-scope="{{ field_scope }}" data-collection-check-url="{{ field_collection_check_url }}"
+     data-send-url="{% url 'field:send-new-collection' %}" data-lab-zone="{{ lab_zone }}" hidden>
   {% panel title="Saved new collections" class=panel_class %}
     {% csrf_token %}
     <p data-field-new-recovery-status role="status" tabindex="-1"></p>
+    <ul data-field-new-sent-list class="list-unstyled" aria-label="Sent from this page" hidden></ul>
     <ul data-field-new-recovery-list class="list-unstyled mb-0" hidden></ul>
+    <template data-field-new-refusal>{% notice tone="warning" label="Not sent" class="w-100 mb-0" %}<p class="mb-1" data-vr-notice-text></p><ul class="mb-0" data-field-new-refusal-problems hidden></ul>{% endnotice %}</template>
   {% endpanel %}
 </div>

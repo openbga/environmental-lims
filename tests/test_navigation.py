@@ -101,6 +101,7 @@ NON_PAGE_ROUTES = {
     "field:collection-status",
     "field:deliver-carrier-dispatch",
     "field:deliver-direct-handover",
+    "field:send-new-collection",
     "health",
     "lookup",
     "preference",
