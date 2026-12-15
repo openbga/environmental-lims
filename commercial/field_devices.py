@@ -289,6 +289,7 @@ def _retry_details(
     time_zone,
     device_position=None,
     field_data=None,
+    delivery_photo=None,
     sample=None,
 ):
     # A retry describes the original submission revision. The sample may have been edited,
@@ -320,6 +321,10 @@ def _retry_details(
         attempt["field_data"] = field_data
     if "field_data" in event.after:
         original["field_data"] = field_readings.comparable(event.after["field_data"])
+    if delivery_photo is not None:
+        attempt["delivery_photo"] = delivery_photo
+    if "delivery_photo" in event.after:
+        original["delivery_photo"] = event.after["delivery_photo"]
     original_zone = event.after.get("time_zone")
     original_zone_key = historical_zone_key(original_zone) or original_zone
     original.update(
@@ -379,6 +384,8 @@ def _retry_collection(*, delivery, actor, submission, sample, **collection):
             after__time_zone__isnull=True,
             after__contains={key: value for key, value in contained.items() if key != "time_zone"},
         )
+    if "delivery_photo" not in after:
+        matching_conflict &= Q(after__delivery_photo__isnull=True)
     if "device_position" not in after:
         matching_conflict &= Q(after__device_position__isnull=True)
     if "field_data" in after:
@@ -438,6 +445,7 @@ def record_collection(
     collection_clock_check=None,
     device_position=None,
     field_data=None,
+    photo=None,
 ):
     """Record actual collection details, with a delivery outcome when a key is supplied."""
     actor = _lock_client_actor(actor)
@@ -482,6 +490,9 @@ def record_collection(
     except ValidationError as exc:
         raise ValidationError({field_position.FIELD_NAME: exc}) from exc
     field_data = field_readings.canonical(field_data)
+    if photo is not None and delivery_id is None:
+        raise ValidationError("Save the collection on this device to send a photo with it.")
+    delivery_photo = {"kind": photo.kind, "sha256": photo.sha256} if photo else None
     if delivery is not None:
         return _retry_collection(
             delivery=delivery,
@@ -496,6 +507,7 @@ def record_collection(
             time_zone=time_zone,
             device_position=device_position,
             field_data=field_data,
+            delivery_photo=delivery_photo,
         )
 
     sample.submission = submission
@@ -558,6 +570,8 @@ def record_collection(
             delivery_id=str(delivery_id),
             submission_number=submission.number,
         )
+    if delivery_photo is not None:
+        after["delivery_photo"] = delivery_photo
     event = record_event(
         actor=actor,
         action="submission.sample_collected",
@@ -565,6 +579,12 @@ def record_collection(
         before=before,
         after=after,
     )
+    if photo is not None:
+        from .collection_photos import store_locked_photo
+
+        store_locked_photo(
+            actor=actor, device=device, submission=submission, collection=event, photo=photo
+        )
     if delivery_id is not None:
         FieldCollectionDelivery.objects.create(device=device, delivery_id=delivery_id, event=event)
         return "recorded"

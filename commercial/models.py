@@ -161,7 +161,7 @@ class DispatchPhoto(models.Model):
 
 
 class CollectionPhoto(models.Model):
-    """Original photo a sampler attached to a field collection after it reached the laboratory.
+    """Original photo sent with a field collection or attached by its sampler afterwards.
 
     `uploaded_at` is when the photo reached the laboratory, separate from the collection time.
     """

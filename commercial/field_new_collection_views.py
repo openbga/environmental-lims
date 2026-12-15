@@ -27,7 +27,7 @@ from .field_collection_access import (
     collection_context,
     scope_error,
 )
-from .field_device_forms import FieldNewCollectionForm
+from .field_device_forms import FieldNewCollectionForm, SavedCollectionPhotoForm
 from .field_device_views import _current_device, _delivery_clock, _registration_required
 from .field_new_collections import eligible_projects, sources_by_matrix
 from .forms import FilterForm
@@ -109,6 +109,7 @@ def new_collection(request, project_id):
             "project": project,
             "form": None if unavailable else form,
             "start_unavailable": unavailable,
+            "photo_form": SavedCollectionPhotoForm(),
             "prepared_at": now(),
             "sources_json": json.dumps(sources_by_matrix()),
             **context,
@@ -181,9 +182,10 @@ def send_new_collection(request):
         form = FieldNewCollectionForm(request.POST, retry=retry)
         if not form.is_valid():
             raise ValidationError(form.errors.as_data())
-        return form.entry()
+        return {**form.entry(), "photo": photo}
 
     try:
+        photo = SavedCollectionPhotoForm.read(request.POST, request.FILES)
         outcome, submission = field_new_collections.send_new_collection(
             actor=request.user,
             browser_id=device.browser_id,
