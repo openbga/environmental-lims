@@ -1,22 +1,20 @@
-{% load commercial_extras %}
+{% load commercial_extras ui %}
 <section class="field-actions">
   <h2>Recorded handovers</h2>
   <p>In laboratory recording order. The device time, when available, is the sampler’s observation. A transfer between samplers is confirmed only when both have recorded the same bottles and each other.</p>
   {% for action in actions %}
     <article class="field-action">
       <h3>{{ forloop.counter }}. {{ action.title }}{% if action.status %} · {{ action.status }}{% endif %}</h3>
-      <dl class="facts">
-        <dt>Recorded by laboratory</dt><dd>{{ action.recorded }}</dd>
-        {% if action.handed_over_at %}<dt>Device time</dt><dd>{{ action|handover_device_time }}</dd>{% endif %}
-        <dt>Signed in as</dt><dd>{{ action.sampler_name }}</dd>
-        {% if action.field_device_name %}<dt>Registered browser</dt><dd>{{ action.field_device_name }}</dd>{% endif %}
-        {% if action.sender_name %}<dt>From / to</dt><dd>{{ action.sender_name }} / {{ action.receiver_name }}</dd>{% endif %}
-        {% if action.carrier %}<dt>Carrier / tracking</dt><dd>{{ action.carrier }} / {{ action.tracking }}</dd>{% endif %}
-        {% if action.received_at %}<dt>Received at</dt><dd>{{ action.received_at }}</dd>{% endif %}
-        {% if action.condition %}
-          <dt>Bottle condition</dt><dd>{{ action.condition }}</dd>
-        {% endif %}
-        {% if action.seal_condition %}<dt>Seal condition at receipt</dt><dd>{{ action.seal_condition }}</dd>{% endif %}
+      <dl class="handover-facts">
+        {% fact label="Recorded by laboratory" value=action.recorded %}
+        {% if action.handed_over_at %}{% fact label="Device time" value=action|handover_device_time %}{% endif %}
+        {% fact label="Signed in as" value=action.sampler_name %}
+        {% if action.field_device_name %}{% fact label="Registered browser" value=action.field_device_name %}{% endif %}
+        {% if action.sender_name %}{% fact label="From / to" %}{{ action.sender_name }} / {{ action.receiver_name }}{% endfact %}{% endif %}
+        {% if action.carrier %}{% fact label="Carrier / tracking" %}{{ action.carrier }} / {{ action.tracking }}{% endfact %}{% endif %}
+        {% if action.received_at %}{% fact label="Received at" value=action.received_at %}{% endif %}
+        {% if action.condition %}{% fact label="Bottle condition" value=action.condition %}{% endif %}
+        {% if action.seal_condition %}{% fact label="Seal condition at receipt" value=action.seal_condition %}{% endif %}
       </dl>
       {% if action.condition %}<p class="seal-numbers"><strong>Observed seals</strong> {{ action.seal_numbers|default:"Not recorded" }}</p>{% endif %}
       {% if action.withdrawal %}<p class="notes"><strong>Withdrawal reason</strong> {{ action.withdrawal }}</p>{% endif %}
