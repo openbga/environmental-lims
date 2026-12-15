@@ -1,7 +1,8 @@
 {% extends "layouts/portal.html" %}
 {% load l10n static ui %}
 {% comment %}
-Client submission. Context: submission, kit_number (when started from a kit), samples (prefetched), snapshots, returned (latest returned snapshot),
+Client submission. Context: submission, kit_number (when started from a kit), samples (prefetched; once sent,
+each carries `declared`, its row in the latest submitted version), snapshots, returned (latest returned snapshot),
 editable, planned_label_count, planned_label_limit, declared_seal_numbers (live when editable,
 frozen otherwise), submit_form, received_count (samples the laboratory received; offers the receipt copy).
 Clients can edit draft and returned submissions.
@@ -98,7 +99,7 @@ Clients can edit draft and returned submissions.
         <tr>
           <th scope="row">{% if editable %}<a class="vr-row-link vr-id" href="{% url 'client_commercial:sample-edit' submission.pk s.pk %}">{{ s.client_sample_id }}</a>{% else %}<span class="vr-id">{{ s.client_sample_id }}</span>{% endif %}</th>
           <td>{% matrix_tag matrix=s.matrix source=s.get_source_type_display %}<div class="vr-muted small">{{ s.get_collection_type_display }}{% if s.sample_type != "sample" %} · {{ s.get_sample_type_display }}{% endif %}</div></td>
-          <td class="vr-nowrap">{% if s.collected_at %}<time datetime="{{ s.collected_at|date:'c' }}">{{ s.collected_at|date:"Y-m-d H:i" }}</time>{% else %}{% status label="Not collected yet" tone="neutral" plain=True %}{% if s.planned_collection_on %}<div class="vr-muted small">Planned {{ s.planned_collection_on|date:"Y-m-d" }}</div>{% endif %}{% endif %}</td>
+          <td class="vr-nowrap">{% if s.declared.collected_at %}{% with d=s.declared %}{% if d.collection_started_at %}{% firstof d.collection_started_at.display d.collection_started_at.iso d.collection_started_at %} →<br>{% endif %}{% firstof d.collected_at.display d.collected_at.iso d.collected_at %}{% if d.collection_time_zone %}<div class="vr-muted small">{{ d.collection_time_zone }}</div>{% endif %}{% endwith %}{% elif s.collected_at %}<time datetime="{{ s.collected_at|date:'c' }}">{{ s.collected_at|date:"Y-m-d H:i T" }}</time>{% else %}{% status label="Not collected yet" tone="neutral" plain=True %}{% if s.planned_collection_on %}<div class="vr-muted small">Planned {{ s.planned_collection_on|date:"Y-m-d" }}</div>{% endif %}{% endif %}</td>
           <td>{{ s.collection_location }}<div class="vr-muted small">{{ s.collector_name }}</div></td>
           <td class="text-end">{{ s.tests.all|length }}</td>
           <td class="text-end">{{ s.container_total }}</td>

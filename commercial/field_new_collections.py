@@ -126,6 +126,9 @@ def _retry(*, actor, device, delivery, attempt):
     content = declared_content(original) if original is not None else None
     if attempt is not None and attempt == content:
         return "replayed", submission
+    # Without an original new-collection version the identifier was first used for a planned
+    # collection on this device: there is no different new collection to point the sampler to.
+    outcome = "conflict" if original is not None else "identifier-used"
     reference = {
         "delivery_id": str(delivery.delivery_id),
         "field_device_id": device.pk,
@@ -146,7 +149,7 @@ def _retry(*, actor, device, delivery, attempt):
             after=after,
             reason=_CONFLICT_REASON,
         )
-    return "conflict", submission
+    return outcome, submission
 
 
 @transaction.atomic
@@ -158,7 +161,8 @@ def send_new_collection(
     `read_entry(retry)` returns the checked entry (`FieldNewCollectionForm.entry`) or raises
     ValidationError. A retry under a recorded identifier is read leniently and compared with
     the version first sent; a refused first delivery writes nothing. Returns (outcome,
-    submission) with outcome "recorded", "replayed" or "conflict".
+    submission) with outcome "recorded", "replayed", "conflict" or "identifier-used" (the
+    identifier belongs to a planned collection, not to a version sent as a new collection).
     """
     actor = field_devices._lock_client_actor(actor)
     device = field_devices._lock_active_device(actor, browser_id)

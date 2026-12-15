@@ -109,6 +109,10 @@ def test_send_a_saved_collection_and_compare_it_with_the_submitted_version(
         re.compile(rf"{SAMPLE_ID} · {PROJECT} was sent to the laboratory as SUB-\d+\.")
     )
     expect(status).to_contain_text("No new collections are saved on this browser.")
+    # The confirmation is said once; the sent list keeps the entry and a link to its record.
+    sent_list = panel.locator("[data-field-new-sent-list]")
+    expect(sent_list).to_contain_text(f"{SAMPLE_ID} · {PROJECT} · Open SUB-")
+    assert panel.inner_text().count("was sent to the laboratory as") == 1
     assert stored_collections(device) == []
 
     submission = Submission.objects.get(samples__client_sample_id=SAMPLE_ID)
@@ -136,6 +140,10 @@ def test_send_a_saved_collection_and_compare_it_with_the_submitted_version(
     panel.get_by_role("link", name=f"Open {submission.number}", exact=True).click()
     expect(device.get_by_role("heading", name=submission.number, level=1)).to_be_visible()
     expect(device.get_by_text(SAMPLE_ID).first).to_be_visible()
+    # The client page shows the frozen site time and zone, not the laboratory's clock.
+    expect(device.get_by_role("row", name=re.compile(SAMPLE_ID))).to_contain_text(
+        "2025-01-15 08:45 UTC-06:00"
+    )
     paper = device.get_by_role("link", name=re.compile("^Download paper custody sheet"))
     pdf = tmp_path / "new-collection-custody-sheet.pdf"
     assert save_download(device, paper.click, pdf).startswith(b"%PDF-")
@@ -152,6 +160,8 @@ def test_send_a_saved_collection_and_compare_it_with_the_submitted_version(
         "1 L plastic (HDPE)",
     ]:
         assert text in paper_text, text
+    # The sampler labelled the bottles by hand: no planned code or revision check is printed.
+    assert "PLN-" not in paper_text and "different draft revision" not in paper_text
     assert not errors
 
     # Intake sees the sampler and browser, accepts it and receives it with the declaration.
@@ -168,6 +178,9 @@ def test_send_a_saved_collection_and_compare_it_with_the_submitted_version(
         expect(field(intake, "Client sample ID")).to_have_value(SAMPLE_ID)
         expect(field(intake, "Collector name")).to_have_value("Example field sampler")
         expect(field(intake, "Collection location")).to_have_value(LOCATION)
+        expect(intake.locator("[data-receipt-new-collection]")).to_contain_text(
+            "leave the code blank for a hand-labelled bottle"
+        )
     finally:
         staff.close()
     submission.refresh_from_db()
