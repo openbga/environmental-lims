@@ -312,6 +312,12 @@ def submission_detail(request, pk):
         .prefetch_related("containers", "tests__method", "tests__analyte")
         .order_by("position", "pk")
     )
+    if not editable and snaps:
+        # Once sent, show the collection as the latest version froze it: the local time and
+        # zone the client declared, not the live value in the laboratory's zone.
+        frozen = {row.get("id"): row for row in snaps[-1].data.get("samples", [])}
+        for sample in samples:
+            sample.declared = frozen.get(sample.pk)
     accepted = next(
         (s for s in reversed(snaps) if s.outcome == SubmissionSnapshot.Outcome.ACCEPTED), None
     )

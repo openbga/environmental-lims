@@ -210,6 +210,15 @@ def send_new_collection(request):
         "submission": submission.number,
         "url": reverse("client_commercial:submission-detail", args=[submission.pk]),
     }
+    if outcome == "identifier-used":
+        # The identifier belongs to a planned collection, whose shipment may still be a draft.
+        return _send_refused(
+            "delivery-identifier-used",
+            409,
+            "This saved entry's identifier was already used on this browser for another "
+            "collection, so the laboratory did not record it as a new collection. It noted the "
+            "attempt for staff. Contact the laboratory about this entry.",
+        )
     if outcome == "conflict":
         return _send_refused(
             "delivery-conflict",

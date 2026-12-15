@@ -1,5 +1,6 @@
-{% comment %}History of the attempted submission. Only intake-visible original values enter delivery_rows.{% endcomment %}
-{% if not event.original_visible %}<p>The original collection belongs to a submission unavailable to intake staff.</p>{% endif %}
+{% comment %}History of the attempted submission. Only intake-visible original values enter delivery_rows;
+original_note explains a missing original column.{% endcomment %}
+{% if not event.original_visible %}<p>{% firstof event.original_note "The original collection belongs to a submission unavailable to intake staff." %}</p>{% endif %}
 <div class="vr-table-wrap">
   <table class="table vr-table">
     <caption class="visually-hidden">Field collection delivery comparison</caption>

@@ -548,6 +548,10 @@ The same list is shown in the application under What's new.
 
 ### Low impact
 
+- **Fixed:** Clearer wording and times for a new field collection sent to the laboratory (2026-12-15, Submissions, [#250](https://github.com/openbga/environmental-lims/pull/250))
+
+  A new field collection's paper custody sheet no longer lists planned bottle codes or the draft revision check, since its bottles were labelled by hand, and the receive page says when those codes apply. Once a submission is sent, the client's submission page shows each collection time as the submitted version froze it, with the site's UTC offset and time zone. Intake comparisons of refused field retries read times as 2025-01-15 14:45 UTC, a sampler who reuses a planned collection's saved entry gets a neutral message, and the send confirmation on Field device appears once.
+
 - **Fixed:** Correcting other receipt observations keeps the temperature as it was read (2026-12-15, Samples, [#247](https://github.com/openbga/environmental-lims/pull/247))
 
   Correct receipt observations now starts with the cooler temperature as it was read, such as 7.8 rather than 7.800, and a correction that leaves the temperature alone no longer rewrites its text. The correction history and the client's receipt copy no longer show a temperature change nobody made.

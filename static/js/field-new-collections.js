@@ -30,6 +30,10 @@ window.vrNewCollections = function (field) {
     "Check your connection and send it again: the laboratory records it once.";
   const SEND_FAILED = "The laboratory could not accept this collection. Your saved entries stay on this device.";
   const SEND_CONFLICT = "The laboratory already has a different collection under this saved entry.";
+  const SEND_IDENTIFIER_USED = "This saved entry's identifier was already used for another collection. " +
+    "It was not recorded as a new collection.";
+  // Refusals whose server text the sampler sees in the Not sent notice.
+  const SERVER_TEXT = new Set(["delivery-conflict", "delivery-identifier-used", "project-unavailable"]);
 
   const notify = (scope) => preparedWork.notify({ scope, state: "drafts-changed" });
   const version = () => crypto.getRandomValues(new Uint32Array(4)).join("-");
@@ -794,12 +798,13 @@ window.vrNewCollections = function (field) {
         if (response.ok && result?.submission) {
           const removed = await replace(scope, record.delivery_id, attempt, undefined);
           const message = `${label} was sent to the laboratory as ${result.submission}.`;
+          // The status line says it once; the list keeps a link to each record sent from here.
           const item = document.createElement("li");
           item.className = "mb-2";
           const link = document.createElement("a");
           link.href = result.url;
           link.textContent = `Open ${result.submission}`;
-          item.append(message + " ", link);
+          item.append(`${label} · `, link);
           sentList.append(item);
           sentList.hidden = false;
           outcome = removed === "ok" ? message :
@@ -809,13 +814,13 @@ window.vrNewCollections = function (field) {
         }
         if ([404, 409, 422].includes(response.status) && result?.error) {
           const kept = { ...attempt, version: version(), refusal: {
-            state: result.state, error: result.state === "delivery-conflict" ? result.error :
-              result.state === "project-unavailable" ? result.error : SEND_FAILED,
+            state: result.state, error: SERVER_TEXT.has(result.state) ? result.error : SEND_FAILED,
             problems: Array.isArray(result.problems) ? result.problems : [],
             submission: result.submission || "", url: result.url || "", at: new Date().toISOString(),
           } };
           await replace(scope, record.delivery_id, attempt, kept);
           outcome = result.state === "delivery-conflict" ? `${label}: ${SEND_CONFLICT}` :
+            result.state === "delivery-identifier-used" ? `${label}: ${SEND_IDENTIFIER_USED}` :
             `${label} was not sent. ${SEND_FAILED}`;
           return;
         }
