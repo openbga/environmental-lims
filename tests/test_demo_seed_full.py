@@ -260,7 +260,8 @@ def test_full_seed_builds_a_working_week_once(password, monkeypatch):
 
     # The commercial and laboratory demo records come along.
     assert Quote.objects.count() == 3
-    assert Submission.objects.exclude(coc_reference__startswith="SYN-ROLE-").count() == 3
+    # The commercial seed's three, the partly received shipment and the second client's draft.
+    assert Submission.objects.exclude(coc_reference__startswith="SYN-ROLE-").count() == 5
     assert Material.objects.filter(name__startswith="Demo ").exists()
     assert Nonconformance.objects.exists()
 
@@ -565,3 +566,130 @@ def test_seeded_demo_has_planner_statistics_and_its_role_pages_answer_within_a_t
             assert client.get(cell["numerator_url"]).status_code == 200
             links += 1
     assert links > 50, links
+
+
+def test_full_seed_shows_the_client_receipt_copy_and_keeps_the_two_client_accounts_apart(
+    monkeypatch, client
+):
+    """#234: demo_client has an accepted portal submission with one sample received (a bottle
+    broken in transit, a discrepancy and a disposition note, an observation corrected later) and
+    one still expected, made through the services; and the published second client account,
+    demo_sewer_client, and demo_client are refused each other's records without detail."""
+    from django.db import connection
+    from django.test.utils import CaptureQueriesContext
+    from django.urls import reverse
+
+    from core.management.commands import _demo_full as demo
+    from core.models import Announcement
+
+    monkeypatch.setenv("DEMO_PASSWORD", "synthetic-test-password-only")
+    monkeypatch.setenv("DEMO_ADMIN_PASSWORD", "synthetic-admin-password-only")
+    call_command("seed_demo", full=True, announce_accounts=True, verbosity=0)
+
+    first = User.objects.get(username="demo_client")
+    shipment = Submission.objects.get(token=demo.RECEIPT_COPY_TOKEN)
+    assert (shipment.status, shipment.client_id) == ("accepted", first.client_id)
+    sample = shipment.samples.get(client_sample_id=demo.RECEIPT_COPY_RECEIVED).sample
+    assert shipment.samples.get(client_sample_id=demo.RECEIPT_COPY_EXPECTED).sample is None
+    assert sample.discrepancy == demo.RECEIPT_COPY_DISCREPANCY
+    assert sample.disposition_note == demo.RECEIPT_COPY_DISPOSITION_NOTE
+    assert (sample.disposition, sample.coolant) == ("qualify", "wet_ice")
+    conditions = sample.containers.order_by("pk").values_list("condition", flat=True)
+    assert list(conditions) == ["Intact", "Broken in transit"]
+
+    # Made through the services, in order, so the histories read as they do in use.
+    def actions(obj):
+        events = AuditEvent.objects.filter(
+            object_type=obj._meta.label_lower, object_id=str(obj.pk)
+        ).order_by("occurred_at", "id")
+        return [(event.actor.username, event.action) for event in events]
+
+    client_side = [("demo_client", "submission.sample_saved")] * 2
+    assert actions(shipment) == [
+        ("demo_client", "submission.created"),
+        *client_side,
+        ("demo_client", "submission.submitted"),
+        ("demo_custodian", "submission.accepted"),
+        ("demo_custodian", "submission.sample_received"),
+    ]
+    assert actions(sample) == [
+        ("demo_custodian", "sample.received"),
+        ("demo_custodian", "sample.observations_corrected"),
+    ]
+    assert sample.custody_events.get().kind == "receipt"
+
+    # demo_client's copy: the received sample with its containers, condition and disposition,
+    # the expected one apart, the correction marked; nothing staff wrote is in the page source.
+    copy_url = reverse("client_commercial:submission-receipt-copy", args=[shipment.pk])
+    client.force_login(first)
+    detail = client.get(reverse("client_commercial:submission-detail", args=[shipment.pk]))
+    assert f'href="{copy_url}"' in detail.content.decode()
+    client.get(copy_url)  # warm content-type and permission caches
+    with CaptureQueriesContext(connection) as captured:
+        response = client.get(copy_url)
+    reads = [q for q in captured if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))]
+    assert response.status_code == 200 and len(reads) <= 30, len(reads)
+    html = response.content.decode()
+    for shown in (
+        demo.RECEIPT_COPY_RECEIVED,
+        sample.lab_id,
+        f"{sample.lab_id}-02",
+        "Broken in transit",
+        "Qualify",
+        "1 of 2 samples received",
+        'id="expected-heading"',
+        demo.RECEIPT_COPY_EXPECTED,
+        'id="corrections-heading"',
+        '<del class="vr-prior">Ice packs</del>',
+        "Wet ice",
+        "data-vr-print",
+    ):
+        assert shown in html, shown
+    for hidden in (
+        demo.RECEIPT_COPY_DISCREPANCY,
+        demo.RECEIPT_COPY_DISPOSITION_NOTE,
+        demo.RECEIPT_COPY_CORRECTION,
+        "cracked",
+        "demo_custodian",
+    ):
+        assert hidden not in html, hidden
+
+    # The second client's account: published with the others, locked, its own client.
+    second = User.objects.get(username=demo.SEWER_ACCOUNT)
+    assert second.client.name == demo.SEWER and second.client_id != first.client_id
+    assert second.check_password("synthetic-test-password-only") and second.credentials_locked
+    body = Announcement.objects.get().body
+    assert f"{demo.SEWER_ACCOUNT}: the client portal of a second client" in body
+    draft = Submission.objects.get(token=demo.SEWER_DRAFT_TOKEN)
+    assert (draft.status, draft.client_id, draft.created_by_id) == (
+        "draft",
+        second.client_id,
+        second.pk,
+    )
+
+    # Each client is refused the other's records like a missing one, and sees only its own.
+    client.force_login(second)
+    refused = client.get(copy_url)
+    assert refused.status_code == 404
+    for hidden in (demo.RECEIPT_COPY_RECEIVED, sample.lab_id, shipment.number, "Broken in transit"):
+        assert hidden not in refused.content.decode(), hidden
+    detail_url = reverse("client_commercial:submission-detail", args=[shipment.pk])
+    assert client.get(detail_url).status_code == 404
+    own = client.get(reverse("client_commercial:submission-list")).content.decode()
+    assert draft.number in own and shipment.number not in own
+    with CaptureQueriesContext(connection) as captured:
+        home = client.get(reverse("portal:home"))
+    reads = [q for q in captured if not q["sql"].startswith(("SAVEPOINT", "RELEASE"))]
+    assert home.status_code == 200 and len(reads) <= 30, len(reads)
+    samples = reverse("portal:sample-list")
+    assert client.get(samples, {"q": "P2-INF-101"}).context["page_obj"].paginator.count == 1
+    assert not client.get(samples, {"q": sample.lab_id}).context["page_obj"].paginator.count
+
+    client.force_login(first)
+    for name in ("submission-detail", "submission-receipt-copy"):
+        url = reverse(f"client_commercial:{name}", args=[draft.pk])
+        assert client.get(url).status_code == 404, name
+    own = client.get(reverse("client_commercial:submission-list")).content.decode()
+    assert shipment.number in own and draft.number not in own
+    assert not client.get(samples, {"q": "P2-INF-101"}).context["page_obj"].paginator.count
+    assert client.get(samples, {"q": sample.lab_id}).context["page_obj"].paginator.count == 1
