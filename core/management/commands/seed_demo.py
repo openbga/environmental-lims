@@ -201,6 +201,13 @@ class Command(BaseCommand):
                 if posted
                 else "Demo accounts announcement already present; left as it is."
             )
+        elif (
+            options.get("full")
+            and Announcement.objects.filter(title=ACCOUNTS_ANNOUNCEMENT).exists()
+        ):
+            # A later full seed can add shared accounts to a previously announced demo.
+            # Preserve the administrator's announcement, including any withdrawal.
+            self._lock_shared_accounts(password, only_unlocked=True)
         self._analyze()
         self.stdout.write(
             self.style.SUCCESS("Synthetic demo ready; existing records/passwords retained.")
@@ -247,6 +254,22 @@ class Command(BaseCommand):
                 ),
             )
 
+    @staticmethod
+    def _lock_shared_accounts(password, *, only_unlocked=False):
+        candidates = User.objects.all()
+        if only_unlocked:
+            candidates = candidates.filter(credentials_locked=False)
+        users = candidates.in_bulk([name for name, _ in ANNOUNCED_ACCOUNTS], field_name="username")
+        shared = [
+            (name, work)
+            for name, work in ANNOUNCED_ACCOUNTS
+            if name in users and users[name].check_password(password)
+        ]
+        User.objects.filter(username__in=[name for name, _ in shared]).update(
+            credentials_locked=True
+        )
+        return shared
+
     def _announce_accounts(self, password):
         """Lock the accounts DEMO_PASSWORD opens and post them on the sign-in page, once.
 
@@ -260,23 +283,12 @@ class Command(BaseCommand):
                 "DEMO_ADMIN_PASSWORD before the first seed, or change its password) and run "
                 "this again. Nothing was saved."
             )
-        users = User.objects.in_bulk(
-            [name for name, _ in ANNOUNCED_ACCOUNTS], field_name="username"
-        )
-        shared = [
-            (name, work)
-            for name, work in ANNOUNCED_ACCOUNTS
-            if name in users and users[name].check_password(password)
-        ]
+        shared = self._lock_shared_accounts(password)
         if not shared:
             raise CommandError(
                 "No demo account uses DEMO_PASSWORD, so there is nothing to announce. "
                 "Nothing was saved."
             )
-        # Anyone can sign in to these accounts, so none of them may change its own credentials.
-        User.objects.filter(username__in=[name for name, _ in shared]).update(
-            credentials_locked=True
-        )
         if Announcement.objects.filter(title=ACCOUNTS_ANNOUNCEMENT).exists():
             return False  # posted before; an administrator may have changed or withdrawn it
         lines = [f"{name}: {work}" for name, work in shared]

@@ -131,7 +131,12 @@ window.vrNewCollections = function (field) {
     let busy = false;
     let expiryTimer;
     let edits = 0;
-    const noteEdit = () => { edits += 1; };
+    const noteEdit = () => {
+      edits += 1;
+      if (saved && !busy && !save.disabled) {
+        showStatus("Unsaved changes. Save again before closing to keep your edits.", "warning");
+      }
+    };
     entry.addEventListener("input", noteEdit);
     entry.addEventListener("change", noteEdit);
     const photo = photos.capture(entry, field, () => photo.render(saved, busy));
@@ -312,7 +317,8 @@ window.vrNewCollections = function (field) {
       save.disabled = true;
       print.disabled = true;
       photo.render(saved, true);
-      showStatus(message + (saved ? " The saved copy stays on this device." : " Copy any unsaved details."), "warning");
+      const hint = saved ? " The saved copy stays on this device." : " Copy any unsaved details.";
+      showStatus(entry.hidden ? message : message + hint, "warning");
     }
 
     function watchExpiry() {
@@ -350,6 +356,7 @@ window.vrNewCollections = function (field) {
       const capturedEdits = edits;
       const snapshot = JSON.stringify(current);
       busy = true;
+      showStatus("Saving on this device…");
       photo.render(saved, true);
       try {
         const image = await photo.prepare(saved);
@@ -487,14 +494,27 @@ window.vrNewCollections = function (field) {
     watchExpiry();
     if (!loginMarker) block(PREPARATION_UNVERIFIED);
     if (offlineForm?.savedId) {
-      readSaved(scope, offlineForm.savedId).then((record) => {
-        if (record && record !== REVOKED && record.signInKey === offlineForm.windowKey &&
-            record.projectId === root.dataset.projectId) {
-          restore(record);
-        } else {
+      // A blank editor would accept edits that the pending read then replaces.
+      entry.hidden = true;
+      if (save.disabled) return;
+      save.disabled = true;
+      showStatus("Opening saved collection…");
+      readSaved(scope, offlineForm.savedId).then(async (record) => {
+        if (!root.isConnected) return;
+        if (!record || record === REVOKED || record.signInKey !== offlineForm.windowKey ||
+            record.verifiedAt !== verifiedAt || record.projectId !== root.dataset.projectId) {
           block("This saved collection is no longer available on this device.");
+          return;
         }
-      }, () => block(STORAGE_UNAVAILABLE));
+        const denied = await denial();
+        if (!root.isConnected) return;
+        if (denied || expired()) {
+          block(denied || PROJECT_EXPIRED);
+          return;
+        }
+        restore(record);
+        entry.hidden = false;
+      }).catch(() => block(STORAGE_UNAVAILABLE));
     }
   }
 

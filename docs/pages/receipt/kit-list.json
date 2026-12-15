@@ -26,13 +26,13 @@
       "steps": [
         "Select [[Pack a kit]].",
         "Choose the kit template and, if you have one, type the order number.",
-        "Select [[Pack kit]]."
+        "Select [[Pack kit]] for a typed reference or use [[Check supply order]] to review a match before packing."
       ]
     }
   ],
   "good_to_know": [
     "A packed kit never changes. It keeps the bottles and tests it was packed with, even if the template or the bottle catalog changes later.",
-    "The order number is text typed by staff. Nothing is looked up or sent anywhere.",
+    "The order number can be a typed reference or a matched supply order. Open the kit to check the match and any pending link.",
     "Newest kits are listed first. Kit numbers are assigned in order and are never reused."
   ],
   "sections": [
@@ -76,6 +76,10 @@
           "description": "Under More filters. Show kits packed from one template. The list offers every template, including retired ones and those of inactive projects."
         },
         {
+          "label": "Order link",
+          "description": "Under More filters, choose Link pending to find matches still awaiting a reply from Lab Ops. Open the kit to retry the link if you can pack kits. Link confirmed shows successful links. No match includes typed references and kits packed without an order."
+        },
+        {
           "label": "Packed from and to",
           "description": "Under More filters. Limit the list by the date the kit was packed, inclusive. The end date cannot be before the start date."
         },
@@ -106,7 +110,7 @@
         },
         {
           "label": "Order number",
-          "description": "The reference typed when packing, or a dash when none was given."
+          "description": "The typed reference or matched supply order number, or a dash when neither was given. A matched order shows Link pending or Link confirmed."
         },
         {
           "label": "Bottles",
@@ -149,6 +153,9 @@
     "receipt/tests/test_kits.py",
     "templates/receipt/kit_list.html",
     "core/templatetags/navigation.py",
-    "core/grids.py"
+    "core/grids.py",
+    "receipt/kit_orders.py",
+    "receipt/tests/test_kit_orders.py",
+    "core/lab_ops.py"
   ]
 }

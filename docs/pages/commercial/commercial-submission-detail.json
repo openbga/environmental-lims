@@ -61,6 +61,16 @@
       {"label": "Relinquished by / Received by", "description": "Each sampler records their own action. For each, check the name, registered field device, time recorded by the laboratory, condition and any observed seals."},
       {"label": "Awaiting confirmation / Confirmed / Withdrawn", "description": "An unconfirmed handover leaves the last confirmed receiver unchanged. A confirmation adds the recipient’s observations. A withdrawal keeps the sender’s original entry and shows who withdrew it, when, from which browser and why."}
     ]},
+    {"title": "Pickup request", "items": [
+      {"label": "Shipment pickup", "description": "On the latest submitted or accepted shipment, record a typed reference, check and match an open request for the same client, refresh the details or retry a pending link. The original link can still be retried after a return or cancellation."},
+      {"label": "Pickup reference / Source", "description": "A typed reference identifies the request as entered. It has no Lab Ops verification. Check the name and time under Recorded by and Recorded at."},
+      {"label": "Ticket status / Site", "description": "For a checked request, compare the last known ticket status and site with your paperwork. A ticket can change after you check it."},
+      {"label": "Ready at / Containers / Picked up at", "description": "These are the requested ready time, container count and recorded pickup time when supplied. Read both times as local times from Lab Ops. They do not set the laboratory receipt time."},
+      {"label": "Courier", "description": "The last courier supplied to intake. Confirm the person or carrier at handover. Missing details appear as Not supplied."},
+      {"label": "Checked by / Last checked", "description": "The account and laboratory time of the last successful check. A failed check keeps the earlier values."},
+      {"label": "Custody link pending / Custody link confirmed", "description": "Pending means the pickup was matched locally but Lab Ops has yet to confirm the link. Open Shipment pickup and retry the original link."},
+      {"label": "History", "description": "Each reference, match, later check and link confirmation stays in the shipment history. The submitted version and custody sheet remain unchanged."}
+    ]},
     {
       "title": "Access",
       "paragraphs": [
@@ -386,6 +396,15 @@
     "commercial/templates/commercial/_sampler_transfers.html",
     "commercial/templates/commercial/_transfer_observation.html",
     "commercial/tests/test_sampler_transfer_views.py",
-    "e2e/test_sampler_transfers.py"
+    "e2e/test_sampler_transfers.py",
+    "commercial/pickups.py",
+    "commercial/pickup_views.py",
+    "commercial/templates/commercial/pickup.html",
+    "commercial/templates/commercial/_pickup.html",
+    "commercial/templates/commercial/_pickup_facts.html",
+    "core/lab_ops.py",
+    "commercial/tests/test_pickup_views.py",
+    "commercial/tests/test_pickups.py",
+    "e2e/test_pickups.py"
   ]
 }

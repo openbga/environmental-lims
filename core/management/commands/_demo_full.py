@@ -1881,7 +1881,7 @@ def seed_receipt_copy(week):
         RECEIPT_COPY_EXPECTED: "Test Creek Outfall 001, second port",
     }
     # Declared and sent by the client the day before, a few minutes apart (each history entry
-    # keeps its own time), and accepted by intake that evening.
+    # keeps its own time), then accepted by intake.
     declared_at = week.ago(hours=26)
     with _Clock(declared_at):
         submission = submissions.create_submission(

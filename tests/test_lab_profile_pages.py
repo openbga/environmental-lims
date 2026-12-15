@@ -284,12 +284,15 @@ def test_page_shows_state_and_escapes_lab_text(client, lab, admin, staff):
 
 
 def test_removal_confirmation_names_the_certificate_as_recorded(client, lab, admin):
-    lab_profile.save_certificate(
+    certificate, _ = lab_profile.save_certificate(
         actor=admin, instance=LabCertificate(authority="123", number="456")
     )
     client.force_login(admin)
     text = client.get(reverse("lab-profile")).content.decode()
-    assert "Remove certificate 123 456?" in text and "579" not in text
+    title = text.partition(f'id="remove-certificate-{certificate.pk}-title">')[2].partition(
+        "</h2>"
+    )[0]
+    assert title == "Remove certificate 123 456?"
 
 
 def test_page_without_a_laboratory_offers_no_changes(client, admin):

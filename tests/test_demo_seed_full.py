@@ -138,8 +138,10 @@ def test_the_demo_administrator_sees_the_laboratory_and_four_months_of_performan
         assert len(reads) <= (40 if page_url == url else 30), (page_url, len(reads))
 
 
-def test_full_seed_builds_a_working_week_once(password, monkeypatch):
-    call_command("seed_demo", full=True, verbosity=0)
+def test_full_seed_builds_a_working_week_once(password, monkeypatch, client):
+    monkeypatch.setenv("DEMO_ADMIN_PASSWORD", "synthetic-admin-password-only")
+    call_command("seed_demo", full=True, announce_accounts=True, verbosity=0)
+    _check_receipt_copy_and_client_isolation(client)
 
     # Three clients (the third is on account hold, for the Release page), a few dozen samples
     # over three matrices, with hold and reject at receipt.
@@ -439,7 +441,7 @@ def test_role_pages_show_work_in_every_section_within_the_query_ceiling(password
 
 
 def test_projects_and_portal_pages_show_work_in_every_section_within_the_query_ceiling(
-    password, client
+    password, client, monkeypatch
 ):
     """The demonstration project manager's Clients and projects page (My projects and All
     projects) and the demonstration client's portal home show something in every section, each
@@ -449,9 +451,20 @@ def test_projects_and_portal_pages_show_work_in_every_section_within_the_query_c
     from django.test.utils import CaptureQueriesContext
     from django.urls import reverse
 
+    from core.models import Announcement
     from receipt.models import Order
 
+    # Upgrade an announced minimal demo without asking to publish a new announcement.
+    monkeypatch.setenv("DEMO_ADMIN_PASSWORD", "synthetic-admin-password-only")
+    call_command("seed_demo", announce_accounts=True, verbosity=0)
+    notice = Announcement.objects.get()
+    assert not User.objects.filter(username="demo_sewer_client").exists()
     call_command("seed_demo", full=True, verbosity=0)
+    assert User.objects.get(username="demo_sewer_client").credentials_locked
+    assert User.objects.get(username="demo_sampler").credentials_locked
+    assert User.objects.get(username="demo_client").credentials_locked
+    assert not User.objects.get(username="demo_admin").credentials_locked
+    assert Announcement.objects.get().body == notice.body
     delivery_orders = Order.objects.filter(coc_reference__startswith="SYN-DELIVERY-").count()
     assert delivery_orders == 6
     call_command("seed_demo", full=True, verbosity=0)  # idempotent: nothing more
@@ -568,9 +581,7 @@ def test_seeded_demo_has_planner_statistics_and_its_role_pages_answer_within_a_t
     assert links > 50, links
 
 
-def test_full_seed_shows_the_client_receipt_copy_and_keeps_the_two_client_accounts_apart(
-    monkeypatch, client
-):
+def _check_receipt_copy_and_client_isolation(client):
     """#234: demo_client has an accepted portal submission with one sample received (a bottle
     broken in transit, a discrepancy and a disposition note, an observation corrected later) and
     one still expected, made through the services; and the published second client account,
@@ -581,10 +592,6 @@ def test_full_seed_shows_the_client_receipt_copy_and_keeps_the_two_client_accoun
 
     from core.management.commands import _demo_full as demo
     from core.models import Announcement
-
-    monkeypatch.setenv("DEMO_PASSWORD", "synthetic-test-password-only")
-    monkeypatch.setenv("DEMO_ADMIN_PASSWORD", "synthetic-admin-password-only")
-    call_command("seed_demo", full=True, announce_accounts=True, verbosity=0)
 
     first = User.objects.get(username="demo_client")
     shipment = Submission.objects.get(token=demo.RECEIPT_COPY_TOKEN)

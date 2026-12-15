@@ -66,6 +66,7 @@ Clients can edit draft and returned submissions.
       {% fact label="Instructions" wide=True %}{{ submission.special_instructions|default:"—"|linebreaksbr }}{% endfact %}
     </dl>
 {% endpanel %}
+{% include "commercial/_pickup.html" with pickup=pickup available=pickup_available shipment=submission only %}
 {% if accepted %}
   {% if can_dispatch %}{% url 'field:carrier-dispatch' submission.pk accepted.number as dispatch_url %}{% url 'field:sampler-transfer' submission.pk accepted.number as transfer_url %}{% endif %}
   {% include "commercial/_sampler_transfers.html" with transfers=transfers submission_id=submission.pk transfer_url=transfer_url sampler_id=dispatch_sampler_id only %}

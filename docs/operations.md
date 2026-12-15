@@ -526,6 +526,15 @@ refuses reversal once it contains a stored custody sheet. Earlier releases gener
 sheets from the frozen submission on each download. To retrieve the saved PDF, use a
 release that reads the stored bytes.
 
+Keep the thermometer columns from `laboratory.0004` and `receipt.0017` on code
+rollback. Reversal refuses to discard a calibration correction or a receipt’s register
+thermometer. Earlier code screens the reading as read. For example, against an upper
+limit of 8 °C it would treat a reading of 7.8 °C corrected to 8.2 °C as within range.
+The recorded decision may then appear out of date. Do not use that code to change
+a reading with a correction. The database refuses a new reading without its matching
+corrected value and the request can fail with a server error. Return to a compatible
+release before correcting observations or reviewing preservation.
+
 If rolling back to a release without local field collection, ask samplers to send their
 saved entries first when possible. Outstanding entries live in the sampler’s browser
 profile. Keep that profile and its site data until a compatible release can recover them.
@@ -719,6 +728,58 @@ collection time check at receipt. It accepts whole minutes from zero upward and 
 Set it to 0 to require confirmation whenever the entire measured range is ahead of or behind
 the laboratory server. A change applies to subsequent receipts. Each confirmation keeps the
 limit in effect at the time.
+
+## Lab Ops supply orders
+
+Packing works without a connection. To offer **Check supply order**, set `LAB_OPS_URL`
+to the HTTPS origin of the Lab Ops installation and `PUBLIC_BASE_URL` to this installation's
+HTTPS origin. Use origins without a path, query or credentials. The Render hostname supplies
+the latter by default. Keep `LAB_OPS_SUPPLY_TOKEN` in the deployment's secret store.
+
+Use a dedicated [Lab Ops inbound connection](https://github.com/openbga/lab-ops/blob/aa6cd066f1eeaca2868533b42a16e47b024f8e11/docs/inbound-api.md#supply-orders-and-pickups)
+with `orders` and `links`, only the intended clients and sites, and **supply-order categories
+only** in both the ticket and order grants. This separation matters because the order response
+has no ticket type. Opt in to `shipped-on` and `tracking` for those details. Set this LIMS's
+HTTPS origin as the external system's base address. The client account codes must match
+exactly. The LIMS sends the number and account code for lookup. For the link it sends the
+ticket, kit number, reference type and scheme, and the staff kit URL. Access at that URL still
+requires staff sign-in.
+
+First try a synthetic order. Check the order, confirm packing, and open the kit from Lab Ops.
+If Lab Ops does not confirm the link, the kit still exists. Find it under **Bottle kits**
+with **More filters** and **Order link** set to **Link pending**. Check the connection, original client and account
+code, addresses and grants before using **Retry kit link**. Keep the same connection when
+rotating its token so it recognizes a repeated request. A changed address or client code
+prevents retry. Removing the token turns matching off. A typed order number still works.
+After a restore to a test installation leave the connection off.
+
+## Lab Ops pickups
+
+**Shipment pickup** works with a typed reference by default. To enable ticket checks,
+use the same two HTTPS origins as for [supply orders](#lab-ops-supply-orders) and set
+`LAB_OPS_PICKUP_TOKEN` in the deployment's secret store. No supply token is required.
+Use a **separate pickup-only connection** with `orders` and `links`. Limit both the ticket
+and order grants to pickup categories, the intended clients and the intended sites.
+An identical token in both settings disables both connections. The order response omits
+ticket category, so the grants must keep the projections separate. Opt in to `ready-at`,
+`container-count`, `courier` and `picked-up-at` as needed. Only staff see the courier.
+Optionally set `LAB_OPS_PICKUP_FORM_PATH` to the actual portal form path on the same Lab Ops
+origin, such as `/portal/requests/pickup/`. Use letters, digits, underscores, hyphens and
+slashes, with one leading slash. The link appears on an empty final page of requests.
+
+Test with a synthetic shipment and open pickup for the same account code. Check the site,
+ready time and container count, confirm the match and follow the link as intake staff.
+The request identifies the submission by its laboratory number, reference type and scheme
+and sends its staff URL with the ticket number. Check the suggested courier at receipt.
+Lab Ops times have no offset. They remain local times as entered.
+
+Under **Client submissions**, filter **Pickup link** to **Link pending** and open
+**Shipment pickup**. Check the original account code, origins, scopes and connection before
+using **Retry custody link**. A retry uses the original content and idempotency key.
+A return or cancellation leaves intake staff able to finish that pending link without
+reopening the submission. Keep the same connection on token rotation. **Check pickup again** refreshes the stored
+details even after the ticket closes. There is no background synchronization. Remove
+the pickup token to stop calls and keep it unset on restored test copies.
 
 ## Client email notices
 

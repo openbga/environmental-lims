@@ -1,0 +1,58 @@
+{% extends layout %}
+{% load ui %}
+{% block breadcrumbs %}{% url listing as list_url %}{% breadcrumbs section="Submissions" section_url=list_url record=shipment.number record_url=cancel_url current=page_title %}{% endblock %}
+{% block page_meta %}{% page_meta %}
+  <li>Shipment <span class="vr-id">{{ shipment.number }}</span></li>
+  <li>COC <span class="vr-id">{{ shipment.coc_reference }}</span></li>
+  {% if device %}<li>Field device {{ device.name }}</li>{% endif %}
+{% endpage_meta %}{% endblock %}
+{% block content %}
+{% form_page form=form cancel_url=cancel_url no_submit=True no_required_note=True %}
+  {% if pickup %}{% include "commercial/_pickup.html" with pickup=pickup staff=staff heading_id="saved-pickup-heading" only %}{% endif %}
+  {{ form.state }}
+  {% if matched %}
+    {% if retry_only %}<p>Only the pending custody link can be retried. The shipment status stays unchanged.</p>
+    {% else %}<p>Checking again updates the last known ticket details. The shipment keeps the same pickup.</p>{% endif %}
+    {% if not connected %}{% notice tone="warning" label="Connection unavailable" %}You can still read the last checked details and receive the shipment.{% endnotice %}{% endif %}
+  {% else %}
+    <fieldset class="vr-form-section">
+      <legend>Record a pickup</legend>
+      {{ form.reference.as_field_group }}
+      {% if connected %}
+        <div class="d-flex flex-wrap gap-2 mt-3">
+          <button class="btn btn-outline-secondary" type="submit" name="action" value="check">Check number</button>
+          <button class="btn btn-outline-secondary" type="submit" name="action" value="browse">Show open pickups</button>
+        </div>
+      {% endif %}
+    </fieldset>
+    {% if options != None %}
+      <fieldset class="vr-form-section">
+        <legend>Open pickup requests</legend>
+        {% if options %}
+          <p>Check the site and ready time. Confirming sends the shipment number and a link to Lab Ops. The matched ticket stays with this shipment.</p>
+          {% for option in options %}
+            {% panel title=option.number class="mb-3" %}
+              {% include "commercial/_pickup_facts.html" with pickup=option staff=staff preview=True only %}
+              <button type="submit" class="btn btn-primary mt-3" name="confirm" value="{{ option.token }}">Confirm pickup {{ option.number }}</button>
+            {% endpanel %}
+          {% endfor %}
+        {% else %}
+          <p>No open pickups on this page.</p>
+          {% if request_url %}<a href="{{ request_url }}" target="_blank" rel="noopener noreferrer">Request a pickup in Lab Ops (opens in a new tab)</a>{% endif %}
+        {% endif %}
+        {% if cursor %}<button class="btn btn-outline-secondary" type="submit" name="cursor" value="{{ cursor }}">Next requests</button>{% endif %}
+      </fieldset>
+    {% endif %}
+  {% endif %}
+  {% fill actions %}
+    {% if matched %}
+      {% if connected %}
+        {% if not retry_only %}<button class="btn btn-outline-secondary" type="submit" name="action" value="refresh">Check pickup again</button>{% endif %}
+        {% if staff and not pickup.linked %}<button class="btn btn-primary" type="submit" name="action" value="retry">Retry custody link</button>{% endif %}
+      {% endif %}
+    {% else %}
+      <button type="submit" class="btn {% if options %}btn-outline-secondary{% else %}btn-primary{% endif %}" name="action" value="manual">Save typed reference</button>
+    {% endif %}
+  {% endfill %}
+{% endform_page %}
+{% endblock %}

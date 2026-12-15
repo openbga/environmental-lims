@@ -6,6 +6,7 @@ from . import (
     dispatch_photo_views,
     field_device_views,
     invoice_views,
+    pickup_views,
     views,
 )
 
@@ -54,6 +55,7 @@ urlpatterns = [
     ),
     path("submissions/", views.submission_list, name="submission-list"),
     path("submissions/<int:pk>/", views.submission_detail, name="submission-detail"),
+    path("submissions/<int:pk>/pickup/", pickup_views.intake, name="submission-pickup"),
     path(
         "submissions/<int:pk>/versions/<int:number>/custody-sheet.pdf",
         custody_views.staff_download,

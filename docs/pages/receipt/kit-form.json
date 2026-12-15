@@ -16,6 +16,15 @@
       ]
     },
     {
+      "title": "Match a supply order",
+      "steps": [
+        "Choose the [[Kit template]] and type the Lab Ops number in [[Order number]].",
+        "Select [[Check supply order]] when the connection is available.",
+        "Compare the account, order status and shipping details with your request.",
+        "Select [[Confirm and pack]] to create the kit and send the link."
+      ]
+    },
+    {
       "title": "Fix a refusal",
       "steps": [
         "Read which template, project, bottle type or test is named in the message.",
@@ -26,8 +35,8 @@
   "good_to_know": [
     "The kit gets its own number, for example KIT-000012, and one planned label code for every bottle.",
     "Packing is refused when the template, project or client is inactive, a bottle type is retired or a test is inactive. The message says which.",
-    "If the template was edited after you opened this page, packing stops so you can check the new contents.",
-    "The order number is only typed text. Nothing is looked up or sent to another system."
+    "If the template changed after you saw its contents, packing stops. Compare the updated bottles and tests before packing or checking the supply order again. This also applies after a failed lookup.",
+    "[[Pack kit]] keeps a typed reference even when Lab Ops is unavailable. It sends nothing. A pending link on a matched kit can be retried from the kit."
   ],
   "sections": [
     {
@@ -54,6 +63,39 @@
           "description": "Close the form without packing."
         }
       ]
+    },
+    {
+      "title": "Optional Lab Ops match",
+      "items": [
+        {
+          "label": "Check supply order",
+          "description": "Available when the lab has configured the supply connection. Checks the ticket number against the template client's account code without packing or sending a link. The lab must have granted access to this client, site and supply category. Another client's order cannot be used. A missing account code, changed template or unavailable order stops the match."
+        },
+        {
+          "label": "Supply order and Account code",
+          "description": "The Lab Ops number and exact client account code checked for this project."
+        },
+        {
+          "label": "Order status",
+          "description": "The order was open, waiting for the client or waiting for a third party when checked. Resolved and closed orders cannot be matched."
+        },
+        {
+          "label": "Shipped on and Tracking",
+          "description": "Ship date and tracking text supplied by Lab Ops. Not supplied can mean the answer was missing or the connection cannot read it."
+        },
+        {
+          "label": "Checked",
+          "description": "When the laboratory checked the order, in the laboratory time zone. This is a snapshot. Opening the kit does not update it."
+        },
+        {
+          "label": "Confirm and pack",
+          "description": "Only after a successful check. The same person must confirm the same number and template within 20 minutes. A change to the checked details requires a new check. Only the template supplies bottles and tests. Packing records the match and then tries to send the ticket a link to this kit. A repeated confirmation of the same check returns the same kit."
+        },
+        {
+          "label": "Pack without match",
+          "description": "After checking, keep only the typed reference. Pack kit does the same before checking or after a failed check. Neither action sends a link."
+        }
+      ]
     }
   ],
   "sources": [
@@ -65,6 +107,10 @@
     "templates/receipt/kit_form.html",
     "templates/receipt/_kit_lines_table.html",
     "core/form_surfaces.py",
-    "core/lookups.py"
+    "core/lookups.py",
+    "receipt/kit_orders.py",
+    "receipt/tests/test_kit_orders.py",
+    "core/lab_ops.py",
+    "templates/receipt/_kit_order.html"
   ]
 }

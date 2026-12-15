@@ -66,7 +66,7 @@
       "items": [
         {
           "label": "Cooler temperature, as read",
-          "description": "Required finite exact decimal, up to three places in a seven-digit field. Entered text is retained alongside the numeric value and must represent the same value; no universal acceptance threshold is imposed here. It starts with the reading as it was read (7.8, not 7.800). Left at the same value, the reading keeps its recorded text, so correcting only another observation does not change the temperature in the history or the client's receipt copy. Entered in °C (the field's unit)."
+          "description": "Required finite exact decimal, up to three places in a seven-digit field. Entered text is retained alongside the numeric value and must represent the same value; no universal acceptance threshold is imposed here. It starts with the recorded text. Leave it unchanged when correcting another observation. Retyping 7.8 as 7.80 records the extra decimal place in history and on the client’s receipt copy. Posting the stored three-place value for the same number keeps the original text. Entered in °C (the field's unit)."
         },
         {
           "label": "Thermometer from the register",

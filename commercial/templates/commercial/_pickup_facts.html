@@ -1,0 +1,19 @@
+{% load ui %}
+<dl class="vr-facts">
+  {% if not preview %}{% fact label="Pickup reference" value=pickup.number %}{% endif %}
+  {% if pickup.manual %}
+    {% fact label="Source" value="Typed reference · unverified" %}
+  {% else %}
+    {% fact label="Ticket status" value=pickup.status|capfirst %}
+    {% fact label="Site" value=pickup.site empty="Not supplied" %}
+    {% fact label="Ready at" value=pickup.ready_at empty="Not supplied" %}
+    {% fact label="Containers" value=pickup.count empty="Not supplied" %}
+    {% if staff %}{% fact label="Courier" value=pickup.courier empty="Not supplied" %}{% endif %}
+    {% fact label="Picked up at" value=pickup.picked_up_at empty="Not supplied" %}
+  {% endif %}
+  {% if pickup.at %}
+    {% if pickup.manual %}{% fact label="Recorded by" value=pickup.by %}{% fact label="Recorded at" value=pickup.at|date:"Y-m-d H:i:s T" %}
+    {% else %}{% fact label="Checked by" value=pickup.by %}{% fact label="Last checked" value=pickup.at|date:"Y-m-d H:i:s T" %}{% endif %}
+  {% endif %}
+</dl>
+{% if not pickup.manual %}<p class="small vr-muted mb-0">Ready and pickup times are local times as entered in Lab Ops.</p>{% endif %}

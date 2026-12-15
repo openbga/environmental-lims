@@ -284,6 +284,8 @@ characters) before the first seed. The listed accounts become shared demonstrati
 whoever signs in cannot change their password, email addresses or two-factor settings. A
 database that is emptied and seeded again gets the same announcement back; on an existing
 database the seed leaves an announcement an administrator changed or withdrew as it is.
+On an announced demonstration, a later `seed_demo --full` also locks the credentials of
+additional demo accounts that share `DEMO_PASSWORD`, even without `--announce-accounts`.
 `reset_demo` erases a demonstration database and seeds it again on a schedule; see
 [Public demonstration](docs/operations.md#public-demonstration). It is never part of a
 laboratory's deployment.
