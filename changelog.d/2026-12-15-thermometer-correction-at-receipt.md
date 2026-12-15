@@ -11,4 +11,4 @@ A thermometer's calibration in the equipment register can now carry its correcti
 
 ## Technical notes
 
-Migrations `laboratory.0004_thermometer_correction` and `receipt.0017_receipt_thermometer_correction` add empty columns and two check constraints; no existing row is rewritten, so earlier receipts keep their reading, preservation screen finding and recorded assessments. The synthetic demo seed adds two receipt thermometers (DEMO-TH-01 without a correction, DEMO-TH-02 with +0.06 °C).
+Migrations `laboratory.0004_thermometer_correction` and `receipt.0017_receipt_thermometer_correction` add empty columns and two check constraints; no existing row is rewritten, so earlier receipts keep their reading, preservation screen finding and recorded assessments. Reversing either migration is refused once a calibration carries a correction or a receipt names a register thermometer, including as part of reversing an earlier migration; keep the schema when rolling back the application. The synthetic demo seed adds two receipt thermometers (DEMO-TH-01 without a correction, DEMO-TH-02 with +0.06 °C).

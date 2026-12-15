@@ -51,7 +51,7 @@
         },
         {
           "label": "Recorded cooler temperature",
-          "description": "Original supplied reading as read when retained, unit and thermometer if recorded. This is the cooler receipt observation, not a configured limit or continuously measured sample temperature."
+          "description": "Original supplied reading, followed by as read when its text was retained (older receipts hold only the stored decimal), unit and thermometer if recorded. This is the cooler receipt observation, not a configured limit or continuously measured sample temperature."
         },
         {
           "label": "Corrected temperature (judged)",

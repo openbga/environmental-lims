@@ -1,11 +1,13 @@
 """A register thermometer's correction applied to the temperature recorded at receipt (#231)."""
 
 import re
+from datetime import date
 from decimal import Decimal
 
 import pytest
 from django.core.exceptions import ValidationError
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, connection, transaction
+from django.template import Context, Template
 from django.urls import reverse
 
 from accounts.models import User
@@ -19,6 +21,7 @@ from laboratory import calibration, equipment
 from laboratory.models import Equipment, EquipmentEvent
 from laboratory.tests.thermometers import acceptor, calibrate, recorder, thermometer
 from receipt.corrections import client_receipt_record, correct_sample
+from receipt.forms import instrument_suggestions
 from receipt.models import Sample
 from receipt.services import create_order, receive_sample
 from tests.test_receipt_photos import _create_payload, _sample_inputs
@@ -91,6 +94,7 @@ def test_a_calibration_keeps_an_exact_correction_and_refuses_anything_else(db):
         (asset, "calibration", "acceptable", Decimal("0.0625"), "exact decimal"),
         (asset, "calibration", "acceptable", Decimal("NaN"), "exact decimal"),
         (asset, "calibration", "acceptable", Decimal("1000"), "exact decimal"),
+        (asset, "calibration", "acceptable", Decimal("1E+30"), "exact decimal"),
     ]
     for target, kind, outcome, value, message in refusals:
         with pytest.raises(ValidationError, match=message) as refused:
@@ -227,6 +231,17 @@ def test_an_accepted_correction_is_applied_and_the_screen_judges_the_corrected_v
     assert "Outside configured temperature range" in page
 
 
+def test_an_older_reading_without_its_text_is_not_called_as_read(client, staff, receipt_data):
+    rule(receipt_data["tests"][0])
+    sample = receive(staff, receipt_data, "5.0", temperature_instrument="Bench IR gun 3")
+    # receipts recorded before the reading's text was kept hold only the decimal
+    Sample.objects.filter(pk=sample.pk).update(cooler_temperature_original="")
+    client.force_login(sample.received_by)
+    test = sample.requested_tests.get()
+    page = text(client.get(reverse("analytical:preservation-assess", args=[test.pk])))
+    assert "Recorded cooler temperature 5 °C · Bench IR gun 3" in page
+
+
 def test_the_unrounded_corrected_value_is_judged(staff, receipt_data):
     asset = thermometer(correction="0.06")
     rule(receipt_data["tests"][0])
@@ -291,6 +306,60 @@ def test_the_database_refuses_a_corrected_value_that_is_not_reading_plus_correct
         Sample.objects.filter(pk=sample.pk).update(corrected_temperature=Decimal("4.5"))
     with pytest.raises(IntegrityError), transaction.atomic():
         Sample.objects.filter(pk=sample.pk).update(temperature_calibration=None)
+
+
+@pytest.mark.parametrize(
+    "assignments",
+    [
+        # beside a calibration, no correction or no corrected value (a NULL comparison passes)
+        "temperature_correction = NULL",
+        "corrected_temperature = NULL",
+        "temperature_correction = NULL, corrected_temperature = NULL",
+        "temperature_correction = NULL, corrected_temperature = 99",
+        "temperature_equipment_id = NULL",
+        # and the reverse: a correction or corrected value without a calibration
+        "temperature_calibration_id = NULL",
+        "temperature_calibration_id = NULL, temperature_correction = NULL",
+        "temperature_calibration_id = NULL, corrected_temperature = NULL",
+    ],
+)
+def test_the_database_keeps_a_receipt_correction_all_or_none(staff, receipt_data, assignments):
+    sample = receive(staff, receipt_data, "7.8", thermometer(correction="0.4"))
+    with pytest.raises(IntegrityError, match="receipt_temperature_correction"):
+        with transaction.atomic(), connection.cursor() as cursor:
+            cursor.execute(f"UPDATE receipt_sample SET {assignments} WHERE id = %s", [sample.pk])
+    sample.refresh_from_db()
+    assert (sample.temperature_correction, sample.corrected_temperature) == (
+        Decimal("0.4"),
+        Decimal("8.2"),
+    )
+
+
+def test_the_database_refuses_a_correction_on_an_event_that_is_not_a_calibration(db):
+    asset = thermometer(correction=False)
+    with pytest.raises(IntegrityError, match="lab_equipment_correction_on_calibration"):
+        with transaction.atomic():
+            EquipmentEvent.objects.create(
+                equipment=asset,
+                kind=EquipmentEvent.Kind.MAINTENANCE,
+                performed_on=date(2026, 1, 5),
+                performed_by=recorder(),
+                outcome="completed",
+                recorded_by=recorder(),
+                temperature_correction=Decimal("0.4"),
+            )
+    assert not EquipmentEvent.objects.filter(equipment=asset).exists()
+
+
+def test_typed_suggestions_leave_out_register_thermometers(staff, receipt_data):
+    asset = thermometer(correction="0.4")
+    receive(staff, receipt_data, "7.8", asset)
+    # an earlier receipt that typed the register thermometer's name, and one with a typed gun
+    receive(
+        staff, receipt_data, "5.0", temperature_instrument="SYN-TH-01 Synthetic receipt thermometer"
+    )
+    receive(staff, receipt_data, "5.1", temperature_instrument="Bench IR gun 3")
+    assert instrument_suggestions() == ["Bench IR gun 3"]
 
 
 def test_a_later_calibration_or_its_correction_does_not_change_an_earlier_receipt(
@@ -513,6 +582,51 @@ def test_the_correction_form_keeps_a_thermometer_that_has_left_service(client, s
     sample.refresh_from_db()
     assert sample.corrected_temperature == Decimal("8.1")
     assert sample.temperature_instrument == "SYN-TH-01 Synthetic receipt thermometer"
+
+
+def test_a_correction_that_leaves_the_temperature_keeps_the_reading_as_read(
+    client, staff, receipt_data
+):
+    asset = thermometer(correction="0.4")
+    sample = receive(staff, receipt_data, "7.8", asset)
+    other = thermometer("SYN-TH-02", correction="-0.2")
+    client.force_login(sample.received_by)
+    url = reverse("receipt:sample-correct", args=[sample.pk, "observations"])
+    form = client.get(url).context["form"]
+    assert form["cooler_temperature"].value() == "7.8"  # the reading as read, not 7.800
+    entries = {
+        "expected_revision": sample.revision,
+        "temperature_equipment": other.pk,
+        "temperature_instrument": "",
+        "coolant": sample.coolant,
+        "seal_condition": sample.seal_condition,
+        "preservation_check": sample.preservation_check,
+        "discrepancy": "",
+        "reason": "Read with the other thermometer",
+    }
+    # Only the thermometer changes; the stored decimal posted back is the same reading.
+    assert client.post(url, {**entries, "cooler_temperature": "7.800"}).status_code == 302
+    sample.refresh_from_db()
+    assert sample.cooler_temperature_original == "7.8"
+    event = AuditEvent.objects.filter(action="sample.observations_corrected").latest("occurred_at")
+    assert event.after["cooler_temperature_original"] == "7.8"
+    history = text(client.get(url))
+    assert "Cooler temperature (°C, as read): 7.8 (unchanged)" in history
+    # A changed reading still takes the text as posted.
+    entries["expected_revision"] = sample.revision
+    assert client.post(url, {**entries, "cooler_temperature": "7.60"}).status_code == 302
+    sample.refresh_from_db()
+    assert sample.cooler_temperature_original == "7.60"
+
+
+def test_a_history_row_reads_unchanged_only_when_its_caller_marks_it(db):
+    template = Template("{% load ui %}{% history_item title='Edited' changes=changes %}")
+    same_text = template.render(Context({"changes": [("Owner", "A. Smith", "A. Smith")]}))
+    assert "(unchanged)" not in same_text
+    assert '<del class="vr-prior">A. Smith</del>' in same_text
+    marked = template.render(Context({"changes": [("Owner", "A. Smith", "A. Smith", True)]}))
+    assert 'A. Smith <span class="vr-muted">(unchanged)</span>' in marked
+    assert "<del" not in marked
 
 
 # ------------------------------------------------------------------ upgrade safety

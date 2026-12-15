@@ -63,8 +63,11 @@ TEMPERATURE_FACTS = (
 )
 
 
-def _history_change(label, field, before, after):
-    return (label, _history_value(field, before), _history_value(field, after))
+def _history_change(label, field, before, after, context=False):
+    """A history row; `context` marks a fact shown beside a change that did not itself change, so
+    the history item reads it "(unchanged)" (`includes/history_item.html`)."""
+    change = (label, _history_value(field, before), _history_value(field, after))
+    return (*change, True) if context else change
 
 
 def _history_value(field, value):
@@ -117,8 +120,9 @@ def correction_events(sample):
     for event in events:
         # A changed temperature fact shows the reading, thermometer and correction together, so
         # the history keeps the original ones beside the new values even where one stayed.
-        shown = {field for field in labels if event.before.get(field) != event.after.get(field)}
-        if shown & set(TEMPERATURE_FACTS) and "temperature_correction" in event.before:
+        changed = {field for field in labels if event.before.get(field) != event.after.get(field)}
+        shown = set(changed)
+        if changed & set(TEMPERATURE_FACTS) and "temperature_correction" in event.before:
             shown |= {
                 field
                 for field in TEMPERATURE_FACTS
@@ -126,7 +130,13 @@ def correction_events(sample):
                 or event.after.get(field) not in (None, "")
             }
         event.changes = [
-            _history_change(label, field, event.before.get(field), event.after.get(field))
+            _history_change(
+                label,
+                field,
+                event.before.get(field),
+                event.after.get(field),
+                context=field not in changed,
+            )
             for field, label in labels.items()
             if field in shown
         ]

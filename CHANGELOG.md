@@ -16,7 +16,7 @@ The same list is shown in the application under What's new.
 
   Technical notes:
 
-  > Migrations `laboratory.0004_thermometer_correction` and `receipt.0017_receipt_thermometer_correction` add empty columns and two check constraints; no existing row is rewritten, so earlier receipts keep their reading, preservation screen finding and recorded assessments. The synthetic demo seed adds two receipt thermometers (DEMO-TH-01 without a correction, DEMO-TH-02 with +0.06 °C).
+  > Migrations `laboratory.0004_thermometer_correction` and `receipt.0017_receipt_thermometer_correction` add empty columns and two check constraints; no existing row is rewritten, so earlier receipts keep their reading, preservation screen finding and recorded assessments. Reversing either migration is refused once a calibration carries a correction or a receipt names a register thermometer, including as part of reversing an earlier migration; keep the schema when rolling back the application. The synthetic demo seed adds two receipt thermometers (DEMO-TH-01 without a correction, DEMO-TH-02 with +0.06 °C).
 
 - **Added:** Send a new field collection saved offline to the laboratory (2026-12-15, Submissions, [#235](https://github.com/openbga/environmental-lims/pull/235))
 
@@ -539,6 +539,10 @@ The same list is shown in the application under What's new.
   When a sample arrives with collection details that differ from the client’s declaration, intake staff record the reason. The submission history shows the declared and received values, the accepted version and who received the sample.
 
 ### Low impact
+
+- **Fixed:** Correcting other receipt observations keeps the temperature as it was read (2026-12-15, Samples, [#247](https://github.com/openbga/environmental-lims/pull/247))
+
+  Correct receipt observations now starts with the cooler temperature as it was read, such as 7.8 rather than 7.800, and a correction that leaves the temperature alone no longer rewrites its text. The correction history and the client's receipt copy no longer show a temperature change nobody made.
 
 - **Fixed:** Dashboard lanes wrap beside the Help panel instead of overlapping their counts (2026-12-14, Dashboard, [#230](https://github.com/openbga/environmental-lims/pull/230))
 

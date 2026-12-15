@@ -8,7 +8,7 @@
 {% status label=summary.label tone=summary.tone %}
 <p>{{ evidence.temperature.label }}. {{ evidence.temperature.detail }}</p>
 <dl class="vr-facts">
-{% fact label="Recorded cooler temperature" wide=True %}{{ evidence.observations.cooler_temperature_original|default:evidence.observations.cooler_temperature }} {{ evidence.observations.unit }} as read{% if evidence.observations.instrument %} · {{ evidence.observations.instrument }}{% endif %}{% endfact %}
+{% fact label="Recorded cooler temperature" wide=True %}{{ evidence.observations.cooler_temperature_original|default:evidence.observations.cooler_temperature }} {{ evidence.observations.unit }}{% if evidence.observations.cooler_temperature_original %} as read{% endif %}{% if evidence.observations.instrument %} · {{ evidence.observations.instrument }}{% endif %}{% endfact %}
 {% with c=evidence.observations.thermometer_correction %}{% fact label="Corrected temperature (judged)" wide=True %}{% if c %}{{ c.corrected_temperature }} {{ evidence.observations.unit }}<div class="vr-muted small">Reading plus thermometer correction {{ c.correction|signed_decimal }} {{ evidence.observations.unit }}, unrounded</div>{% else %}<span class="vr-muted">No thermometer correction applied</span><div class="vr-muted small">The reading as read is judged.</div>{% endif %}{% endfact %}{% endwith %}
 {% if evidence.observations.coolant %}{% fact label="Coolant on arrival" value=evidence.observations.coolant %}{% endif %}
 {% fact label="Seal observation" value=evidence.observations.seal_condition %}

@@ -435,6 +435,8 @@ class Sample(models.Model):
                 | models.Q(collection_started_at__lte=models.F("collected_at")),
                 name="collection_order",
             ),
+            # All or none: a calibration comes with its thermometer, correction and corrected
+            # value. Each is tested for NULL explicitly, as a comparison with NULL would pass.
             models.CheckConstraint(
                 condition=models.Q(
                     temperature_calibration__isnull=True,
@@ -444,6 +446,8 @@ class Sample(models.Model):
                 | models.Q(
                     temperature_equipment__isnull=False,
                     temperature_calibration__isnull=False,
+                    temperature_correction__isnull=False,
+                    corrected_temperature__isnull=False,
                     corrected_temperature=models.F("cooler_temperature")
                     + models.F("temperature_correction"),
                 ),

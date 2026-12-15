@@ -231,8 +231,9 @@ def check_temperature_correction(equipment, kind, value):
     if (
         not isinstance(value, Decimal)
         or not value.is_finite()
-        or value != value.quantize(Decimal(1).scaleb(-CORRECTION_PLACES))
+        # The magnitude first: quantizing a huge value raises InvalidOperation.
         or abs(value) >= CORRECTION_LIMIT
+        or value != value.quantize(Decimal(1).scaleb(-CORRECTION_PLACES))
     ):
         raise ValidationError({field: CORRECTION_MESSAGE})
 

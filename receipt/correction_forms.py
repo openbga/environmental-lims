@@ -123,6 +123,9 @@ class ObservationsCorrectionForm(ReceiptCorrectionForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["coolant"].choices = [("", "Not recorded"), *Sample.Coolant.choices]
+        if self.instance.cooler_temperature_original:
+            # Start from the reading as it was read, not the stored decimal (7.8, not 7.800).
+            self.initial["cooler_temperature"] = self.instance.cooler_temperature_original
         recorded = self.instance.temperature_equipment_id
         thermometer_field(self.fields["temperature_equipment"], keep=recorded)
         if recorded is not None:
@@ -137,7 +140,13 @@ class ObservationsCorrectionForm(ReceiptCorrectionForm):
     def clean(self):
         data = super().clean()
         if "cooler_temperature" in data:
-            data["cooler_temperature_original"] = self.data.get("cooler_temperature", "").strip()
+            posted = self.data.get("cooler_temperature", "").strip()
+            recorded = self.instance.cooler_temperature_original
+            # A reading left at its recorded value keeps its text as read: "7.800" posted for a
+            # reading read as 7.8 is not a change of the temperature.
+            if recorded and data["cooler_temperature"] == self.instance.cooler_temperature:
+                posted = recorded
+            data["cooler_temperature_original"] = posted
         return data
 
 
