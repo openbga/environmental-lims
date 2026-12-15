@@ -18,6 +18,7 @@ from . import (
     kit_custody,
     pickups,
     quotes,
+    sampler_transfers,
     submissions,
 )
 from .forms import (
@@ -361,6 +362,7 @@ def submission_detail(request, pk):
             "pickup_available": submission.status in pickups.STATES,
             "accepted": accepted,
             "can_dispatch": can_dispatch,
+            "transfers": sampler_transfers.transfers(submission, accepted.pk) if accepted else [],
             "dispatches": dispatches,
             "dispatch_sampler_id": request.user.pk,
             "handover_open": handover_open,

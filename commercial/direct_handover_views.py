@@ -12,7 +12,7 @@ from django.views.decorators.http import require_http_methods, require_POST
 
 from receipt import services as receipt_services
 
-from . import direct_handover
+from . import direct_handover, sampler_transfers
 from .field_collection_access import (
     OFFLINE_WINDOW_EXPIRED,
     SCOPE_HEADER,
@@ -157,6 +157,11 @@ def hand_over(request, submission_id, snapshot_number, sample_id):
             "device": device,
             "sampler_name": sampler_name,
             "registration_required": registration_required,
+            "last_receivers": sampler_transfers.last_receivers(
+                sampler_transfers.transfers(shipment, snapshot.pk), sample["bottle_codes"]
+            )
+            if sample
+            else [],
             "form": form,
             **access,
             **capture,

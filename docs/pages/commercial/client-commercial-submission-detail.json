@@ -57,6 +57,13 @@
     "You can hand over part of an accepted shipment. Check [[Carrier dispatches]] to see which bottles have already left with a carrier."
   ],
   "sections": [
+    {"title": "Transfers between samplers", "items": [
+      {"label": "Transfer bottles", "description": "On a registered browser while connected, record handing collected bottles to another active account of your client. Only bottles awaiting receipt on an open accepted order and available for carrier dispatch qualify."},
+      {"label": "Accepted version / Bottles in transfer", "description": "Check the codes that changed hands together against the accepted version."},
+      {"label": "Relinquished by / Received by", "description": "Each sampler records their own action. For each, check the name, registered field device, time recorded by the laboratory, condition and any observed seals."},
+      {"label": "Awaiting confirmation / Confirmed / Withdrawn", "description": "An unconfirmed handover leaves the last confirmed receiver unchanged. A confirmation adds the recipient’s observations. A withdrawal keeps the sender’s original entry and shows who withdrew it, when, from which browser and why."},
+      {"label": "Confirm receiving bottles / Withdraw transfer", "description": "Only the named receiving sampler can confirm, on a separate registered browser while all the bottles remain available. Until confirmation the sender can withdraw with a reason. A confirmed transfer leaves the bottles available for the next handover."}
+    ]},
     {"title": "Pickup request", "items": [
       {"label": "Shipment pickup", "description": "Open on your registered field browser while connected. After submitting the shipment, keep a typed pickup number or match a request for your client. You can check that ticket again after acceptance."},
       {"label": "Pickup reference / Source", "description": "A typed reference identifies the request as entered. It has no Lab Ops verification. Check the name and time under Recorded by and Recorded at."},
@@ -421,6 +428,11 @@
     "static/js/field-direct-handovers.js",
     "e2e/test_prepared_direct_handover.py",
     "commercial/templates/commercial/portal/receipt_copy.html",
+    "commercial/sampler_transfers.py",
+    "commercial/templates/commercial/_sampler_transfers.html",
+    "commercial/templates/commercial/_transfer_observation.html",
+    "commercial/tests/test_sampler_transfer_views.py",
+    "e2e/test_sampler_transfers.py",
     "commercial/pickups.py",
     "commercial/pickup_views.py",
     "commercial/templates/commercial/pickup.html",

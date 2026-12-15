@@ -31,6 +31,8 @@ field_collection (the accepted version's field collection event with its `sample
   <p class="vr-muted mb-0">{% if field_data %}Declared by the sampler in the submitted version, not verified. These are field data and are not copied into results.{% endif %}{% if field_collection.sampler_photos %} The sampler attached the photos to the collection; they are not part of the submitted version. A photo you take at receipt is recorded separately.{% endif %}</p>
 {% endpanel %}
 {% endif %}
+{% include "commercial/_last_receivers.html" with last_receivers=last_receivers only %}
+{% include "commercial/_sampler_transfers.html" with transfers=transfers only %}
 {{ block.super }}
 {% endblock %}
 {% block container_reference %}

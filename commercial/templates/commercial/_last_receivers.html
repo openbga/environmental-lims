@@ -1,0 +1,11 @@
+{% load ui %}
+{% if last_receivers %}
+  {% panel title="Last confirmed receiving sampler" class="mb-3" %}
+    <dl class="vr-facts">
+      {% for receiver, codes in last_receivers %}
+        {% fact label=receiver wide=True %}{% include "commercial/_dispatch_codes.html" with codes=codes only %}{% endfact %}
+      {% endfor %}
+    </dl>
+    <p class="vr-muted mb-0">Only confirmed transfers appear here. Check any difference with the person handing over the bottles.</p>
+  {% endpanel %}
+{% endif %}

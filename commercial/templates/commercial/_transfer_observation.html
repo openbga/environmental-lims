@@ -1,0 +1,6 @@
+{% load ui %}
+{% fact label=label value=event.after.sampler_name %}
+{% fact label="Recorded by laboratory" %}<time datetime="{{ event.occurred_at|date:'c' }}">{{ event.occurred_at|date:"Y-m-d H:i:s T" }}</time>{% endfact %}
+{% fact label="Field device" value=event.after.field_device_name %}
+{% fact label="Bottle condition" value=event.after.condition %}
+{% fact label="Observed seal numbers" value=event.after.seal_numbers empty="Not recorded" class="vr-preserve-space" %}
