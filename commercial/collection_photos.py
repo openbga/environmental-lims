@@ -54,17 +54,41 @@ def add_collection_photo(
             "Use the account and browser registration that recorded this collection."
         )
 
+    return store_locked_photo(
+        actor=actor,
+        device=device,
+        submission=submission,
+        collection=collection,
+        photo=prepare_photo(kind=kind, uploaded=uploaded, sha256=sha256),
+    )
+
+
+def prepare_photo(*, kind, uploaded, sha256):
+    """Validate the original once, including its bytes on a delivery retry."""
     content, checksum = dispatch_photos.read_photo(
         kind=kind, uploaded=uploaded, sha256=sha256, kinds=CollectionPhoto.Kind.values
     )
     # Say what is wrong with the file itself before any limit on the collection.
-    content_type = dispatch_photos.photo_content_type(content)
+    return CollectionPhoto(
+        kind=kind,
+        sha256=checksum,
+        content=content,
+        content_type=dispatch_photos.photo_content_type(content),
+        size=len(content),
+    )
+
+
+def store_locked_photo(*, actor, device, submission, collection, photo):
+    """The caller holds the registration and shipment locks and has checked the original."""
     photos = CollectionPhoto.objects.filter(collection=collection)
-    existing = photos.filter(sha256=checksum).first()
+    existing = photos.filter(sha256=photo.sha256).first()
     if existing is not None:
-        if bytes(CollectionPhoto.objects.with_content().get(pk=existing.pk).content) != content:
+        if (
+            bytes(CollectionPhoto.objects.with_content().get(pk=existing.pk).content)
+            != photo.content
+        ):
             raise ValidationError({"sha256": "This checksum belongs to a different photo."})
-        if existing.kind != kind:
+        if existing.kind != photo.kind:
             raise ValidationError(
                 {"kind": "This photo was already attached with a different type."}
             )
@@ -75,15 +99,9 @@ def add_collection_photo(
             "The photos already attached are kept."
         )
 
-    photo = photos.create(
-        collection=collection,
-        device=device,
-        kind=kind,
-        content=content,
-        sha256=checksum,
-        size=len(content),
-        content_type=content_type,
-    )
+    photo.collection = collection
+    photo.device = device
+    photo.save(force_insert=True)
     record_event(
         actor=actor,
         action=PHOTO_ADDED_ACTION,

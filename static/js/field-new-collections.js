@@ -6,7 +6,7 @@ window.vrNewCollections = function (field) {
   "use strict";
 
   const {
-    preparedWork, accessNewCollections, collectionClocks, localSaveError, commitDates, confirmDiscard,
+    preparedWork, accessNewCollections, collectionClocks, localSaveError, commitDates, confirmDiscard, photos, printSheet, RECORDED_HEADER,
     readRegistration, denyAccess, occurrenceOffset, elapsedTimer, REVOKED, UNVERIFIED, STORAGE_UNAVAILABLE,
     RECONNECT, CONNECTION_TIMEOUT, SCOPE_HEADER, STATE_HEADER, PREPARATION_EXPIRED, PREPARATION_UNVERIFIED,
     PREPARATION_REVOKED,
@@ -130,6 +130,10 @@ window.vrNewCollections = function (field) {
     let saved = null;
     let busy = false;
     let expiryTimer;
+    const photo = photos.capture(entry, field, () => photo.render(saved, busy));
+    const print = printButton(() => saved, (error) => showStatus(error, "warning"), denial);
+    print.hidden = true;
+    save.before(print);
 
     entry.addEventListener("submit", (event) => event.preventDefault());
     // The picker keeps each selected test's metadata. Its native options can lose their data attributes.
@@ -302,6 +306,8 @@ window.vrNewCollections = function (field) {
     function block(message) {
       clearTimeout(expiryTimer);
       save.disabled = true;
+      print.disabled = true;
+      photo.render(saved, true);
       showStatus(message + (saved ? " The saved copy stays on this device." : " Copy any unsaved details."), "warning");
     }
 
@@ -318,6 +324,8 @@ window.vrNewCollections = function (field) {
     function showSaved(record) {
       saved = record;
       discard.hidden = false;
+      print.hidden = false;
+      photo.render(saved, busy);
       save.disabled = false;
       showStatus(`Saved on this device ${labTime(record.savedAt, labZone)}. ${NOT_RECEIVED}`);
     }
@@ -336,7 +344,13 @@ window.vrNewCollections = function (field) {
         return;
       }
       busy = true;
+      photo.render(saved, true);
       try {
+        const image = await photo.prepare(saved);
+        if (image.error) {
+          showStatus(image.error, "warning");
+          return;
+        }
         const denied = await denial();
         if (denied) {
           block(denied);
@@ -350,7 +364,7 @@ window.vrNewCollections = function (field) {
           project: { name: root.dataset.projectName, number: root.dataset.projectNumber || "" },
           preparedAt: Number(root.dataset.preparedAt), verifiedAt, labZone,
           signInKey: offlineForm?.windowKey || await preparedWork.signInKey(loginMarker),
-          savedAt: new Date().toISOString(), version: version(), fields, labels: labels(fields),
+          savedAt: new Date().toISOString(), version: version(), fields, labels: labels(fields), ...image,
         };
         const result = await replace(scope, fields.delivery_id, saved, record);
         if (result === REVOKED) {
@@ -358,14 +372,16 @@ window.vrNewCollections = function (field) {
         } else if (result === "conflict") {
           showStatus(CHANGED_ELSEWHERE, "warning");
         } else {
+          photo.saved();
           showSaved(record);
           entry.dispatchEvent(new Event("vr:form-saved", { bubbles: true }));
           notify(scope);
         }
       } catch {
-        showStatus(STORAGE_UNAVAILABLE + " Your entries were not saved.", "warning");
+        showStatus(photo.hasSelection() ? photos.SAVE_FAILED : STORAGE_UNAVAILABLE + " Your entries were not saved.", "warning");
       } finally {
         busy = false;
+        photo.render(saved, save.disabled);
       }
     }
 
@@ -428,6 +444,7 @@ window.vrNewCollections = function (field) {
     }
 
     save.hidden = false;
+    photo.render(saved, false);
     save.addEventListener("click", onSave);
     confirmDiscard(discard, async () => {
       if (!saved || busy) return;
@@ -439,6 +456,9 @@ window.vrNewCollections = function (field) {
           return;
         }
         saved = null;
+        photo.saved();
+        photo.render(null, false);
+        print.hidden = true;
         discard.hidden = true;
         // A later save is a new collection on this device.
         delivery.value = newDeliveryId();
@@ -679,6 +699,7 @@ window.vrNewCollections = function (field) {
       fact("Collected at", time("collected_at")),
       fact("Collector", fields.collector_name),
       fact("Collection location", fields.collection_location),
+      fact("Collection photo", photos.describe(record)),
       fact("Intended tests", lines(names.tests)),
       fact("Containers", lines(fields.containers.map((container) =>
         `${container.quantity} × ${container.description} · ${container.preservation || "Preservative not stated"}`))),
@@ -688,6 +709,39 @@ window.vrNewCollections = function (field) {
     });
     box.append(summary, facts);
     return box;
+  }
+
+  function printButton(current, fail, denial) {
+    const button = window.vrUi.button("Print saved copy", "secondary", true);
+    button.dataset.fieldNewPrint = "";
+    button.addEventListener("click", async () => {
+      const record = current();
+      if (!record || button.disabled) return;
+      button.disabled = true;
+      try {
+        const denied = await denial();
+        if (denied) return fail(denied);
+        const copy = await readSaved(record.scope, record.delivery_id);
+        if (!button.isConnected || button.closest("[inert]")) return;
+        if (copy === REVOKED) return fail(PREPARATION_REVOKED);
+        if (copy?.version !== record.version) return fail(CHANGED_ELSEWHERE);
+        const sheet = document.createElement("article");
+        sheet.className = "d-none d-print-block";
+        sheet.dataset.fieldPrintSheet = "";
+        const heading = document.createElement("h1");
+        heading.className = "vr-page-title";
+        heading.textContent = "Saved new field collection";
+        const notice = document.createElement("p");
+        notice.textContent = "Local copy. Delivery to the laboratory is unconfirmed.";
+        sheet.append(heading, notice, details(copy, copy.labZone).querySelector("dl"));
+        printSheet(sheet, () => button.focus());
+      } catch {
+        fail("Could not print this saved collection. The saved copy was kept.");
+      } finally {
+        button.disabled = false;
+      }
+    });
+    return button;
   }
 
   // The saved entry as the Start new collection form would post it, with the device's send time.
@@ -710,7 +764,7 @@ window.vrNewCollections = function (field) {
     const sentAt = new Date();
     body.set("device_sent_at", sentAt.toISOString());
     body.set("device_utc_offset_minutes", String(-sentAt.getTimezoneOffset()));
-    return body;
+    return photos.attach(body, record);
   }
 
   function recovery(root) {
@@ -724,6 +778,7 @@ window.vrNewCollections = function (field) {
     let request = 0;
     let denied = "";
     let sending = false;
+    let checkingPrint = false;
     root.hidden = false;
 
     function show(message, rows = []) {
@@ -758,6 +813,10 @@ window.vrNewCollections = function (field) {
     // One saved entry goes to the laboratory. The copy stays until the laboratory confirms it.
     async function send(record, button) {
       if (sending || denied || !navigator.onLine) return;
+      if (photos.stored(record) === false) {
+        status.textContent = photos.UNREADABLE;
+        return;
+      }
       sending = true;
       list.querySelectorAll("[data-field-new-send]").forEach((item) => { item.disabled = true; });
       const label = `${record.fields.client_sample_id} · ${record.project.name}`;
@@ -795,7 +854,7 @@ window.vrNewCollections = function (field) {
           await denyAccess(scope, state === REVOKED ? REVOKED : UNVERIFIED);
           return;
         }
-        if (response.ok && result?.submission) {
+        if (response.ok && result?.submission && response.headers.get(RECORDED_HEADER) === attempt.delivery_id) {
           const removed = await replace(scope, record.delivery_id, attempt, undefined);
           const message = `${label} was sent to the laboratory as ${result.submission}.`;
           // The status line says it once; the list keeps a link to each record sent from here.
@@ -862,7 +921,19 @@ window.vrNewCollections = function (field) {
           remove.disabled = false;
         }
       });
-      actions.append(submit, remove);
+      const print = printButton(() => record, (message) => { status.textContent = message; }, async () => {
+        // This check also announces confirmation to all panels. Keep the print
+        // button and its focus target attached until we compare the saved version.
+        checkingPrint = true;
+        try {
+          const check = await readRegistration(root, csrf, [], AbortSignal.timeout(CONNECTION_TIMEOUT));
+          return check === REVOKED ? PREPARATION_REVOKED : check === UNVERIFIED ? RECONNECT : "";
+        } finally {
+          checkingPrint = false;
+        }
+      });
+      print.setAttribute("aria-label", "Print saved copy for " + label);
+      actions.append(submit, print, remove);
       row.append(heading, ...(record.refusal ? [refusal(record)] : []), details(record, labZone), actions);
       return row;
     }
@@ -939,7 +1010,7 @@ window.vrNewCollections = function (field) {
     }
 
     document.addEventListener("vr:field-registration-confirmed", (event) => {
-      if (event.detail?.scope === scope && !denied && navigator.onLine) {
+      if (event.detail?.scope === scope && !denied && !checkingPrint && navigator.onLine) {
         clearTimeout(fallback);
         confirmed = true;
         render();

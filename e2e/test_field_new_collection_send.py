@@ -6,8 +6,9 @@ import time
 import pytest
 from conftest import NARROW, Lab
 from django.urls import reverse
-from helpers import field, pdf_text, save_download, sign_in
+from helpers import field, pdf_text, pick, save_download, sign_in
 from playwright.sync_api import Page, expect
+from test_dispatch_photos import photo_file
 from test_field_new_collection import (
     LOCATION,
     PROJECT,
@@ -38,7 +39,7 @@ UNCONFIRMED = "The laboratory did not confirm this collection."
 LAB_TIME = re.compile(r"^Choices prepared \d{4}-\d{2}-\d{2} \d{2}:\d{2} [A-Z]")
 
 
-def save_offline(page, demo, test, sample=SAMPLE_ID, prepared=False):
+def save_offline(page, demo, test, sample=SAMPLE_ID, prepared=False, image=None):
     """Prepare the project (once), save one grab without a connection and reconnect."""
     if not prepared:
         prepare_project(page, demo)
@@ -48,6 +49,9 @@ def save_offline(page, demo, test, sample=SAMPLE_ID, prepared=False):
     start_button(launch).click()
     form = launch.locator("[data-field-offline-form]")
     fill_grab(form, test, sample)
+    if image:
+        pick(field(form, "Photo shows"), "label")
+        field(form, "Photo file").set_input_files(image)
     save(form)
     expect(form.locator("[data-field-new-collection-status]")).to_contain_text(NOT_RECEIVED)
     return launch
@@ -295,7 +299,8 @@ def test_lost_confirmation_and_changed_content_under_the_same_identity(
 def test_retired_test_inactive_project_and_revoked_browser_block_the_send(page: Page, demo: Lab):
     test = water_test()
     project = Project.objects.get(name=PROJECT)
-    launch = save_offline(page, demo, test)
+    image = photo_file("bottle.png", "PNG", "green")
+    launch = save_offline(page, demo, test, image=image)
     # The laboratory retires the test while the sampler is still out of coverage.
     TestDefinition.objects.filter(pk=test.pk).update(is_active=False)
     before = records()
@@ -314,6 +319,11 @@ def test_retired_test_inactive_project_and_revoked_browser_block_the_send(page: 
     entry.get_by_text("View saved details").click()
     expect(entry).to_contain_text(option_data(test)["text"])
     expect(entry).to_contain_text(LOCATION)
+    expect(entry).to_contain_text("Bottle label · Saved on this device")
+    device.reload()
+    panel = saved_panel(device)
+    expect(panel).to_contain_text("A chosen test is no longer offered by the laboratory.")
+    assert stored_collections(device)[0]["photo"]["kind"] == "label"
     assert records() == before and AuditEvent.objects.count() == events
 
     # The project is deactivated instead: the reason changes, nothing is recorded.

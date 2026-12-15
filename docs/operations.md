@@ -703,9 +703,13 @@ after the tab closes. Set it to 0 to disable new local saves. An existing
 session from before the upgrade needs a fresh sign-in for this feature. Expiry preserves
 saved entries. A revoked registration clears its saved entries when the browser learns
 of the revocation. Protect field devices with disk encryption and a screen lock. Database
-backups cover only the entries the laboratory has received. A saved carrier dispatch or direct
-handover to intake can hold one original photo on the device, up to 10 MiB. Samplers send the saved handover and its
-photo together from Field device after reconnecting.
+backups cover only the entries the laboratory has received. A saved collection, carrier dispatch or direct
+handover to intake can hold one original photo on the device, up to 10 MiB. This includes
+any embedded location or camera details. Allow for multipart uploads of that size plus
+the other fields. Samplers send the entry and its photo together after reconnecting. A
+refused or unconfirmed send can leave both on a lost device until it learns of revocation.
+Before leaving coverage after an upgrade, reopen Field work online and prepare forms again
+to get the photo controls. Preserve unsent entries when updating a browser.
 
 `FIELD_CLOCK_CONFIRMATION_MINUTES` sets the device clock difference that requires a
 collection time check at receipt. It accepts whole minutes from zero upward and defaults to 5.

@@ -45,7 +45,7 @@ def _utc(value):
 
 def entry_content(project_id, entry):
     """What a delivery says, in one comparable shape. Times are UTC instants."""
-    return {
+    content = {
         "project_id": int(project_id),
         "client_sample_id": entry["client_sample_id"],
         "sample_type": entry["sample_type"],
@@ -67,6 +67,9 @@ def entry_content(project_id, entry):
             for row in entry["containers"]
         ],
     }
+    if photo := entry.get("photo"):
+        content["delivery_photo"] = {"kind": photo.kind, "sha256": photo.sha256}
+    return content
 
 
 def _declared_instant(value):
@@ -124,6 +127,8 @@ def _retry(*, actor, device, delivery, attempt):
     )
     original = _original_version(submission, delivery.delivery_id)
     content = declared_content(original) if original is not None else None
+    if content is not None and "delivery_photo" in delivery.event.after:
+        content["delivery_photo"] = delivery.event.after["delivery_photo"]
     if attempt is not None and attempt == content:
         return "replayed", submission
     # Without an original new-collection version the identifier was first used for a planned
@@ -212,6 +217,7 @@ def send_new_collection(
         delivery_id=delivery_id,
         time_zone=entry["time_zone"],
         delivery_clock=delivery_clock,
+        photo=entry.get("photo"),
     )
     submission = Submission.objects.select_for_update().get(pk=submission.pk)
     submissions._submit_locked_submission(

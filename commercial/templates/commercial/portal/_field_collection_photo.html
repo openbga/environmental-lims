@@ -1,0 +1,10 @@
+<fieldset class="vr-form-section" data-field-collection-photo hidden>
+  <legend>Collection photo (optional)</legend>
+  <p class="vr-form-note">Save one original photo with your observations on this device. Send them together from Field device when connected. Anyone who can open this browser may see the photo.</p>
+  <p role="status" data-field-collection-photo-status hidden></p>
+  <div class="row g-3">
+    <div class="col-md-5">{{ photo_form.photo_kind.as_field_group }}</div>
+    <div class="col-md-7">{{ photo_form.photo_file.as_field_group }}</div>
+  </div>
+  <button type="button" class="btn btn-outline-secondary mt-2" data-field-handover-clear-photo hidden>Clear photo</button>
+</fieldset>
