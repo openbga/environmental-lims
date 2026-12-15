@@ -6,7 +6,7 @@ from commercial.models import Submission
 from commercial.selectors import history
 
 from .test_field_device_views import _register_browser
-from .test_pickups import COURIER, NUMBER, staff
+from .test_pickups import COURIER, NUMBER, lookup, staff
 from .test_pickups import remote as remote
 from .test_pickups import shipment as shipment
 from .test_submissions import add_sample, draft, submit
@@ -28,16 +28,18 @@ def test_field_match_intake_retry_and_receipt_are_separate(client, lab, shipment
     device = _register_browser(client, lab["a"]["user"])
     assert path.encode() in client.get(detail).content
     assert client.get(intake).status_code == 403
-    assert client.get(path).status_code == 200 and not remote["calls"]
+    form = client.get(path)
+    assert form.status_code == 200 and not remote["calls"]
+    token = form.context["form"]["state"].value()
     remote["orders"] = []
     assert (
         b'href="https://ops.example.invalid/portal/request/collect/"'
-        in client.post(path, {"action": "browse"}).content
+        in client.post(path, {"action": "browse", "state": token}).content
     )
-    lookup = client.post(path, {"action": "check", "reference": NUMBER})
-    assert COURIER not in lookup.content.decode() and b"Staff only value" not in lookup.content
-    [option] = lookup.context["options"]
-    assert option["number"] == NUMBER and b"Confirm pickup" in lookup.content
+    result = client.post(path, {"action": "check", "reference": NUMBER, "state": token})
+    assert COURIER not in result.content.decode() and b"Staff only value" not in result.content
+    [option] = result.context["options"]
+    assert option["number"] == NUMBER and b"Confirm pickup" in result.content
     assert client.post(path, {"confirm": option["token"]}).url == detail
     for url in (path, detail):
         response = client.get(url)
@@ -94,6 +96,38 @@ def test_field_match_intake_retry_and_receipt_are_separate(client, lab, shipment
     assert not remote["calls"]
 
 
+def test_form_shows_the_reference_that_its_state_can_replace(
+    client, lab, shipment, remote, monkeypatch
+):
+    client.force_login(lab["custodian"])
+    path = reverse("commercial:submission-pickup", args=[shipment.pk])
+    who = staff(lab, shipment)
+
+    def save(number, state):
+        pickups.record_manual(**who, number=number, token=state)
+
+    save("Original", client.get(path).context["form"]["state"].value())
+    old = client.get(path).context["form"]["state"].value()
+    lock = pickups._locked
+
+    def correct_before_lock(*args, **kwargs):
+        monkeypatch.setattr(pickups, "_locked", lock)
+        save("Corrected", old)
+        return lock(*args, **kwargs)
+
+    monkeypatch.setattr(pickups, "_locked", correct_before_lock)
+    response = client.get(path)
+    assert response.context["pickup"]["number"] == "Corrected"
+    assert response.context["form"]["reference"].value() == "Corrected"
+    for action in ("browse", "check", "manual"):
+        stale = client.post(path, {"action": action, "state": old, "reference": NUMBER})
+        assert pickups.RECHECK in stale.content.decode()
+        assert not stale.context["options"] and not remote["calls"]
+    assert pickups.details(shipment)["number"] == "Corrected"
+    save("Final", response.context["form"]["state"].value())
+    assert pickups.details(shipment)["number"] == "Final"
+
+
 def test_typed_reference_no_connection_and_inactive_browser(
     client, lab, shipment, remote, settings
 ):
@@ -142,7 +176,7 @@ def test_missing_code_and_unreachable_lookup_keep_typed_input(client, lab, shipm
 def test_no_courier_and_closed_request_preserve_receipt(client, lab, shipment, remote):
     who = staff(lab, shipment)
     remote["ticket"]["fields"] = {}
-    [option], _ = pickups.choices(**who)
+    [option], _ = lookup(**who)
     pickups.check(**who, option=option["token"])
     remote["ticket"]["status"] = "resolved"
     client.force_login(lab["pm"])
@@ -166,7 +200,7 @@ def test_pending_link_is_recoverable_after_return_or_cancellation(
         submit(lab, shipment)
         shipment.refresh_from_db()
     args = staff(lab, shipment)
-    [option], _ = pickups.choices(**args)
+    [option], _ = lookup(**args)
     pickups.check(**args, option=option["token"])
     assert not pickups.send_link(**args)
     if cancel:
@@ -209,10 +243,10 @@ def test_last_checked_time_belongs_to_lab_ops_read_not_the_later_audit_insert(
     from datetime import timedelta
 
     args = staff(lab, shipment)
-    pickups.record_manual(**args, number="Example", token=pickups.edit_token(**args))
+    pickups.record_manual(**args, number="Example", token=pickups.edit_state(**args).token)
     manual = history(shipment).get(action=pickups.MANUAL)
     assert pickups.details(shipment)["at"] == manual.occurred_at
-    [option], _ = pickups.choices(**args)
+    [option], _ = lookup(**args)
     pickups.check(**args, option=option["token"])
     pickups.check(**args)
     for action in (pickups.MATCHED, pickups.UPDATED):

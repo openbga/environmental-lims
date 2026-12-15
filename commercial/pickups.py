@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+from dataclasses import dataclass
 from datetime import datetime
 from uuid import uuid4
 
@@ -223,9 +224,23 @@ def _verify(token, kind, state):
     return data
 
 
+@dataclass(frozen=True)
+class EditState:
+    shipment: Submission
+    pickup: dict | None
+    token: str | None
+
+
 @transaction.atomic
-def edit_token(*, actor, browser_id, submission_id):
-    return _sign(_state(*_locked(actor, browser_id, submission_id)), "form")
+def edit_state(*, actor, browser_id, submission_id):
+    """Read the form and the revision it can replace under the same shipment lock."""
+    actor, device, shipment = _locked(actor, browser_id, submission_id, retry=True)
+    pickup = details(shipment, staff=device is None)
+    if not editable(shipment):
+        if device is None and pending(pickup):
+            return EditState(shipment, pickup, None)
+        raise ValidationError("There is no pending pickup link to retry.")
+    return EditState(shipment, pickup, _sign(_state(actor, device, shipment), "form"))
 
 
 def _check_account(shipment):
@@ -237,12 +252,13 @@ def _check_account(shipment):
         raise ValidationError(UNAVAILABLE)
 
 
-def choices(*, actor, browser_id, submission_id, number="", cursor=""):
+def choices(*, actor, browser_id, submission_id, token, number="", cursor=""):
     """List a page on demand. Bind each option to the actor, device and exact checked values."""
     with transaction.atomic():
         actor, device, shipment = _locked(actor, browser_id, submission_id)
         _check_account(shipment)
         state = _state(actor, device, shipment)
+        _verify(token, "form", state)
         if history(shipment).filter(action=MATCHED).exists():
             raise ValidationError(RECHECK)
         account = shipment.client.account_number

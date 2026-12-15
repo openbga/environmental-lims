@@ -58,19 +58,19 @@ def _page(request, shipment, device):
         "submission_id": shipment.pk,
         "browser_id": device.browser_id if device else None,
     }
-    pickup = pickups.details(shipment, staff=staff)
-    retry_only = staff and pickups.pending(pickup) and not pickups.editable(shipment)
     try:
-        token = "" if retry_only else pickups.edit_token(**args)
+        edit = pickups.edit_state(**args)
     except ValidationError as exc:
         messages.error(request, " ".join(exc.messages))
         return redirect(back)
     except Submission.DoesNotExist as exc:
         raise Http404 from exc
+    shipment, pickup = edit.shipment, edit.pickup
+    retry_only = edit.token is None
     matched = pickup and not pickup["manual"]
     post = request.POST if request.method == "POST" else None
     form = PickupForm(
-        post, initial={"state": token, "reference": pickup["number"] if pickup else ""}
+        post, initial={"state": edit.token, "reference": pickup["number"] if pickup else ""}
     )
     if matched:
         form.fields.pop("reference")
@@ -114,7 +114,12 @@ def _page(request, shipment, device):
                 number = form.cleaned_data.get("reference", "")
                 if not number:
                     raise ValidationError({"reference": "Enter a pickup number to check."})
-            options, cursor = pickups.choices(**args, number=number, cursor=post.get("cursor", ""))
+            options, cursor = pickups.choices(
+                **args,
+                token=form.cleaned_data["state"],
+                number=number,
+                cursor=post.get("cursor", ""),
+            )
         except ValidationError as exc:
             apply_errors(form, exc)
     return render(

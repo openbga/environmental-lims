@@ -121,14 +121,19 @@ def staff(lab, shipment):
     return dict(actor=lab["custodian"], browser_id=None, submission_id=shipment.pk)
 
 
+def lookup(*, number="", cursor="", **who):
+    token = pickups.edit_state(**who).token
+    return pickups.choices(**who, token=token, number=number, cursor=cursor)
+
+
 def test_open_requests_paginate_match_and_retry_with_exact_scope(lab, shipment, remote):
     who = sampler(lab, shipment)
     remote["cursor"] = "cursor?x=1 + &"
     remote["orders"] = remote["orders"][:1]
-    options, more = pickups.choices(**who)
+    options, more = lookup(**who)
     assert not options and more
     remote.update(cursor=None, orders=[remote["ticket"]])
-    [option], more = pickups.choices(**who, cursor=more)
+    [option], more = lookup(**who, cursor=more)
     assert option["number"] == NUMBER and option["count"] == "3" and not more
     assert "courier" not in option
     with pytest.raises(ValidationError):
@@ -173,8 +178,8 @@ def test_open_requests_paginate_match_and_retry_with_exact_scope(lab, shipment, 
 
 def test_manual_pickup_without_network_and_competing_confirmation(lab, shipment, remote, settings):
     who = staff(lab, shipment)
-    [option], _ = pickups.choices(**who, number=NUMBER)
-    token = pickups.edit_token(**who)
+    [option], _ = lookup(**who, number=NUMBER)
+    token = pickups.edit_state(**who).token
     remote["calls"].clear()
     pickups.record_manual(**who, number="Driver note 02", token=token)
     with pytest.raises(ValidationError):
@@ -183,10 +188,10 @@ def test_manual_pickup_without_network_and_competing_confirmation(lab, shipment,
         pickups.check(**who, option=option["token"])
     assert pickups.details(shipment)["manual"] and not remote["calls"]
     settings.LAB_OPS_PICKUP_TOKEN = ""
-    pickups.record_manual(**who, number="Driver 03", token=pickups.edit_token(**who))
+    pickups.record_manual(**who, number="Driver 03", token=pickups.edit_state(**who).token)
     assert pickups.details(shipment)["number"] == "Driver 03" and not remote["calls"]
     with pytest.raises(ValidationError):
-        pickups.choices(**who)
+        lookup(**who)
 
 
 def test_missing_or_shared_connection_and_unknown_code_fail_before_remote(
@@ -199,11 +204,11 @@ def test_missing_or_shared_connection_and_unknown_code_fail_before_remote(
     settings.LAB_OPS_SUPPLY_TOKEN = settings.LAB_OPS_PICKUP_TOKEN
     assert not pickups.enabled()
     with pytest.raises(ValidationError):
-        pickups.choices(**who)
+        lookup(**who)
     settings.LAB_OPS_SUPPLY_TOKEN = ""
     Client.objects.filter(pk=shipment.client_id).update(account_number="")
     with pytest.raises(ValidationError, match="account code"):
-        pickups.choices(**who)
+        lookup(**who)
     assert not remote["calls"]
 
 
@@ -221,7 +226,7 @@ def test_missing_or_shared_connection_and_unknown_code_fail_before_remote(
 )
 def test_match_rechecks_the_open_request_and_projected_values(lab, shipment, remote, change):
     who = staff(lab, shipment)
-    [option], _ = pickups.choices(**who)
+    [option], _ = lookup(**who)
     remote["ticket"].update(change)
     with pytest.raises(ValidationError):
         pickups.check(**who, option=option["token"])
@@ -233,28 +238,28 @@ def test_current_account_browser_and_client_are_required(lab, shipment, remote):
     staff_args = staff(lab, shipment)
     for actor in (lab["analyst"], lab["a"]["user"]):
         with pytest.raises(PermissionDenied):
-            pickups.choices(**{**staff_args, "actor": actor})
+            lookup(**{**staff_args, "actor": actor})
     other = register(lab["b"]["user"])
     with pytest.raises(PermissionDenied):
-        pickups.choices(actor=other.owner, browser_id=other.browser_id, submission_id=shipment.pk)
+        lookup(actor=other.owner, browser_id=other.browser_id, submission_id=shipment.pk)
     with pytest.raises(ValidationError):
-        pickups.choices(**staff(lab, draft(lab)))
+        lookup(**staff(lab, draft(lab)))
     assert not remote["calls"]
-    [option], _ = pickups.choices(**who)
+    [option], _ = lookup(**who)
     device = field_devices.current_device(who["actor"], who["browser_id"])
     field_devices.revoke_device(actor=lab["pm"], pk=device.pk, reason="Replaced")
     with pytest.raises(PermissionDenied):
         pickups.check(**who, option=option["token"])
     remote["ticket"]["account_code"] = "another client"
     with pytest.raises(ValidationError):
-        pickups.choices(**staff_args)
+        lookup(**staff_args)
     assert not pickups.details(shipment)
 
 
 def test_stale_account_or_unmatched_retry_never_posts(lab, shipment, remote):
     who = staff(lab, shipment)
     remote["ticket"]["fields"] = {}
-    [option], _ = pickups.choices(**who)
+    [option], _ = lookup(**who)
     pickups.check(**who, option=option["token"])
     assert pickups.details(shipment)["count"] == ""
     remote["ticket"]["account_code"] = "different"
@@ -266,7 +271,7 @@ def test_stale_account_or_unmatched_retry_never_posts(lab, shipment, remote):
 @pytest.mark.django_db(transaction=True)
 def test_concurrent_checks_can_record_only_one_match(lab, shipment, remote, monkeypatch):
     who = staff(lab, shipment)
-    [option], _ = pickups.choices(**who)
+    [option], _ = lookup(**who)
     both = Barrier(2)
     original = pickups._read
 
@@ -300,7 +305,7 @@ def test_revocation_during_a_read_prevents_exposure_or_sending(
 ):
     who = sampler(lab, shipment)
     if step == "link":
-        [option], _ = pickups.choices(**who)
+        [option], _ = lookup(**who)
         pickups.check(**who, option=option["token"])
     device = field_devices.current_device(who["actor"], who["browser_id"])
     read = lab_ops.read_order
@@ -315,6 +320,6 @@ def test_revocation_during_a_read_prevents_exposure_or_sending(
         if step == "link":
             pickups.send_link(**who)
         else:
-            pickups.choices(**who, number=NUMBER)
+            lookup(**who, number=NUMBER)
     assert not remote["links"]
     assert not history(shipment).filter(action=pickups.LINKED).exists()

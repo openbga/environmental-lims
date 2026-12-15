@@ -30,7 +30,7 @@
       {"label": "Shipment / COC / Field device", "description": "Check the shipment, chain of custody reference and registered browser. Your account can match requests only for your client."}
     ]},
     {"title": "Record a pickup", "items": [
-      {"label": "Pickup reference / Save typed reference", "description": "Type up to 80 characters to record an unverified reference. Saving this way makes no connection."},
+      {"label": "Pickup reference / Save typed reference", "description": "Type up to 80 characters to save an unverified reference without a connection to Lab Ops. If someone changed the shipment or pickup, reopen this form and compare the saved details before trying again."},
       {"label": "Check number / Show open pickups", "description": "Check an exact ticket number or list the client’s open requests, including those waiting for a client or third party. Closed requests cannot be matched."},
       {"label": "Next requests / Request a pickup in Lab Ops", "description": "Continue even if a page lists no open requests. On an empty final page, a configured request link opens the Lab Ops form in a new tab."},
       {"label": "Confirm pickup", "description": "Check the number on this button. The laboratory checks availability and details again. If they changed, reopen the form and check again before confirming."}
