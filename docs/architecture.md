@@ -14,7 +14,7 @@ authentication, transactions, migrations and an ORM in one conventional applicat
 
 | Area | Selected baseline | Reason |
 | --- | --- | --- |
-| Runtime/framework | Python 3.14.10; Django 5.2.19 LTS | Supported combination; Django security support through April 2028 |
+| Runtime/framework | Python 3.14.10; Django 5.2.20 LTS | Supported combination; Django security support through April 2028 |
 | Database | PostgreSQL 17; Psycopg 3.3.8 | Exact numerics, constraints, row locks and managed backups |
 | Identity | Django sessions/auth/groups + django-allauth 65.21.1 | Standard account lifecycle, rate limits and MFA capability |
 | UI | Django templates/forms, Bootstrap 5.3.8, HTMX 2.0.11, DataTables 3.1.5 | Mature components and progressive enhancement without a separate SPA |
