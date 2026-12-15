@@ -1,0 +1,9 @@
+{% comment %}
+Extra lines of a field collection in the staff shipment history (rendered in the caller's context:
+event, submission). The sampler's photos come from collection_photos.load_photo_metadata.
+{% endcomment %}
+{% include "commercial/_field_delivery_clock.html" %}
+{% if event.sampler_photos %}
+<div>Sampler’s collection photos ({{ event.sampler_photos|length }})</div>
+{% include "commercial/_collection_photo_links.html" with event=event submission_id=submission.pk download_view="commercial:collection-photo-download" only %}
+{% endif %}

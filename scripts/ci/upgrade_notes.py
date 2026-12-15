@@ -19,6 +19,7 @@ STORED_FILE_CATEGORIES = (
     "Issued invoice PDFs",
     "Custody sheet PDFs",
     "Handover photos",
+    "Collection photos",
     "Receipt photos",
     "Subcontract source PDFs",
     "EDD export ZIPs",

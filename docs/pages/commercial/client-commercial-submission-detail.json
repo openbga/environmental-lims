@@ -291,6 +291,30 @@
       ]
     },
     {
+      "title": "Field collections",
+      "paragraphs": [
+        "Lists each collection recorded on this shipment from a registered field browser, for a planned sample or a new collection sent from the field, oldest first. It appears once there is at least one, on a draft as well as after sending, and shows to every account of your client."
+      ],
+      "items": [
+        {
+          "label": "Client sample ID / Collected",
+          "description": "Each collection is headed by the sample ID it recorded. Collected is the collection time in the site time zone the sampler chose."
+        },
+        {
+          "label": "Recorded by / Field device",
+          "description": "The account that recorded the collection and the name of the registered field browser it used."
+        },
+        {
+          "label": "Collection photos",
+          "description": "How many photos the laboratory holds for this collection, up to six. Each line downloads the original file unchanged, names what it shows (sampling point, sample or bottle label) and gives the time it reached the laboratory, which is separate from the collection time. A photo can carry details such as the camera position; the laboratory keeps them."
+        },
+        {
+          "label": "Add collection photo",
+          "description": "Shown only to the account that recorded the collection. It opens the photo form, which works only on the registered browser that recorded the collection while it is active and connected. Another browser of the same account goes to Field device with a message; a revoked browser cannot attach. Photos do not change the collection, a submitted version or its paper custody sheet, and they are not part of reports or the receipt copy."
+        }
+      ]
+    },
+    {
       "title": "Actions",
       "paragraphs": [
         "A changed revision refuses submission or removal. Reload and review the current contents before trying again. Successful actions show a message. Retrying a completed submit does not create another snapshot."
@@ -336,6 +360,11 @@
     }
   ],
   "sources": [
+    "commercial/collection_photos.py",
+    "commercial/collection_photo_views.py",
+    "commercial/templates/commercial/portal/_field_collections.html",
+    "commercial/templates/commercial/_collection_photo_links.html",
+    "commercial/tests/test_collection_photo_views.py",
     "commercial/tests/test_field_new_collection_send.py",
     "commercial/field_readings.py",
     "commercial/templates/commercial/pdf/custody_sheet.html",

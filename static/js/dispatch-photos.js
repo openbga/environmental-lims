@@ -1,8 +1,8 @@
-/* Prepare an online attachment only when the sampler submits the form. */
+/* Prepare an online handover or collection photo only when the sampler submits the form. */
 (function () {
   "use strict";
 
-  const formSelector = "#dispatch-photo-form";
+  const formSelector = "#dispatch-photo-form, #collection-photo-form";
   const preparing = new WeakSet();
   const prepared = new WeakSet();
 
@@ -40,7 +40,7 @@
     const fileInput = form.elements.uploaded;
     const file = fileInput.files[0];
     if (!form.elements.kind.value) {
-      setStatus(form, "Choose a photo type.");
+      setStatus(form, form.id === "collection-photo-form" ? "Choose what the photo shows." : "Choose a photo type.");
       (form.elements.kind.tomselect?.control_input || form.elements.kind).focus();
       return;
     }

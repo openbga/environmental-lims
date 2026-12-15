@@ -109,6 +109,46 @@ class DispatchPhoto(models.Model):
         ]
 
 
+class CollectionPhoto(models.Model):
+    """Original photo a sampler attached to a field collection after it reached the laboratory.
+
+    `uploaded_at` is when the photo reached the laboratory, separate from the collection time.
+    """
+
+    class Kind(models.TextChoices):
+        SAMPLING_POINT = "sampling_point", "Sampling point"
+        SAMPLE = "sample", "Sample"
+        LABEL = "label", "Bottle label"
+
+    collection = models.ForeignKey(
+        "core.AuditEvent", on_delete=models.PROTECT, related_name="collection_photos"
+    )
+    device = models.ForeignKey(FieldDevice, on_delete=models.PROTECT)
+    kind = models.CharField(max_length=16, choices=Kind)
+    content = models.BinaryField()
+    content_type = models.CharField(max_length=16)
+    size = models.PositiveIntegerField()
+    sha256 = models.CharField(max_length=64)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    objects = DispatchPhotoManager()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["collection", "sha256"], name="collection_photo_unique"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(size__gt=0, size__lte=MAX_DISPATCH_PHOTO_BYTES),
+                name="collection_photo_size",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(content_type__in=("image/jpeg", "image/png")),
+                name="collection_photo_type",
+            ),
+        ]
+
+
 class PriceList(models.Model):
     name = models.CharField(max_length=120, unique=True)
     description = models.TextField(blank=True)

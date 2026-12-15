@@ -42,8 +42,8 @@ def get_dispatch(*, submission, dispatch_id):
     return dispatch
 
 
-def read_photo(*, kind, uploaded, sha256):
-    if kind not in DispatchPhoto.Kind.values:
+def read_photo(*, kind, uploaded, sha256, kinds=DispatchPhoto.Kind.values):
+    if kind not in kinds:
         raise ValidationError({"kind": "Choose a photo kind."})
     if not isinstance(sha256, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", sha256):
         raise ValidationError({"sha256": "A valid SHA-256 checksum is required."})

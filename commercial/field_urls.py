@@ -1,6 +1,7 @@
 from django.urls import path
 
 from . import (
+    collection_photo_views,
     direct_handover_views,
     dispatch_photo_views,
     field_device_views,
@@ -64,6 +65,11 @@ urlpatterns = [
         "shipments/<int:submission_id>/dispatch/<uuid:dispatch_id>/photos/add/",
         dispatch_photo_views.add_photo,
         name="add-dispatch-photo",
+    ),
+    path(
+        "shipments/<int:submission_id>/collections/<uuid:collection_id>/photos/add/",
+        collection_photo_views.add_photo,
+        name="add-collection-photo",
     ),
     path("collection-status/", field_device_views.collection_status, name="collection-status"),
     path(

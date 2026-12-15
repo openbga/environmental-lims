@@ -315,11 +315,16 @@
         "When intake changes a declared collection detail, the receipt entry identifies the lab sample ID and accepted version. Each changed field shows its declared and received values. The reason, receiving staff member and time are recorded together. Earlier receipts have only the history recorded at the time.",
         "Collection time confirmed identifies a receipt where staff checked the collection time against the field record because the device clock was outside the laboratory’s limit. The receipt event identifies who confirmed it and when. The UTC check time and estimated difference come from the sample’s field check. The limit shown is the one used at receipt.",
         "Under Planned bottle links, each code the receiver entered appears beside the laboratory container label assigned to that bottle. Only matched bottles appear. Receipts without recorded links have no list.",
-        "Handover photo added identifies the sampler and when the laboratory received the file. Download the original from the corresponding entry in Carrier dispatches or Direct handovers on the accepted version."
+        "Handover photo added identifies the sampler and when the laboratory received the file. Download the original from the corresponding entry in Carrier dispatches or Direct handovers on the accepted version.",
+        "Sampler’s collection photos on a collection history entry lists the photos the sampler attached to that collection from the registered browser that recorded it: what each shows (sampling point, sample or bottle label), a download of the original file, and when it reached the laboratory. Collection photo added records each attachment with the client sample ID and what it shows. A sampler can attach photos while the shipment is a draft and after it is sent, so a photo may be later than the version you review; the time it reached the laboratory shows that. Photos are not part of a submitted version or its paper custody sheet. A photo staff take at receipt is a separate record on the sample."
       ]
     }
   ],
   "sources": [
+    "commercial/collection_photos.py",
+    "commercial/collection_photo_views.py",
+    "commercial/templates/commercial/_field_collection_history.html",
+    "commercial/tests/test_collection_photo_views.py",
     "commercial/tests/test_field_new_collection_send.py",
     "commercial/field_new_collections.py",
     "commercial/field_readings.py",
