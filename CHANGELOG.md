@@ -40,7 +40,7 @@ The same list is shown in the application under What's new.
 
 - **Added:** Store a photo with a planned or new collection while offline (2026-12-15, Submissions, [#259](https://github.com/openbga/environmental-lims/pull/259))
 
-  On a registered browser, save one original photo of the sampling point, sample or bottle label with a planned or new collection. The printed copy identifies the subject and keeps field notes before the handover. After editing a saved new collection, wait for the saved confirmation before closing the form. Reconnect and send both together from Field device. If the laboratory refuses the entry, the photo and the reason stay with your observations.
+  On a registered browser, save one original photo of the sampling point, sample or bottle label with a planned or new collection. The printed copy identifies the subject and keeps field notes before the handover. A saved new collection opens for editing once the browser has loaded it. Wait for the saved confirmation before closing the form. Reconnect and send both together from Field device. If the laboratory refuses the entry, the photo and the reason stay with your observations.
 
   Technical notes:
 

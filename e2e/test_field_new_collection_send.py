@@ -14,6 +14,7 @@ from test_field_new_collection import (
     PROJECT,
     SAMPLE_ID,
     fill_grab,
+    intercept_saved_read,
     prepare_project,
     save,
     saved_button,
@@ -238,10 +239,17 @@ def test_lost_confirmation_and_changed_content_under_the_same_identity(
     original_data = original.snapshots.get().data
 
     launch = launch_field_offline(device)
+    # Hold completion of this saved copy's read. An early edit must not be replaced by restore.
+    intercept_saved_read(launch, abort=False)
     saved_button(launch, second).click()
     form = launch.locator("[data-field-offline-form]")
-    field(form, "Collector").fill("Changed after the lost reply")
     save_status = form.locator("[data-field-new-collection-status]")
+    expect(launch.locator("body")).to_have_attribute("data-read-held", "yes")
+    expect(form.locator("form")).to_be_hidden()
+    expect(save_status).to_contain_text("Opening saved collection")
+    launch.evaluate("window.finishReadingCollection()")
+    expect(field(form, "Collector")).to_have_value("Example field sampler")
+    field(form, "Collector").fill("Changed after the lost reply")
     expect(save_status).to_contain_text("Unsaved changes")
     save(form)
     expect(save_status).to_contain_text("Saved on this device")

@@ -90,6 +90,32 @@ def save(form):
     form.get_by_role("button", name="Save on this device", exact=True).click()
 
 
+def intercept_saved_read(page: Page, *, abort: bool):
+    """Abort or hold the next read of an individual new collection, leaving list reads alone."""
+    page.evaluate(
+        """(abort) => {
+            const get = IDBObjectStore.prototype.get;
+            IDBObjectStore.prototype.get = function (...args) {
+                const request = get.apply(this, args);
+                const tx = this.transaction;
+                if (this.name === "collections" && tx.db.name === "vr-field-new-collections") {
+                    IDBObjectStore.prototype.get = get;
+                    if (abort) tx.abort();
+                    else {
+                        const finish = tx.oncomplete;
+                        tx.oncomplete = () => {
+                            window.finishReadingCollection = finish;
+                            document.body.dataset.readHeld = "yes";
+                        };
+                    }
+                }
+                return request;
+            };
+        }""",
+        abort,
+    )
+
+
 def stored_collections(page):
     return page.evaluate(
         """() => new Promise((resolve, reject) => {
@@ -170,8 +196,17 @@ def test_start_save_reopen_and_recover_an_unplanned_collection_offline(
     launch = launch_field_offline(launch)
     saved = saved_button(launch)
     expect(saved).to_have_accessible_description(SAVED_NOTE)
+    # A failed read must not leave an editable blank form in place of the saved collection.
+    intercept_saved_read(launch, abort=True)
     saved.click()
     form = launch.locator("[data-field-offline-form]")
+    expect(form.locator("[data-field-new-collection-status]")).to_contain_text(
+        "Browser storage is unavailable"
+    )
+    expect(form.locator("form")).to_be_hidden()
+    assert stored_collections(launch) == [record]
+    launch.get_by_role("button", name="Back to prepared work").click()
+    saved.click()
     expect(form.get_by_role("heading", name="Saved new collection")).to_be_visible()
     expect(field(form, "Your sample ID")).to_have_value(SAMPLE_ID)
     expect(native_select(field(form, "Matrix"))).to_have_value("water")
