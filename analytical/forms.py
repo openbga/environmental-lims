@@ -24,6 +24,7 @@ from receipt.scheduling import DEADLINES
 from . import calculations, importing, solids_sources, worksheets
 from . import import_profiles as ip
 from .models import (
+    DECIMAL_PLACES,
     Batch,
     CalculationRule,
     HoldingTimeRule,
@@ -1382,7 +1383,59 @@ class QCLimitForm(forms.ModelForm):
         ].help_text = (
             "Same unit as the measure: result unit for value, percent for recovery and RPD."
         )
+        timeline = getattr(self.instance, "timeline", None)
+        if self.instance.pk and timeline and len(timeline.versions) > 1:
+            # Versions adopted from the control chart belong to this test and measure.
+            for name in ("definition", "phase", "qc_type", "measure"):
+                self.fields[name].disabled = True
+                self.fields[
+                    name
+                ].help_text = "Fixed: this limit has versions adopted from its control chart."
         name_empty_choices(self)
+
+
+class AdoptLimitsForm(forms.Form):
+    """The adoption part of the chart's "Adopt limits" page. The selected points are the table's
+    checkboxes, read by the view; analytical.limit_versions.adopt decides and saves."""
+
+    lower = forms.DecimalField(
+        label="Lower limit", required=False, max_digits=24, decimal_places=DECIMAL_PLACES
+    )
+    upper = forms.DecimalField(
+        label="Upper limit", required=False, max_digits=24, decimal_places=DECIMAL_PLACES
+    )
+    effective_at = local_datetime(
+        "Effective time",
+        required=False,
+        help_text="Leave blank to take effect when you save. It cannot be earlier than the "
+        "adoption.",
+    )
+    reason = forms.CharField(
+        label="Reason",
+        widget=forms.Textarea(attrs={"rows": 2}),
+        error_messages={"required": "Give the reason for adopting these limits."},
+    )
+    state = forms.CharField(widget=forms.HiddenInput)
+    calculated = forms.CharField(widget=forms.HiddenInput, required=False)
+
+    def __init__(self, *args, unit="", **kwargs):
+        super().__init__(*args, **kwargs)
+        for name in ("lower", "upper"):
+            self.fields[name].widget = forms.NumberInput(attrs={"unit": unit})
+        self.fields["lower"].help_text = (
+            "Your laboratory's choice: it may differ from the calculation. Give a lower limit, "
+            "an upper limit or both."
+        )
+
+    def clean(self):
+        data = super().clean()
+        lower, upper = data.get("lower"), data.get("upper")
+        if "lower" not in self.errors and "upper" not in self.errors:
+            if lower is None and upper is None:
+                self.add_error("lower", "Set a lower limit, an upper limit or both.")
+            elif lower is not None and upper is not None and lower > upper:
+                self.add_error("lower", "The lower limit cannot exceed the upper limit.")
+        return data
 
 
 class QualifierForm(forms.ModelForm):

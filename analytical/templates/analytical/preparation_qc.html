@@ -46,7 +46,7 @@
             <td class="text-end vr-id">{{ m.observed_text }}</td><td>{{ m.unit }}</td>
             <td class="text-end">{{ m.spike_value|plain_decimal }}</td>
             <td>{% include "analytical/_qc_status.html" with status=m.evaluation.status %}</td>
-            <td class="small">{{ m.evaluation.summary }}</td>
+            <td class="small">{{ m.evaluation.summary }}{% if m.evaluation.limits_used %}<div class="vr-muted">{{ m.evaluation.limits_used|capfirst }}</div>{% endif %}</td>
             <td>{{ m.entered_by.get_full_name|default:m.entered_by.get_username }}</td>
           </tr>
           {% endfor %}

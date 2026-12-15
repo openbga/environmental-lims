@@ -199,7 +199,7 @@
         },
         {
           "label": "Evaluation / Detail / Entered by",
-          "description": "Current configured-limit evaluation, its explanation and measurement contributor."
+          "description": "Evaluation against the limit version in force at the measurement's analysis start, its explanation with the limits and version number used, and measurement contributor."
         }
       ]
     },

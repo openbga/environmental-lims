@@ -182,6 +182,8 @@ NOT_FORM_PAGES = {
     "(form_page local=)",
     "analytical:mdl-calculation": "a record; its review decision opens in the dialog from the "
     "page (form_page local=)",
+    "analytical:chart-adopt": "a worksheet: the administrator ticks chart points and recalculates "
+    "their figures beside the limits in force before adopting limits from them",
     "portal:daily-load": "a worksheet displaying the calculated load beside its issued source "
     "and the flow used in the calculation",
     "portal:monthly-concentrations": "a worksheet displaying the summary and issued sources "

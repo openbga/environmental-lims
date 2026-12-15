@@ -102,11 +102,11 @@
         },
         {
           "label": "Evaluation",
-          "description": "Current Pass, Fail or Not evaluated under active limits."
+          "description": "Current Pass, Fail or Not evaluated under the limit version in force at the measurement's analysis start."
         },
         {
           "label": "Detail",
-          "description": "Value/recovery/RPD calculation and limits explanation."
+          "description": "Value/recovery/RPD calculation and limits explanation, then the limits it was judged against and their version number."
         },
         {
           "label": "Frequency not met",

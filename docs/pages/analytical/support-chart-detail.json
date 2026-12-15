@@ -4,7 +4,7 @@
     "analytical:chart-detail"
   ],
   "title": "QC control chart",
-  "purpose": "Inspect exact current QC values, configured-limit status and descriptive statistical bands for one test, QC category, measure and phase.",
+  "purpose": "Inspect exact current QC values, the limit version each was judged against and descriptive statistical bands for one test, QC category, measure and phase.",
   "summary": "See one QC series as a control chart and a table: each value, whether it passes the lab's configured limits, and descriptive statistical bands.",
   "tasks": [
     {
@@ -25,20 +25,55 @@
       "steps": [
         "Set [[QC phase]] to Preparation QC and select [[Apply chart settings]]."
       ]
+    },
+    {
+      "title": "Adopt new limits from this chart",
+      "steps": [
+        "As an administrator, select [[Adopt limits]]. It is offered only while a limit is in force for this chart.",
+        "Tick the points to use, read their figures beside the limits in force, and save the limits you adopt as a new version."
+      ]
+    },
+    {
+      "title": "See which limits applied when",
+      "steps": [
+        "Select [[Limit history]] to list every version of this chart's limit, who adopted it, why, and the points behind it."
+      ]
     }
   ],
   "good_to_know": [
     "Only the configured limits decide QC status. The 2 SD and 3 SD bands are descriptive and never accept or reject QC.",
+    "Each point is judged against the limit version in force at its analysis start. The red lines are the version in force now.",
     "Bands appear only with at least 20 baseline points. That is a display threshold, not a lab rule.",
     "Non-detects are not plotted and are never treated as zero.",
-    "Every view uses today's measurements and limits. It is not a frozen historical record."
+    "Adopting limits changes nothing for QC analyzed before the new version's effective time."
   ],
   "sections": [
     {
       "title": "Access and identity",
       "paragraphs": [
         "Active internal staff with a laboratory role can read this workspace; clients cannot. Analysts manage mappings and import results. Admin includes analyst operational access; superuser status alone does not grant a laboratory role.",
-        "This page is read only. The heading identifies analyte, QC type and measure; metadata identifies exact method/version, matrix, unit and Analytical QC or Preparation QC. Recovery and RPD use percent; measured value uses the test unit. The QC control charts breadcrumb returns to the same phase. Unsupported QC-type/measure combinations or unknown tests are refused."
+        "Reading this page changes nothing. The heading identifies analyte, QC type and measure; metadata identifies exact method/version, matrix, unit and Analytical QC or Preparation QC. Recovery and RPD use percent; measured value uses the test unit. The QC control charts breadcrumb returns to the same phase. Unsupported QC-type/measure combinations or unknown tests are refused."
+      ]
+    },
+    {
+      "title": "Actions",
+      "items": [
+        {
+          "label": "Limit history",
+          "description": "Shown to every staff member when a limit exists for this test, phase, QC type and measure, in force or switched off. Opens the list of its versions."
+        },
+        {
+          "label": "Adopt limits",
+          "description": "Rendered for administrators only, and only while a limit is in force for this chart. Opens the page where points are selected and limits are adopted as a new version with an effective time. Reviewers, analysts and other staff never see it, and a direct request from them is refused."
+        },
+        {
+          "label": "No limit in force",
+          "description": "Shown to administrators when no limit is in force for this chart: adoption is not offered, and the notice links to QC configuration, where the method's limits are set first."
+        },
+        {
+          "label": "Waiting",
+          "description": "Shown when a version adopted earlier has a future effective time. It names the version, its limits and when it takes effect. QC analyzed from then on is judged against it."
+        }
       ]
     },
     {
@@ -67,11 +102,11 @@
         },
         {
           "label": "Configured limits",
-          "description": "Current active phase-specific acceptance bounds, solid red lines, with optional lower/upper bounds. Square markers identify failed configured limits. Missing limit is explicitly not configured."
+          "description": "Bounds of the limit version in force now for this phase, drawn as solid red lines, with optional lower/upper bounds, the version number and since when it is in force (from the start for version 1). Square markers identify points that failed the version they were judged against, which can be an earlier version than the one drawn. Missing limit is explicitly not configured."
         },
         {
           "label": "Outside configured limits",
-          "description": "Count of points failing configured limits and, when present, count not evaluated because no limit or required input exists."
+          "description": "Count of points failing the limit version in force at their analysis start and, when present, count not evaluated because no limit was in force or a required input is missing."
         },
         {
           "label": "Baseline",
@@ -127,7 +162,7 @@
         },
         {
           "label": "Configured limits",
-          "description": "Pass, Fail or Not evaluated for this measure against current configured limits. This is independent of statistical-band status."
+          "description": "Pass, Fail or Not evaluated for this measure against the limit version in force at the point's analysis start, followed by that version's number. This is independent of statistical-band status."
         },
         {
           "label": "Statistical band",
@@ -139,7 +174,7 @@
       "title": "Rules and limitations",
       "paragraphs": [
         "Bands are shown only with at least 20 baseline points; the application’s display threshold is not a laboratory acceptance rule. Fewer points can still be plotted and evaluated against configured limits. Band notes describe mean/sample-SD construction and the limits of the cited guidance. Baseline data are used as they are, including excursions; the application does not establish statistical control. Bands are recomputed whenever the page opens, and baseline points are judged against bands they helped set.",
-        "For measured-value blank charts, mean and SD describe numerical detected values only and do not indicate how often blanks are clean. Every view uses current measurements and current configured limits, so this is not an immutable historical evaluation snapshot. Chart plotting uses display coordinates while tooltips and table retain exact decimal text. No point exclusion, baseline approval, limit-setting, export or measurement edit action is provided here. Nothing to plot and No data points appear when no computable current values exist."
+        "For measured-value blank charts, mean and SD describe numerical detected values only and do not indicate how often blanks are clean. Every view uses current measurements. A point keeps the limit version in force at its analysis start, so limits adopted later do not change how earlier points are judged; a change made on the QC limit form or by the setup import changes the version in force and is applied to every point that version covers. Chart plotting uses display coordinates while tooltips and table retain exact decimal text. No point exclusion, baseline approval, export or measurement edit action is provided here. Nothing to plot and No data points appear when no computable current values exist."
       ]
     }
   ],
@@ -153,6 +188,8 @@
     "analytical/tests/test_charts.py",
     "core/grids.py",
     "analytical/templates/analytical/chart_detail.html",
-    "analytical/static/analytical/control_chart.js"
+    "analytical/static/analytical/control_chart.js",
+    "analytical/limit_versions.py",
+    "analytical/tests/test_limit_versions.py"
   ]
 }

@@ -28,8 +28,11 @@ secrets from it. Keep the same key when recovering unless you intend those effec
 (among them audit and custody events, result revisions, issued reports, invoices and files,
 stored custody sheets, EDD exports, subcontract and external results, MDL records and uploaded
 laboratory logos; `verify_history_triggers` inventories all of them) raise an error on
-`UPDATE` or `DELETE`. Two of them reject only an `UPDATE`: one that changes an analytical
-batch's identity columns, or a QC measurement's analytical batch. They do not block `INSERT`, so `pg_restore` works. They do not block
+`UPDATE` or `DELETE`. Three of them reject only an `UPDATE`: one that changes an analytical
+batch's identity columns, a QC measurement's analytical batch, or the test, phase, QC type or
+measure of a QC limit that has versions adopted from a control chart. A fourth, on those adopted
+versions, rejects a `DELETE` and any `UPDATE` other than to the bounds and the active switch, which
+the QC limit form and the setup import correct while the version is in force. They do not block `INSERT`, so `pg_restore` works. They do not block
 `TRUNCATE`, `DROP TABLE` or schema changes, and the table owner or a superuser can disable them
 (`ALTER TABLE ... DISABLE TRIGGER`, `session_replication_role`). Runtime and migration use
 the same database role today. Do not repair history in place; restore into a new database
@@ -484,6 +487,15 @@ calibration record exists. Older code can run with this additive schema but cann
 new evidence or enforce its selected-check and contributor gates. Do not review or release
 calibration-linked work on older code. Restore a compatible release to inspect and use it.
 Normal deployment does not reseed the demonstration.
+
+QC limit versions add `analytical.0019`: a table of the limits adopted from control charts, with
+the triggers described above. It changes no existing row, so QC evaluations, release holds and
+recorded dispositions are the same after the upgrade. Keep the table during a code rollback;
+reversing the migration refuses once a version has been adopted. Older code can run with this
+additive schema but does not read the table: it would judge every QC measurement against the
+limit as first configured (version 1), which can change evaluations and release holds for QC
+analyzed under an adopted version. Do not review, approve or release on older code after limits
+have been adopted from a chart. Restore a compatible release instead.
 
 Keep the additive `commercial.0014_field_collection_delivery` table during code rollback. It
 links each retry identifier from a registered field browser to its original audit event.
