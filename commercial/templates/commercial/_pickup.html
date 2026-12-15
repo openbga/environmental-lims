@@ -1,0 +1,20 @@
+{% load ui %}
+{% if pickup or available %}
+  {% panel title="Pickup request" heading_id=heading_id|default:"pickup-heading" class="mb-3" %}
+    {% fill actions %}
+      {% if available %}
+        {% if staff %}{% url 'commercial:submission-pickup' shipment.pk as pickup_url %}{% else %}{% url 'field:pickup' shipment.pk as pickup_url %}{% endif %}
+        <a class="btn btn-outline-secondary btn-sm" href="{{ pickup_url }}">Shipment pickup</a>
+      {% endif %}
+    {% endfill %}
+    {% if pickup %}
+      {% if not pickup.manual %}
+        <p>{% if pickup.linked %}Custody link confirmed{% else %}Custody link pending. Intake staff can retry from Shipment pickup.{% endif %}</p>
+      {% endif %}
+      {% include "commercial/_pickup_facts.html" with pickup=pickup staff=staff only %}
+      {% if receiving and pickup.courier %}<p class="mt-2 mb-0">Check the courier against the handover and enter the party who delivered these bottles.</p>{% endif %}
+    {% else %}
+      <p class="vr-muted mb-0">No pickup recorded.{% if not staff %} Use a registered field browser to add one.{% endif %}</p>
+    {% endif %}
+  {% endpanel %}
+{% endif %}

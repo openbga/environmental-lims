@@ -42,6 +42,14 @@ The same list is shown in the application under What's new.
 
   > Optional. Set LAB_OPS_URL and PUBLIC_BASE_URL to HTTPS origins and LAB_OPS_SUPPLY_TOKEN to a token with orders and links scopes on a supply-only Lab Ops connection. See the supply order section in Operations for account matching and field grants. No database migration is required.
 
+- **Added:** Match a shipment to a pickup request and check the courier at receipt (2026-12-15, Submissions, [#260](https://github.com/openbga/environmental-lims/pull/260))
+
+  Registered client samplers and intake staff can record a pickup reference on a submitted or accepted shipment. With a pickup connection, they can confirm an open request for the same client and check it again later. Intake can review the latest details even if Lab Ops is unavailable, retry a pending custody link and confirm or change the suggested courier at receipt.
+
+  Technical notes:
+
+  > The optional connection is off by default. Use a separate pickup-only grant with `LAB_OPS_PICKUP_TOKEN`, the existing HTTPS origins and an optional `LAB_OPS_PICKUP_FORM_PATH`. The API omits ticket category. Limit each connection to its own categories for both reads and links. Identical pickup and supply tokens disable both integrations. Keep connections disabled on restored test copies. See the Lab Ops pickups section in the operations guide.
+
 - **Added:** Send a new field collection saved offline to the laboratory (2026-12-15, Submissions, [#235](https://github.com/openbga/environmental-lims/pull/235))
 
   After reconnecting, a registered client sampler can review each unplanned collection saved on the browser under Saved new collections on Field device or New collections and choose Send to the laboratory. The laboratory checks it again and records it in one step as a submitted chain of custody for the project, with the sampler, registered browser, site time zone and one frozen version, which intake accepts and receives as any submission. Resending after a lost confirmation returns the same submission, a changed entry under the same identity is refused and shown to intake beside the original, and a retired test or inactive project leaves the saved entry on the device with the reasons. Preparation and save times now show in the laboratory's time zone.

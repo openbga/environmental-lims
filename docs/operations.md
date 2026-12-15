@@ -737,6 +737,34 @@ rotating its token so it recognizes a repeated request. A changed address or cli
 prevents retry. Removing the token turns matching off. A typed order number still works.
 After a restore to a test installation leave the connection off.
 
+## Lab Ops pickups
+
+**Shipment pickup** works with a typed reference by default. To enable ticket checks,
+use the same two HTTPS origins as for [supply orders](#lab-ops-supply-orders) and set
+`LAB_OPS_PICKUP_TOKEN` in the deployment's secret store. No supply token is required.
+Use a **separate pickup-only connection** with `orders` and `links`. Limit both the ticket
+and order grants to pickup categories, the intended clients and the intended sites.
+An identical token in both settings disables both connections. The order response omits
+ticket category, so the grants must keep the projections separate. Opt in to `ready-at`,
+`container-count`, `courier` and `picked-up-at` as needed. Only staff see the courier.
+Optionally set `LAB_OPS_PICKUP_FORM_PATH` to the actual portal form path on the same Lab Ops
+origin, such as `/portal/requests/pickup/`. Use letters, digits, underscores, hyphens and
+slashes, with one leading slash. The link appears on an empty final page of requests.
+
+Test with a synthetic shipment and open pickup for the same account code. Check the site,
+ready time and container count, confirm the match and follow the link as intake staff.
+The request identifies the submission by its laboratory number, reference type and scheme
+and sends its staff URL with the ticket number. Check the suggested courier at receipt.
+Lab Ops times have no offset. They remain local times as entered.
+
+Under **Client submissions**, filter **Pickup link** to **Link pending** and open
+**Shipment pickup**. Check the original account code, origins, scopes and connection before
+using **Retry custody link**. A retry uses the original content and idempotency key.
+A return or cancellation leaves intake staff able to finish that pending link without
+reopening the submission. Keep the same connection on token rotation. **Check pickup again** refreshes the stored
+details even after the ticket closes. There is no background synchronization. Remove
+the pickup token to stop calls and keep it unset on restored test copies.
+
 ## Client email notices
 
 The laboratory can email client users when samples arrive, a receipt problem needs a decision and

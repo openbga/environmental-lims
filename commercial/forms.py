@@ -362,6 +362,11 @@ class AcceptForm(StyledForm, forms.Form):
 
 
 class SubmissionFilter(FilterForm):
+    pickup_link = forms.ChoiceField(
+        label="Pickup link",
+        required=False,
+        choices=[("", "Any"), ("pending", "Link pending"), ("linked", "Link confirmed")],
+    )
     status = forms.ChoiceField(
         required=False, choices=[("", "All statuses"), *Submission.Status.choices]
     )
