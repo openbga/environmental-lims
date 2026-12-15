@@ -96,6 +96,7 @@ STAFF_NAV = (
         (
             "commercial:submission-detail",
             "commercial:submission-receive",
+            "commercial:submission-pickup",
             "commercial:field-device-list",
             "commercial:field-device-detail",
             "commercial:field-device-revoke",
@@ -450,6 +451,7 @@ PORTAL_NAV = (
             "field:prepare-shipment",
             "field:review-shipment",
             "field:collect-sample",
+            "field:pickup",
             "field:carrier-dispatch",
             "field:direct-handover",
             "field:add-dispatch-photo",

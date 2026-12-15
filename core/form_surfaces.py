@@ -130,6 +130,8 @@ FORM_SURFACES = {
     "commercial:price-list-create": "xl",
     "commercial:price-list-edit": "xl",
     "commercial:submission-receive": "xl",
+    "commercial:submission-pickup": "lg",
+    "field:pickup": "lg",
     "commercial:field-device-revoke": "lg",
     "field:collect-sample": "lg",
     "field:carrier-dispatch": "lg",

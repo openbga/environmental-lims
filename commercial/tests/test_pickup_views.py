@@ -1,0 +1,155 @@
+import pytest
+from django.urls import reverse
+
+from commercial import direct_handover, field_devices, pickups
+from commercial.models import Submission
+from commercial.selectors import history
+
+from .test_field_device_views import _register_browser
+from .test_pickups import COURIER, NUMBER, staff
+from .test_pickups import remote as remote
+from .test_pickups import shipment as shipment
+
+pytestmark = pytest.mark.django_db
+
+
+def test_field_match_intake_retry_and_receipt_are_separate(client, lab, shipment, remote):
+    path = reverse("field:pickup", args=[shipment.pk])
+    detail = reverse("client_commercial:submission-detail", args=[shipment.pk])
+    intake = reverse("commercial:submission-pickup", args=[shipment.pk])
+    review = reverse("commercial:submission-detail", args=[shipment.pk])
+    client.force_login(lab["b"]["user"])
+    assert (
+        client.get(path).status_code == client.post(path, {"action": "browse"}).status_code == 404
+    )
+    client.force_login(lab["a"]["user"])
+    assert client.get(path).url == reverse("field:device")
+    device = _register_browser(client, lab["a"]["user"])
+    assert path.encode() in client.get(detail).content
+    assert client.get(intake).status_code == 403
+    assert client.get(path).status_code == 200 and not remote["calls"]
+    remote["orders"] = []
+    assert (
+        b'href="https://ops.example.invalid/portal/request/collect/"'
+        in client.post(path, {"action": "browse"}).content
+    )
+    lookup = client.post(path, {"action": "check", "reference": NUMBER})
+    assert COURIER not in lookup.content.decode() and b"Staff only value" not in lookup.content
+    [option] = lookup.context["options"]
+    assert option["number"] == NUMBER and b"Confirm pickup" in lookup.content
+    assert client.post(path, {"confirm": option["token"]}).url == detail
+    for url in (path, detail):
+        response = client.get(url)
+        assert b"Custody link pending" in response.content
+        assert (
+            b"Retry custody link" not in response.content
+            and COURIER not in response.content.decode()
+        )
+    assert history(shipment).get(action=pickups.MATCHED).after["field_device_id"] == device.pk
+    assert client.post(path, {"action": "retry"}).status_code == 200
+    assert not pickups.details(shipment)["linked"]
+    client.force_login(lab["analyst"])
+    assert client.post(intake, {"action": "retry"}).status_code == 403
+    client.force_login(lab["custodian"])
+    assert client.get(path).status_code == 403
+    listing = reverse("commercial:submission-list")
+    pending = client.get(listing, {"pickup_link": "pending"})
+    assert pending.context["page_obj"].object_list[0].pk == shipment.pk
+    assert b"Pickup link" in pending.content
+    assert intake.encode() in client.get(review).content
+    assert b"Retry custody link" in client.get(intake).content
+    assert client.post(intake, {"action": "retry"}).url == review
+    assert not client.get(listing, {"pickup_link": "pending"}).context["page_obj"]
+    assert client.post(intake, {"action": "refresh"}).url == review
+    assert b"Custody link confirmed" in client.get(review).content
+    sample = shipment.samples.get()
+    receive = reverse("commercial:submission-receive", args=[shipment.pk, sample.pk])
+    remote["calls"].clear()
+    response = client.get(receive)
+    for value in (
+        COURIER,
+        NUMBER,
+        "2026-12-15 12:14",
+        "North station",
+        "Containers",
+        "Last checked",
+    ):
+        assert value in response.content.decode()
+    assert response.context["form"]["relinquished_by"].value() == COURIER
+    attempt = client.post(receive, {"relinquished_by": "Different person"})
+    assert attempt.context["form"]["relinquished_by"].value() == "Different person"
+    event = direct_handover.record_handover(
+        actor=device.owner,
+        browser_id=device.browser_id,
+        submission_id=shipment.pk,
+        snapshot_number=1,
+        sample_id=sample.pk,
+        condition="Intact",
+    )
+    assert (
+        client.get(receive).context["form"]["relinquished_by"].value()
+        == event.after["sampler_name"]
+    )
+    assert not remote["calls"]
+
+
+def test_typed_reference_no_connection_and_inactive_browser(
+    client, lab, shipment, remote, settings
+):
+    settings.LAB_OPS_PICKUP_TOKEN = ""
+    path = reverse("field:pickup", args=[shipment.pk])
+    device = _register_browser(client, lab["a"]["user"])
+    get = client.get(path)
+    assert b'name="action" value="check"' not in get.content
+    assert b'name="action" value="browse"' not in get.content
+    payload = {
+        "action": "manual",
+        "reference": "External 77",
+        "state": get.context["form"]["state"].value(),
+    }
+    assert client.post(path, payload).status_code == 302
+    assert b"External 77" in client.get(path).content
+    field_devices.revoke_device(actor=lab["pm"], pk=device.pk, reason="Replaced")
+    assert client.post(path, payload).url == reverse("field:device")
+    client.force_login(lab["pm"])
+    sample = shipment.samples.get()
+    receipt = client.get(reverse("commercial:submission-receive", args=[shipment.pk, sample.pk]))
+    assert b"External 77" in receipt.content and not remote["calls"]
+    assert not receipt.context["form"]["relinquished_by"].value()
+
+
+def test_missing_code_and_unreachable_lookup_keep_typed_input(client, lab, shipment, remote):
+    path = reverse("commercial:submission-pickup", args=[shipment.pk])
+    client.force_login(lab["custodian"])
+    get = client.get(path)
+    token = get.context["form"]["state"].value()
+    remote["status"] = 503
+    response = client.post(path, {"state": token, "action": "check", "reference": NUMBER})
+    assert b"Cannot check pickups" in response.content
+    assert response.context["form"]["reference"].value() == NUMBER
+    assert not pickups.details(shipment)
+    assert (
+        client.post(path, {"state": token, "action": "manual", "reference": NUMBER}).status_code
+        == 302
+    )
+    assert pickups.details(shipment)["manual"] and not remote["links"]
+    shipment.client.account_number = ""
+    shipment.client.save()
+    assert b"account code" in client.post(path, {"action": "browse"}).content
+
+
+def test_no_courier_and_closed_request_preserve_receipt(client, lab, shipment, remote):
+    who = staff(lab, shipment)
+    remote["ticket"]["fields"] = {}
+    [option], _ = pickups.choices(**who)
+    pickups.check(**who, option=option["token"])
+    remote["ticket"]["status"] = "resolved"
+    client.force_login(lab["pm"])
+    path = reverse("commercial:submission-pickup", args=[shipment.pk])
+    assert client.post(path, {"action": "refresh"}).status_code == 302
+    receipt = client.get(
+        reverse("commercial:submission-receive", args=[shipment.pk, shipment.samples.get().pk])
+    )
+    assert not receipt.context["form"]["relinquished_by"].value()
+    assert b"Resolved" in receipt.content
+    assert Submission.objects.get(pk=shipment.pk).status == "accepted"

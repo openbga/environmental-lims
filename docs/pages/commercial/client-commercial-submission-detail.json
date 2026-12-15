@@ -57,6 +57,14 @@
     "You can hand over part of an accepted shipment. Check [[Carrier dispatches]] to see which bottles have already left with a carrier."
   ],
   "sections": [
+    {"title": "Pickup request", "items": [
+      {"label": "Shipment pickup", "description": "Open on your registered field browser while connected. After submitting the shipment, keep a typed pickup number or match a request for your client. You can check that ticket again after acceptance."},
+      {"label": "Pickup reference / Source", "description": "A typed reference identifies the request as entered. It has no Lab Ops verification. Check the name and time under Recorded by and Recorded at."},
+      {"label": "Ticket status / Site", "description": "For a checked request, compare the last known ticket status and site with your paperwork. A ticket can change after you check it."},
+      {"label": "Ready at / Containers / Picked up at", "description": "These are the requested ready time, container count and recorded pickup time when supplied. Read both times as local times from Lab Ops. They do not set the laboratory receipt time."},
+      {"label": "Checked by / Last checked", "description": "The account and laboratory time of the last successful check. A failed check keeps the earlier values."},
+      {"label": "Custody link pending / Custody link confirmed", "description": "The pickup is saved even while the link is pending. Intake staff can retry the same link until Lab Ops confirms it."}
+    ]},
     {
       "title": "Access",
       "paragraphs": [
@@ -412,6 +420,15 @@
     "commercial/direct_handover_views.py",
     "static/js/field-direct-handovers.js",
     "e2e/test_prepared_direct_handover.py",
-    "commercial/templates/commercial/portal/receipt_copy.html"
+    "commercial/templates/commercial/portal/receipt_copy.html",
+    "commercial/pickups.py",
+    "commercial/pickup_views.py",
+    "commercial/templates/commercial/pickup.html",
+    "commercial/templates/commercial/_pickup.html",
+    "commercial/templates/commercial/_pickup_facts.html",
+    "core/lab_ops.py",
+    "commercial/tests/test_pickup_views.py",
+    "commercial/tests/test_pickups.py",
+    "e2e/test_pickups.py"
   ]
 }

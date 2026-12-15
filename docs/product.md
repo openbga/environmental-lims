@@ -1278,7 +1278,7 @@ Built (usable without Lab Ops):
     one matrix) all give the same message to a client user, so nothing about other clients' kits
     can be learned. Only a client's own started kit says that its record already exists, naming it.
   - Not built: scanning with the camera on the start page, starting a record offline, merging
-    two kits into one record and matching a pickup.
+    two kits into one record.
 
 With the optional supply connection, a custodian, project manager or administrator can
 check an open order for the template client's exact account code. Open includes waiting for
@@ -1298,7 +1298,7 @@ The [inbound API](https://github.com/openbga/lab-ops/blob/aa6cd066f1eeaca2868533
 (checked 2026-12-14) publishes account-scoped reads by ticket number, by the caller's own reference
 or changed since a time. A separate scope permits posting links with an idempotency key. The
 connection must have the matching client, site and category grants. The supply integration
-uses a connection limited to supply-order categories. Planned pickup matching uses a separate
+uses a connection limited to supply-order categories. Pickup matching uses a separate
 pickup-only connection because the response omits ticket category. Both are opt-in. Lab Ops owns the API definition.
 
 - **Who holds what.** This product holds the bottle catalog, kit templates, packed kits, their
@@ -1312,10 +1312,15 @@ pickup-only connection because the response omits ticket category. Both are opt-
   calls OpenBGA Environmental LIMS. Clients match on the account code both products keep (unique when
   present in each); a missing or unmatched code refuses the step.
 - **Steps.** Packing a kit against an order requires a supply order of the same client and records
-  a link to the kit. The planned pickup match would offer the client's open pickups and
-  refuse another client's. The field app would link to the Lab Ops portal form when none is open.
-  Receipt would show ready time, container count, courier and pickup time, and prefill the courier as
-  the relinquishing party.
+  a link to the kit. As of 2026-12-15, a registered client sampler or intake staff can keep a
+  typed pickup reference on a submitted or accepted shipment, or check and match one open
+  pickup for the same client. If the list ends without a pickup, the configured link opens
+  the Lab Ops request form. Confirming rechecks the ticket and sends a link to the submission.
+  The shipment keeps the checked details, the account and time. The linked ticket can be
+  checked again after it closes. Only staff see the courier. At receipt, staff can compare
+  the site, ready time, container count, courier and pickup time. If there is no direct handover
+  or carrier dispatch, the form suggests the courier for staff to check or change. The ticket
+  never substitutes for a custody event. See [Operations](operations.md#lab-ops-pickups).
 - **Alone or unreachable.** Without Lab Ops every kit and custody function works and order and
   pickup numbers are typed references. When Lab Ops is unreachable nothing waits on it: the last
   values read are shown with their time, and failed link calls are listed for staff to retry with

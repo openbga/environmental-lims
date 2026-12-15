@@ -11,7 +11,15 @@ from core.record_ids import record_id
 from receipt.kit_models import kit_number
 from receipt.labels import MAX_LABELS
 
-from . import collection_photos, direct_handover, field_dispatch, kit_custody, quotes, submissions
+from . import (
+    collection_photos,
+    direct_handover,
+    field_dispatch,
+    kit_custody,
+    pickups,
+    quotes,
+    submissions,
+)
 from .forms import (
     AcceptForm,
     DeclineForm,
@@ -349,6 +357,8 @@ def submission_detail(request, pk):
             "editable": editable,
             "planned_label_count": sum(s.container_total for s in samples) if editable else 0,
             "planned_label_limit": MAX_LABELS,
+            "pickup": pickups.details(submission) if snaps else None,
+            "pickup_available": submission.status in pickups.STATES,
             "accepted": accepted,
             "can_dispatch": can_dispatch,
             "dispatches": dispatches,
