@@ -615,8 +615,14 @@ containers. The sampler can complete collection details and sign handovers on pa
 each version saves its paper PDF and SHA-256. Both roles receive the saved bytes on later
 downloads. Earlier versions acquire a copy from their frozen declaration on their next
 download. Files downloaded before this feature may have used an earlier layout. Printing
-leaves the electronic declaration, receipt and custody history unchanged. Delivery of a signed
-electronic field record remains planned.
+leaves the electronic declaration, receipt and custody history unchanged.
+
+For an accepted declaration with handovers, the client and intake staff can also download
+a field custody record. This PDF pairs the frozen declaration with the signed-in sampler
+actions and any custodian confirmation of a direct handover. It distinguishes pending,
+confirmed and withdrawn transfers. A device observation keeps its local offset alongside
+the time the laboratory recorded it. Each new action can produce a new copy. A later
+download of an earlier copy returns the same bytes. The paper sheet stays unchanged.
 
 As of 2026-12-04, a client can print a field worksheet for all samples on a draft or
 returned shipment before submitting it. Every page identifies the shipment and its
@@ -925,8 +931,19 @@ The laboratory rechecks the accepted sample and its bottles. A conflicting dispa
 receipt leaves the observations on the device for reconciliation. Retrying an identical
 delivery confirms the original event. Both parties can see the device time and the time
 the laboratory recorded the handover. The custodian confirms physical receipt against
-the handover minute, even if the sampler sent the entry later. Transfers between field
-samplers remain planned.
+the handover minute, even if the sampler sent the entry later.
+
+As of 2026-12-15, two active portal accounts of the same client can record a transfer
+while connected, each on their own registered browser. The sender selects the receiving
+sampler and bottles available for carrier dispatch on an accepted shipment. The receiver
+confirms the entire list while the bottles are still available. Each records the condition
+and any seals. The client and intake staff can see both names, browsers, times and
+observations. Until confirmation the sender can withdraw with a reason. All observations
+remain with the accepted version. Neither the version nor the stored custody sheet changes.
+
+The last confirmed receiver for each bottle appears at carrier dispatch, direct handover
+and receipt. Another sampler can still hand over the bottles. An unconfirmed transfer
+does not change the last receiver. Saving both observations offline remains planned.
 
 A sampler can print their saved direct handover from the open form, including offline
 within the sign-in period. The local copy identifies the shipment, accepted version,
@@ -1214,10 +1231,11 @@ Rules:
   (consulted 2026-12-06). EPA's Latitude/Longitude Data Standard (2006) names collection method and
   datum as mandatory for data exchange; it does not bind laboratory field records, and exports
   that need it state the datum the device reports.
-- **Sending the record to the client.** After sending, the server renders the custody record as a
-  stored PDF the client downloads in the portal. Offline, the app shows a read-only summary the
-  sampler can print or share from the device; the server PDF is the record. Email of the custody
-  record is not built; the client notices above cover receipt only.
+- **Sending the record to the client.** The portal makes the paper sheet available after
+  submission and the field custody PDF available after a handover reaches the laboratory.
+  The server saves each PDF at first download. A printable summary on a device can include
+  unsent observations. Clients download the stored files in the portal. Email notices cover
+  receipt only.
 
 ### Bottle kits and pickups with OpenBGA Lab Ops
 
@@ -1304,7 +1322,7 @@ Built (usable without Lab Ops):
     one matrix) all give the same message to a client user, so nothing about other clients' kits
     can be learned. Only a client's own started kit says that its record already exists, naming it.
   - Not built: scanning with the camera on the start page, starting a record offline, merging
-    two kits into one record and matching a pickup.
+    two kits into one record.
 
 With the optional supply connection, a custodian, project manager or administrator can
 check an open order for the template client's exact account code. Open includes waiting for
@@ -1324,7 +1342,7 @@ The [inbound API](https://github.com/openbga/lab-ops/blob/aa6cd066f1eeaca2868533
 (checked 2026-12-14) publishes account-scoped reads by ticket number, by the caller's own reference
 or changed since a time. A separate scope permits posting links with an idempotency key. The
 connection must have the matching client, site and category grants. The supply integration
-uses a connection limited to supply-order categories. Planned pickup matching uses a separate
+uses a connection limited to supply-order categories. Pickup matching uses a separate
 pickup-only connection because the response omits ticket category. Both are opt-in. Lab Ops owns the API definition.
 
 - **Who holds what.** This product holds the bottle catalog, kit templates, packed kits, their
@@ -1338,10 +1356,15 @@ pickup-only connection because the response omits ticket category. Both are opt-
   calls OpenBGA Environmental LIMS. Clients match on the account code both products keep (unique when
   present in each); a missing or unmatched code refuses the step.
 - **Steps.** Packing a kit against an order requires a supply order of the same client and records
-  a link to the kit. The planned pickup match would offer the client's open pickups and
-  refuse another client's. The field app would link to the Lab Ops portal form when none is open.
-  Receipt would show ready time, container count, courier and pickup time, and prefill the courier as
-  the relinquishing party.
+  a link to the kit. As of 2026-12-15, a registered client sampler or intake staff can keep a
+  typed pickup reference on a submitted or accepted shipment, or check and match one open
+  pickup for the same client. If the list ends without a pickup, the configured link opens
+  the Lab Ops request form. Confirming rechecks the ticket and sends a link to the submission.
+  The shipment keeps the checked details, the account and time. The linked ticket can be
+  checked again after it closes. Only staff see the courier. At receipt, staff can compare
+  the site, ready time, container count, courier and pickup time. If there is no direct handover
+  or carrier dispatch, the form suggests the courier for staff to check or change. The ticket
+  never substitutes for a custody event. See [Operations](operations.md#lab-ops-pickups).
 - **Alone or unreachable.** Without Lab Ops every kit and custody function works and order and
   pickup numbers are typed references. When Lab Ops is unreachable nothing waits on it: the last
   values read are shown with their time, and failed link calls are listed for staff to retry with

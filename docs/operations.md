@@ -197,7 +197,7 @@ the references available. For example, `verify_backup_records --compare PATH/sou
 names groups whose count or greatest identifier changed. Matching these figures can still
 miss edits to individual rows. Compare a complete summary from one version. The comparison
 identifies any groups added later as not recorded. For example, backups before
-`commercial.0020` lack `field_label_sheets` and `field_label_claims`.
+`commercial.0021` lack `field_label_sheets` and `field_label_claims`.
 
 For a separately managed backup with writes paused, save the JSON with
 `python manage.py verify_backup_records > source-records.json` on the source. For older backups, compare any
@@ -343,7 +343,11 @@ union all select 'issued_invoices', count(*), max(id)::text from commercial_issu
    category and its immutable-row trigger, `receipt_photo_immutable`. Backups made before
    migration `commercial.0019_collection_photo` likewise use their source release. After
    migration, new inventories include the `Collection photos` category and its immutable-row
-   trigger, `collection_photo_immutable`.
+   trigger, `collection_photo_immutable`. Backups before `commercial.0020_field_custody_file`
+   also need their source release for comparison. After migration, expect an empty
+   `Field custody PDFs` category and the `field_custody_file_immutable` trigger before new
+   downloads. Keep the table during rollback. Older code cannot serve these saved records.
+   Reversal refuses after the first download.
 
    To save the comparison for a recovery script, run:
 
@@ -486,7 +490,7 @@ print generated `PLN-` codes instead of its kit's codes, and its kit would read 
 print labels or hand over bottles from such drafts on older code. To release a kit, delete the
 draft started from it (before it is submitted); once a record is submitted the kit stays linked.
 
-Field label sheets add `commercial.0020_field_label_sheets`. Keep both tables and their
+Field label sheets add `commercial.0021_field_label_sheets`. Keep both tables and their
 history triggers during a code rollback. Reversal refuses once a sheet exists. Older code
 cannot recognize assigned field labels and may generate different numbers for those bottles.
 Pause edits to affected shipments (including returned samples), label printing, field
@@ -534,6 +538,15 @@ Keep the `commercial.0015_custody_sheet_file` table during code rollback. The mi
 refuses reversal once it contains a stored custody sheet. Earlier releases generate custody
 sheets from the frozen submission on each download. To retrieve the saved PDF, use a
 release that reads the stored bytes.
+
+Keep the thermometer columns from `laboratory.0004` and `receipt.0017` on code
+rollback. Reversal refuses to discard a calibration correction or a receipt’s register
+thermometer. Earlier code screens the reading as read. For example, against an upper
+limit of 8 °C it would treat a reading of 7.8 °C corrected to 8.2 °C as within range.
+The recorded decision may then appear out of date. Do not use that code to change
+a reading with a correction. The database refuses a new reading without its matching
+corrected value and the request can fail with a server error. Return to a compatible
+release before correcting observations or reviewing preservation.
 
 If rolling back to a release without local field collection, ask samplers to send their
 saved entries first when possible. Outstanding entries live in the sampler’s browser
@@ -759,6 +772,34 @@ code, addresses and grants before using **Retry kit link**. Keep the same connec
 rotating its token so it recognizes a repeated request. A changed address or client code
 prevents retry. Removing the token turns matching off. A typed order number still works.
 After a restore to a test installation leave the connection off.
+
+## Lab Ops pickups
+
+**Shipment pickup** works with a typed reference by default. To enable ticket checks,
+use the same two HTTPS origins as for [supply orders](#lab-ops-supply-orders) and set
+`LAB_OPS_PICKUP_TOKEN` in the deployment's secret store. No supply token is required.
+Use a **separate pickup-only connection** with `orders` and `links`. Limit both the ticket
+and order grants to pickup categories, the intended clients and the intended sites.
+An identical token in both settings disables both connections. The order response omits
+ticket category, so the grants must keep the projections separate. Opt in to `ready-at`,
+`container-count`, `courier` and `picked-up-at` as needed. Only staff see the courier.
+Optionally set `LAB_OPS_PICKUP_FORM_PATH` to the actual portal form path on the same Lab Ops
+origin, such as `/portal/requests/pickup/`. Use letters, digits, underscores, hyphens and
+slashes, with one leading slash. The link appears on an empty final page of requests.
+
+Test with a synthetic shipment and open pickup for the same account code. Check the site,
+ready time and container count, confirm the match and follow the link as intake staff.
+The request identifies the submission by its laboratory number, reference type and scheme
+and sends its staff URL with the ticket number. Check the suggested courier at receipt.
+Lab Ops times have no offset. They remain local times as entered.
+
+Under **Client submissions**, filter **Pickup link** to **Link pending** and open
+**Shipment pickup**. Check the original account code, origins, scopes and connection before
+using **Retry custody link**. A retry uses the original content and idempotency key.
+A return or cancellation leaves intake staff able to finish that pending link without
+reopening the submission. Keep the same connection on token rotation. **Check pickup again** refreshes the stored
+details even after the ticket closes. There is no background synchronization. Remove
+the pickup token to stop calls and keep it unset on restored test copies.
 
 ## Client email notices
 

@@ -7,7 +7,7 @@ from django.db.models import Prefetch
 from django.test import Client
 from django.urls import reverse
 
-from commercial import custody_pdf, field_labels, labels, submissions
+from commercial import custody_pdf, field_custody, field_labels, labels, submissions
 from commercial.models import (
     CollectionPhoto,
     FieldCollectionDelivery,
@@ -20,6 +20,7 @@ from .conftest import make_user, sample_data
 from .test_concurrency import race
 from .test_custody_pdf import page_text
 from .test_dispatch_photos import picture
+from .test_field_dispatch import dispatch
 from .test_field_labels import issue
 from .test_field_new_collection_send import bottle_plan, entry, records, register, send
 from .test_field_new_collection_send import sampler as sampler
@@ -77,6 +78,24 @@ def test_ordered_codes_survive_photo_retry_declaration_and_intake(lab, sampler):
     plan = bottle_plan(receipt)
     assert "preprinted field labels" in plan and "labelled its bottles by hand" not in plan
     assert all(code in plan for code in codes)
+
+
+def test_partial_dispatch_prints_original_field_labels_on_the_custody_record(lab, sampler):
+    client, device, scope = sampler
+    sheet = issue(lab)
+    codes = [sheet.bottle_code(2), sheet.bottle_code(1)]
+    assert send(client, scope, labelled(lab, *codes)).status_code == 200
+    shipment = submissions.accept_submission(
+        actor=lab["custodian"], submission_id=Submission.objects.get().pk, snapshot_number=1
+    )
+    version = shipment.snapshots.get()
+    dispatch(shipment, lab["a"]["user"], device, bottle_codes=[codes[1]])
+    actions = list(field_custody._actions(version))
+    document = custody_pdf.render_document(version, actions=actions)
+    text = " ".join(map(page_text, document.pages))
+    assert "Field labels" in text and "Assigned at submission" not in text
+    assert "handwritten labels" not in text and "different draft revision" not in text
+    assert text.count(codes[0]) == 1 and text.count(codes[1]) == 2
 
 
 def test_unavailable_partial_or_bad_labels_refuse_the_whole_collection(lab, sampler):

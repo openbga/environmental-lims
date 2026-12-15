@@ -47,6 +47,7 @@ from commercial.models import (
     CollectionPhoto,
     CustodySheetFile,
     DispatchPhoto,
+    FieldCustodyFile,
     InvoiceDraft,
     IssuedInvoice,
 )
@@ -1075,6 +1076,7 @@ class Command(BaseCommand):
             ("Report PDFs", _check_reports()),
             ("Issued invoice PDFs", _check_invoices()),
             ("Custody sheet PDFs", _check_files(CustodySheetFile, "content", "sha256")),
+            ("Field custody PDFs", _check_files(FieldCustodyFile, "content", "sha256")),
             ("Handover photos", _check_files(DispatchPhoto, "content", "sha256", "size")),
             ("Collection photos", _check_files(CollectionPhoto, "content", "sha256", "size")),
             ("Receipt photos", _check_files(ReceiptPhoto, "content", "sha256", "size")),

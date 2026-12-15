@@ -112,7 +112,7 @@ def test_intake_access_and_active_client_rechecked(client, lab):
 
 
 def test_assigned_numbers_stay_out_of_reprints_and_survive_rollback(client, lab):
-    migration = importlib.import_module("commercial.migrations.0020_field_label_sheets")
+    migration = importlib.import_module("commercial.migrations.0021_field_label_sheets")
     schema = SimpleNamespace(connection=connection)
     migration.preserve_sheets(apps, schema)
     sheet = issue(lab)

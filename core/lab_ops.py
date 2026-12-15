@@ -40,6 +40,11 @@ def origin(url):
 
 
 def enabled(token):
+    if (
+        settings.LAB_OPS_SUPPLY_TOKEN
+        and settings.LAB_OPS_SUPPLY_TOKEN == settings.LAB_OPS_PICKUP_TOKEN
+    ):
+        return False
     return bool(token and origin(settings.LAB_OPS_URL) and origin(settings.PUBLIC_BASE_URL))
 
 
@@ -88,6 +93,16 @@ def read_order(token, account, number):
     data = _request(token, f"/api/v1/orders/{number}/?{query}")
     if data is None or data.get("number") != number or data.get("account_code") != account:
         return None
+    return _checked_order(data, account)
+
+
+def _checked_order(data, account):
+    if (
+        not isinstance(data, dict)
+        or data.get("account_code") != account
+        or not TICKET.fullmatch(short_text(data, "number", 20))
+    ):
+        raise Unavailable
     status = data.get("status")
     if (
         not isinstance(status, str)
@@ -96,6 +111,23 @@ def read_order(token, account, number):
     ):
         raise Unavailable
     return data
+
+
+def open_orders(token, account, cursor=""):
+    """One page of the same account's open tickets, including older unchanged requests."""
+    if not account or len(account) > 40:
+        raise Unavailable
+    params = {"account_code": account, "changed_since": "1970-01-01T00:00:00Z", "limit": 10}
+    if cursor:
+        params["cursor"] = cursor
+    data = _request(token, "/api/v1/orders/?" + urlencode(params))
+    if not data or not isinstance(data.get("orders"), list) or "next_cursor" not in data:
+        raise Unavailable
+    following = data["next_cursor"]
+    if following is not None and (not short_text(data, "next_cursor", 4096) or following == cursor):
+        raise Unavailable
+    rows = [_checked_order(row, account) for row in data["orders"]]
+    return [row for row in rows if row["status"] in OPEN], following
 
 
 def link(token, reference, key):

@@ -117,7 +117,7 @@ def _fail(exc):
 def seed_full_demo(*, stdout, verbosity=1, password):
     """Add the synthetic working week to the demo laboratory (after the basic demo seed).
 
-    `password` is DEMO_PASSWORD, for the second client's portal account if it is new."""
+    `password` is DEMO_PASSWORD, for new portal accounts."""
     pending = not Order.objects.filter(coc_reference__startswith=COC_PREFIX).exists()
     if pending:
         approver = User.objects.get(username="demo_approver")
@@ -140,6 +140,7 @@ def seed_full_demo(*, stdout, verbosity=1, password):
         seed_performance_history(week)  # likewise: four past months for Laboratory performance
         seed_receipt_copy(week)  # likewise: a partly received portal submission (receipt copy)
         seed_second_client_account(week, password)  # likewise: SEWER_ACCOUNT and its draft
+        seed_second_sampler(password)
     except (ValidationError, PermissionDenied, ReportRenderError) as exc:
         raise _fail(exc) from exc
     return pending
@@ -1993,6 +1994,29 @@ def seed_receipt_copy(week):
 
 SEWER_ACCOUNT = "demo_sewer_client"
 SEWER_DRAFT_TOKEN = uuid.UUID("2b7e4d19-6c0a-4f83-a5d2-9e1f0c3b4a75")
+
+
+def seed_second_sampler(password):
+    """An independent account for transfers, even on an existing demonstration."""
+    client = Client.objects.get(name=UTILITIES)
+    sampler, new = User.objects.get_or_create(
+        username="demo_sampler",
+        defaults={
+            "email": "sampler@example.invalid",
+            "first_name": "Synthetic",
+            "last_name": "Field Sampler",
+            "client": client,
+        },
+    )
+    if (
+        sampler.client_id != client.pk
+        or not User.objects.filter(username="demo_client", client=client).exists()
+    ):
+        raise ValidationError("The demo samplers must both belong to Example Utilities.")
+    if new:
+        sampler.set_password(password)
+        sampler.save()
+    return sampler
 
 
 def seed_second_client_account(week, password):

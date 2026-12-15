@@ -23,6 +23,7 @@ from . import (
     field_dispatch,
     field_position,
     field_readings,
+    sampler_transfers,
 )
 from .forms import (
     DATETIME,
@@ -154,7 +155,7 @@ class SavedCollectionPhotoForm(StyledForm, forms.Form):
         )
 
 
-class HandoverForm(StyledForm, forms.Form):
+class BottleConditionForm(StyledForm, forms.Form):
     condition = forms.CharField(label="Bottle condition", max_length=160)
     seal_numbers = forms.CharField(
         label="Observed seal numbers",
@@ -163,6 +164,8 @@ class HandoverForm(StyledForm, forms.Form):
         widget=forms.Textarea(attrs={"rows": 2}),
     )
 
+
+class HandoverForm(BottleConditionForm):
     photo_kind = forms.ChoiceField(required=False, label="Photo type", choices=PHOTO_KINDS)
     photo_file = forms.FileField(
         required=False,
@@ -186,9 +189,7 @@ class HandoverForm(StyledForm, forms.Form):
         return data
 
 
-class CarrierDispatchForm(HandoverForm):
-    field_order = ("bottle_codes", "carrier", "tracking")
-
+class BottleSelectionForm(StyledForm, forms.Form):
     bottle_codes = forms.MultipleChoiceField(
         label="Bottles handed over",
         help_text=(
@@ -197,8 +198,6 @@ class CarrierDispatchForm(HandoverForm):
         ),
         error_messages={"invalid_choice": "Bottle %(value)s is unavailable for this dispatch."},
     )
-    carrier = forms.CharField(max_length=160)
-    tracking = forms.CharField(label="Tracking number", max_length=160)
 
     def __init__(self, *args, shipment, snapshot, **kwargs):
         super().__init__(*args, **kwargs)
@@ -230,6 +229,11 @@ class CarrierDispatchForm(HandoverForm):
             self.fields["bottle_codes"].choices = choices
             self.has_choices = bool(choices)
 
+    def available_codes(self):
+        if self.bottle_count > MAX_LABELS:
+            return [code for _, _, codes in self.bottle_groups for code in codes]
+        return [code for code, _ in self.fields["bottle_codes"].choices]
+
     def clean_bottle_codes(self):
         value = self.cleaned_data["bottle_codes"]
         if isinstance(value, str):
@@ -240,6 +244,49 @@ class CarrierDispatchForm(HandoverForm):
                 )
             return codes
         return value
+
+
+class CarrierDispatchForm(BottleSelectionForm, HandoverForm):
+    field_order = ("bottle_codes", "carrier", "tracking")
+    carrier = forms.CharField(max_length=160)
+    tracking = forms.CharField(label="Tracking number", max_length=160)
+
+
+class SamplerTransferForm(BottleSelectionForm, BottleConditionForm):
+    field_order = ("receiver_id", "bottle_codes")
+    receiver_id = forms.TypedChoiceField(
+        label="Receiving sampler",
+        coerce=int,
+        help_text="Choose the sampler taking the bottles. They confirm on their own browser.",
+        error_messages={
+            "invalid_choice": "Choose another active sampler from your client account."
+        },
+    )
+
+    def __init__(self, *args, actor, **kwargs):
+        super().__init__(*args, **kwargs)
+        choices = [
+            (user.pk, sampler_transfers.name(user)) for user in sampler_transfers.partners(actor)
+        ]
+        self.has_partners = bool(choices)
+        self.fields["receiver_id"].choices = [("", "Choose a sampler"), *choices]
+        bottles = self.fields["bottle_codes"]
+        if isinstance(bottles, forms.MultipleChoiceField):
+            bottles.help_text = (
+                "Match each bottle label to the sample and container before selecting it."
+            )
+            bottles.error_messages["invalid_choice"] = (
+                "Bottle %(value)s is unavailable for transfer."
+            )
+
+
+class WithdrawTransferForm(StyledForm, forms.Form):
+    reason = forms.CharField(
+        label="Reason for withdrawal",
+        max_length=500,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="Explain why you are withdrawing the transfer. Both records stay on file.",
+    )
 
 
 class FieldDeviceRevocationForm(StyledForm, forms.Form):

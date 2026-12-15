@@ -768,6 +768,35 @@ class SubmissionSnapshot(models.Model):
             models.UniqueConstraint(fields=["submission", "number"], name="submission_snapshot_no")
         ]
 
+    @property
+    def field_copies(self):
+        return self.field_custody_files.only("pk", "snapshot_id", "created_at", "action_count")
+
+
+class FieldCustodyFile(models.Model):
+    """An accepted declaration with the client-visible handovers recorded at download."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    snapshot = models.ForeignKey(
+        SubmissionSnapshot, on_delete=models.PROTECT, related_name="field_custody_files"
+    )
+    action_count = models.PositiveIntegerField()
+    event_ids = models.JSONField()
+    content = models.BinaryField()
+    sha256 = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-action_count"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(action_count__gte=1), name="field_record_actions"
+            ),
+            models.UniqueConstraint(
+                fields=["snapshot", "action_count"], name="field_record_version"
+            ),
+        ]
+
 
 class CustodySheetFile(models.Model):
     """The first paper custody PDF prepared for download for a submitted version."""

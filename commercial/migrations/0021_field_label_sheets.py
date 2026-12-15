@@ -20,7 +20,7 @@ def preserve_sheets(apps, schema_editor):
 
 class Migration(migrations.Migration):
     dependencies = [
-        ("commercial", "0019_collection_photo"),
+        ("commercial", "0020_field_custody_file"),
         ("core", "0007_client_notices"),
         ("receipt", "0017_receipt_thermometer_correction"),
         migrations.swappable_dependency(settings.AUTH_USER_MODEL),

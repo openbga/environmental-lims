@@ -24,6 +24,16 @@ urlpatterns = [
         name="submission-draft-labels",
     ),
     path(
+        "submissions/<int:pk>/versions/<int:number>/field-custody.pdf",
+        custody_views.client_field_record,
+        name="field-custody-record",
+    ),
+    path(
+        "submissions/<int:pk>/versions/<int:number>/field-custody/<uuid:copy_id>.pdf",
+        custody_views.client_field_record,
+        name="field-custody-copy",
+    ),
+    path(
         "submissions/<int:pk>/versions/<int:number>/custody-sheet.pdf",
         custody_views.client_download,
         name="submission-custody-sheet",

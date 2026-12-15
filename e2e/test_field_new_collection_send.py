@@ -14,6 +14,7 @@ from test_field_new_collection import (
     PROJECT,
     SAMPLE_ID,
     fill_grab,
+    intercept_saved_read,
     prepare_project,
     save,
     saved_button,
@@ -238,25 +239,22 @@ def test_lost_confirmation_and_changed_content_under_the_same_identity(
     original_data = original.snapshots.get().data
 
     launch = launch_field_offline(device)
+    # Hold completion of this saved copy's read. An early edit must not be replaced by restore.
+    intercept_saved_read(launch, abort=False)
     saved_button(launch, second).click()
     form = launch.locator("[data-field-offline-form]")
+    save_status = form.locator("[data-field-new-collection-status]")
+    expect(launch.locator("body")).to_have_attribute("data-read-held", "yes")
+    expect(form.locator("form")).to_be_hidden()
+    expect(save_status).to_contain_text("Opening saved collection")
+    launch.evaluate("window.finishReadingCollection()")
+    expect(field(form, "Collector")).to_have_value("Example field sampler")
     field(form, "Collector").fill("Changed after the lost reply")
+    expect(save_status).to_contain_text("Unsaved changes")
     save(form)
-    # The reopened form already says it is saved: wait for the changed copy itself.
-    launch.wait_for_function(
-        """async (collector) => new Promise((resolve) => {
-            const opening = indexedDB.open('vr-field-new-collections');
-            opening.onsuccess = () => {
-                const db = opening.result;
-                const request = db.transaction('collections').objectStore('collections').getAll();
-                request.onsuccess = () => {
-                    db.close();
-                    resolve(request.result.some((row) => row.fields.collector_name === collector));
-                };
-            };
-        })""",
-        arg="Changed after the lost reply",
-    )
+    expect(save_status).to_contain_text("Saved on this device")
+    [updated] = stored_collections(launch)
+    assert updated["fields"]["collector_name"] == "Changed after the lost reply"
     device = open_field_connected(launch)
     panel = saved_panel(device)
     send_button(panel, second).click()

@@ -62,6 +62,22 @@
       {"label": "FLD codes", "description": "Compare each field label with the type and preservative in the accepted container group. Labels issued before the trip have no draft revision. Use the complete code for that physical bottle."},
       {"label": "Planned bottle code / Scan with camera", "description": "Type or scan the field code on the matching container row. Clear a wrong entry before scanning again. A code must belong to this sample and cannot be linked twice. Record any discrepancy."}
     ]},
+    {"title": "Transfers between samplers", "items": [
+      {"label": "Transfers between samplers", "description": "These records cover transfers involving at least one bottle of this sample. A handover can include bottles from other samples. Check the codes, both observations and any later handover against the delivery."},
+      {"label": "Accepted version / Bottles in transfer", "description": "Check the codes that changed hands together against the accepted version."},
+      {"label": "Relinquished by / Received by", "description": "Each sampler records their own action. For each, check the name, registered field device, time recorded by the laboratory, condition and any observed seals."},
+      {"label": "Awaiting confirmation / Confirmed / Withdrawn", "description": "An unconfirmed handover leaves the last confirmed receiver unchanged. A confirmation adds the recipient’s observations. A withdrawal keeps the sender’s original entry and shows who withdrew it, when, from which browser and why."},
+      {"label": "Last confirmed receiving sampler", "description": "Match each code to the sampler who last confirmed taking those bottles. A pending or withdrawn transfer leaves the last receiver unchanged. Check any gap with the person handing over the bottles. A different person can still hand them over."}
+    ]},
+    {"title": "Pickup request", "items": [
+      {"label": "Pickup reference / Source", "description": "A typed reference identifies the request as entered. It has no Lab Ops verification. Check the name and time under Recorded by and Recorded at."},
+      {"label": "Ticket status / Site", "description": "For a checked request, compare the last known ticket status and site with your paperwork. A ticket can change after you check it."},
+      {"label": "Ready at / Containers / Picked up at", "description": "These are the requested ready time, container count and recorded pickup time when supplied. Read both times as local times from Lab Ops. They do not set the laboratory receipt time."},
+      {"label": "Courier", "description": "The last courier supplied to intake. Confirm the person or carrier at handover. Missing details appear as Not supplied."},
+      {"label": "Checked by / Last checked", "description": "The account and laboratory time of the last successful check. A failed check keeps the earlier values."},
+      {"label": "Custody link pending / Custody link confirmed", "description": "Pending means the pickup was matched locally but Lab Ops has yet to confirm the link. Open Shipment pickup and retry the original link."},
+      {"label": "Relinquished by", "description": "A checked courier is suggested if there is no direct handover or carrier dispatch. Check the name against the delivery and correct it before saving. A pickup link can still be pending at receipt."}
+    ]},
     {
       "title": "Access",
       "paragraphs": [
@@ -349,7 +365,6 @@
     "commercial/tests/test_field_new_collection_send.py",
     "commercial/field_readings.py",
     "commercial/templates/commercial/_field_data_facts.html",
-    "commercial/templates/commercial/receive_sample.html",
     "commercial/urls.py",
     "commercial/views.py",
     "commercial/models.py",
@@ -364,7 +379,6 @@
     "receipt/models.py",
     "receipt/services.py",
     "receipt/widgets.py",
-    "commercial/templates/commercial/receive_sample.html",
     "templates/receipt/order_sample_form.html",
     "templates/receipt/_sample_fields.html",
     "commercial/templates/commercial/_handover_times.html",
@@ -408,6 +422,21 @@
     "commercial/field_labels.py",
     "commercial/field_new_collections.py",
     "commercial/tests/test_field_label_delivery.py",
-    "e2e/test_field_label_delivery.py"
+    "e2e/test_field_label_delivery.py",
+    "commercial/sampler_transfers.py",
+    "commercial/templates/commercial/_sampler_transfers.html",
+    "commercial/templates/commercial/_transfer_observation.html",
+    "commercial/tests/test_sampler_transfer_views.py",
+    "e2e/test_sampler_transfers.py",
+    "commercial/templates/commercial/_last_receivers.html",
+    "commercial/pickups.py",
+    "commercial/pickup_views.py",
+    "commercial/templates/commercial/pickup.html",
+    "commercial/templates/commercial/_pickup.html",
+    "commercial/templates/commercial/_pickup_facts.html",
+    "core/lab_ops.py",
+    "commercial/tests/test_pickup_views.py",
+    "commercial/tests/test_pickups.py",
+    "e2e/test_pickups.py"
   ]
 }

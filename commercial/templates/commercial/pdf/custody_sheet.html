@@ -4,12 +4,17 @@
   <meta charset="utf-8">
   <title>{{ title }} | {{ declaration.number }} {% if draft %}revision {{ revision }}{% else %}v{{ version }}{% endif %}</title>
 </head>
-<body{% if draft %} class="draft-worksheet"{% endif %}>
+<body{% if draft %} class="draft-worksheet"{% elif actions %} class="field-record"{% endif %}>
   <header class="masthead">
     <p class="submission-id">Submission {{ declaration.number }} | {% if draft %}Draft revision {{ revision|unlocalize }}{% else %}Declaration v{{ version|unlocalize }}{% if declaration.draft_revision != None %} | Draft revision {{ declaration.draft_revision|unlocalize }}{% endif %}{% endif %}</p>
     <h1>{{ title }}</h1>
     <p class="coc-reference">Chain of custody reference <strong>{{ coc_reference }}</strong></p>
-    <p>Record actual collection and transfers by hand as they occur. Laboratory receipt is recorded separately.</p>
+    {% if actions %}
+      {% if hand_labelled %}<p>Bottle codes assigned at submission identify the container groups here. Check any handwritten labels against the sample and container details.</p>{% endif %}
+      <p>Accepted declaration and {{ actions|length }} signed-in action{{ actions|pluralize }} through {% with last=actions|last %}{{ last.recorded }}{% endwith %}</p>
+    {% else %}
+      <p>Record actual collection and transfers by hand as they occur. Laboratory receipt is recorded separately.</p>
+    {% endif %}
     {% if declaration.draft_revision != None and not new_collection %}<p>If a bottle label shows a different draft revision, check the bottle and preservative against this plan.</p>{% endif %}
     {% if draft %}<p>Submit the declaration separately in the client portal.</p>{% endif %}
   </header>
@@ -101,14 +106,15 @@
             <ul class="containers">
               {% for container in sample.containers %}
                 <li>{{ container.quantity }} × {{ container|container_display }} · {{ container.preservation|default:"Preservative not stated" }}
-                  {% if container.bottle_codes and not new_collection or sample.field_labels %}
-                    · {% if sample.field_labels %}Field labels{% else %}Planned bottle codes{% endif %}: {% for code in container.bottle_codes %}<span class="bottle-code">{{ code }}</span>{% if not forloop.last %}, {% endif %}{% endfor %}
+                  {% if container.bottle_codes and not hand_labelled or container.bottle_codes and actions %}
+                    · {% if sample.field_labels %}Field labels{% elif hand_labelled %}Assigned at submission{% else %}Planned bottle codes{% endif %}: {% for code in container.bottle_codes %}<span class="bottle-code">{{ code }}</span>{% if not forloop.last %}, {% endif %}{% endfor %}
                   {% endif %}
                 </li>
               {% endfor %}
             </ul>
           {% endif %}
 
+          {% if not actions %}
           <section class="collection" aria-label="Collection record for {{ sample.client_sample_id }}">
             <h4>{% if sample.collected_at %}Sign for collection{% else %}Actual collection{% endif %} | {{ sample.client_sample_id }}</h4>
             {% if not sample.collected_at %}
@@ -127,10 +133,14 @@
               <p class="write-line">Collector name</p><p class="write-line">Collector signature</p>
             </div>
           </section>
+          {% endif %}
         </article>
       {% endfor %}
     </section>
 
+    {% if actions %}
+      {% include "commercial/pdf/_field_actions.html" with actions=actions only %}
+    {% else %}
     <section class="transfer-log" aria-labelledby="transfers-title">
       <div class="transfer-intro">
         <h2 id="transfers-title">Custody transfers</h2>
@@ -161,6 +171,7 @@
         </section>
       {% endfor %}
     </section>
+    {% endif %}
   </main>
 </body>
 </html>

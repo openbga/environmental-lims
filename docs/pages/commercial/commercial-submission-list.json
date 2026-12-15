@@ -44,6 +44,9 @@
     {"title": "Labels before collection", "items": [
       {"label": "Field label sheets", "description": "Open the staff register to issue and print single-use bottle labels for a client’s new collections. Search by sheet or bottle code to check the original submission."}
     ]},
+    {"title": "Find an unconfirmed pickup link", "items": [
+      {"label": "Pickup link", "description": "Choose Link pending to find shipments whose matched pickup still needs a custody link. Open Shipment pickup to retry. Link confirmed shows successful links. Any also includes typed or missing references."}
+    ]},
     {
       "title": "Access",
       "paragraphs": [
@@ -183,6 +186,8 @@
     "core/dashboard_figures.py",
     "core/project_scope.py",
     "commercial/field_label_views.py",
-    "commercial/tests/test_field_labels.py"
+    "commercial/tests/test_field_labels.py",
+    "commercial/pickups.py",
+    "commercial/tests/test_pickup_views.py"
   ]
 }

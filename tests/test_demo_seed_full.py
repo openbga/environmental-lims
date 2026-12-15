@@ -461,6 +461,7 @@ def test_projects_and_portal_pages_show_work_in_every_section_within_the_query_c
     assert not User.objects.filter(username="demo_sewer_client").exists()
     call_command("seed_demo", full=True, verbosity=0)
     assert User.objects.get(username="demo_sewer_client").credentials_locked
+    assert User.objects.get(username="demo_sampler").credentials_locked
     assert User.objects.get(username="demo_client").credentials_locked
     assert not User.objects.get(username="demo_admin").credentials_locked
     assert Announcement.objects.get().body == notice.body
@@ -666,6 +667,13 @@ def _check_receipt_copy_and_client_isolation(client):
     assert second.check_password("synthetic-test-password-only") and second.credentials_locked
     body = Announcement.objects.get().body
     assert f"{demo.SEWER_ACCOUNT}: the client portal of a second client" in body
+    partner = User.objects.get(username="demo_sampler")
+    assert partner.client_id == first.client_id and partner.pk != first.pk
+    assert partner.check_password("synthetic-test-password-only") and partner.credentials_locked
+    assert "demo_sampler: a second sampler for the same client as demo_client" in body
+    assert demo.seed_second_sampler("another-synthetic-password").password == partner.password
+    client.force_login(partner)
+    assert client.get(copy_url).status_code == 200
     draft = Submission.objects.get(token=demo.SEWER_DRAFT_TOKEN)
     assert (draft.status, draft.client_id, draft.created_by_id) == (
         "draft",

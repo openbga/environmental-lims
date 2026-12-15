@@ -42,6 +42,22 @@ The same list is shown in the application under What's new.
 
   > Optional. Set LAB_OPS_URL and PUBLIC_BASE_URL to HTTPS origins and LAB_OPS_SUPPLY_TOKEN to a token with orders and links scopes on a supply-only Lab Ops connection. See the supply order section in Operations for account matching and field grants. No database migration is required.
 
+- **Added:** Download the accepted declaration with its signed-in handovers (2026-12-15, Submissions, [#263](https://github.com/openbga/environmental-lims/pull/263))
+
+  After a handover, open Field custody record on the shipment. Clients and intake staff can download the declaration with sampler transfers, carrier dispatches, direct handovers and laboratory confirmations. Saved copies keep earlier downloads available. The original paper custody sheet stays unchanged.
+
+  Technical notes:
+
+  > Migration `commercial.0020_field_custody_file` stores one PDF and checksum per downloaded set of actions. The file inventory and upgrade notes include Field custody PDFs. Keep the table on rollback. Reversal refuses once a file exists. Allow for up to 10 MiB per saved copy in the database and backups.
+
+- **Added:** Match a shipment to a pickup request and check the courier at receipt (2026-12-15, Submissions, [#260](https://github.com/openbga/environmental-lims/pull/260))
+
+  Registered client samplers and intake staff can record a pickup reference on a submitted or accepted shipment. With a pickup connection, they can confirm an open request for the same client and check it again later. Intake can review the latest details even if Lab Ops is unavailable, retry a pending custody link and confirm or change the suggested courier at receipt.
+
+  Technical notes:
+
+  > The optional connection is off by default. Use a separate pickup-only grant with `LAB_OPS_PICKUP_TOKEN`, the existing HTTPS origins and an optional `LAB_OPS_PICKUP_FORM_PATH`. The API omits ticket category. Limit each connection to its own categories for both reads and links. Identical pickup and supply tokens disable both integrations. Keep connections disabled on restored test copies. See the Lab Ops pickups section in the operations guide.
+
 - **Added:** Print field labels, record codes offline and match bottles at receipt (2026-12-15, Submissions)
 
   From Client submissions, open Field label sheets to issue up to 200 numbered barcodes for a client. Print one per bottle. The register records who issued the sheet and when. Check with the field crew before reprinting unused labels because a collection can still be on a device without a connection.
@@ -50,7 +66,15 @@ The same list is shown in the application under What's new.
 
   Technical notes:
 
-  > Migration `commercial.0020_field_label_sheets` creates two tables with history triggers for issued numbers and their assignments. Keep both during rollback. Stop application traffic before reversing the migration. Reversal refuses once a sheet exists. Older code cannot identify these field labels. Pause edits to affected shipments, including returned samples, until compatible code is running. The recovery summary adds `field_label_sheets` and `field_label_claims`. It accepts complete earlier summaries and identifies the missing groups. Reopen Field work and prepare projects again. Saving field labels updates local storage in place. Use a compatible version to send saved entries and retain browser data on rollback.
+  > Migration `commercial.0021_field_label_sheets` creates two tables with history triggers for issued numbers and their assignments. Keep both during rollback. Stop application traffic before reversing the migration. Reversal refuses once a sheet exists. Older code cannot identify these field labels. Pause edits to affected shipments, including returned samples, until compatible code is running. The recovery summary adds `field_label_sheets` and `field_label_claims`. It accepts complete earlier summaries and identifies the missing groups. Reopen Field work and prepare projects again. Saving field labels updates local storage in place. Use a compatible version to send saved entries and retain browser data on rollback.
+
+- **Added:** Record bottle transfers between two field samplers (2026-12-15, Submissions, [#262](https://github.com/openbga/environmental-lims/pull/262))
+
+  On an accepted shipment, hand collected bottles to another sampler of your client. Select the labels and describe the condition and seals. The other sampler confirms on a separate registered browser. Clients and intake staff can compare both observations, and see who last confirmed taking each bottle before dispatch, direct delivery or receipt.
+
+  Technical notes:
+
+  > The full synthetic demonstration adds `demo_sampler` alongside `demo_client` for the same client. A new sign-in announcement lists both when they share the demonstration password. Existing announcements and passwords are preserved.
 
 - **Added:** Send a new field collection saved offline to the laboratory (2026-12-15, Submissions, [#235](https://github.com/openbga/environmental-lims/pull/235))
 
@@ -58,7 +82,7 @@ The same list is shown in the application under What's new.
 
 - **Added:** Store a photo with a planned or new collection while offline (2026-12-15, Submissions, [#259](https://github.com/openbga/environmental-lims/pull/259))
 
-  On a registered browser, save one original photo of the sampling point, sample or bottle label with a planned or new collection. The printed copy identifies the subject. Reconnect and send both together from Field device. If the laboratory refuses the entry, the photo and the reason stay with your observations.
+  On a registered browser, save one original photo of the sampling point, sample or bottle label with a planned or new collection. The printed copy identifies the subject and keeps field notes before the handover. A saved new collection opens for editing once the browser has loaded it. Wait for the saved confirmation before closing the form. Reconnect and send both together from Field device. If the laboratory refuses the entry, the photo and the reason stay with your observations.
 
   Technical notes:
 
@@ -605,6 +629,10 @@ The same list is shown in the application under What's new.
 - **Fixed:** Correcting other receipt observations keeps the temperature as it was read (2026-12-15, Samples, [#247](https://github.com/openbga/environmental-lims/pull/247))
 
   Correct receipt observations now starts with the cooler temperature as it was read, such as 7.8 rather than 7.800, and a correction that leaves the temperature alone no longer rewrites its text. The correction history and the client's receipt copy no longer show a temperature change nobody made.
+
+- **Fixed:** Keep corrected precision on receipt readings (2026-12-15, Samples, [#254](https://github.com/openbga/environmental-lims/pull/254))
+
+  Correcting a cooler reading from 7.8 to 7.80 now keeps the extra decimal place in history and on the client’s receipt copy. Changing only the thermometer still preserves the original reading.
 
 - **Added:** The full demonstration shows a client's receipt copy and a second client account (2026-12-15, [#248](https://github.com/openbga/environmental-lims/pull/248))
 
