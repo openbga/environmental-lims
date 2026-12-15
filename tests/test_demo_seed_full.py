@@ -660,6 +660,13 @@ def test_full_seed_shows_the_client_receipt_copy_and_keeps_the_two_client_accoun
     assert second.check_password("synthetic-test-password-only") and second.credentials_locked
     body = Announcement.objects.get().body
     assert f"{demo.SEWER_ACCOUNT}: the client portal of a second client" in body
+    partner = User.objects.get(username="demo_sampler")
+    assert partner.client_id == first.client_id and partner.pk != first.pk
+    assert partner.check_password("synthetic-test-password-only") and partner.credentials_locked
+    assert "demo_sampler: a second sampler for the same client as demo_client" in body
+    assert demo.seed_second_sampler("another-synthetic-password").password == partner.password
+    client.force_login(partner)
+    assert client.get(copy_url).status_code == 200
     draft = Submission.objects.get(token=demo.SEWER_DRAFT_TOKEN)
     assert (draft.status, draft.client_id, draft.created_by_id) == (
         "draft",

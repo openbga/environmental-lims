@@ -1,0 +1,39 @@
+{
+  "id": "field-sampler-transfer",
+  "routes": ["field:sampler-transfer"],
+  "title": "Transfer bottles",
+  "purpose": "Record handing collected bottles to another sampler from your client.",
+  "summary": "Choose the receiving sampler and the labels that changed hands. Your submission shows Awaiting confirmation until the other sampler confirms receipt or you withdraw the transfer.",
+  "tasks": [
+    {"title": "Record your side of the transfer", "steps": [
+      "On the accepted submission, select [[Transfer bottles]] and check your name and device.",
+      "Choose the [[Receiving sampler]]. Match the codes under [[Bottles handed over]] to the labels you are handing over.",
+      "Enter the [[Bottle condition]] and any [[Observed seal numbers]]. Select [[Transfer bottles]] when the bottles change hands.",
+      "Ask the receiver to open the same submission on their own registered browser and select [[Confirm receiving bottles]]."
+    ]},
+    {"title": "Check whether the recipient has confirmed", "steps": [
+      "On the submission, find the handover under [[Transfers between samplers]]. Check the bottle codes and status.",
+      "For a confirmed transfer, compare the two accounts, times and observations. If still pending, check with the receiving sampler."
+    ]}
+  ],
+  "good_to_know": [
+    "Use this form while connected. The laboratory keeps each signed-in action with its own time and registered browser. The submitted version and custody sheet stay unchanged.",
+    "Use collected bottles awaiting receipt on an open accepted order. Exclude bottles already with a carrier or intake. A confirmed transfer leaves bottles available for another handover.",
+    "If a reply is lost, check the submission before trying again. Use [[Withdraw transfer]] to explain an error before confirmation."
+  ],
+  "sections": [
+    {"title": "Check the handover", "items": [
+      {"label": "Shipment / COC / Accepted version", "description": "Match the submission and chain of custody references and version with the bottles in front of you."},
+      {"label": "Your account / Your field device", "description": "Check your signed-in name and registered browser. This device must still be active when you submit."}
+    ]},
+    {"title": "Record the handover", "items": [
+      {"label": "Receiving sampler", "description": "Choose another active portal account of your client. If none is available, you cannot start a transfer."},
+      {"label": "Bottles handed over / Available bottles", "description": "Select every bottle you hand to this person. On a large shipment, expand Available bottles to check sample IDs, containers and preservation, then scan or type one complete code per line. Enter each code once."},
+      {"label": "Bottle condition", "description": "Describe the condition you see when the bottles change hands. Enter up to 160 characters."},
+      {"label": "Observed seal numbers", "description": "Optionally enter the seals you can read, up to 500 characters in all. Keep any leading zeroes."},
+      {"label": "Transfer bottles", "description": "Send your observations. The laboratory checks the accounts, version and availability again. If a bottle has moved on, check the shipment before continuing."},
+      {"label": "Cancel / Close form / Back to submission", "description": "Leave without saving. If the action is unavailable, return to the submission to check the latest record."}
+    ]}
+  ],
+  "sources": ["commercial/field_urls.py", "commercial/sampler_transfer_views.py", "commercial/field_device_forms.py", "commercial/sampler_transfers.py", "commercial/field_dispatch.py", "commercial/templates/commercial/portal/sampler_transfer.html", "commercial/templates/commercial/_transfer_observation.html", "commercial/templates/commercial/_sampler_transfers.html", "commercial/tests/test_sampler_transfers.py", "commercial/tests/test_sampler_transfer_views.py", "e2e/test_sampler_transfers.py"]
+}

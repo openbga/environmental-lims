@@ -32,6 +32,7 @@
         <p class="vr-form-note mb-0" id="dispatch-prepare-status" data-field-handover-prepare-status role="status"></p>
       </div>
     {% endif %}
+    {% include "commercial/_last_receivers.html" with last_receivers=last_receivers only %}
     <p>Match the printed label to the accepted declaration{% if snapshot.data.draft_revision %} from draft revision {{ snapshot.data.draft_revision|unlocalize }}{% endif %}. If the label shows an earlier revision, check the sample, container and preservation before proceeding.</p>
     {% if form.bottle_groups %}
       <details class="mb-3" data-field-handover-bottles>

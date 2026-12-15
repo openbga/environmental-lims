@@ -1,0 +1,35 @@
+{% load l10n ui %}
+{% if transfers or transfer_url %}
+  {% panel title="Transfers between samplers" heading_id="sampler-transfers-heading" flush=True class="mb-3" %}
+    {% fill actions %}{% if transfer_url %}<a href="{{ transfer_url }}" class="btn btn-outline-secondary btn-sm">Transfer bottles</a>{% endif %}{% endfill %}
+    {% for row in transfers %}
+      {% panel_section rule=forloop.counter0 %}
+        <h3 class="h5">{% if row.receipt %}Confirmed{% elif row.withdrawal %}Withdrawn{% else %}Awaiting confirmation{% endif %} · {{ row.offer.after.sender_name }} → {{ row.offer.after.receiver_name }}</h3>
+        {% if row.pending %}<p class="vr-muted">The receiving sampler has yet to confirm. The last confirmed receiver stays unchanged.</p>{% endif %}
+        <dl class="vr-facts">
+          {% fact label="Accepted version" value=row.offer.after.snapshot|unlocalize %}
+          {% fact label="Bottles in transfer" wide=True %}{% include "commercial/_dispatch_codes.html" with codes=row.offer.after.bottle_codes only %}{% endfact %}
+          {% include "commercial/_transfer_observation.html" with event=row.offer label="Relinquished by" only %}
+        </dl>
+        {% if row.receipt %}
+          <dl class="vr-facts">
+            {% include "commercial/_transfer_observation.html" with event=row.receipt label="Received by" only %}
+          </dl>
+        {% elif row.withdrawal %}
+          <dl class="vr-facts">
+            {% fact label="Withdrawn by" value=row.withdrawal.after.sampler_name %}
+            {% fact label="Withdrawn at" value=row.withdrawal.occurred_at|date:"Y-m-d H:i:s T" %}
+            {% fact label="Field device" value=row.withdrawal.after.field_device_name %}
+            {% fact label="Reason for withdrawal" wide=True value=row.withdrawal.reason %}
+          </dl>
+        {% elif sampler_id == row.offer.after.receiver_id %}
+          <a class="btn btn-primary btn-sm" href="{% url 'field:confirm-transfer' submission_id row.offer.after.snapshot row.offer.pk %}">Confirm receiving bottles</a>
+        {% elif sampler_id == row.offer.after.sender_id %}
+          <a class="btn btn-outline-danger btn-sm" href="{% url 'field:withdraw-transfer' submission_id row.offer.after.snapshot row.offer.pk %}">Withdraw transfer</a>
+        {% endif %}
+      {% endpanel_section %}
+    {% empty %}
+      {% panel_section %}<p class="vr-muted mb-0">No transfers recorded. Record a handover here when another field sampler takes the bottles.</p>{% endpanel_section %}
+    {% endfor %}
+  {% endpanel %}
+{% endif %}

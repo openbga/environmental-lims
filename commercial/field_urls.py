@@ -7,6 +7,7 @@ from . import (
     field_device_views,
     field_new_collection_views,
     field_offline_views,
+    sampler_transfer_views,
 )
 
 app_name = "field"
@@ -40,6 +41,23 @@ urlpatterns = [
         "shipments/<int:submission_id>/review/",
         field_device_views.review_shipment,
         name="review-shipment",
+    ),
+    path(
+        "shipments/<int:submission_id>/versions/<int:snapshot_number>/transfers/",
+        sampler_transfer_views.record,
+        name="sampler-transfer",
+    ),
+    path(
+        "shipments/<int:submission_id>/versions/<int:snapshot_number>/transfers/<uuid:transfer_id>/confirm/",
+        sampler_transfer_views.record,
+        {"operation": "confirm"},
+        name="confirm-transfer",
+    ),
+    path(
+        "shipments/<int:submission_id>/versions/<int:snapshot_number>/transfers/<uuid:transfer_id>/withdraw/",
+        sampler_transfer_views.record,
+        {"operation": "withdraw"},
+        name="withdraw-transfer",
     ),
     path(
         "shipments/<int:submission_id>/versions/<int:snapshot_number>/dispatch/",

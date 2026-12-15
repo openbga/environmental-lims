@@ -26,6 +26,14 @@ The same list is shown in the application under What's new.
 
   > Migration `commercial.0019_collection_photo` stores the originals in PostgreSQL and protects them from updates and deletion. It cannot be reversed once a collection has a photo. The file inventory, `verify_stored_files` and upgrade notes now include Collection photos. Allow for up to six JPEG or PNG files of 10 MiB each per collection in database and backup storage.
 
+- **Added:** Record bottle transfers between two field samplers (2026-12-15, Submissions, [#260](https://github.com/openbga/environmental-lims/pull/260))
+
+  On an accepted shipment, hand collected bottles to another sampler of your client. Select the labels and describe the condition and seals. The other sampler confirms on a separate registered browser. Clients and intake staff can compare both observations, and see who last confirmed taking each bottle before dispatch, direct delivery or receipt.
+
+  Technical notes:
+
+  > The full synthetic demonstration adds `demo_sampler` alongside `demo_client` for the same client. A new sign-in announcement lists both when they share the demonstration password. Existing announcements and passwords are preserved.
+
 - **Added:** Send a new field collection saved offline to the laboratory (2026-12-15, Submissions, [#235](https://github.com/openbga/environmental-lims/pull/235))
 
   After reconnecting, a registered client sampler can review each unplanned collection saved on the browser under Saved new collections on Field device or New collections and choose Send to the laboratory. The laboratory checks it again and records it in one step as a submitted chain of custody for the project, with the sampler, registered browser, site time zone and one frozen version, which intake accepts and receives as any submission. Resending after a lost confirmation returns the same submission, a changed entry under the same identity is refused and shown to intake beside the original, and a retired test or inactive project leaves the saved entry on the device with the reasons. Preparation and save times now show in the laboratory's time zone.
