@@ -596,6 +596,10 @@ The same list is shown in the application under What's new.
 
   Correct receipt observations now starts with the cooler temperature as it was read, such as 7.8 rather than 7.800, and a correction that leaves the temperature alone no longer rewrites its text. The correction history and the client's receipt copy no longer show a temperature change nobody made.
 
+- **Fixed:** Keep corrected precision on receipt readings (2026-12-15, Samples, [#254](https://github.com/openbga/environmental-lims/pull/254))
+
+  Correcting a cooler reading from 7.8 to 7.80 now keeps the extra decimal place in history and on the client’s receipt copy. Changing only the thermometer still preserves the original reading.
+
 - **Added:** The full demonstration shows a client's receipt copy and a second client account (2026-12-15, [#248](https://github.com/openbga/environmental-lims/pull/248))
 
   The synthetic demonstration now has a portal shipment of demo_client that the laboratory has partly received, with a bottle broken in transit and a later correction, so the receipt copy can be opened and printed without recording a receipt first. A second client account, demo_sewer_client, is listed with the other demo accounts and shows that each client is refused the other's records.

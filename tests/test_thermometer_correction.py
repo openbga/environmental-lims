@@ -564,6 +564,7 @@ def test_the_correction_form_keeps_a_thermometer_that_has_left_service(client, s
     form = client.get(url).context["form"]
     assert list(form.fields["temperature_equipment"].queryset) == [asset]
     assert not form["temperature_instrument"].value()  # the register name is not a typed name
+    assert instrument_suggestions() == []  # even after the thermometer leaves service
     response = client.post(
         url,
         {
@@ -612,6 +613,16 @@ def test_a_correction_that_leaves_the_temperature_keeps_the_reading_as_read(
     assert event.after["cooler_temperature_original"] == "7.8"
     history = text(client.get(url))
     assert "Cooler temperature (°C, as read): 7.8 (unchanged)" in history
+    # Correcting just the displayed precision changes the observation and its history.
+    entries.update(expected_revision=sample.revision, reason="The display read 7.80")
+    assert client.post(url, {**entries, "cooler_temperature": "7.80"}).status_code == 302
+    sample.refresh_from_db()
+    assert sample.cooler_temperature_original == "7.80"
+    assert sample.corrected_temperature == Decimal("7.6")
+    event = AuditEvent.objects.filter(action="sample.observations_corrected").latest("occurred_at")
+    assert event.before["cooler_temperature_original"] == "7.8"
+    assert event.after["cooler_temperature_original"] == "7.80"
+    assert "Cooler temperature (°C, as read): 7.8 → changed to 7.80" in text(client.get(url))
     # A changed reading still takes the text as posted.
     entries["expected_revision"] = sample.revision
     assert client.post(url, {**entries, "cooler_temperature": "7.60"}).status_code == 302
