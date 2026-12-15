@@ -82,7 +82,7 @@
           <div class="hero-description">
             <p>A sampler can use a <a href="#kits-pickups">bottle kit number</a> to start a chain of custody in OpenBGA Environmental LIMS. At receipt, the lab can match each bottle to the plan. Linking that kit to a courier pickup is still planned.</p>
             <p>Try the <a href="#built">working features</a> in the <a href="https://smart-roots-lims.onrender.com/">public demo</a> with synthetic data. The demo follows the development branch. Lab feedback can change priorities, and the project has set no release dates.</p>
-            <p class="project-status">Reviewed 14 December 2026</p>
+            <p class="project-status">Reviewed 15 December 2026</p>
           </div>
         </div>
         <nav class="route" aria-label="Roadmap at a glance" data-route>
@@ -447,6 +447,22 @@
               <li>Review any tax lines when charges change.</li>
               <li>Download the itemized USD charges for an issued invoice as CSV. Map the columns and reconcile voids in the accounting system.</li>
             </ul>
+            <details id="portal-invoices">
+              <summary>Download issued invoices in the portal (planned)</summary>
+              <p>Clients would find the laboratory’s issued invoices on an Invoices page in the portal, with the number, order, issue date, due date, total and status. They would download the PDF the laboratory issued. A voided invoice would stay listed as void with its original PDF. Drafts, cancelled drafts, reasons for edits and voids, and tax assessment references would stay with staff.</p>
+              <dl class="bucket-facts">
+                <dt>Basis</dt>
+                <dd>Today staff download each issued invoice and send it outside the LIMS. Commercial environmental laboratories commonly let clients download invoice copies from the same portal as their reports (laboratory web pages read 15 December 2026). Serving the stored PDF unchanged is the project’s design.</dd>
+                <dt>Depends on</dt>
+                <dd>Invoice issue and void, the PDF stored at issue, and portal access limited to the client’s own records.</dd>
+                <dt>Leaves out</dt>
+                <dd>Emailing invoices, invoice email notices, online payment, balances and statements, credit notes, and choosing which portal accounts see invoices.</dd>
+                <dt>Done means</dt>
+                <dd>The demo seed issues one synthetic invoice for the demo client. The client downloads the same PDF a project manager downloads, with the same checksum. Another client’s account cannot open it, and a draft never appears. After a project manager voids it, the portal lists it as void and still serves the original PDF.</dd>
+                <dt>Open decisions</dt>
+                <dd>Every active portal account of the client sees its issued invoices, as it sees the client’s quotes today.</dd>
+              </dl>
+            </details>
             <a class="back-to-map" href="#n-invoicing"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-arrow-up"/></svg>Back to the roadmap</a>
           </li>
           <li id="client-delivery">
@@ -460,6 +476,22 @@
               <li>A client can enter an upper limit for one analyte, unit, matrix and reporting basis at a location. The portal compares unqualified numeric results and explains why it left other results out.</li>
               <li id="client-receipt-summary">Once the lab receives a sample from a portal submission, the client can print a receipt copy: sample ID, lab ID, receipt time, which bottles arrived, and the condition and disposition recorded at receipt. Samples still expected are listed separately, and later corrections are marked. The submitted custody sheet keeps the original declaration. The copy leaves out the discrepancy description and disposition note, other staff notes, staff photos and staff names.</li>
             </ul>
+            <details id="portal-invitations">
+              <summary>Invite a client contact to the portal (planned)</summary>
+              <p>From the client’s page, an administrator would enter a person’s name and email to give them portal access. The person would receive an email with a single-use link to set a password. The client page would show whether each account is invited, active or inactive, and who invited it. An administrator could send a new link, which cancels the earlier one, or deactivate the account. Today a superuser creates portal accounts in the Django administration site, and creating one sends no email.</p>
+              <dl class="bucket-facts">
+                <dt>Basis</dt>
+                <dd>A client person needs their own account to send a chain of custody, use the field app, accept a quote or open reports. The laboratory issues every account, and there is no public sign-up. The project keeps the Django administration site for maintenance, not daily work. The email and link are the project’s design.</dd>
+                <dt>Depends on</dt>
+                <dd>Client portal accounts, password sign-in and reset, the laboratory’s outgoing email and the client’s change history.</dd>
+                <dt>Leaves out</dt>
+                <dd>Staff accounts and roles, self sign-up, clients inviting their own colleagues, limiting an account to some projects, single sign-on (Later, under <a href="#platform">integrations</a>) and invitations when no email service is configured.</dd>
+                <dt>Done means</dt>
+                <dd>With the administrator account of a local synthetic seed, invite a synthetic person to Example Metals Works. The emailed link sets a password once, and a second use is refused. The person sees only Example Metals Works records. A new link cancels the first. A project manager cannot invite. After deactivation the person cannot sign in, and the client history shows who did each step.</dd>
+                <dt>Open decisions</dt>
+                <dd>Administrators invite, as only an administrator gives portal access today. A link stays valid for seven days.</dd>
+              </dl>
+            </details>
             <a class="back-to-map" href="#n-client-delivery"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-arrow-up"/></svg>Back to the roadmap</a>
           </li>
           <li id="deliverables">
@@ -471,6 +503,20 @@
               <li>For eligible water or wastewater results on the current report, clients can calculate daily mass loading in pounds per day from the concentration and that day’s flow.</li>
               <li>A monthly worksheet follows one analyte at a project location. Clients can weight several grab samples from one day by the flow at each collection. The worksheet shows the mean across sampled days and the highest daily concentration in mg/L, with links to the reports. The permittee checks coverage and files the report.</li>
             </ul>
+            <details id="required-reporting-limits">
+              <summary>Flag a result above a project’s required reporting limit (planned)</summary>
+              <p>A project manager would record on a project the reporting limit the client needs for an analyte, in one matrix and unit, with its source, such as a permit limit. The result page, technical review and the release readiness of a draft report would mark each result whose applied reporting limit is above it, for example after a dilution. Results in another unit would be listed as not compared. The flag informs the laboratory and does not block review or release.</p>
+              <dl class="bucket-facts">
+                <dt>Basis</dt>
+                <dd><a href="https://www.ecfr.gov/current/title-40/part-122/section-122.44">40 CFR 122.44</a>(i)(1)(iv) has permit monitoring use sufficiently sensitive methods: an approved method whose minimum level is at or below the effluent limit in the permit, or the approved method with the lowest minimum level. The rule covers permits under the US Clean Water Act. Read 15 December 2026. Recording the limit a project needs and comparing it with each result’s applied reporting limit is the project’s design; the flag does not establish that a method is sufficiently sensitive.</dd>
+                <dt>Depends on</dt>
+                <dd>Projects and their recorded changes, the reporting limit stored with each result, technical review and release readiness.</dd>
+                <dt>Leaves out</dt>
+                <dd>Comparing results with permit or effluent limits, choosing a method or dilution, converting units, printing the requirement on reports or showing it to clients, and blocking review or release.</dd>
+                <dt>Done means</dt>
+                <dd>As the project manager, add a required limit of 5 ug/L for zinc in water to the synthetic Metals Works Outfall project. A zinc result with an applied limit of 10 ug/L is flagged on its result page and in the draft report’s release readiness, and the report can still be released. A copper result without a requirement is not flagged. A lead requirement in mg/L lists the lead results as not compared. A changed requirement keeps the earlier value and its reason in the project history.</dd>
+              </dl>
+            </details>
             <a class="back-to-map" href="#n-deliverables"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-arrow-up"/></svg>Back to the roadmap</a>
           </li>
         </ol>
