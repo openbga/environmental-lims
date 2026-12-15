@@ -85,8 +85,7 @@ only. Preparation stores the [data-field-new-collection] element for Field work 
                 <label class="form-label"></label>
                 <div class="form-text mb-1" data-label-bottle></div>
                 <div class="d-flex flex-wrap align-items-center gap-2">
-                  <input class="form-control" name="field_labels" type="text" autocomplete="off"
-                         autocapitalize="characters" spellcheck="false" placeholder="FLD-000001-001">
+                  {{ form.field_label_template }}
                   <button class="btn btn-outline-secondary btn-sm" type="button" data-scan-field-label
                           aria-controls="field-label-preview" aria-expanded="false" hidden>Scan with camera</button>
                 </div>

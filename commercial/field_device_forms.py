@@ -861,6 +861,24 @@ class FieldNewCollectionForm(StyledForm, forms.Form):
     def occurrence_template(self):
         return occurrence_template()
 
+    @property
+    def field_label_template(self):
+        """One blank input per bottle. Delivery reads all values in bottle order."""
+        template = forms.Form()
+        template.fields["field_labels"] = forms.CharField(
+            required=False,
+            widget=forms.TextInput(
+                attrs={
+                    "class": "form-control",
+                    "autocomplete": "off",
+                    "autocapitalize": "characters",
+                    "spellcheck": "false",
+                    "placeholder": "FLD-000001-001",
+                }
+            ),
+        )
+        return template["field_labels"]
+
     def is_valid(self):
         containers_valid = self.containers.is_valid()
         return super().is_valid() and containers_valid
