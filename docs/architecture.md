@@ -154,6 +154,8 @@ the workspace stays at `/` behind sign-in. The project also publishes those file
 GitHub Pages at <https://openbga.github.io/environmental-lims/>; its links are relative so both addresses work.
 Only that published copy adds Plausible analytics, inserted by the Pages workflow; deployments load no analytics.
 Build assets and collectstatic during image build; migrate once in a serialized pre-deploy step.
+Release tags publish the `linux/amd64` image to `ghcr.io/openbga/environmental-lims` after a
+migrate-and-ready check. Deployments pin it by digest (see `docs/operations.md`).
 Use backward-compatible migrations while old/new instances overlap; destructive changes need
 a staged migration and verified restore path. Rollback of code does not undo a database migration.
 

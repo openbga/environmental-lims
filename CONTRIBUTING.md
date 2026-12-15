@@ -173,7 +173,8 @@ with their saved inventory. Local tests for the archive use PostgreSQL 17
 The other CI checks include the browser journeys and a container smoke test that
 builds the Docker image, migrates a disposable PostgreSQL database, renders a PDF, runs the
 acceptance scripts inside the image and starts Gunicorn for health, readiness, sign-in and static
-checks. These checks never publish or deploy.
+checks. These checks never publish or deploy. Publishing the container image to the GitHub
+container registry is a separate workflow, run on a `v*` release tag or by hand.
 A separate workflow publishes the static presentation in `website/about` to GitHub Pages when it
 changes on `main`.
 
