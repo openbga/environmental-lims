@@ -863,6 +863,13 @@ def _receipt_clock_confirmation(submission, accepted, declaration):
     return {"source_event_id": str(event.pk), "threshold_minutes": threshold, "clock_check": check}
 
 
+def sent_as_new_collection(data):
+    """Whether a frozen version was sent whole from a field device as one new collection.
+
+    Its bottles were labelled by hand in the field: no planned label was printed for them."""
+    return bool((data.get("field_submission") or {}).get("delivery_id"))
+
+
 def _planned_bottle_codes(containers):
     return tuple(code for group in containers for code in group.get("bottle_codes", ()))
 
@@ -898,6 +905,7 @@ def receipt_declaration_context(*, actor, submission, expected):
         "snapshot_id": str(accepted.pk) if accepted else None,
         "declared_seal_numbers": data.get("declared_seal_numbers") or "",
         "draft_revision": data.get("draft_revision"),
+        "new_collection": sent_as_new_collection(data),
         "containers": containers,
         "field_data": declaration.get("field_data") if declaration else None,
         "planned_bottle_codes": _planned_bottle_codes(containers),

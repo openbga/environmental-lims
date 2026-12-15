@@ -256,7 +256,7 @@
       "items": [
         {
           "label": "Accepted bottle plan",
-          "description": "For samples with planned codes in the accepted declaration, compare the draft revision and the codes for each declared container group with the labels and paperwork. A group that came from a packed kit says so and lists the kit's bottle codes (KIT-…); they are matched exactly like any planned code. Older declarations have no recorded codes to match."
+          "description": "For samples with planned codes in the accepted declaration, compare the draft revision and the codes for each declared container group with the labels and paperwork. A group that came from a packed kit says so and lists the kit's bottle codes (KIT-…); they are matched exactly like any planned code. Older declarations have no recorded codes to match. For a sample a client sampler sent from a field device as a new collection, the plan says so and shows no draft revision: the sampler labelled those bottles by hand and no planned label was printed for them. Its codes apply only to a bottle that carries a printed planned label; leave the code blank for a hand-labelled bottle."
         },
         {
           "label": "Container type",
@@ -335,6 +335,7 @@
     }
   ],
   "sources": [
+    "commercial/tests/test_field_new_collection_send.py",
     "commercial/field_readings.py",
     "commercial/templates/commercial/_field_data_facts.html",
     "commercial/templates/commercial/receive_sample.html",

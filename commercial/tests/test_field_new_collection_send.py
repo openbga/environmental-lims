@@ -1,5 +1,7 @@
 """Send a new offline field collection after reconnecting (#214)."""
 
+import threading
+import time
 import uuid
 from datetime import UTC, datetime
 
@@ -8,13 +10,16 @@ from django.test import Client
 from django.urls import reverse
 
 from catalog.models import TestDefinition
-from commercial import field_devices, submissions
+from commercial import custody_pdf, field_devices, submissions
 from commercial.field_collection_access import RECORDED_HEADER, SCOPE_HEADER, STATE_HEADER
 from commercial.field_new_collections import NEW_COLLECTION_CONFLICT
 from commercial.models import FieldCollectionDelivery, Submission, SubmissionSnapshot
 from core.models import AuditEvent
 
 from .conftest import make_user
+from .test_concurrency import race
+from .test_custody_pdf import page_text
+from .test_submissions import add_sample, current, draft, submit
 
 pytestmark = pytest.mark.django_db
 
@@ -274,6 +279,10 @@ def test_changed_content_under_the_same_identity_keeps_the_original(lab, sampler
     assert "Field collection retry refused" in content
     assert "Another sampler" in content and "Example field sampler" in content
     assert "Collected at (UTC)" in content
+    # UTC instants read as times, not raw ISO text.
+    history = content.split("Field collection retry refused", 1)[1].split("</li>", 1)[0]
+    assert "2025-01-15 14:45 UTC" in history and "2025-01-15 15:15 UTC" in history
+    assert "T14:45:00" not in history and "+00:00" not in history
 
 
 @pytest.mark.parametrize(
@@ -413,3 +422,202 @@ def test_csrf_is_required(lab):
     )
     assert response.status_code == 403
     assert Submission.objects.count() == 0
+
+
+def bottle_plan(page):
+    """The receive page's accepted bottle plan, without the page help that describes it."""
+    return page.content.decode().split("data-receipt-bottle-plan", 1)[1].split("</section>", 1)[0]
+
+
+def test_a_sent_new_collection_has_no_planned_label_wording(lab, sampler):
+    """The sampler labelled the bottles by hand: no planned label or revision was printed."""
+    client, _, scope = sampler
+    assert (
+        send(client, scope, entry(lab["a"]["project"], [lab["tests"]["lead"]])).status_code == 200
+    )
+    submission = Submission.objects.get()
+    snapshot = submission.snapshots.get()
+    # The frozen version keeps its generated codes; only what is shown changes.
+    [container] = snapshot.data["samples"][0]["containers"]
+    assert container["bottle_codes"] and snapshot.data["draft_revision"] is not None
+
+    text = " ".join(map(page_text, custody_pdf.render_document(snapshot).pages))
+    assert SAMPLE_ID in text and "2 × 1 L plastic (HDPE)" in text
+    assert "Planned bottle codes" not in text and "PLN-" not in text
+    assert "If a bottle label shows a different draft revision" not in text
+
+    submissions.accept_submission(
+        actor=lab["custodian"], submission_id=submission.pk, snapshot_number=1
+    )
+    staff = Client()
+    staff.force_login(lab["custodian"])
+    expected = submission.samples.get()
+    page = staff.get(reverse("commercial:submission-receive", args=[submission.pk, expected.pk]))
+    assert page.status_code == 200 and page.context["bottle_plan"]["new_collection"]
+    content = bottle_plan(page)
+    assert "sent from a field device as a new collection" in content
+    assert "leave the code blank for a hand-labelled bottle" in content
+    assert "Compare the code and revision printed on the label" not in content
+    assert "leave the code blank and record a discrepancy" not in content
+    assert "<strong>Draft revision" not in content
+
+
+def test_a_planned_collection_keeps_its_planned_label_wording(lab):
+    shipment = draft(lab)
+    add_sample(lab, shipment)
+    snapshot = submit(lab, shipment).snapshots.get()
+    text = " ".join(map(page_text, custody_pdf.render_document(snapshot).pages))
+    assert "Planned bottle codes" in text and "PLN-" in text
+    assert "If a bottle label shows a different draft revision" in text
+    submissions.accept_submission(
+        actor=lab["custodian"], submission_id=shipment.pk, snapshot_number=1
+    )
+    staff = Client()
+    staff.force_login(lab["custodian"])
+    expected = shipment.samples.get()
+    page = staff.get(reverse("commercial:submission-receive", args=[shipment.pk, expected.pk]))
+    assert not page.context["bottle_plan"]["new_collection"]
+    content = bottle_plan(page)
+    assert "Compare the code and revision printed on the label" in content
+    assert "<strong>Draft revision" in content
+    assert "sent from a field device as a new collection" not in content
+    assert "leave the code blank and record a discrepancy" in content
+
+
+def test_the_client_sees_the_sent_time_in_the_collection_zone(lab, sampler, settings):
+    client, _, scope = sampler
+    assert settings.TIME_ZONE == "America/New_York"  # the laboratory is an hour ahead of the site
+    assert (
+        send(client, scope, entry(lab["a"]["project"], [lab["tests"]["lead"]])).status_code == 200
+    )
+    submission = Submission.objects.get()
+
+    page = client.get(reverse("client_commercial:submission-detail", args=[submission.pk]))
+
+    row = page.content.decode().split(f'<span class="vr-id">{SAMPLE_ID}</span>', 1)[1]
+    row = row.split("</tr>", 1)[0]
+    assert "2025-01-15 08:45 UTC-06:00" in row and "America/Chicago" in row
+    assert "09:45" not in row
+
+
+def test_a_portal_draft_shows_its_live_time_with_the_laboratory_zone(lab):
+    shipment = draft(lab)
+    add_sample(lab, shipment, collected_at=datetime(2025, 1, 15, 14, 45, tzinfo=UTC))
+    portal = Client()
+    portal.force_login(lab["a"]["user"])
+    page = portal.get(reverse("client_commercial:submission-detail", args=[shipment.pk]))
+    assert b"2025-01-15 09:45 EST" in page.content
+    # Once sent, the version freezes the same time with its zone.
+    submit(lab, shipment)
+    page = portal.get(reverse("client_commercial:submission-detail", args=[shipment.pk]))
+    assert b"2025-01-15 09:45 EST" in page.content
+
+
+def test_an_identifier_of_a_planned_collection_gets_a_neutral_refusal(lab, sampler):
+    client, device, scope = sampler
+    shipment = draft(lab)
+    planned = add_sample(lab, shipment, collected_at=None, client_sample_id="PLANNED-001")
+    delivery_id = uuid.uuid4()
+    outcome = field_devices.deliver_collection(
+        actor=lab["a"]["user"],
+        browser_id=device.browser_id,
+        delivery_id=delivery_id,
+        submission_id=shipment.pk,
+        sample_id=planned.pk,
+        expected_revision=current(shipment),
+        collected_at=datetime(2025, 1, 15, 14, 0, tzinfo=UTC),
+        collector_name="Example field sampler",
+        collection_location="Planned port",
+    )
+    assert outcome == "recorded"
+    counts = records()[:3]
+
+    response = send(
+        client,
+        scope,
+        entry(lab["a"]["project"], [lab["tests"]["lead"]], delivery_id=str(delivery_id)),
+    )
+
+    assert response.status_code == 409
+    body = response.json()
+    assert body["state"] == "delivery-identifier-used"
+    assert "already has a different collection" not in body["error"]
+    assert shipment.number not in body["error"] and "submission" not in body
+    assert "did not record it as a new collection" in body["error"]
+    assert records()[:3] == counts  # the planned draft is not sent or changed
+    conflict = AuditEvent.objects.get(action=NEW_COLLECTION_CONFLICT)
+    assert conflict.object_id == str(shipment.pk)
+    assert "client_sample_id" not in conflict.before
+
+    # Intake reads that there is no original new collection, not a column of "Not entered".
+    submit(lab, shipment)
+    staff = Client()
+    staff.force_login(lab["custodian"])
+    content = staff.get(reverse("commercial:submission-detail", args=[shipment.pk])).content
+    history = content.decode().split("Field collection retry refused", 1)[1].split("</li>", 1)[0]
+    assert "first used for a planned collection on this submission" in history
+    assert "Originally recorded" not in history and "Not entered" not in history
+    assert SAMPLE_ID in history and "2025-01-15 14:45 UTC" in history
+
+
+def _simultaneous_sends(monkeypatch, lab, second_overrides):
+    """Two requests for one saved entry; the first holds its transaction open."""
+    create = submissions.create_submission
+
+    def slow_create(*args, **kwargs):
+        result = create(*args, **kwargs)
+        time.sleep(1)  # the other request arrives while this one holds the locks
+        return result
+
+    monkeypatch.setattr(submissions, "create_submission", slow_create)
+    signed_in = Client()
+    _, scope = register(signed_in, lab["a"]["user"])
+    data = entry(lab["a"]["project"], [lab["tests"]["lead"]])
+    started = threading.Event()
+
+    def post(body, wait):
+        http = Client()
+        http.cookies = signed_in.cookies
+        if wait:
+            started.wait(5)
+            time.sleep(0.2)
+        else:
+            started.set()
+        return send(http, scope, body)
+
+    return race(lambda: post(data, False), lambda: post({**data, **second_overrides}, True))
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_simultaneous_identical_sends_record_one_collection(lab, monkeypatch):
+    responses = _simultaneous_sends(monkeypatch, lab, {})
+
+    assert [response.status_code for response in responses] == [200, 200]
+    assert sorted(response.json()["state"] for response in responses) == ["recorded", "replayed"]
+    assert responses[0].json()["submission"] == responses[1].json()["submission"]
+    assert (
+        Submission.objects.count(),
+        SubmissionSnapshot.objects.count(),
+        FieldCollectionDelivery.objects.count(),
+    ) == (1, 1, 1)
+    assert not AuditEvent.objects.filter(action=NEW_COLLECTION_CONFLICT).exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_two_simultaneous_changed_sends_keep_the_first_and_record_one_conflict(lab, monkeypatch):
+    responses = _simultaneous_sends(monkeypatch, lab, {"collection_location": "Changed place"})
+
+    assert sorted(response.status_code for response in responses) == [200, 409]
+    assert (
+        Submission.objects.count(),
+        SubmissionSnapshot.objects.count(),
+        FieldCollectionDelivery.objects.count(),
+    ) == (1, 1, 1)
+    assert AuditEvent.objects.filter(action=NEW_COLLECTION_CONFLICT).count() == 1
+    [sample] = SubmissionSnapshot.objects.get().data["samples"]
+    recorded = next(response for response in responses if response.status_code == 200)
+    refused = next(response for response in responses if response.status_code == 409)
+    assert recorded.json()["state"] == "recorded"
+    assert refused.json()["state"] == "delivery-conflict"
+    # The first request held the locks, so its content is the original.
+    assert sample["collection_location"] == "Synthetic creek footbridge"

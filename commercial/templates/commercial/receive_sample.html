@@ -3,7 +3,8 @@
 {% comment %}
 Receipt form for one expected sample. The accepted version's seal numbers appear beside the
 separate physical seal inspection control. Context adds: submission, expected, declared_seal_numbers,
-bottle_plan (accepted draft revision and container groups when codes are available) and field_data
+bottle_plan (accepted draft revision, container groups when codes are available, and
+new_collection when the accepted version was sent from a field device as a new collection) and field_data
 (the sampler's readings and preservation steps from the accepted version, when recorded).
 {% endcomment %}
 {% block breadcrumbs %}{% url 'commercial:submission-list' as list_url %}{% url 'commercial:submission-detail' submission.pk as record_url %}{% breadcrumbs section="Client submissions" section_url=list_url record=submission.number record_url=record_url current=page_title %}{% endblock %}
@@ -26,9 +27,13 @@ bottle_plan (accepted draft revision and container groups when codes are availab
 {% if bottle_plan %}
 <section aria-labelledby="accepted-bottle-plan" data-receipt-bottle-plan>
   <h2 class="h5" id="accepted-bottle-plan">Accepted bottle plan</h2>
+  {% if bottle_plan.new_collection %}
+  <p data-receipt-new-collection>This sample was sent from a field device as a new collection. The sampler labelled its bottles by hand, so no planned label was printed for them before collection. These codes apply only to a bottle that carries a printed planned label; leave the code blank for a hand-labelled bottle.</p>
+  {% else %}
   {% if bottle_plan.draft_revision is not None %}<p><strong>Draft revision {{ bottle_plan.draft_revision|unlocalize }}</strong></p>{% endif %}
   <p>Compare the code and revision printed on the label with this plan. If the printed revision is missing or differs, check the physical bottle and custody paperwork before linking it.</p>
-  <p>For each bottle you can match, type the complete code or use a keyboard scanner. Where available, select Scan with camera on the container row. Clear the code before scanning again. If you cannot match a bottle, leave the code blank and record a discrepancy.</p>
+  {% endif %}
+  <p>For each bottle you can match, type the complete code or use a keyboard scanner. Where available, select Scan with camera on the container row. Clear the code before scanning again.{% if not bottle_plan.new_collection %} If you cannot match a bottle, leave the code blank and record a discrepancy.{% endif %}</p>
   <div class="vr-table-wrap">
     <table class="table vr-table">
       <caption class="visually-hidden">Container types and preservatives by planned bottle code</caption>

@@ -403,6 +403,27 @@ _NEW_COLLECTION_ROWS = [
 ]
 
 
+_UTC_KEYS = {"collection_started_at", "collected_at", "captured_at"}
+
+
+def _utc_text(value):
+    """A recorded instant as `2025-01-15 14:45 UTC`; text that is not an instant stays as is."""
+    if not isinstance(value, str):
+        return value
+    try:
+        instant = datetime.fromisoformat(value)
+    except ValueError:
+        return value
+    if timezone.is_naive(instant):
+        return value
+    wall = instant.astimezone(UTC).replace(tzinfo=None)
+    if wall.microsecond:
+        timespec = "microseconds" if wall.microsecond % 1000 else "milliseconds"
+    else:
+        timespec = "seconds" if wall.second else "minutes"
+    return f"{wall.isoformat(' ', timespec=timespec)} UTC"
+
+
 def _new_collection_comparisons(events):
     """A refused resend of a new field collection beside the version first recorded."""
     conflicts = [event for event in events if event.action == NEW_COLLECTION_CONFLICT]
@@ -447,11 +468,20 @@ def _new_collection_comparisons(events):
             )
         if key in choices and value:
             return choices[key].get(value, value)
+        if key in _UTC_KEYS:
+            return _utc_text(value) or None
         return value or None
 
     for event in conflicts:
-        event.original_visible = True
         original = event.before if "client_sample_id" in event.before else {}
+        # Without an original new-collection version, the identifier was first used for a
+        # planned collection: there is nothing of the same kind to compare.
+        event.original_visible = bool(original)
+        if not original:
+            event.original_note = (
+                "This identifier was first used for a planned collection on this submission, "
+                "not for a version sent as a new collection, so there is no original to compare."
+            )
         context = {"submission_number", "client_sample_id"}
         event.delivery_rows = [
             (
@@ -486,6 +516,11 @@ def _field_delivery_comparisons(events, submission):
         ("collector_name", "Collector"),
         ("collection_location", "Collection location"),
     ]
+
+    def shown(side, key):
+        value = side.get(key)
+        return _utc_text(value) if key in _UTC_KEYS else value
+
     for event in conflicts:
         event.original_visible = int(event.before["submission_id"]) in visible
         original = event.before if event.original_visible else {}
@@ -495,7 +530,7 @@ def _field_delivery_comparisons(events, submission):
             if event.after.get("collection_started_at") or original.get("collection_started_at"):
                 context.add("collection_started_at")
         event.delivery_rows = [
-            (label, original.get(key), event.after.get(key))
+            (label, *(shown(side, key) for side in (original, event.after)))
             for key, label in fields
             if key in context
             or (key != "time_zone" and not event.original_visible)
@@ -504,7 +539,7 @@ def _field_delivery_comparisons(events, submission):
         original_position = original.get("device_position") or {}
         attempted_position = event.after.get("device_position") or {}
         event.delivery_rows.extend(
-            (label, original_position.get(key), attempted_position.get(key))
+            (label, shown(original_position, key), shown(attempted_position, key))
             for key, label in (
                 ("latitude", "Device latitude (°)"),
                 ("longitude", "Device longitude (°)"),

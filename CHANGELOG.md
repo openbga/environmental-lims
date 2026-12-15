@@ -540,6 +540,10 @@ The same list is shown in the application under What's new.
 
 ### Low impact
 
+- **Fixed:** Clearer wording and times for a new field collection sent to the laboratory (2026-12-15, Submissions, [#250](https://github.com/openbga/environmental-lims/pull/250))
+
+  A new field collection's paper custody sheet no longer lists planned bottle codes or the draft revision check, since its bottles were labelled by hand, and the receive page says when those codes apply. Once a submission is sent, the client's submission page shows each collection time as the submitted version froze it, with the site's UTC offset and time zone. Intake comparisons of refused field retries read times as 2025-01-15 14:45 UTC, a sampler who reuses a planned collection's saved entry gets a neutral message, and the send confirmation on Field device appears once.
+
 - **Fixed:** Dashboard lanes wrap beside the Help panel instead of overlapping their counts (2026-12-14, Dashboard, [#230](https://github.com/openbga/environmental-lims/pull/230))
 
   The lanes on each dashboard page and on the client portal Home now size to the space the page has, not to the window. With Help open, or on a narrower window, they wrap onto more rows so every count stays clear of its label; a wide page without Help still shows five lanes to a row.

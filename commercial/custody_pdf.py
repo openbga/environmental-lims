@@ -8,6 +8,7 @@ from pathlib import Path
 from django.template.loader import render_to_string
 
 from .models import CustodySheetFile
+from .submissions import sent_as_new_collection
 
 TEMPLATE = "commercial/pdf/custody_sheet.html"
 STYLESHEET = Path(__file__).resolve().parent / "static/commercial/custody_sheet.css"
@@ -100,6 +101,8 @@ def _render_document(data, *, version=None, submitted_at=None, revision=None):
                 else None,
                 "draft": draft,
                 "revision": revision,
+                # Planned codes and revisions were never printed on hand-labelled bottles.
+                "new_collection": sent_as_new_collection(data),
                 "title": "Draft field worksheet" if draft else "Paper chain of custody",
                 "transfers": range(1, 3),
             },
