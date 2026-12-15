@@ -615,8 +615,14 @@ containers. The sampler can complete collection details and sign handovers on pa
 each version saves its paper PDF and SHA-256. Both roles receive the saved bytes on later
 downloads. Earlier versions acquire a copy from their frozen declaration on their next
 download. Files downloaded before this feature may have used an earlier layout. Printing
-leaves the electronic declaration, receipt and custody history unchanged. Delivery of a signed
-electronic field record remains planned.
+leaves the electronic declaration, receipt and custody history unchanged.
+
+For an accepted declaration with handovers, the client and intake staff can also download
+a field custody record. This PDF pairs the frozen declaration with the signed-in sampler
+actions and any custodian confirmation of a direct handover. It distinguishes pending,
+confirmed and withdrawn transfers. A device observation keeps its local offset alongside
+the time the laboratory recorded it. Each new action can produce a new copy. A later
+download of an earlier copy returns the same bytes. The paper sheet stays unchanged.
 
 As of 2026-12-04, a client can print a field worksheet for all samples on a draft or
 returned shipment before submitting it. Every page identifies the shipment and its
@@ -1206,10 +1212,11 @@ Rules:
   (consulted 2026-12-06). EPA's Latitude/Longitude Data Standard (2006) names collection method and
   datum as mandatory for data exchange; it does not bind laboratory field records, and exports
   that need it state the datum the device reports.
-- **Sending the record to the client.** After sending, the server renders the custody record as a
-  stored PDF the client downloads in the portal. Offline, the app shows a read-only summary the
-  sampler can print or share from the device; the server PDF is the record. Email of the custody
-  record is not built; the client notices above cover receipt only.
+- **Sending the record to the client.** The portal makes the paper sheet available after
+  submission and the field custody PDF available after a handover reaches the laboratory.
+  The server saves each PDF at first download. A printable summary on a device can include
+  unsent observations. Clients download the stored files in the portal. Email notices cover
+  receipt only.
 
 ### Bottle kits and pickups with OpenBGA Lab Ops
 

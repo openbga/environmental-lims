@@ -18,6 +18,7 @@ STORED_FILE_CATEGORIES = (
     "Report PDFs",
     "Issued invoice PDFs",
     "Custody sheet PDFs",
+    "Field custody PDFs",
     "Handover photos",
     "Collection photos",
     "Receipt photos",

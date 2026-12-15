@@ -34,6 +34,14 @@ The same list is shown in the application under What's new.
 
   > Migration `commercial.0019_collection_photo` stores the originals in PostgreSQL and protects them from updates and deletion. It cannot be reversed once a collection has a photo. The file inventory, `verify_stored_files` and upgrade notes now include Collection photos. Allow for up to six JPEG or PNG files of 10 MiB each per collection in database and backup storage.
 
+- **Added:** Download the accepted declaration with its signed-in handovers (2026-12-15, Submissions)
+
+  After a handover, open Field custody record on the shipment. Clients and intake staff can download the declaration with sampler transfers, carrier dispatches, direct handovers and laboratory confirmations. Saved copies keep earlier downloads available. The original paper custody sheet stays unchanged.
+
+  Technical notes:
+
+  > Migration `commercial.0020_field_custody_file` stores one PDF and checksum per downloaded set of actions. The file inventory and upgrade notes include Field custody PDFs. Keep the table on rollback. Reversal refuses once a file exists. Allow for up to 10 MiB per saved copy in the database and backups.
+
 - **Added:** Record bottle transfers between two field samplers (2026-12-15, Submissions, [#260](https://github.com/openbga/environmental-lims/pull/260))
 
   On an accepted shipment, hand collected bottles to another sampler of your client. Select the labels and describe the condition and seals. The other sampler confirms on a separate registered browser. Clients and intake staff can compare both observations, and see who last confirmed taking each bottle before dispatch, direct delivery or receipt.

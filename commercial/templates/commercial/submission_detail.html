@@ -46,6 +46,9 @@ Accepting opens an order in intake only. Physical receipt is recorded per sample
     </dl>
 {% endpanel %}
 {% if snap.outcome == "accepted" %}
+  {% if transfers or dispatches or direct_handovers %}
+    {% include "commercial/_field_custody_files.html" with snapshot=snap record_view="commercial:field-custody-record" copy_view="commercial:field-custody-copy" only %}
+  {% endif %}
   {% include "commercial/_sampler_transfers.html" with transfers=transfers only %}
   {% include "commercial/_carrier_dispatches.html" with events=dispatches submission_id=submission.pk download_view="commercial:dispatch-photo-download" only %}
   {% include "commercial/_direct_handovers.html" with events=direct_handovers shipment_status=submission.status submission_id=submission.pk download_view="commercial:dispatch-photo-download" only %}

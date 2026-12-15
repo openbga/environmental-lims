@@ -13,8 +13,8 @@ from django.views.decorators.http import require_safe
 
 from receipt import labels as receipt_labels
 
-from . import custody_pdf, labels, submissions
-from .models import Submission, SubmissionSnapshot
+from . import custody_pdf, field_custody, labels, submissions
+from .models import FieldCustodyFile, Submission, SubmissionSnapshot
 from .permissions import INTAKE_ROLES, client_required, staff_role_required
 
 log = logging.getLogger(__name__)
@@ -35,10 +35,10 @@ def _pdf_download(submission_id, filename, read_pdf):
     except custody_pdf.CustodySheetTooLarge:
         return _download_error(custody_pdf.TOO_LARGE, 422)
     except custody_pdf.CustodySheetRenderError:
-        log.error("Paper custody document rendering failed for submission %s", submission_id)
+        log.error("Custody document rendering failed for submission %s", submission_id)
         return _download_error(custody_pdf.RENDER_FAILED, 503)
     except custody_pdf.CustodySheetIntegrityError as exc:
-        log.error("Stored paper custody sheet hash mismatch for submission %s", submission_id)
+        log.error("Stored custody PDF integrity failure for submission %s", submission_id)
         return _download_error(str(exc), 500)
     return _pdf_attachment(pdf, filename)
 
@@ -63,6 +63,42 @@ def _download(request, pk, number, **scope):
         f"{snapshot.data['number']}-v{snapshot.number}-paper-custody.pdf",
         partial(custody_pdf.custody_sheet_bytes, snapshot, persist=request.method == "GET"),
     )
+
+
+def _field_record(request, pk, number, copy_id, **scope):
+    snapshot = get_object_or_404(
+        SubmissionSnapshot.objects.select_related("submission"),
+        outcome=SubmissionSnapshot.Outcome.ACCEPTED,
+        submission_id=pk,
+        number=number,
+        **scope,
+    )
+    suffix = f"-{copy_id}" if copy_id else ""
+    try:
+        return _pdf_download(
+            pk,
+            f"{snapshot.data['number']}-v{number}-field-custody{suffix}.pdf",
+            partial(
+                field_custody.record_bytes,
+                snapshot,
+                persist=request.method == "GET",
+                copy_id=copy_id,
+            ),
+        )
+    except FieldCustodyFile.DoesNotExist as exc:
+        raise Http404 from exc
+
+
+@staff_role_required(*INTAKE_ROLES)
+@require_safe
+def staff_field_record(request, pk, number, copy_id=None):
+    return _field_record(request, pk, number, copy_id)
+
+
+@client_required
+@require_safe
+def client_field_record(request, pk, number, copy_id=None):
+    return _field_record(request, pk, number, copy_id, submission__client_id=request.user.client_id)
 
 
 def _byte_length(field):

@@ -26,6 +26,24 @@
   @top-right { content: none; }
 }
 
+@page field-record {
+  @top-left { content: "Field custody record"; }
+}
+@page field-record:first {
+  @top-left { content: none; }
+}
+
+.field-record { page: field-record; }
+.field-actions { break-before: page; }
+.field-actions h2 { string-set: sample-number ""; }
+.field-action {
+  border-top: 0.5pt solid var(--subtle);
+  break-inside: avoid;
+  margin: 8pt 0;
+  padding-top: 5pt;
+}
+.field-action .reference { font-size: 8pt; color: var(--line); }
+
 @page draft-worksheet {
   @top-left {
     content: string(draft-title);

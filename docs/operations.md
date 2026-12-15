@@ -342,7 +342,11 @@ union all select 'issued_invoices', count(*), max(id)::text from commercial_issu
    category and its immutable-row trigger, `receipt_photo_immutable`. Backups made before
    migration `commercial.0019_collection_photo` likewise use their source release. After
    migration, new inventories include the `Collection photos` category and its immutable-row
-   trigger, `collection_photo_immutable`.
+   trigger, `collection_photo_immutable`. Backups before `commercial.0020_field_custody_file`
+   also need their source release for comparison. After migration, expect an empty
+   `Field custody PDFs` category and the `field_custody_file_immutable` trigger before new
+   downloads. Keep the table during rollback. Older code cannot serve these saved records.
+   Reversal refuses after the first download.
 
    To save the comparison for a recovery script, run:
 

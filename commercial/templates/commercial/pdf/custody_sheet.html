@@ -4,12 +4,16 @@
   <meta charset="utf-8">
   <title>{{ title }} | {{ declaration.number }} {% if draft %}revision {{ revision }}{% else %}v{{ version }}{% endif %}</title>
 </head>
-<body{% if draft %} class="draft-worksheet"{% endif %}>
+<body{% if draft %} class="draft-worksheet"{% elif actions %} class="field-record"{% endif %}>
   <header class="masthead">
     <p class="submission-id">Submission {{ declaration.number }} | {% if draft %}Draft revision {{ revision|unlocalize }}{% else %}Declaration v{{ version|unlocalize }}{% if declaration.draft_revision != None %} | Draft revision {{ declaration.draft_revision|unlocalize }}{% endif %}{% endif %}</p>
     <h1>{{ title }}</h1>
     <p class="coc-reference">Chain of custody reference <strong>{{ coc_reference }}</strong></p>
-    <p>Record actual collection and transfers by hand as they occur. Laboratory receipt is recorded separately.</p>
+    {% if actions %}
+      <p>Accepted declaration and {{ actions|length }} signed-in action{{ actions|pluralize }} through {% with last=actions|last %}{{ last.recorded }}{% endwith %}</p>
+    {% else %}
+      <p>Record actual collection and transfers by hand as they occur. Laboratory receipt is recorded separately.</p>
+    {% endif %}
     {% if declaration.draft_revision != None and not new_collection %}<p>If a bottle label shows a different draft revision, check the bottle and preservative against this plan.</p>{% endif %}
     {% if draft %}<p>Submit the declaration separately in the client portal.</p>{% endif %}
   </header>
@@ -109,6 +113,7 @@
             </ul>
           {% endif %}
 
+          {% if not actions %}
           <section class="collection" aria-label="Collection record for {{ sample.client_sample_id }}">
             <h4>{% if sample.collected_at %}Sign for collection{% else %}Actual collection{% endif %} | {{ sample.client_sample_id }}</h4>
             {% if not sample.collected_at %}
@@ -127,10 +132,14 @@
               <p class="write-line">Collector name</p><p class="write-line">Collector signature</p>
             </div>
           </section>
+          {% endif %}
         </article>
       {% endfor %}
     </section>
 
+    {% if actions %}
+      {% include "commercial/pdf/_field_actions.html" with actions=actions only %}
+    {% else %}
     <section class="transfer-log" aria-labelledby="transfers-title">
       <div class="transfer-intro">
         <h2 id="transfers-title">Custody transfers</h2>
@@ -161,6 +170,7 @@
         </section>
       {% endfor %}
     </section>
+    {% endif %}
   </main>
 </body>
 </html>
