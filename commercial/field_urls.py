@@ -7,12 +7,14 @@ from . import (
     field_device_views,
     field_new_collection_views,
     field_offline_views,
+    pickup_views,
     sampler_transfer_views,
 )
 
 app_name = "field"
 urlpatterns = [
     path("", field_device_views.client_device, name="device"),
+    path("shipments/<int:pk>/pickup/", pickup_views.sampler, name="pickup"),
     path("manifest.webmanifest", field_device_views.field_manifest, name="manifest"),
     path("offline/", field_offline_views.field_offline_shell, name="offline-shell"),
     path("service-worker.js", field_offline_views.field_service_worker, name="service-worker"),

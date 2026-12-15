@@ -88,6 +88,19 @@ def test_a_receipt_naming_a_thermometer_without_a_correction_also_refuses(staff,
     assert Sample.objects.get().temperature_equipment_id == sample.temperature_equipment_id
 
 
+def test_receipt_reversal_reports_a_busy_table_and_leaves_the_schema_intact(db):
+    writer = connection.copy()
+    try:
+        writer.set_autocommit(False)
+        with writer.cursor() as cursor:
+            cursor.execute("LOCK TABLE receipt_sample IN ROW EXCLUSIVE MODE")
+        with pytest.raises(RuntimeError, match=r"receipt\.0017 could not lock the samples"):
+            MigrationExecutor(connection).migrate(BEFORE_RECEIPT)
+    finally:
+        writer.close()
+    assert "corrected_temperature" in _columns("receipt_sample")
+
+
 def test_reversal_with_no_correction_works_and_reapplies(staff, receipt_data):
     receive(staff, receipt_data, "7.8", temperature_instrument="Bench IR gun 3")
     latest = MigrationExecutor(connection).loader.graph.leaf_nodes()

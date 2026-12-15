@@ -1,0 +1,49 @@
+{
+  "id": "field-pickup",
+  "routes": ["field:pickup"],
+  "title": "Shipment pickup",
+  "purpose": "Record the pickup for your shipment using your own registered field browser.",
+  "summary": "Save a reference from your paperwork or check an open request for this client in Lab Ops. A checked match attaches a custody link to the pickup. You can keep working while the link is pending.",
+  "tasks": [
+    {"title": "Match an open pickup", "steps": [
+      "While connected on your own active registered browser, open [[Shipment pickup]] on your submitted or accepted shipment. Check your field device and shipment number.",
+      "Select [[Show open pickups]], or enter a ticket number in [[Pickup reference]] and select [[Check number]].",
+      "Compare the reference, site, ready time and containers. Use [[Next requests]] to continue if offered.",
+      "Select [[Confirm pickup]] beside the correct number. Check the shipment for confirmation or a pending link."
+    ]},
+    {"title": "Keep a reference without checking", "steps": [
+      "Enter the [[Pickup reference]] from the request and select [[Save typed reference]].",
+      "To correct a typed reference before matching, enter the new value and save it. The earlier entry remains in the shipment history."
+    ]},
+    {"title": "Update a matched pickup", "steps": [
+      "Select [[Check pickup again]] to get the latest available details, even after the ticket closes.",
+      "If the link is still pending, tell intake staff the shipment and pickup numbers. They can retry the link."
+    ]}
+  ],
+  "good_to_know": [
+    "A checked match uses the client’s exact account code and a pickup connection. If either is missing, keep a typed reference instead.",
+    "Confirming sends only the shipment number and a link to its laboratory page. The matched ticket stays with the shipment. You cannot replace it here.",
+    "If no open pickup is listed, follow the request link when available and request a pickup in Lab Ops. Then check again here."
+  ],
+  "sections": [
+    {"title": "Identify the record", "items": [
+      {"label": "Shipment / COC / Field device", "description": "Check the shipment, chain of custody reference and registered browser. Your account can match requests only for your client."}
+    ]},
+    {"title": "Record a pickup", "items": [
+      {"label": "Pickup reference / Save typed reference", "description": "Type up to 80 characters to save an unverified reference without a connection to Lab Ops. If someone changed the shipment or pickup, reopen this form and compare the saved details before trying again."},
+      {"label": "Check number / Show open pickups", "description": "Check an exact ticket number or list the client’s open requests, including those waiting for a client or third party. Closed requests cannot be matched."},
+      {"label": "Next requests / Request a pickup in Lab Ops", "description": "Continue even if a page lists no open requests. On an empty final page, a configured request link opens the Lab Ops form in a new tab."},
+      {"label": "Confirm pickup", "description": "Check the number on this button. The laboratory checks availability and details again. If they changed, reopen the form and check again before confirming."}
+    ]},
+    {"title": "Read the saved details", "items": [
+      {"label": "Pickup reference / Source", "description": "A typed reference identifies the request as entered. It has no Lab Ops verification. Check the name and time under Recorded by and Recorded at."},
+      {"label": "Ticket status / Site", "description": "For a checked request, compare the last known ticket status and site with your paperwork. A ticket can change after you check it."},
+      {"label": "Ready at / Containers / Picked up at", "description": "These are the requested ready time, container count and recorded pickup time when supplied. Read both times as local times from Lab Ops. They do not set the laboratory receipt time."},
+      {"label": "Checked by / Last checked", "description": "The account and laboratory time of the last successful check. A failed check keeps the earlier values."},
+      {"label": "Custody link pending / Custody link confirmed", "description": "The pickup is saved even while the link is pending. Intake staff can retry the same link until Lab Ops confirms it."},
+      {"label": "Check pickup again", "description": "Refresh the status and optional details of the matched request. The last check stays visible when Lab Ops is unreachable."},
+      {"label": "Cancel / Close form", "description": "Leave without recording a new reference or match."}
+    ]}
+  ],
+  "sources": ["commercial/field_urls.py", "commercial/pickups.py", "commercial/pickup_views.py", "commercial/templates/commercial/pickup.html", "commercial/templates/commercial/_pickup.html", "commercial/templates/commercial/_pickup_facts.html", "core/lab_ops.py", "commercial/tests/test_pickup_views.py", "commercial/tests/test_pickups.py", "e2e/test_pickups.py"]
+}

@@ -80,7 +80,7 @@
         <div class="hero-inner">
           <h1 id="roadmap-title">Features and roadmap</h1>
           <div class="hero-description">
-            <p>A sampler can use a <a href="#kits-pickups">bottle kit number</a> to start a chain of custody in OpenBGA Environmental LIMS. At receipt, the lab can match each bottle to the plan. Linking that kit to a courier pickup is still planned.</p>
+            <p>A sampler can use a <a href="#kits-pickups">bottle kit number</a> to start a chain of custody in OpenBGA Environmental LIMS. At receipt, the lab can match each bottle to the plan. The sampler or intake staff can match the shipment to a pickup for the same client.</p>
             <p>Try the <a href="#built">working features</a> in the <a href="https://smart-roots-lims.onrender.com/">public demo</a> with synthetic data. The demo follows the development branch. Lab feedback can change priorities, and the project has set no release dates.</p>
             <p class="project-status">Reviewed 15 December 2026</p>
           </div>
@@ -168,7 +168,7 @@
           <li id="field-custody" class="bucket-wide">
             <h3>Field chain of custody on a phone or tablet</h3>
             <p>Before leaving coverage, a client sampler can prepare a shipment on a registered phone or tablet. At the site, the sampler can scan a bottle label, save the collection time and record field readings offline. Once the sampler reconnects and submits the shipment, intake staff can compare the labels and seals with the declaration.</p>
-            <p>Transferring bottles between samplers and adding drawn signatures are still planned. The web app already records who handed bottles to a carrier or directly to intake.</p>
+            <p>Two registered samplers for the same client can record a transfer while connected. Each records which bottles changed hands and their condition. Intake can compare their accounts with the later handover to a carrier or directly to the laboratory.</p>
             <details>
               <summary>Offline collection, bottle scans and handover records</summary>
               <ol>
@@ -278,29 +278,29 @@
           <li id="kits-pickups" class="bucket-wide">
             <h3>Bottle kits and pickup requests</h3>
             <p>Staff can pack and label a kit from a project template. A client enters the kit number or one bottle code to start a chain of custody. The portal fills in the expected bottles, preservatives and tests. The sampler records what they actually collected.</p>
-            <p>The kits work without a separate service desk. Clients can request supplies and pickups in <a href="https://github.com/openbga/lab-ops">OpenBGA Lab Ops</a>. The connection between these systems is planned. Staff currently type an order number as a reference.</p>
+            <p>The kits work without a separate service desk. Clients can request supplies and pickups in <a href="https://github.com/openbga/lab-ops">OpenBGA Lab Ops</a>. Staff can check a supply order for the same client while packing or keep a typed reference without connecting.</p>
             <details>
-              <summary>How kits work now and what the proposed connection would share</summary>
+              <summary>How kits, supply orders and pickup requests work</summary>
               <ol>
                 <li><strong>Available now.</strong> Administrators maintain bottle types, preservatives, nominal volumes and the tests each bottle serves. Project managers define kit templates. Custodians and project managers pack kits and print labels. Each kit keeps its own number and a copy of its contents. An inactive project, retired bottle or inactive test prevents packing. A kit can have only one custody record at a time. Discarding the draft frees the kit.</li>
-                <li><strong>Planned supply order matching.</strong> Staff would choose an open supply order for the same client in OpenBGA Lab Ops. The kit would show the order status, ship date and tracking number. Staff could follow a link back to the kit from the order.</li>
-                <li><strong>Planned pickup matching.</strong> The sampler or staff would select a pickup for the same client. If none existed, the field app would link to the request form. Intake staff would see the ready time, container count, courier and pickup time. The courier would appear as the person handing over the coolers.</li>
+                <li><strong>Supply orders.</strong> With a supply-only connection, staff can check and confirm an open order using the client’s account code. The packed kit shows the status and check time, plus the ship date and tracking number when supplied. Staff can follow the kit link from the order.</li>
+                <li><strong>Pickup matching.</strong> A registered client sampler or intake worker can record a typed pickup reference or match an open request for the same client. A configured link opens the Lab Ops request form when no pickups are listed. Intake staff see the last checked ready time, container count, courier and pickup time. When there is no carrier or direct handover, staff can confirm or edit the suggested courier at receipt.</li>
               </ol>
               <dl class="bucket-facts">
-                <dt>Planned data exchange</dt>
-                <dd>OpenBGA Environmental LIMS would read orders and pickups and write links to tickets using a token from OpenBGA Lab Ops. The lab would match clients by account code and reject unmatched codes. The systems would share only the details needed to match requests, such as identifiers, counts and times. Sample details and test results would stay in the LIMS.</dd>
+                <dt>Data exchange</dt>
+                <dd>OpenBGA Environmental LIMS checks the ticket number and exact account code and sends a reference to the packed kit or shipment. Sample details and results stay in the LIMS.</dd>
                 <dt>Working independently</dt>
-                <dd>The catalog, kits, labels and field app work independently. If a future connection went down, the plan is to keep custody work moving, show the last values with their time and let staff retry failed links without creating duplicates.</dd>
+                <dd>The catalog, kits, labels and field app work independently. Staff can pack and print even if the connection is down. A pending link can be retried without packing again or duplicating the reference.</dd>
                 <dt>API requirements</dt>
-                <dd>The proposed connection needs permission to read orders and add links. Staff would look up a ticket by account code, ticket number or LIMS reference. A separate proposal would let the field app create a pickup. Until then, clients request pickups in OpenBGA Lab Ops.</dd>
+                <dd>The optional connections need permission to read supply orders or pickup requests and add ticket links. Clients request pickups in OpenBGA Lab Ops.</dd>
                 <dt>Basis</dt>
                 <dd>Containers and preservatives are set per method and parameter (<a href="https://www.ecfr.gov/current/title-40/part-136/section-136.3">40 CFR 136.3</a> Table II), so the laboratory, not the order desk, decides what a kit contains. Read 1 December 2026.</dd>
                 <dt>Depends on</dt>
-                <dd>Bottle labels and custody records work in this system. The <a href="https://github.com/openbga/lab-ops/blob/aa6cd066f1eeaca2868533b42a16e47b024f8e11/docs/inbound-api.md#supply-orders-and-pickups">Lab Ops API</a> now offers account-scoped reads and ticket links. Pickup matching still needs agreement on how the connection identifies eligible pickup tickets.</dd>
+                <dd>Bottle labels and custody records work in this system. The <a href="https://github.com/openbga/lab-ops/blob/aa6cd066f1eeaca2868533b42a16e47b024f8e11/docs/inbound-api.md#supply-orders-and-pickups">Lab Ops API</a> now offers account-scoped reads and ticket links. The pickup lookup uses a separate connection restricted to pickup requests.</dd>
                 <dt>Leaves out</dt>
                 <dd>Opening or changing Lab Ops orders and pickups from this product, stock levels, shipping and courier integrations, standing pickups and route planning (Lab Ops' work), and Lab Ops reading Environmental LIMS records.</dd>
-                <dt>Open decisions</dt>
-                <dd>The proposal uses account codes to match clients. Samplers could match a pickup only for projects they can see. Each installation would set the OpenBGA Lab Ops address and access token.</dd>
+                <dt>Access</dt>
+                <dd>Registered samplers can match a pickup only for their own client. The installation controls the OpenBGA Lab Ops address and keeps separate tokens for supplies and pickups.</dd>
               </dl>
             </details>
             <a class="back-to-map" href="#n-kits-pickups"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-arrow-up"/></svg>Back to the roadmap</a>

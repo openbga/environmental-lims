@@ -5,6 +5,7 @@ impact: high
 title: Download the accepted declaration with its signed-in handovers
 area: Submissions
 link: client_commercial:submission-list
+pr: 263
 ---
 After a handover, open Field custody record on the shipment. Clients and intake staff can download the declaration with sampler transfers, carrier dispatches, direct handovers and laboratory confirmations. Saved copies keep earlier downloads available. The original paper custody sheet stays unchanged.
 

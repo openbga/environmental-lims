@@ -461,6 +461,7 @@ def test_projects_and_portal_pages_show_work_in_every_section_within_the_query_c
     assert not User.objects.filter(username="demo_sewer_client").exists()
     call_command("seed_demo", full=True, verbosity=0)
     assert User.objects.get(username="demo_sewer_client").credentials_locked
+    assert User.objects.get(username="demo_sampler").credentials_locked
     assert User.objects.get(username="demo_client").credentials_locked
     assert not User.objects.get(username="demo_admin").credentials_locked
     assert Announcement.objects.get().body == notice.body

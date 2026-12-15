@@ -25,6 +25,7 @@ from . import (
     field_collection_clock,
     field_dispatch,
     field_readings,
+    pickups,
     pricing,
     quotes,
     sampler_transfers,
@@ -361,6 +362,7 @@ def submission_list(request):
             qs = qs.filter(status=cleaned["status"])
         if cleaned.get("inactive") == "yes":
             qs = submissions.on_inactive_account(qs)
+        qs = pickups.filter_links(qs, cleaned.get("pickup_link"))
         return expected_shipments(qs, cleaned.get("arrival", ""), timezone.localdate())
 
     return grid_response(
@@ -684,6 +686,8 @@ def submission_detail(request, pk):
             }
     events = list(history(submission))
     _field_delivery_comparisons(events, submission)
+    for event in events:
+        event.pickup_title = pickups.TITLES.get(event.action, "")
     collection_photos.load_photo_metadata(
         [event for event in events if event.action == collection_photos.COLLECTION_ACTION]
     )
@@ -741,6 +745,7 @@ def submission_detail(request, pk):
             if event.after["snapshot_id"] == str(snap.pk)
         ]
         load_dispatch_photo_metadata([*dispatches, *direct_handovers])
+    pickup = pickups.details(submission, events=events, staff=True) if is_latest else None
     return render(
         request,
         "commercial/submission_detail.html",
@@ -756,6 +761,9 @@ def submission_detail(request, pk):
             "expected": expected,
             "camera_samples": camera_samples,
             "transfers": transfers,
+            "pickup": pickup,
+            "pickup_available": is_latest
+            and (pickups.editable(submission) or pickups.pending(pickup)),
             "dispatches": dispatches,
             "direct_handovers": direct_handovers,
             "history": events,
@@ -853,10 +861,13 @@ def submission_receive(request, pk, sample_pk):
     handover = field_dispatch.receipt_handover(submission, declaration)
     direct = direct_handover.for_sample(submission, declaration["snapshot_id"], expected.pk)
     independently_received = direct and direct_handover.has_independent_receipt(submission, direct)
+    pickup = pickups.details(submission, staff=True)
     if direct and not independently_received:
         initial["relinquished_by"] = direct.after["sampler_name"]
     elif handover and handover["carrier"]:
         initial["relinquished_by"] = handover["carrier"]
+    elif not direct and not handover and pickup and pickup["courier"]:
+        initial["relinquished_by"] = pickup["courier"]
     confirmation = declaration["collection_time_confirmation"]
     post = request.POST if request.method == "POST" else None
     form = ExpectedSampleReceiptForm(
@@ -912,6 +923,7 @@ def submission_receive(request, pk, sample_pk):
             "container_formset": containers,
             "submission": submission,
             "expected": expected,
+            "pickup": pickup,
             "receipt_handover": handover,
             "transfers": transfers,
             "last_receivers": sampler_transfers.last_receivers(transfers, codes),

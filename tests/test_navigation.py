@@ -119,6 +119,7 @@ NON_PAGE_ROUTES = {
     "portal:report-results-csv",
     "portal:report-results-xlsx",
     "portal:csv-template-example",
+    "receipt:kit-order-link",
     "receipt:kit-labels",
     "receipt:order-labels",
     "receipt:sample-labels",
