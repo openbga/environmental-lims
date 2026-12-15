@@ -720,6 +720,30 @@ Set it to 0 to require confirmation whenever the entire measured range is ahead 
 the laboratory server. A change applies to subsequent receipts. Each confirmation keeps the
 limit in effect at the time.
 
+## Lab Ops supply orders
+
+Packing works without a connection. To offer **Check supply order**, set `LAB_OPS_URL`
+to the HTTPS origin of the Lab Ops installation and `PUBLIC_BASE_URL` to this installation's
+HTTPS origin. Use origins without a path, query or credentials. The Render hostname supplies
+the latter by default. Keep `LAB_OPS_SUPPLY_TOKEN` in the deployment's secret store.
+
+Use a dedicated [Lab Ops inbound connection](https://github.com/openbga/lab-ops/blob/aa6cd066f1eeaca2868533b42a16e47b024f8e11/docs/inbound-api.md#supply-orders-and-pickups)
+with `orders` and `links`, only the intended clients and sites, and **supply-order categories
+only** in both the ticket and order grants. This separation matters because the order response
+has no ticket type. Opt in to `shipped-on` and `tracking` for those details. Set this LIMS's
+HTTPS origin as the external system's base address. The client account codes must match
+exactly. The LIMS sends the number and account code for lookup. For the link it sends the
+ticket, kit number, reference type and scheme, and the staff kit URL. Access at that URL still
+requires staff sign-in.
+
+First try a synthetic order. Check the order, confirm packing, and open the kit from Lab Ops.
+If Lab Ops does not confirm the link, the kit still exists. Find it under **Bottle kits**
+with **More filters** and **Order link** set to **Link pending**. Check the connection, original client and account
+code, addresses and grants before using **Retry kit link**. Keep the same connection when
+rotating its token so it recognizes a repeated request. A changed address or client code
+prevents retry. Removing the token turns matching off. A typed order number still works.
+After a restore to a test installation leave the connection off.
+
 ## Client email notices
 
 The laboratory can email client users when samples arrive, a receipt problem needs a decision and

@@ -10,6 +10,14 @@ The same list is shown in the application under What's new.
 
 ### High impact
 
+- **Security:** Always lock shared accounts added to an announced demonstration (2026-12-15, [#257](https://github.com/openbga/environmental-lims/pull/257))
+
+  A public demonstration that adds a second client later now protects the shared account’s email, password and two-factor settings on every full seed.
+
+  Technical notes:
+
+  > On an existing announced synthetic demo, use `seed_demo --full` with its shared demo password. This leaves the announcement and existing passwords unchanged. No reset or migration is needed.
+
 - **Added:** Apply a thermometer's correction to the temperature recorded at receipt (2026-12-15, Samples, [#247](https://github.com/openbga/environmental-lims/pull/247))
 
   A thermometer's calibration in the equipment register can now carry its correction in °C. At receipt, choose the thermometer in Thermometer from the register: the receipt keeps the temperature exactly as read, the correction of its accepted calibration and the corrected temperature, and the preservation screen judges the unrounded corrected value. New report versions print all three; issued reports, receipt copies for clients and samples received earlier are unchanged.
@@ -26,6 +34,14 @@ The same list is shown in the application under What's new.
 
   > Migration `commercial.0019_collection_photo` stores the originals in PostgreSQL and protects them from updates and deletion. It cannot be reversed once a collection has a photo. The file inventory, `verify_stored_files` and upgrade notes now include Collection photos. Allow for up to six JPEG or PNG files of 10 MiB each per collection in database and backup storage.
 
+- **Added:** Check a Lab Ops supply order when packing a bottle kit (2026-12-15, Bottle kits, [#258](https://github.com/openbga/environmental-lims/pull/258))
+
+  When packing, check an open supply order for the project’s client and confirm the match. The kit shows the status, shipping details and check time. Filter Bottle kits for pending links to retry, or pack with a typed reference without connecting. If the template changes after a failed lookup, check its new contents before packing.
+
+  Technical notes:
+
+  > Optional. Set LAB_OPS_URL and PUBLIC_BASE_URL to HTTPS origins and LAB_OPS_SUPPLY_TOKEN to a token with orders and links scopes on a supply-only Lab Ops connection. See the supply order section in Operations for account matching and field grants. No database migration is required.
+
 - **Added:** Print single-use bottle labels before a field trip (2026-12-15, Submissions)
 
   From Client submissions, open Field label sheets to issue up to 200 numbered barcodes for a client. Print one per bottle. The register records who issued the sheet and when. Check with the field crew before reprinting unused labels because a collection can still be on a device without a connection.
@@ -37,6 +53,14 @@ The same list is shown in the application under What's new.
 - **Added:** Send a new field collection saved offline to the laboratory (2026-12-15, Submissions, [#235](https://github.com/openbga/environmental-lims/pull/235))
 
   After reconnecting, a registered client sampler can review each unplanned collection saved on the browser under Saved new collections on Field device or New collections and choose Send to the laboratory. The laboratory checks it again and records it in one step as a submitted chain of custody for the project, with the sampler, registered browser, site time zone and one frozen version, which intake accepts and receives as any submission. Resending after a lost confirmation returns the same submission, a changed entry under the same identity is refused and shown to intake beside the original, and a retired test or inactive project leaves the saved entry on the device with the reasons. Preparation and save times now show in the laboratory's time zone.
+
+- **Security:** Update Django to 5.2.20 (2026-12-15, [#253](https://github.com/openbga/environmental-lims/pull/253))
+
+  This release includes the Django 5.2.20 security update.
+
+  Technical notes:
+
+  > Rebuild the application image or run `uv sync --locked --no-dev` with the updated lockfile. Restart the application on the new build. This patch requires no database migration.
 
 - **Added:** Adopt QC limits from a control chart as a new version with an effective time (2026-12-14, QC control charts, [#238](https://github.com/openbga/environmental-lims/pull/238))
 

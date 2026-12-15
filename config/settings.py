@@ -138,6 +138,10 @@ DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "noreply@example.inval
 PUBLIC_BASE_URL = os.environ.get("PUBLIC_BASE_URL", "").strip().rstrip("/") or (
     f"https://{render_hostname}" if render_hostname else ""
 )
+# Supply orders require a Lab Ops connection limited to supply-order categories.
+LAB_OPS_URL = os.environ.get("LAB_OPS_URL", "").strip().rstrip("/")
+LAB_OPS_SUPPLY_TOKEN = os.environ.get("LAB_OPS_SUPPLY_TOKEN", "").strip()
+
 # Total seconds a request that raised client notices may spend sending them right after it
 # commits (one budget for the whole request). It limits when a new message may start and how long
 # the request waits for database locks in total; a mail-server operation already in progress may

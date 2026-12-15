@@ -1217,8 +1217,8 @@ Built (usable without Lab Ops):
   lines or codes). Later changes to the template or the catalog do not touch a packed kit.
   Packing is refused, naming what is wrong, for an inactive template, project or client, a
   retired bottle type or an inactive test; the rows are locked and rechecked. The optional order
-  number is typed text of up to 120 characters: it is not looked up and no setting configures a
-  connection. Labels (4 × 2 in, Code 128) say PLANNED and "not a lab ID" and claim nothing about
+  number is a reference of up to 120 characters. Staff can explicitly check a supply order
+  before packing when the optional connection is configured. Labels (4 × 2 in, Code 128) say PLANNED and "not a lab ID" and claim nothing about
   receipt, collection or preservation.
 - **Who may act** (assumption, from the existing roles): staff read. Project managers (and admin,
   who holds the operational roles) define templates, because they prepare client work and manage
@@ -1278,10 +1278,17 @@ Built (usable without Lab Ops):
     one matrix) all give the same message to a client user, so nothing about other clients' kits
     can be learned. Only a client's own started kit says that its record already exists, naming it.
   - Not built: scanning with the camera on the start page, starting a record offline, merging
-    two kits into one record, and any link to pickups or orders.
+    two kits into one record and matching a pickup.
 
-Not built: portal or field pages for kit stock, shipping, editing an order number after
-packing, and the Lab Ops connection.
+With the optional supply connection, a custodian, project manager or administrator can
+check an open order for the template client's exact account code. Open includes waiting for
+the client or a third party. Packing rechecks the match and preserves the status, optional
+ship date and tracking, check time and intended kit link with its audit history. The kit
+uses only the template's bottles and tests. Staff can print labels even while the link is
+pending and retry that same link from the kit. Manual packing never calls Lab Ops.
+See [Operations](operations.md#lab-ops-supply-orders) for connection limits.
+
+Kit stock, shipping and editing the order number after packing remain out of scope.
 
 Lab Ops (checked 2026-12-01 at its default branch) records supply orders and one-time pickups as
 ticket forms. A supply order lists catalog items by code, name, unit and quantity, with needed-by,
@@ -1290,9 +1297,9 @@ courier and picked-up time. Its catalog items carry no container, preservative o
 The [inbound API](https://github.com/openbga/lab-ops/blob/aa6cd066f1eeaca2868533b42a16e47b024f8e11/docs/inbound-api.md#supply-orders-and-pickups)
 (checked 2026-12-14) publishes account-scoped reads by ticket number, by the caller's own reference
 or changed since a time. A separate scope permits posting links with an idempotency key. The
-connection must have the matching client, site and category grants. The first planned increment
-uses a connection limited to supply-order categories. Pickup matching waits for agreement on
-how the connection identifies eligible pickup tickets. Lab Ops owns the API definition.
+connection must have the matching client, site and category grants. The supply integration
+uses a connection limited to supply-order categories. Planned pickup matching uses a separate
+pickup-only connection because the response omits ticket category. Both are opt-in. Lab Ops owns the API definition.
 
 - **Who holds what.** This product holds the bottle catalog, kit templates, packed kits, their
   labels and the custody record, because containers and preservatives follow method rules
@@ -1300,14 +1307,14 @@ how the connection identifies eligible pickup tickets. Lab Ops owns the API defi
   Only identifiers, counts and times cross: ticket numbers, kit and custody record identifiers,
   client account code, site, ready time, container count, ship and pickup times, tracking, courier,
   item codes and quantities. No results, client sample IDs or analytes.
-- **Direction.** Environmental LIMS reads from Lab Ops and writes links to it with a Lab Ops system
-  token held in deployment settings. It never opens or changes a Lab Ops ticket, and Lab Ops never
-  calls Environmental LIMS. Clients match on the account code both products keep (unique when
+- **Direction.** OpenBGA Environmental LIMS reads from Lab Ops and writes links to it with a
+  separate token per connection in deployment settings. It never opens or changes a Lab Ops ticket, and Lab Ops never
+  calls OpenBGA Environmental LIMS. Clients match on the account code both products keep (unique when
   present in each); a missing or unmatched code refuses the step.
 - **Steps.** Packing a kit against an order requires a supply order of the same client and records
-  a link to the kit. Matching a custody record to a pickup offers the client's open pickups and
-  refuses another client's; the field app links to the Lab Ops portal form when none is open.
-  Receipt shows ready time, container count, courier and pickup time, and prefills the courier as
+  a link to the kit. The planned pickup match would offer the client's open pickups and
+  refuse another client's. The field app would link to the Lab Ops portal form when none is open.
+  Receipt would show ready time, container count, courier and pickup time, and prefill the courier as
   the relinquishing party.
 - **Alone or unreachable.** Without Lab Ops every kit and custody function works and order and
   pickup numbers are typed references. When Lab Ops is unreachable nothing waits on it: the last
