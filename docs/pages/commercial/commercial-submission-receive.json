@@ -52,7 +52,7 @@
   ],
   "good_to_know": [
     "Receipt observations are never taken from the client's claims. Temperature, seal, coolant, preservation and condition come from the shipment in front of you.",
-    "Record the cooler temperature exactly as read. Do not round it to make it pass a limit.",
+    "Record the cooler temperature exactly as read; do not round it. A register thermometer's accepted correction is kept beside it as a corrected value.",
     "The actual collection time is required, even if the client left it blank while planning bottles.",
     "The client's intended tests are a request. Only the tests you confirm here are ordered. An account hold is a staff notice only and never blocks receipt.",
     "Receiving the same expected sample twice at the same time cannot create two samples."
@@ -188,8 +188,12 @@
           "description": "Required original reading in degrees Celsius, stored exactly with at most three decimal places and seven total digits. The entered text is preserved; do not round a reading to make it pass a limit. This is an observation, not a configured acceptance threshold. Entered in °C (the field's unit)."
         },
         {
-          "label": "Thermometer",
-          "description": "Optional thermometer/instrument identifier, up to 160 characters. Free text with suggestions: in-service thermometers from the equipment register, then instruments typed on earlier receipts."
+          "label": "Thermometer from the register",
+          "description": "Optional list of the equipment register's In service assets whose type contains the word thermometer (for example Thermometer or Infrared thermometer), shown as asset ID and name, with Not in the register first. When the calibration that counts for the equipment check is an accepted passing calibration with a correction, the receipt keeps that correction, the calibration it came from and the corrected temperature (reading plus correction, exact and never rounded). A newer calibration still awaiting acceptance does not replace it. When the calibration that counts failed, has no correction, or none is accepted yet, no correction is applied and the sample record says so. The receipt keeps the asset ID and name as its thermometer. A later calibration does not change the correction a receipt applied."
+        },
+        {
+          "label": "Thermometer not in the register",
+          "description": "Optional, up to 160 characters, only for a thermometer that is not in the register. Free text with suggestions from names typed on earlier receipts. No correction is applied. Leave it blank when you choose a register thermometer; a different name beside a register thermometer is refused with an error on this field and your other entries are kept."
         },
         {
           "label": "Coolant on arrival",
@@ -387,6 +391,10 @@
     "receipt/photos.py",
     "static/js/receipt-photo.js",
     "tests/test_receipt_photos.py",
-    "commercial/tests/test_receipt_photo_intake.py"
+    "commercial/tests/test_receipt_photo_intake.py",
+    "receipt/temperature.py",
+    "laboratory/calibration.py",
+    "tests/test_thermometer_correction.py",
+    "commercial/tests/test_thermometer_receipt.py"
   ]
 }

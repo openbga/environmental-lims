@@ -4,7 +4,12 @@ from catalog.models import TestDefinition
 from core.widgets import ListOrOtherField, SuggestInput
 
 from .corrections import unremovable_tests
-from .forms import StyledForm, instrument_suggestions
+from .forms import (
+    TYPED_THERMOMETER_HELP,
+    StyledForm,
+    instrument_suggestions,
+    thermometer_field,
+)
 from .models import RequestedTest, Sample
 from .vocabulary import PRESERVATION_CHECKS, SEAL_CONDITIONS
 from .widgets import RequestedTestsField, test_option_data
@@ -97,6 +102,7 @@ class ObservationsCorrectionForm(ReceiptCorrectionForm):
         model = Sample
         fields = [
             "cooler_temperature",
+            "temperature_equipment",
             "temperature_instrument",
             "coolant",
             "seal_condition",
@@ -105,8 +111,9 @@ class ObservationsCorrectionForm(ReceiptCorrectionForm):
         ]
         labels = {
             "cooler_temperature": "Cooler temperature, as read",
-            "temperature_instrument": "Thermometer",
+            "temperature_instrument": "Thermometer not in the register",
         }
+        help_texts = {"temperature_instrument": TYPED_THERMOMETER_HELP}
         widgets = {
             "cooler_temperature": forms.NumberInput(attrs={"unit": "°C"}),
             "discrepancy": forms.Textarea(attrs={"rows": 3}),
@@ -116,6 +123,16 @@ class ObservationsCorrectionForm(ReceiptCorrectionForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["coolant"].choices = [("", "Not recorded"), *Sample.Coolant.choices]
+        recorded = self.instance.temperature_equipment_id
+        thermometer_field(self.fields["temperature_equipment"], keep=recorded)
+        if recorded is not None:
+            # The name kept for a register thermometer is not a typed name; keeping the
+            # thermometer keeps it (`receipt.temperature.apply_thermometer`).
+            self.initial["temperature_instrument"] = ""
+        self.fields["temperature_equipment"].help_text = (
+            "Keeping the thermometer keeps the correction on the receipt. Choosing another takes "
+            "the correction of its accepted calibration now."
+        )
 
     def clean(self):
         data = super().clean()

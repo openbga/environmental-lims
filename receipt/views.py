@@ -285,9 +285,9 @@ def _sample_history(custody, dispositions, corrections, assessments, photo_items
 def sample_detail(request, pk):
     require_staff(request.user)
     sample = get_object_or_404(
-        Sample.objects.select_related("order__project__client", "received_by").prefetch_related(
-            "containers"
-        ),
+        Sample.objects.select_related(
+            "order__project__client", "received_by", "temperature_calibration"
+        ).prefetch_related("containers"),
         pk=pk,
     )
     test_work = requested_test_work(sample)

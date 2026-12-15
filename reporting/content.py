@@ -27,6 +27,7 @@ from core.lab_profile import report_identity
 from core.models import Lab
 from receipt.models import RequestedTest, Sample
 from receipt.subcontracts import external_reportable_results
+from receipt.temperature import correction_source, signed_number
 
 from .models import MAX_RESULTS, MAX_SAMPLES
 
@@ -117,7 +118,7 @@ class Assembly:
 def _report_samples(report):
     return list(
         Sample.objects.filter(pk__in=report.samples.values("pk"))
-        .select_related("order__project__client", "received_by")
+        .select_related("order__project__client", "received_by", "temperature_calibration")
         .prefetch_related("containers")
         .order_by("lab_id")
     )
@@ -525,6 +526,19 @@ def assemble(report, *, actor=None):
                 or number_text(sample.cooler_temperature),
                 "cooler_temperature_unit": sample.cooler_temperature_unit or "°C",
                 "temperature_instrument": sample.temperature_instrument,
+                # Present only when a thermometer correction applied: content for other samples,
+                # and for every sample received before corrections existed, is unchanged.
+                **(
+                    {
+                        "temperature_correction": signed_number(sample.temperature_correction),
+                        "corrected_temperature": number_text(sample.corrected_temperature),
+                        "temperature_correction_source": correction_source(
+                            sample.temperature_calibration
+                        ),
+                    }
+                    if sample.corrected_temperature is not None
+                    else {}
+                ),
                 "seal_condition": sample.seal_condition,
                 "preservation_check": sample.preservation_check,
                 "discrepancy": sample.discrepancy,

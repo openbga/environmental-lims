@@ -145,8 +145,12 @@
           "description": "Actual receipt time and staff member who recorded receipt."
         },
         {
-          "label": "Cooler temperature / Instrument",
-          "description": "Original exact reading text in °C when available; otherwise the numeric value is shown with reading text not recorded. The optional thermometer is shown below as Instrument. This observation is not itself a global acceptance threshold."
+          "label": "Cooler temperature / Thermometer",
+          "description": "Original exact reading text in °C, marked as read, when available; otherwise the numeric value is shown with reading text not recorded. The thermometer is shown below it: a register thermometer's asset ID and name, or the name typed at receipt. This observation is not itself a global acceptance threshold."
+        },
+        {
+          "label": "Corrected temperature",
+          "description": "The reading plus the correction of the register thermometer's accepted calibration, exact and unrounded, with the correction and the date of the calibration it came from. No correction applied means the thermometer was typed by name, its calibration that counts failed, carried no correction or was not yet accepted, or the sample was received before corrections existed; the preservation screen then uses the reading."
         },
         {
           "label": "Coolant on arrival",
@@ -196,7 +200,7 @@
         },
         {
           "label": "Preservation",
-          "description": "Screens recorded cooler temperature against this test’s configured rule. This is not a statement about container or chemical preservation. Shows current assessment disposition or Needs an assessment. An Out of date assessment no longer matches receipt, rule or test evidence. Earlier Hold/Reject can still block approval/release until reassessed even when evidence changed. Findings are Within configured temperature range, Outside configured temperature range, No temperature requirement, Rule not configured or Manual review required. Configured bounds are inclusive and the exact unrounded reading is compared without unit conversion; no temperature requirement does not assess other preservation requirements."
+          "description": "Screens the recorded cooler temperature (the corrected temperature when a thermometer correction applied) against this test’s configured rule. This is not a statement about container or chemical preservation. Shows current assessment disposition or Needs an assessment. An Out of date assessment no longer matches receipt, rule or test evidence. Earlier Hold/Reject can still block approval/release until reassessed even when evidence changed. Findings are Within configured temperature range, Outside configured temperature range, No temperature requirement, Rule not configured or Manual review required. Configured bounds are inclusive and the exact unrounded reading is compared without unit conversion; no temperature requirement does not assess other preservation requirements."
         },
         {
           "label": "Assess / Assessment",
@@ -308,6 +312,9 @@
     "receipt/photos.py",
     "templates/receipt/_history_photo_link.html",
     "tests/test_receipt_photos.py",
-    "commercial/tests/test_receipt_photo_intake.py"
+    "commercial/tests/test_receipt_photo_intake.py",
+    "receipt/temperature.py",
+    "laboratory/calibration.py",
+    "tests/test_thermometer_correction.py"
   ]
 }

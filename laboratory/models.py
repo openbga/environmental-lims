@@ -224,6 +224,9 @@ class StockMovement(models.Model):
 # ------------------------------------------------------------------ equipment
 
 
+THERMOMETER_TYPE = "thermometer"
+
+
 class Equipment(models.Model):
     class Status(models.TextChoices):
         IN_SERVICE = "in_service", "In service"
@@ -253,6 +256,12 @@ class Equipment(models.Model):
 
     def __str__(self):
         return f"{self.asset_id} {self.name}"
+
+    @property
+    def is_thermometer(self):
+        """Equipment whose type names a thermometer: it is offered at receipt and its
+        calibrations may carry a correction (`THERMOMETER_TYPE`, matched case-insensitively)."""
+        return THERMOMETER_TYPE in self.equipment_type.lower()
 
 
 class EquipmentEvent(EvidenceMixin):
@@ -287,6 +296,14 @@ class EquipmentEvent(EvidenceMixin):
     )
     description = models.TextField(blank=True, help_text="What was done, standards or parts used.")
     next_due_on = models.DateField(null=True, blank=True)
+    temperature_correction = models.DecimalField(
+        "Correction",
+        max_digits=6,
+        decimal_places=3,
+        null=True,
+        blank=True,
+        help_text="A thermometer's correction in °C, added to each reading taken with it.",
+    )
     corrects = models.OneToOneField(
         "self", null=True, blank=True, on_delete=models.PROTECT, related_name="corrected_by"
     )
@@ -298,6 +315,10 @@ class EquipmentEvent(EvidenceMixin):
         ordering = ["-performed_on", "-pk"]
         indexes = [models.Index(fields=["equipment", "kind", "-performed_on"])]
         constraints = [
+            models.CheckConstraint(
+                condition=Q(temperature_correction__isnull=True) | Q(kind="calibration"),
+                name="lab_equipment_correction_on_calibration",
+            ),
             models.CheckConstraint(
                 condition=Q(performed_by__isnull=False) | ~Q(performed_by_external=""),
                 name="lab_equipment_event_performer",

@@ -17,6 +17,7 @@ from core.models import AuditEvent
 from reporting.models import ReportVersion
 
 from .models import Order, RequestedTest, Sample, SampleStorage, Subcontract
+from .temperature import DERIVED_FIELDS, apply_thermometer, correction_state
 from .widgets import test_option_data
 
 SECTIONS = {
@@ -32,6 +33,7 @@ SECTIONS = {
     "observations": (
         "cooler_temperature",
         "cooler_temperature_original",
+        "temperature_equipment",
         "temperature_instrument",
         "coolant",
         "seal_condition",
@@ -142,8 +144,15 @@ def correct_sample(*, actor, sample_id, expected_revision, section, reason, **ch
     sample = _lock_sample(sample_id, expected_revision)
     if blocker := correction_blocker(sample, section):
         raise ValidationError(blocker)
-    before = {key: value for key, value in snapshot(sample).items() if key in SECTIONS[section]}
+    # The correction a thermometer applied is set from the thermometer, never typed, and kept in
+    # the history beside the reading it applied to.
+    recorded = [*SECTIONS[section], *(DERIVED_FIELDS if section == "observations" else ())]
+    before = _recorded_state(sample, recorded, section)
     before["revision"] = sample.revision
+    previous = {
+        "temperature_equipment": sample.temperature_equipment_id,
+        "temperature_instrument": sample.temperature_instrument,
+    }
     for name, value in changes.items():
         if section == "identity":
             if not isinstance(value, str) or (name not in OPTIONAL_IDENTITY and not value.strip()):
@@ -171,12 +180,13 @@ def correct_sample(*, actor, sample_id, expected_revision, section, reason, **ch
             )
     if section == "observations":
         _check_observations(sample)
+        apply_thermometer(sample, previous=previous)
     sample.full_clean()
-    after = {key: value for key, value in snapshot(sample).items() if key in SECTIONS[section]}
+    after = _recorded_state(sample, recorded, section)
     if all(before[key] == value for key, value in after.items()):
         raise ValidationError("Change at least one receipt detail before saving a correction.")
     sample.revision += 1
-    sample.save(update_fields=[*SECTIONS[section], "revision"])
+    sample.save(update_fields=[*recorded, "revision"])
     after["revision"] = sample.revision
     record_event(
         actor=actor,
@@ -187,6 +197,13 @@ def correct_sample(*, actor, sample_id, expected_revision, section, reason, **ch
         reason=reason,
     )
     return sample
+
+
+def _recorded_state(sample, fields, section):
+    state = {key: value for key, value in snapshot(sample).items() if key in fields}
+    if section == "observations":
+        state.update(correction_state(sample))
+    return state
 
 
 def _check_observations(sample):

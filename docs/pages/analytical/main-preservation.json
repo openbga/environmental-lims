@@ -23,7 +23,7 @@
     }
   ],
   "good_to_know": [
-    "The finding compares the recorded cooler reading only. It does not establish container temperature, continuous cooling or chemical preservation.",
+    "The finding judges the cooler reading, or its corrected value when a thermometer correction applied. It does not establish container temperature, continuous cooling or chemical preservation.",
     "No rule configured is not acceptance. A reasoned disposition is still needed.",
     "Hold or Reject blocks new approval and release until a newer assessment lifts it.",
     "Proceed and Qualify reasons print on issued reports and client copies. Do not enter internal-only notes.",
@@ -51,7 +51,11 @@
         },
         {
           "label": "Recorded cooler temperature",
-          "description": "Original supplied reading when retained, exact numeric observation, unit and thermometer/instrument if recorded. This is the cooler receipt observation, not a configured limit or continuously measured sample temperature."
+          "description": "Original supplied reading as read when retained, unit and thermometer if recorded. This is the cooler receipt observation, not a configured limit or continuously measured sample temperature."
+        },
+        {
+          "label": "Corrected temperature (judged)",
+          "description": "When the receipt applied a register thermometer's correction: the corrected temperature (reading plus correction, unrounded) that the finding judges, with the correction. Otherwise No thermometer correction applied, and the reading as read is judged. A corrected value of 8.01 °C is outside a rule ending at 8 °C; it is never rounded to pass."
         },
         {
           "label": "Seal observation",
@@ -173,6 +177,9 @@
     "analytical/templates/analytical/preservation_assess.html",
     "analytical/tests/test_preservation_workflow.py",
     "analytical/tests/test_preservation_pure.py",
-    "reporting/tests/test_preservation_release.py"
+    "reporting/tests/test_preservation_release.py",
+    "receipt/temperature.py",
+    "laboratory/calibration.py",
+    "tests/test_thermometer_correction.py"
   ]
 }

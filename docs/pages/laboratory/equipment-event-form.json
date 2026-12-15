@@ -28,7 +28,8 @@
     "Maintenance outcomes are Completed or Not acceptable. A new form starts on Acceptable, which is valid only for calibration.",
     "A Not acceptable outcome shows a warning. It does not open a nonconformance or take the asset out of service.",
     "Entering an older event does not replace the latest one shown as current.",
-    "Retired assets cannot take new events. An already-corrected event cannot be corrected again; correct the newer one."
+    "Retired assets cannot take new events. An already-corrected event cannot be corrected again; correct the newer one.",
+    "A thermometer's [[Thermometer correction]] applies at receipt only after the calibration is accepted by someone else. Receipts already recorded keep the correction they applied."
   ],
   "sections": [
     {
@@ -59,6 +60,10 @@
         {
           "label": "Outcome",
           "description": "Required. Calibration permits Acceptable or Not acceptable; maintenance permits Completed or Not acceptable. The form can show all choices, but an incompatible combination is rejected. New forms initially show Acceptable, including a preselected Maintenance form, so choose Completed or Not acceptable for maintenance."
+        },
+        {
+          "label": "Thermometer correction",
+          "description": "Shown only for a calibration of an asset whose type contains the word thermometer. Optional correction in °C, added to each receipt reading taken with this thermometer once this calibration counts: accepted by a second person, passing, and the latest calibration that counts. Digits with an optional sign and decimal point, at most three decimal places, less than 1000 either way, for example -0.2 or 0.4. It is stored exactly as typed; a value that would need rounding, an exponent, a comma or a unit is refused with an error on this field and your other entries are kept. A correction of the event preloads it. Receipts already recorded keep the correction they applied."
         }
       ]
     },
@@ -148,6 +153,8 @@
     "core/form_dialog.py",
     "templates/includes/form_dialog.html",
     "static/js/form-dialog.js",
-    "tests/test_form_dialog.py"
+    "tests/test_form_dialog.py",
+    "receipt/temperature.py",
+    "tests/test_thermometer_correction.py"
   ]
 }

@@ -20,6 +20,7 @@ from .models import (
     Sample,
     SampleStorage,
 )
+from .temperature import DERIVED_FIELDS, apply_thermometer, correction_state
 
 CLIENT_FIELDS = (
     "name",
@@ -477,7 +478,10 @@ def receive_order_sample(
         raise ValidationError("Record between one and twenty containers per sample.")
     if not (relinquished_by or "").strip():
         raise ValidationError("Relinquishing custodian is required.")
+    for name in DERIVED_FIELDS:  # set only from the chosen thermometer, below
+        data.pop(name, None)
     sample = Sample(order=order, lab_id=allocate_accession(), received_by=actor, **data)
+    apply_thermometer(sample)
     sample.full_clean()
     sample.save()
     container_records = []
@@ -516,6 +520,7 @@ def receive_order_sample(
         obj=sample,
         after={
             **snapshot(sample),
+            **correction_state(sample),
             "order_id": str(order.pk),
             "project_id": order.project_id,
             "coc_reference": order.coc_reference,

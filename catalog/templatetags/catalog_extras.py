@@ -14,3 +14,10 @@ def plain_decimal(value):
         return format(Decimal(value).normalize(), "f")
     except InvalidOperation:
         return str(value)
+
+
+@register.filter
+def signed_decimal(value):
+    """A correction with its sign and without storage-scale zeros: 0.400 -> +0.4, -0.25 -> -0.25."""
+    text = plain_decimal(value)
+    return text if text in ("—", "0") or text.startswith("-") else f"+{text}"

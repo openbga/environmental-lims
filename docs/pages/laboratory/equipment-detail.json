@@ -38,7 +38,8 @@
     "Recording an event does not change the asset's status, and a Not acceptable outcome does not open a nonconformance for you.",
     "Retired assets cannot have new events or corrections. Change the status first if that is appropriate.",
     "A correction is a new record. Attach the evidence file again if it belongs on the correction.",
-    "A failed calibration takes the equipment out of use at once and opens a failure review. It returns to service only after the review closes and a later passing calibration is accepted."
+    "A failed calibration takes the equipment out of use at once and opens a failure review. It returns to service only after the review closes and a later passing calibration is accepted.",
+    "For a thermometer, Correction at receipt shows the correction a new receipt applies now. A calibration's correction applies only once someone else accepts it."
   ],
   "sections": [
     {
@@ -98,7 +99,8 @@
       "paragraphs": [
         "For each kind, dates and outcomes come from the latest uncorrected event by performed date, then record ID descending. No interval is calculated. A date is overdue only after it passes. The date is shown as text; an Overdue … d pill follows it once it has passed, and a Due today or Due in … d pill within the fixed 30-day highlight. Later dates carry no pill; blank reads Not scheduled. The filter window may differ from this fixed highlight.",
         "Due dates show the latest performed date as Last. Out of service shows a warning. Overdue dates show an alert for non-retired equipment; retired detail still retains due-date facts. Missing dates mean no schedule was recorded, not that an interval is assumed. Not acceptable prompts consideration of a nonconformance; it does not create one or take the asset out of service.",
-        "The calibration due date, Last counted and the Overdue notice come from the latest calibration that counts: a failure, or a passing calibration accepted by someone else. A passing calibration awaiting acceptance appears as Calibration of the date awaits acceptance and does not set the due date."
+        "The calibration due date, Last counted and the Overdue notice come from the latest calibration that counts: a failure, or a passing calibration accepted by someone else. A passing calibration awaiting acceptance appears as Calibration of the date awaits acceptance and does not set the due date.",
+        "Correction at receipt (thermometers only, assets whose type contains the word thermometer): the correction a receipt with this thermometer applies now, with the date of the calibration it comes from. It is the correction of the calibration that counts for the equipment check when that is an accepted passing calibration. Otherwise it reads None applied with the reason: no accepted calibration, the calibration that counts failed, or it carries no correction; it also says when a newer calibration with a correction awaits acceptance. Receipts keep the correction they applied; a later calibration does not change them."
       ]
     },
     {
@@ -118,7 +120,7 @@
         },
         {
           "label": "Outcome",
-          "description": "Calibration uses Acceptable or Not acceptable; maintenance uses Completed or Not acceptable."
+          "description": "Calibration uses Acceptable or Not acceptable; maintenance uses Completed or Not acceptable. A thermometer calibration that carries a correction shows it below the outcome, as Correction with its sign in °C."
         },
         {
           "label": "By",
@@ -239,6 +241,8 @@
     "laboratory/tests/test_equipment_history.py",
     "laboratory/calibration.py",
     "laboratory/templates/laboratory/failure_review.html",
-    "laboratory/tests/test_calibration.py"
+    "laboratory/tests/test_calibration.py",
+    "receipt/temperature.py",
+    "tests/test_thermometer_correction.py"
   ]
 }
