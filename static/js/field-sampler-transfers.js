@@ -81,6 +81,12 @@ window.vrSamplerTransfers = function (field, handoverPrint) {
           blank.dataset.snapshotNumber !== snapshotNumber) return UNAVAILABLE;
       const loadedAt = Number(fresh.dataset.serverNow);
       if (!Number.isSafeInteger(loadedAt) || loadedAt < Number(verifiedAt)) return UNAVAILABLE;
+      // Only the local save action belongs in the prepared copy.
+      const localForm = blank.querySelector("form");
+      if (!localForm) return UNAVAILABLE;
+      localForm.querySelectorAll("input[type=hidden], button[type=submit], .vr-form-actions a").forEach((node) => node.remove());
+      localForm.setAttribute("method", "dialog");
+      localForm.removeAttribute("action");
       blank.dataset.scope = scope;
       blank.dataset.fieldLocalOnly = "";
       const server = Math.max(Number(serverNow) + elapsed(), loadedAt + started());

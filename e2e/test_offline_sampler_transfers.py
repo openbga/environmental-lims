@@ -27,6 +27,12 @@ from core.models import AuditEvent
 pytestmark = [pytest.mark.django_db(transaction=True), pytest.mark.only_browser("chromium")]
 
 
+def check_device_form(page):
+    form = page.locator("[data-field-transfer] form")
+    expect(form).to_have_attribute("method", "dialog")
+    expect(form.locator("input[type=hidden], button[type=submit]")).to_have_count(0)
+
+
 def prepare(page, shipment):
     page.goto(reverse("client_commercial:submission-detail", args=[shipment.pk]))
     page.get_by_role("link", name="Prepare transfer", exact=True).click()
@@ -34,6 +40,7 @@ def prepare(page, shipment):
     page.get_by_role("button", name="Prepare transfer for offline use").click()
     expect(page.locator("#transfer-status")).to_contain_text("Transfer ready offline.")
     expect(page.get_by_role("button", name="Save transfer on device")).to_be_enabled()
+    check_device_form(page)
 
 
 def capture(page, side, other, codes, condition):
@@ -42,6 +49,7 @@ def capture(page, side, other, codes, condition):
     form = offline.locator("[data-field-transfer]")
     save = form.get_by_role("button", name="Save transfer on device")
     expect(save).to_be_enabled()
+    check_device_form(offline)
     save.click()
     expect(form).to_contain_text("Choose your part in this transfer.")
     pick(field(form, "Your part in the transfer"), side)

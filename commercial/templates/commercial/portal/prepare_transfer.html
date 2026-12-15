@@ -65,14 +65,14 @@
                 </li>
               </template>
             </div>
-            <form method="dialog" novalidate>
+            {% form_page form=form cancel_url="" no_submit=True %}
               <fieldset class="vr-form-section">
                 {% for field in form.visible_fields %}{{ field.as_field_group }}{% endfor %}
               </fieldset>
-              {% form_actions no_submit=True cancel_url="" %}
+              {% fill actions %}
                 <button class="btn btn-primary" type="button" data-transfer-save disabled>Save transfer on device</button>
-              {% endform_actions %}
-            </form>
+              {% endfill %}
+            {% endform_page %}
             <p role="status" tabindex="-1" class="mt-2" data-transfer-status></p>
           </div>
         </template>
