@@ -37,6 +37,7 @@ def test_inventory_matches_and_includes_auto_created_through_table(reference):
     for table, name in (
         ("catalog_bottletype", "bottle_type_delete_immutable"),
         ("commercial_custodysheetfile", "custody_sheet_file_immutable"),
+        ("commercial_fieldcustodyfile", "field_custody_file_immutable"),
         ("commercial_dispatchphoto", "dispatch_photo_immutable"),
         ("commercial_collectionphoto", "collection_photo_immutable"),
         ("core_auditevent", "audit_immutable"),

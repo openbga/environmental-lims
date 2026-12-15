@@ -15,11 +15,11 @@
         {% if action.received_at %}<dt>Received at</dt><dd>{{ action.received_at }}</dd>{% endif %}
         {% if action.condition %}
           <dt>Bottle condition</dt><dd>{{ action.condition }}</dd>
-          <dt>Observed seals</dt><dd class="seal-numbers">{{ action.seal_numbers|default:"Not recorded" }}</dd>
         {% endif %}
         {% if action.seal_condition %}<dt>Seal condition at receipt</dt><dd>{{ action.seal_condition }}</dd>{% endif %}
-        {% if action.withdrawal %}<dt>Withdrawal reason</dt><dd class="notes">{{ action.withdrawal }}</dd>{% endif %}
       </dl>
+      {% if action.condition %}<p class="seal-numbers"><strong>Observed seals</strong> {{ action.seal_numbers|default:"Not recorded" }}</p>{% endif %}
+      {% if action.withdrawal %}<p class="notes"><strong>Withdrawal reason</strong> {{ action.withdrawal }}</p>{% endif %}
       {% if action.bottle_codes %}<p>Bottles · {{ action.bottle_codes|join:", " }}</p>{% endif %}
       {% if action.containers %}
         <h4>Field bottle / laboratory label / condition</h4>

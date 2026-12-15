@@ -124,10 +124,10 @@ def _render_document(data, *, version=None, submitted_at=None, revision=None, ac
         raise CustodySheetRenderError(RENDER_FAILED) from exc
 
 
-def render_document(snapshot):
-    """Lay out the frozen declaration and blank handwriting fields."""
+def render_document(snapshot, *, actions=()):
+    """Lay out a frozen declaration with either recorded actions or blank handwriting fields."""
     return _render_document(
-        snapshot.data, version=snapshot.number, submitted_at=snapshot.submitted_at
+        snapshot.data, version=snapshot.number, submitted_at=snapshot.submitted_at, actions=actions
     )
 
 
@@ -150,14 +150,7 @@ def render_custody_sheet(snapshot) -> bytes:
 
 def render_field_record(snapshot, actions) -> bytes:
     """Combine the frozen declaration with the signed-in observations in this copy."""
-    return _write_pdf(
-        _render_document(
-            snapshot.data,
-            version=snapshot.number,
-            submitted_at=snapshot.submitted_at,
-            actions=actions,
-        )
-    )
+    return _write_pdf(render_document(snapshot, actions=actions))
 
 
 def render_draft_worksheet(data, *, revision) -> bytes:
