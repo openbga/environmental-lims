@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load laboratory_extras ui %}
+{% load catalog_extras laboratory_extras ui %}
 {% block breadcrumbs %}{% url 'laboratory:equipment-list' as list_url %}{% breadcrumbs section="Equipment" section_url=list_url current=equipment.asset_id %}{% endblock %}
 {% block page_heading %}<span class="vr-id">{{ equipment.asset_id }}</span>{% endblock %}
 {% block page_meta %}{% page_meta %}<li>{% include "laboratory/_status.html" with kind="equipment" value=equipment.status label=equipment.get_status_display %}</li><li>{{ equipment.name }}</li><li>{{ equipment.location }}</li>{% if equipment.equipment_type %}<li>{{ equipment.equipment_type }}</li>{% endif %}{% endpage_meta %}{% endblock %}
@@ -16,8 +16,9 @@
 {% panel title="Due dates" heading_id="eq-due" class="mb-3" %}
   <dl class="vr-facts">
     {% fact label="Calibration due" %}{% if equipment.calibration_due %}{{ equipment.calibration_due|date:"Y-m-d" }} {% due_pill due=equipment.calibration_due %}{% else %}<span class="vr-muted">Not scheduled</span>{% endif %}{% if equipment.calibrated_on %}<div class="vr-muted small">Last counted {{ equipment.calibrated_on|date:"Y-m-d" }}</div>{% endif %}{% if equipment.pending_calibrated_on %}<div class="vr-muted small">Calibration of {{ equipment.pending_calibrated_on|date:"Y-m-d" }} awaits acceptance</div>{% endif %}{% endfact %}
+    {% if thermometer %}{% fact label="Correction at receipt" %}{% if thermometer.calibration %}{{ thermometer.calibration.temperature_correction|signed_decimal }} °C<div class="vr-muted small">From the calibration of {{ thermometer.calibration.performed_on|date:"Y-m-d" }}</div>{% else %}<span class="vr-muted">None applied</span><div class="vr-muted small">{{ thermometer.reason }}</div>{% endif %}{% endfact %}{% endif %}
     {% fact label="Maintenance due" %}{% if equipment.maintenance_due %}{{ equipment.maintenance_due|date:"Y-m-d" }} {% due_pill due=equipment.maintenance_due %}{% else %}<span class="vr-muted">Not scheduled</span>{% endif %}{% if equipment.maintained_on %}<div class="vr-muted small">Last {{ equipment.maintained_on|date:"Y-m-d" }}</div>{% endif %}{% endfact %}
-  </dl><p class="vr-muted small">The calibration due date comes from the latest calibration that counts: a failure, or a passing one accepted by someone else. The maintenance due date comes from the latest uncorrected event. The lab sets them; no interval is assumed.</p>
+  </dl><p class="vr-muted small">The calibration due date comes from the latest calibration that counts: a failure, or a passing one accepted by someone else. The maintenance due date comes from the latest uncorrected event. The lab sets them; no interval is assumed.{% if thermometer %} A receipt with this thermometer adds the correction of the calibration that counts, when that one passed and carries a correction, and keeps it.{% endif %}</p>
 {% endpanel %}
 {% panel title="Asset" heading_id="eq-id" class="mb-3" %}
   <dl class="vr-facts">
@@ -35,7 +36,7 @@
     <tr>
       <th scope="row" class="vr-nowrap">{{ e.performed_on|date:"Y-m-d" }}</th>
       <td>{{ e.get_kind_display }}{% if e.corrected_by %} {% status label="Corrected" tone="neutral" plain=True %}{% endif %}{% if e.corrects %} {% status label="Correction" tone="info" plain=True %}{% endif %}</td>
-      <td>{% include "laboratory/_status.html" with kind="outcome" value=e.outcome label=e.get_outcome_display plain=True %}</td>
+      <td>{% include "laboratory/_status.html" with kind="outcome" value=e.outcome label=e.get_outcome_display plain=True %}{% if e.temperature_correction != None %}<div class="vr-muted small vr-nowrap">Correction {{ e.temperature_correction|signed_decimal }} °C</div>{% endif %}</td>
       <td>{% if e.performed_by %}{{ e.performed_by.get_full_name|default:e.performed_by.get_username }}{% else %}{{ e.performed_by_external }}{% endif %}</td>
       <td>{{ e.reference|default:"—" }}{% if e.description %}<div class="vr-muted small">{{ e.description }}</div>{% endif %}{% if e.correction_reason %}<div class="vr-muted small">Correction: {{ e.correction_reason }}</div>{% endif %}</td>
       <td class="vr-nowrap">{{ e.next_due_on|date:"Y-m-d"|default:"—" }}</td>

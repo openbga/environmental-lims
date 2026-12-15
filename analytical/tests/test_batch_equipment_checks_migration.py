@@ -82,7 +82,9 @@ def test_a_refused_reversal_leaves_everything_in_place(
     assert [_trigger_count(name) for name in TRIGGERS] == [1, 1]
     setting = EquipmentSetting.objects.get()
     assert (setting.use_checks, setting.revision) == (True, 2)
-    # ... and the next checked choice works
+    # ... and, once the later migrations reversed before the refusal (such as laboratory.0004)
+    # are reapplied, the next checked choice works
+    MigrationExecutor(connection).migrate(_latest())
     batch = svc.create_batch(
         actor=analyst, method=config["method"], matrix="water", equipment=asset
     )

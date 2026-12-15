@@ -421,7 +421,14 @@ def test_demo_seed_is_idempotent_and_synthetic(people, lab_records):
     call_command("seed_laboratory_demo")
     assert MaterialLot.objects.filter(lot_number__startswith="DEMO-").count() == 3
     assert Nonconformance.objects.filter(title__startswith="Demo").count() == 1
-    assert EquipmentEvent.objects.count() == 3
+    assert EquipmentEvent.objects.count() == 5
+    # Two synthetic receipt thermometers: one accepted without a correction, one with +0.06 °C.
+    corrections = dict(
+        EquipmentEvent.objects.filter(equipment__asset_id__startswith="DEMO-TH-")
+        .exclude(acceptance=None)
+        .values_list("equipment__asset_id", "temperature_correction")
+    )
+    assert corrections == {"DEMO-TH-01": None, "DEMO-TH-02": Decimal("0.060")}
 
 
 @pytest.mark.parametrize("name", [None, "Riverside Water Laboratory"])

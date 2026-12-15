@@ -2,13 +2,14 @@
 {% load catalog_extras ui %}
 {% block breadcrumbs %}{% url 'receipt:sample-list' as list_url %}{% url 'receipt:sample-detail' test.sample.pk as sample_url %}{% breadcrumbs section="Samples" section_url=list_url record=test.sample.lab_id record_url=sample_url %}{% endblock %}
 {% block page_meta %}{% page_meta %}<li>Sample <a class="vr-id" href="{% url 'receipt:sample-detail' test.sample.pk %}">{{ test.sample.lab_id }}</a></li><li>{{ test.definition }}</li>{% endpage_meta %}{% endblock %}
-{% block page_intro %}<p class="vr-page-intro">Compares the recorded cooler receipt temperature with the laboratory's configured rule for this test.</p>{% endblock %}
+{% block page_intro %}<p class="vr-page-intro">Compares the recorded cooler receipt temperature, corrected for the thermometer when a correction applied, with the laboratory's configured rule for this test.</p>{% endblock %}
 {% block content %}
 {% panel title="Current findings" heading_id="findings-heading" class="mb-3" %}
 {% status label=summary.label tone=summary.tone %}
 <p>{{ evidence.temperature.label }}. {{ evidence.temperature.detail }}</p>
 <dl class="vr-facts">
-{% fact label="Recorded cooler temperature" wide=True %}{{ evidence.observations.cooler_temperature_original|default:evidence.observations.cooler_temperature }} {{ evidence.observations.unit }}{% if evidence.observations.instrument %} · {{ evidence.observations.instrument }}{% endif %}{% endfact %}
+{% fact label="Recorded cooler temperature" wide=True %}{{ evidence.observations.cooler_temperature_original|default:evidence.observations.cooler_temperature }} {{ evidence.observations.unit }}{% if evidence.observations.cooler_temperature_original %} as read{% endif %}{% if evidence.observations.instrument %} · {{ evidence.observations.instrument }}{% endif %}{% endfact %}
+{% with c=evidence.observations.thermometer_correction %}{% fact label="Corrected temperature (judged)" wide=True %}{% if c %}{{ c.corrected_temperature }} {{ evidence.observations.unit }}<div class="vr-muted small">Reading plus thermometer correction {{ c.correction|signed_decimal }} {{ evidence.observations.unit }}, unrounded</div>{% else %}<span class="vr-muted">No thermometer correction applied</span><div class="vr-muted small">The reading as read is judged.</div>{% endif %}{% endfact %}{% endwith %}
 {% if evidence.observations.coolant %}{% fact label="Coolant on arrival" value=evidence.observations.coolant %}{% endif %}
 {% fact label="Seal observation" value=evidence.observations.seal_condition %}
 {% fact label="Preservation observation" value=evidence.observations.preservation_check %}
@@ -26,7 +27,7 @@
 {% else %}<p>No applicable rule is configured. Absence of a rule is not acceptance.</p>{% endif %}
 {% if evidence.observations.containers %}<h3 class="vr-section-title">Recorded containers</h3><ul>{% for c in evidence.observations.containers %}<li>{{ c.label }}: {{ c.description }}; condition {{ c.condition }}; preservation {{ c.preservation|default:"not recorded" }}</li>{% endfor %}</ul>{% endif %}
 {% if displayed_decision %}<div><p><strong>Lab disposition:</strong> {% status label=displayed_decision.get_decision_display tone=decision_tone %}</p><p>{{ displayed_decision.reason }}</p>{% if not summary.latest_decision %}<p class="vr-form-note">Recorded on earlier evidence. This disposition still blocks approval and release until a new attributed assessment lifts it.</p>{% endif %}</div>{% else %}<p>No assessment matches this test's current rule and receipt evidence.</p>{% endif %}
-<p class="vr-form-note">This screen compares the <strong>recorded cooler receipt temperature</strong> with the lab's configured rule. It does not establish container temperature, continuous cooling, freezing, chemical preservation or container suitability. Narrative observations are never parsed into a pass. Changes to receipt evidence, test identity, requirements or source/SOP text require a fresh assessment where a disposition is needed. Earlier assessments remain in history; issued reports keep their original evidence.</p>
+<p class="vr-form-note">This screen compares the <strong>recorded cooler receipt temperature</strong>, corrected for the thermometer when a correction applied, with the lab's configured rule. It does not establish container temperature, continuous cooling, freezing, chemical preservation or container suitability. Narrative observations are never parsed into a pass. Changes to receipt evidence, test identity, requirements or source/SOP text require a fresh assessment where a disposition is needed. Earlier assessments remain in history; issued reports keep their original evidence.</p>
 {% endpanel %}
 {% if can_assess %}{% url 'receipt:sample-detail' test.sample.pk as sample_url %}
 {% form_page form=form cancel_url=sample_url submit_label="Record assessment" %}

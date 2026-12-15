@@ -157,12 +157,32 @@ def equipment_detail(request, pk):
             "use_check_count": checks.count(),
             "use_checks_on": EquipmentSetting.current().use_checks,
             "primary_event": most_urgent_event(equipment),
+            "thermometer": thermometer_state(equipment) if equipment.is_thermometer else None,
             "events": events,
             "nonconformances": equipment.nonconformances.order_by("-pk")[:20],
             "history": history(equipment)[:50],
             **role_flags(request.user),
         },
     )
+
+
+def thermometer_state(equipment):
+    """What a receipt with this thermometer applies now: the calibration whose correction
+    applies, or why none does."""
+    applied = calibration.thermometer_correction(equipment)
+    if applied is not None:
+        return {"calibration": applied, "reason": ""}
+    counted = calibration.latest_counted_calibration(equipment)
+    if counted is None:
+        reason = "No accepted calibration."
+    elif counted.outcome != EquipmentEvent.Outcome.ACCEPTABLE:
+        reason = "The calibration that counts failed."
+    else:
+        reason = "The calibration that counts carries no correction."
+    pending = calibration.pending_calibration(equipment)
+    if pending is not None and pending.temperature_correction is not None:
+        reason += " A newer calibration with a correction awaits acceptance."
+    return {"calibration": None, "reason": reason}
 
 
 @staff_role_required(*EQUIPMENT_MANAGER_ROLES)
@@ -260,7 +280,11 @@ def event_edit(request, pk, event_pk=None):
         get_object_or_404(EquipmentEvent, pk=event_pk, equipment=equipment) if event_pk else None
     )
     form = EquipmentEventForm(
-        request.POST or None, request.FILES or None, corrects=corrects, kind=request.GET.get("kind")
+        request.POST or None,
+        request.FILES or None,
+        corrects=corrects,
+        kind=request.GET.get("kind"),
+        equipment=equipment,
     )
     detail = reverse("laboratory:equipment-detail", kwargs={"pk": equipment.pk})
     if corrects and hasattr(corrects, "corrected_by"):

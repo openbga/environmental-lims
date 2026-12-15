@@ -31,8 +31,23 @@ ANALYTICAL_ONLY = [("analytical", "0015_import_source_files")]
 MIGRATION = "analytical.migrations.0017_use_check_names_acceptance"
 
 
+# Later migrations unrelated to use checks. A real reversal undoes them first; here they stay,
+# so the choice racing the reversal still finds the columns the current models read and the race
+# is between the choice and the guarded reversal alone.
+UNRELATED = {
+    ("receipt", "0017_receipt_thermometer_correction"),
+    ("laboratory", "0004_thermometer_correction"),
+}
+
+
 def reverse():
-    return MigrationExecutor(connection).migrate(ANALYTICAL_ONLY)
+    executor = MigrationExecutor(connection)
+    plan = [
+        (migration, backwards)
+        for migration, backwards in executor.migration_plan(ANALYTICAL_ONLY)
+        if (migration.app_label, migration.name) not in UNRELATED
+    ]
+    return executor.migrate(ANALYTICAL_ONLY, plan=plan)
 
 
 def pause_choice_before_its_evidence_insert(monkeypatch):

@@ -6,6 +6,7 @@ latest event that has not been corrected.
 """
 
 from dataclasses import dataclass
+from decimal import Decimal
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
@@ -46,6 +47,7 @@ EVENT_FIELDS = [
     "reference",
     "description",
     "next_due_on",
+    "temperature_correction",
     "corrects",
     "correction_reason",
     "evidence_name",
@@ -140,11 +142,14 @@ def record_equipment_event(
     reference="",
     description="",
     next_due_on=None,
+    temperature_correction=None,
     evidence=None,
     corrects_id=None,
     correction_reason="",
 ):
-    """Append a calibration/maintenance event, or a correction that supersedes an earlier one."""
+    """Append a calibration/maintenance event, or a correction that supersedes an earlier one.
+
+    A thermometer's calibration may carry its correction in °C, stored exactly as entered."""
     require_role(actor, *EQUIPMENT_ROLES)
     equipment = Equipment.objects.select_for_update().get(pk=equipment_id)
     if equipment.status == Equipment.Status.RETIRED:
@@ -158,6 +163,8 @@ def record_equipment_event(
     not_future(performed_on, "performed_on", "The date performed")
     if next_due_on and next_due_on < performed_on:
         raise ValidationError({"next_due_on": "The next due date is before the date performed."})
+    if temperature_correction is not None:
+        check_temperature_correction(equipment, kind, temperature_correction)
     performed_by_external = (performed_by_external or "").strip()
     if performed_by is not None:
         performed_by = active_staff(performed_by, "performed_by", "performer")
@@ -183,6 +190,7 @@ def record_equipment_event(
         reference=(reference or "").strip(),
         description=(description or "").strip(),
         next_due_on=next_due_on,
+        temperature_correction=temperature_correction,
         corrects=corrected,
         correction_reason=correction_reason if corrected else "",
         recorded_by=actor,
@@ -201,6 +209,39 @@ def record_equipment_event(
     if kind == EquipmentEvent.Kind.CALIBRATION and outcome == EquipmentEvent.Outcome.NOT_ACCEPTABLE:
         _failed_calibration(actor, equipment, event)
     return event
+
+
+CORRECTION_PLACES = 3
+CORRECTION_LIMIT = Decimal(1000)  # max_digits 6 with 3 decimal places
+
+
+def check_temperature_correction(equipment, kind, value):
+    """A correction belongs to a thermometer's calibration and is an exact decimal the field
+    stores without rounding; anything else is refused, never rounded."""
+    field = "temperature_correction"
+    if kind != EquipmentEvent.Kind.CALIBRATION:
+        raise ValidationError({field: "Only a calibration carries a thermometer correction."})
+    if not equipment.is_thermometer:
+        raise ValidationError(
+            {
+                field: "Only a thermometer's calibration carries a correction. The equipment "
+                "type of this asset does not name a thermometer."
+            }
+        )
+    if (
+        not isinstance(value, Decimal)
+        or not value.is_finite()
+        # The magnitude first: quantizing a huge value raises InvalidOperation.
+        or abs(value) >= CORRECTION_LIMIT
+        or value != value.quantize(Decimal(1).scaleb(-CORRECTION_PLACES))
+    ):
+        raise ValidationError({field: CORRECTION_MESSAGE})
+
+
+CORRECTION_MESSAGE = (
+    "Enter the correction as an exact decimal in °C with at most 3 decimal places, "
+    "for example 0.4 or -0.25. It is never rounded."
+)
 
 
 def _failed_calibration(actor, equipment, event):

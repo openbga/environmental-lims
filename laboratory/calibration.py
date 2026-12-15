@@ -58,6 +58,17 @@ def latest_counted_calibration(equipment):
     return counted_calibrations(equipment).order_by("-performed_on", "-pk").first()
 
 
+def thermometer_correction(equipment):
+    """The calibration whose correction applies to a reading taken with this thermometer now, or
+    None. It is the calibration that counts for the equipment check, when that is an accepted
+    passing calibration carrying a correction: a newer calibration still awaiting acceptance does
+    not replace it, and a failure or a calibration without a correction applies none."""
+    counted = latest_counted_calibration(equipment)
+    if counted is None or counted.outcome != PASSING or counted.temperature_correction is None:
+        return None
+    return counted
+
+
 def pending_calibration(equipment):
     """The latest uncorrected passing calibration still waiting for acceptance, or None."""
     return (

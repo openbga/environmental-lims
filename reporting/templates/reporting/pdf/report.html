@@ -101,7 +101,7 @@ regenerated. Print-safe: every emphasis is weight, an outline or a strike line, 
       <td><span class="label">Custody seal</span>{{ s.seal_condition }}</td>
     </tr>
     <tr>
-      <td><span class="label">Cooler temperature</span>{{ s.cooler_temperature }} {{ s.cooler_temperature_unit }} (as read){% if s.coolant %}; coolant on arrival: {{ s.coolant|lower }}{% endif %}{% if s.temperature_instrument %}<br><span class="muted small">{{ s.temperature_instrument }}</span>{% endif %}</td>
+      <td><span class="label">Cooler temperature</span>{{ s.cooler_temperature }} {{ s.cooler_temperature_unit }} (as read){% if s.corrected_temperature %}<br>Correction {{ s.temperature_correction }} {{ s.cooler_temperature_unit }}; corrected {{ s.corrected_temperature }} {{ s.cooler_temperature_unit }}{% endif %}{% if s.coolant %}; coolant on arrival: {{ s.coolant|lower }}{% endif %}{% if s.temperature_instrument %}<br><span class="muted small">{{ s.temperature_instrument }}{% if s.temperature_correction_source %}, correction from its {{ s.temperature_correction_source }}{% endif %}</span>{% endif %}</td>
       <td{% if not s.collection_started_at %} colspan="3"{% endif %}><span class="label">Preservation check</span>{{ s.preservation_check }}</td>
       {% if s.collection_started_at %}<td colspan="2"><span class="label">Collector</span>{{ s.collector }}</td>{% endif %}
     </tr>

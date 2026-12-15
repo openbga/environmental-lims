@@ -160,7 +160,7 @@
       "items": [
         {
           "label": "Receipt preservation screening",
-          "description": "Screening label, original cooler reading/unit, temperature finding when different, recorded manual requirements, rule basis and any lab decision with reason and actor. This does not establish container temperature, continuous preservation or regulatory acceptance. Legacy issued versions can say screening was not recorded."
+          "description": "Screening label, original cooler reading/unit, the thermometer correction and the corrected temperature screened when one applied, temperature finding when different, recorded manual requirements, rule basis and any lab decision with reason and actor. This does not establish container temperature, continuous preservation or regulatory acceptance. Legacy issued versions can say screening was not recorded."
         },
         {
           "label": "Preparation",
