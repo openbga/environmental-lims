@@ -21,6 +21,11 @@ urlpatterns = [
         name="new-collections",
     ),
     path(
+        "new-collections/send/",
+        field_new_collection_views.send_new_collection,
+        name="send-new-collection",
+    ),
+    path(
         "new-collections/<int:project_id>/",
         field_new_collection_views.new_collection,
         name="new-collection",

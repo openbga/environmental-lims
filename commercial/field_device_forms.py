@@ -31,6 +31,7 @@ from .forms import (
     SubmissionSampleForm,
 )
 from .models import DispatchPhoto, FieldDevice, SubmissionSample
+from .pricing import test_label
 
 PHOTO_KINDS = [("", "Choose a type"), *DispatchPhoto.Kind.choices]
 PHOTO_FILE_ATTRS = {
@@ -670,8 +671,10 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm, FieldDataField
 class FieldNewCollectionForm(StyledForm, forms.Form):
     """An unplanned sample started on a registered browser, possibly without a connection.
 
-    The browser keeps the entries. It renders with the same project, test and container choices
-    the portal offers for a new sample, and no request in this increment submits it.
+    Unbound, it renders the project, test and container choices the portal offers for a new
+    sample; the browser keeps the entries. Bound to a sent entry, it checks them as the portal
+    checks a declared sample. A retry of a recorded delivery (`retry=True`) is read for
+    comparison only, so a test retired since the first delivery still reads as the same entry.
     """
 
     delivery_id = forms.UUIDField(widget=forms.HiddenInput(attrs={"data-vr-new-uuid": ""}))
@@ -703,6 +706,7 @@ class FieldNewCollectionForm(StyledForm, forms.Form):
     time_zone = forms.ChoiceField(
         label="Collection time zone",
         help_text="Choose the time zone where you collected the sample. Search by city or region.",
+        error_messages={"invalid_choice": "Choose a time zone from the list."},
     )
     collection_started_at = CollectionLocalTimeField(
         required=False,
@@ -727,19 +731,123 @@ class FieldNewCollectionForm(StyledForm, forms.Form):
         label="Intended tests",
         queryset=TestDefinition.objects.none(),
         help_text="Choose tests for the sample matrix. The laboratory confirms them at receipt.",
+        error_messages={
+            "invalid_choice": "A chosen test is no longer offered by the laboratory.",
+            "invalid_pk_value": "A chosen test is no longer offered by the laboratory.",
+        },
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, retry=False, **kwargs):
         super().__init__(*args, **kwargs)
         # The portal's own sample form decides which tests a client can request.
-        self.fields["tests"].queryset = SubmissionSampleForm.base_fields["tests"].queryset.all()
+        offered = SubmissionSampleForm.base_fields["tests"].queryset.all()
+        self.fields["tests"].queryset = (
+            TestDefinition.objects.select_related("method", "analyte") if retry else offered
+        )
+        self.retry = retry
         lab_zone = timezone.get_default_timezone().key
         self.fields["time_zone"].choices = collection_time_zone_choices(lab_zone)
         self.fields["time_zone"].initial = lab_zone
         for name in ("collection_started_at", "collected_at"):
             self.fields[name].widget.attrs["data-vr-time-zone-field"] = self.add_prefix("time_zone")
-        self.containers = SubmissionContainerFormSet(prefix="containers")
+        self.containers = SubmissionContainerFormSet(
+            self.data if self.is_bound else None, prefix="containers"
+        )
 
     @property
     def occurrence_template(self):
         return occurrence_template()
+
+    def is_valid(self):
+        containers_valid = self.containers.is_valid()
+        return super().is_valid() and containers_valid
+
+    def _instant(self, name, wall_time, zone):
+        """The instant a site wall time names, with the occurrence the sampler chose."""
+        occurrences = {
+            f"{zone.key} {instant.isoformat()}": instant
+            for instant in _local_occurrences(wall_time, zone)
+        }
+        chosen = self.data.get(self.add_prefix(f"{name}_occurrence")) or ""
+        if not occurrences:
+            self.add_error(
+                name, "The clock change skipped this local time. Enter the actual collection time."
+            )
+        elif len(occurrences) == 1 and chosen and chosen not in occurrences:
+            self.add_error(
+                name,
+                "The selected occurrence no longer matches this local time. "
+                "Review the date, time and time zone.",
+            )
+        elif len(occurrences) == 1:
+            return next(iter(occurrences.values()))
+        elif chosen in occurrences:
+            return occurrences[chosen]
+        else:
+            self.add_error(
+                name,
+                f"This local time occurs twice in {zone.key}. Choose the actual occurrence.",
+            )
+        return None
+
+    def clean(self):
+        data = super().clean()
+        if self.containers.is_bound and not self.containers.is_valid():
+            problems = [
+                message
+                for row in self.containers.errors
+                for messages in row.values()
+                for message in messages
+            ]
+            problems += list(self.containers.non_form_errors())
+            self.add_error(None, f"Containers: {' '.join(dict.fromkeys(problems))}")
+        zone_key = data.get("time_zone")
+        zone = ZoneInfo(zone_key) if zone_key else None
+        composite = data.get("collection_type") == "composite"
+        if not composite:
+            data["collection_started_at"] = None
+        for name in ("collection_started_at", "collected_at"):
+            if zone is not None and data.get(name) is not None:
+                data[name] = self._instant(name, data[name], zone)
+            elif data.get(name) is not None:
+                data[name] = None
+        start, end = data.get("collection_started_at"), data.get("collected_at")
+        if composite and "collection_started_at" not in self.errors and start is None and zone:
+            self.add_error(
+                "collection_started_at", "Composite samples need a collection start time."
+            )
+        if end is not None and end > timezone.now():
+            self.add_error("collected_at", "Collection time cannot be in the future.")
+        if start is not None and end is not None and start > end:
+            self.add_error("collection_started_at", "Start must not be after the end time.")
+        matrix = data.get("matrix")
+        if matrix and not Sample.source_matches(matrix, data.get("source_type", "")):
+            self.add_error(
+                "source_type", f"This source does not belong to {Sample.Matrix(matrix).label}."
+            )
+        if matrix and data.get("tests"):
+            wrong = [test for test in data["tests"] if test.matrix != matrix]
+            if wrong:
+                labels = "; ".join(test_label(test) for test in wrong)
+                self.add_error(
+                    "tests", f"These tests do not match {Sample.Matrix(matrix).label}: {labels}."
+                )
+        return data
+
+    def entry(self):
+        """The cleaned entry as the services take it: the sample, its times and containers."""
+        data = self.cleaned_data
+        return {
+            "client_sample_id": data["client_sample_id"],
+            "sample_type": data["sample_type"],
+            "collection_type": data["collection_type"],
+            "matrix": data["matrix"],
+            "source_type": data["source_type"],
+            "time_zone": data["time_zone"],
+            "collection_started_at": data["collection_started_at"],
+            "collected_at": data["collected_at"],
+            "collector_name": data["collector_name"],
+            "collection_location": data["collection_location"],
+            "tests": list(data["tests"]),
+            "containers": self.containers.rows(),
+        }

@@ -530,6 +530,7 @@ window.vrPreparedWork = function (database) {
   }
 
   function shell(root, initForm, preserve, bottleCamera, checkShipment, newCollections) {
+    const labZone = root.dataset.labZone || "";
     if (location.pathname !== new URL(root.dataset.fieldLaunchUrl, location.href).pathname || location.search) return;
     const list = root.querySelector("[data-field-offline-list]");
     const shipments = root.querySelector("[data-field-offline-shipments]");
@@ -794,7 +795,8 @@ window.vrPreparedWork = function (database) {
             const prepared = document.createElement("span");
             prepared.className = "vr-muted d-block";
             prepared.id = "field-offline-project-" + row.key[1].slice(PROJECT_PREFIX.length);
-            prepared.textContent = "Choices prepared " + new Date(Number(row.entry.expected_revision)).toLocaleString();
+            prepared.textContent = "Choices prepared " + (newCollections?.labTime(row.entry.expected_revision, labZone) ||
+              new Date(Number(row.entry.expected_revision)).toLocaleString());
             button.setAttribute("aria-describedby", prepared.id);
             item.append(button, prepared);
             projectList.append(item);

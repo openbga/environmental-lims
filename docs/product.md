@@ -828,8 +828,22 @@ after closing the app during the same sign-in and offline period. While connecte
 and New collections list the browser's saved entries for that registration after a registration
 check that sends no observations. Expiry, a new sign-in or another account closes the prepared
 projects and leaves saved entries on the device; revocation clears them on the next contact.
-Nothing reaches the laboratory yet: sending a new collection as a chain of custody, numbered
-labels for unplanned bottles and photos at collection remain planned.
+
+As of 2026-12-15, the sampler can send each saved new collection from Saved new collections on
+Field device or New collections while connected, from the registration that saved it, including
+an entry saved under an earlier sign-in. The server checks the entry again as the portal checks a
+new sample (active project of the sampler's client, tests still offered and matching the matrix,
+source within the matrix, local times valid in the named zone with the chosen occurrence and not
+in the future, composite order, containers) and, in one transaction, creates the submission with
+the sample, the collection keyed by the device's delivery identifier with its site time zone and
+delivery clock, and one submitted version marked as sent from that browser. Its chain of custody
+reference is the submission number, since no paper reference exists yet. Intake accepts and
+receives it as any portal submission; laboratory IDs and the first custody event come at physical
+receipt. The same identifier with the same content returns the existing submission. With
+different content, the original version stays unchanged and the attempt is recorded once for
+intake to compare in the submission history. A refused send records nothing and leaves the entry
+and its reasons on the device. Numbered labels for unplanned bottles and photos at collection
+remain planned. Preparation and save times on these pages are shown in the laboratory's zone.
 
 As of 2026-12-07, a registered client sampler can record a common-carrier dispatch while
 connected, at the time the bottles change hands. The laboratory must have accepted the
@@ -1807,6 +1821,27 @@ is guidance for chromatographic methods. The ERLN document is a program requirem
 manual and 8000D are guidance; none is a rule for every commercial laboratory. Adding the
 correction to the reading, one correction per calibration, who records and adopts, and the
 effective time on limits are product decisions.
+
+## Next: client access and project requirements
+
+These increments are planned. Each extends existing portal, invoice, account or result records
+and can be verified with synthetic records.
+
+| Increment | Scope and rules |
+|---|---|
+| [Download issued invoices in the portal](../website/about/roadmap/index.html#portal-invoices) | Every active portal account of a client can list that client’s issued and voided invoices (number, order, issue date, due date if any, total, status) and download the PDF stored at issue, byte for byte. Drafts and cancelled drafts never appear. Edit and void reasons and tax assessment references stay internal. Another client’s invoice is refused like any other client’s record. No email, payment, balance, statement or credit note. The demo seed issues one synthetic invoice for the demo client. |
+| [Invite a client contact to the portal](../website/about/roadmap/index.html#portal-invitations) | From the client page, an administrator (the `admin` role; today only a superuser can create a portal account) enters a name and email; the application creates a portal account for that client that cannot sign in, and emails a single-use link, valid for seven days, to set a password. Until the link is used, password sign-in, password reset and emailed sign-in codes give no access to the account; using the link activates it. A used, expired, cancelled or unknown link gets the same refusal, which reveals nothing about the account. An address that already belongs to any account is refused, and an invitation never changes an existing account. The client page shows Invited, Active or Inactive and who invited. A new link cancels the earlier one; deactivation stops sign-in and keeps the account. Each step is recorded in the client’s history with its actor. Project managers and client users cannot invite. The invitation is an account email, like a password reset, sent to the address entered whether or not client notices are turned on. Without a configured email service the action is unavailable. Staff accounts stay in the administration site. |
+| [Flag a result above a project’s required reporting limit](../website/about/roadmap/index.html#required-reporting-limits) | Project managers record on a project, with a reason, a required reporting limit for an analyte, matrix, unit and reporting basis (wet or dry weight for soil), and its source as text. The result page, technical review and release readiness mark a result whose applied reporting limit exceeds the requirement, compared exactly as decimals; a result whose unit text or reporting basis differs is listed as not compared. A project’s requirements are listed with their earlier values and reasons; a project has no record page today, so the increment adds the place where they are read. The flag is read when a page is shown, never stored, and blocks nothing. Clients, report snapshots and issued reports do not show it. |
+
+Sources checked 2026-12-15. [40 CFR 122.44](https://www.ecfr.gov/current/title-40/part-122/section-122.44)(i)(1)(iv)
+(eCFR, current text, last amended 2023-11-27) has NPDES permit monitoring use sufficiently
+sensitive approved methods: the method minimum level is at or below the permit’s effluent limit,
+or it is the lowest among approved methods. Comparing the laboratory’s applied reporting limit
+with a recorded project requirement is a product decision and does not decide method
+sensitivity. Portal invoice copies follow the published practice of some commercial laboratories;
+which portal accounts see invoices, the invitation link and its seven-day validity, who invites,
+and sending the invitation as an account email rather than a client notice (decision 12 is
+unchanged) are product decisions.
 
 ## Quality bar for implementers
 

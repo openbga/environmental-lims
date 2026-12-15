@@ -303,6 +303,8 @@
       "paragraphs": [
         "Shows recorded events in oldest-first order. Each event identifies action, time, actor and any reason. Changes and their audit event save together. The timeline does not display every stored before-and-after value.",
         "When a registered sampler sends a whole shipment from Field work, the submission event shows the version and registered browser name alongside the sending account and time.",
+        "A sample a client sampler started without a portal plan and sent from Saved new collections arrives as one submission with one sample and one submitted version. Its history shows the draft created, the sample saved, the collection with its site time zone and Field delivery clock comparison, and Version 1 submitted from the registered browser, all at the moment of sending, under the sampler’s account. Its chain of custody reference is the submission number. Review, accept and receive it as any submission.",
+        "Field collection retry refused also appears when a sampler resends such a new collection under the same saved entry with different content. The original version stays unchanged. The comparison lists the submission and client sample ID, and each differing project, field designation, matrix, sample source, collection type, time zone, collection times in UTC, collector, location, intended tests or containers. The same refused content is recorded once.",
         "After a draft is sent, its history includes collection events recorded from a registered field browser. The actor identifies the signed-in account that entered the collection. The event shows the collection time zone when it was recorded.",
         "Device position on the collection history entry shows the latitude and longitude in degrees, accuracy radius in metres and time the device took the reading in UTC. Use it alongside the sampler’s description of the site.",
         "Sampler’s field readings, field preservation and any Recorded more than 15 minutes after collection warning appear on the collection history entry and under Sampler’s field data in Declared samples. They are the sampler’s own readings with their unit, time and instrument, declared and not verified, and never laboratory results. The warning is a conditional note under 40 CFR 136.3 Table II. It is advice to weigh at receipt, not a rejection. If the client corrected the collection time after the sampler delivered the collection, the entry says so and shows the original collection time the observations and any warning refer to. A submitted version cannot be changed afterwards. The original reading stays here if the draft’s location or collection time later changes.",
@@ -318,6 +320,7 @@
     }
   ],
   "sources": [
+    "commercial/field_new_collections.py",
     "commercial/field_readings.py",
     "commercial/templates/commercial/_field_data_facts.html",
     "commercial/tests/test_field_readings.py",

@@ -14,8 +14,10 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.roles import has_role
+from catalog.models import TestDefinition
 from core.project_scope import apply_manager
 from core.security_headers import BOTTLE_CAMERA_POLICY
+from receipt.models import Project, Sample
 
 from . import (
     direct_handover,
@@ -27,6 +29,7 @@ from . import (
     submissions,
 )
 from .field_devices import COLLECTION_DELIVERY_CONFLICT
+from .field_new_collections import NEW_COLLECTION_CONFLICT
 from .forms import (
     ExpectedContainerFormSet,
     ExpectedSampleReceiptForm,
@@ -48,6 +51,7 @@ from .labels import planned_labels
 from .lists import grid_response
 from .models import PriceList, Quote, Submission, SubmissionSample, SubmissionSnapshot
 from .permissions import INTAKE_ROLES, PRICING_ROLES, QUOTE_ROLES, staff_role_required
+from .pricing import test_label
 from .selectors import (
     expected_shipments,
     history,
@@ -381,7 +385,87 @@ def _staff_submission(pk):
     )
 
 
+_NEW_COLLECTION_ROWS = [
+    ("submission_number", "Submission"),
+    ("project", "Project"),
+    ("client_sample_id", "Client sample ID"),
+    ("sample_type", "Field designation"),
+    ("matrix", "Matrix"),
+    ("source_type", "Sample source"),
+    ("collection_type", "Collection type"),
+    ("time_zone", "Collection time zone"),
+    ("collection_started_at", "Collection started at (UTC)"),
+    ("collected_at", "Collected at (UTC)"),
+    ("collector_name", "Collector"),
+    ("collection_location", "Collection location"),
+    ("tests", "Intended tests"),
+    ("containers", "Containers"),
+]
+
+
+def _new_collection_comparisons(events):
+    """A refused resend of a new field collection beside the version first recorded."""
+    conflicts = [event for event in events if event.action == NEW_COLLECTION_CONFLICT]
+    if not conflicts:
+        return
+    test_ids = {
+        test_id
+        for event in conflicts
+        for side in (event.before, event.after)
+        for test_id in side.get("tests") or []
+    }
+    tests = {
+        test.pk: test_label(test)
+        for test in TestDefinition.objects.select_related("method", "analyte").filter(
+            pk__in=test_ids
+        )
+    }
+    project_ids = {
+        side.get("project_id") for event in conflicts for side in (event.before, event.after)
+    }
+    projects = dict(Project.objects.filter(pk__in=project_ids - {None}).values_list("pk", "name"))
+    choices = {
+        "sample_type": dict(Sample.SampleType.choices),
+        "matrix": dict(Sample.Matrix.choices),
+        "source_type": dict(Sample.Source.choices),
+        "collection_type": {"grab": "Grab", "composite": "Composite"},
+    }
+
+    def shown(side, key):
+        if not side:
+            return None
+        if key == "project":
+            return projects.get(side.get("project_id"), side.get("project_id"))
+        value = side.get(key)
+        if key == "tests" and value is not None:
+            return "; ".join(sorted(tests.get(pk, str(pk)) for pk in value))
+        if key == "containers" and value is not None:
+            return "; ".join(
+                f"{row['quantity']} × {row['description']} · "
+                f"{row['preservation'] or 'Preservative not stated'}"
+                for row in value
+            )
+        if key in choices and value:
+            return choices[key].get(value, value)
+        return value or None
+
+    for event in conflicts:
+        event.original_visible = True
+        original = event.before if "client_sample_id" in event.before else {}
+        context = {"submission_number", "client_sample_id"}
+        event.delivery_rows = [
+            (
+                label,
+                shown(original, key) if key != "submission_number" else event.before.get(key),
+                shown(event.after, key) if key != "submission_number" else event.after.get(key),
+            )
+            for key, label in _NEW_COLLECTION_ROWS
+            if key in context or shown(original, key) != shown(event.after, key)
+        ]
+
+
 def _field_delivery_comparisons(events, submission):
+    _new_collection_comparisons(events)
     conflicts = [event for event in events if event.action == COLLECTION_DELIVERY_CONFLICT]
     # A device can reuse an identifier across shipments. A conflict on a sent shipment
     # must not publish collection details belonging to another, still-private draft.

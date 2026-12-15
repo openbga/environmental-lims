@@ -88,7 +88,9 @@ def _state(submission):
 
 
 @transaction.atomic
-def create_submission(*, actor, token, project, quote=None, **header):
+def create_submission(*, actor, token, project, quote=None, coc_from_number=False, **header):
+    """Start a draft. `coc_from_number` makes the submission number its chain of custody
+    reference, for a record that has no paper reference of its own (a field collection)."""
     require_client_user(actor)
     if token and (existing := Submission.objects.filter(token=token).first()):
         if existing.client_id != actor.client_id:
@@ -111,10 +113,12 @@ def create_submission(*, actor, token, project, quote=None, **header):
         created_by=actor,
         **header,
     )
-    obj.full_clean(exclude=["number"])
+    obj.full_clean(exclude=["number", "coc_reference"] if coc_from_number else ["number"])
     obj.save()
     obj.number = f"SUB-{obj.pk:06d}"
-    obj.save(update_fields=["number"])
+    if coc_from_number:
+        obj.coc_reference = obj.number
+    obj.save(update_fields=["number", "coc_reference"])
     record_event(actor=actor, action="submission.created", obj=obj, after=_state(obj))
     return obj
 
@@ -596,8 +600,12 @@ def _validate_submission_for_sending(submission, *, from_field=False):
             _validate_actual_collection(sample)
 
 
-def _submit_locked_submission(*, actor, submission, expected_revision, field_device=None):
-    """Submit after the caller has locked and authorized the shipment and any field device."""
+def _submit_locked_submission(
+    *, actor, submission, expected_revision, field_device=None, field_delivery_id=None
+):
+    """Submit after the caller has locked and authorized the shipment and any field device.
+
+    `field_delivery_id` marks a version sent whole from the field as one new collection."""
     if field_device is not None and submission.status != Submission.Status.DRAFT:
         # Intake can advance the current revision after sending. The latest frozen version
         # still confirms its original field request until another version supersedes it.
@@ -626,6 +634,8 @@ def _submit_locked_submission(*, actor, submission, expected_revision, field_dev
             "field_device_id": field_device.pk,
             "field_device_name": field_device.name,
         }
+        if field_delivery_id is not None:
+            field_submission["delivery_id"] = str(field_delivery_id)
         data["field_submission"] = field_submission
     snap = SubmissionSnapshot.objects.create(
         submission=submission,
