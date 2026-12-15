@@ -726,6 +726,14 @@ class FieldNewCollectionForm(StyledForm, forms.Form):
     """
 
     delivery_id = forms.UUIDField(widget=forms.HiddenInput(attrs={"data-vr-new-uuid": ""}))
+    use_field_labels = forms.BooleanField(
+        required=False,
+        label="Use preprinted field labels",
+        help_text=(
+            "Use an unused FLD label from your laboratory for every bottle. "
+            "Leave this off for handwritten labels."
+        ),
+    )
     client_sample_id = forms.CharField(
         label="Your sample ID",
         max_length=SubmissionSample._meta.get_field("client_sample_id").max_length,

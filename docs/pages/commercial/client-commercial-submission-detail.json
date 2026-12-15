@@ -57,6 +57,10 @@
     "You can hand over part of an accepted shipment. Check [[Carrier dispatches]] to see which bottles have already left with a carrier."
   ],
   "sections": [
+    {"title": "Field labels", "items": [
+      {"label": "Containers", "description": "For a submitted collection with preprinted labels, compare the FLD codes under each container with the physical bottles and the paper custody sheet. Intake checks the same codes."},
+      {"label": "Returned collection", "description": "Use the sample link to check the fixed label assignments before editing. Removing a sample does not make its codes available for another collection."}
+    ]},
     {
       "title": "Access",
       "paragraphs": [
@@ -412,6 +416,10 @@
     "commercial/direct_handover_views.py",
     "static/js/field-direct-handovers.js",
     "e2e/test_prepared_direct_handover.py",
-    "commercial/templates/commercial/portal/receipt_copy.html"
+    "commercial/templates/commercial/portal/receipt_copy.html",
+    "commercial/field_labels.py",
+    "commercial/field_new_collections.py",
+    "commercial/tests/test_field_label_delivery.py",
+    "e2e/test_field_label_delivery.py"
   ]
 }

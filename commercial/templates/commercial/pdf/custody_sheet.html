@@ -101,8 +101,8 @@
             <ul class="containers">
               {% for container in sample.containers %}
                 <li>{{ container.quantity }} × {{ container|container_display }} · {{ container.preservation|default:"Preservative not stated" }}
-                  {% if container.bottle_codes and not new_collection %}
-                    · Planned bottle codes: {% for code in container.bottle_codes %}<span class="bottle-code">{{ code }}</span>{% if not forloop.last %}, {% endif %}{% endfor %}
+                  {% if container.bottle_codes and not new_collection or sample.field_labels %}
+                    · {% if sample.field_labels %}Field labels{% else %}Planned bottle codes{% endif %}: {% for code in container.bottle_codes %}<span class="bottle-code">{{ code }}</span>{% if not forloop.last %}, {% endif %}{% endfor %}
                   {% endif %}
                 </li>
               {% endfor %}

@@ -139,7 +139,7 @@ def _registration_refused(state):
 
 def _problems(exc, form):
     """Each refusal as label and messages, in the order the sampler sees the form."""
-    labels = {"project": "Project"} | {
+    labels = {"project": "Project", "field_labels": "Field labels"} | {
         name: field.label or name.replace("_", " ").capitalize()
         for name, field in form.fields.items()
     }
@@ -182,7 +182,10 @@ def send_new_collection(request):
         form = FieldNewCollectionForm(request.POST, retry=retry)
         if not form.is_valid():
             raise ValidationError(form.errors.as_data())
-        return {**form.entry(), "photo": photo}
+        entry = {**form.entry(), "photo": photo}
+        if "field_labels" in request.POST or "use_field_labels" in request.POST:
+            entry["field_labels"] = request.POST.getlist("field_labels")
+        return entry
 
     try:
         photo = SavedCollectionPhotoForm.read(request.POST, request.FILES)

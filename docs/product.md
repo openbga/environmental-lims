@@ -842,7 +842,28 @@ receives it as any portal submission; laboratory IDs and the first custody event
 receipt. The same identifier with the same content returns the existing submission. With
 different content, the original version stays unchanged and the attempt is recorded once for
 intake to compare in the submission history. A refused send records nothing and leaves the entry
-and its reasons on the device. Numbered labels for unplanned bottles remain planned.
+and its reasons on the device.
+
+**Field labels for a new collection.** Intake can issue up to 200 unused bottle numbers
+per sheet for one client. Issuance identifies the staff member and time without creating
+a sample or starting custody. Each label carries the same readable and Code 128 value,
+for example `FLD-000012-003`. Reprints omit assigned numbers. An offline save does not
+reserve a number, so staff check for labels in the field before reprinting.
+
+A registered sampler may leave the bottles hand-labelled or record one field label per
+physical bottle in container order. The prepared form can scan a label with the camera
+offline. The sampler can also type codes or use a keyboard scanner. The saved copy and
+local printout group the numbers by container and preservative. At delivery the laboratory
+checks the whole list for duplicates, client ownership, issued range and prior assignments.
+A refusal leaves all observations and any photo on the browser. Concurrent claims can
+commit only once. An unchanged retry returns the original shipment.
+
+A field label stays assigned to the original collection even if the submission is returned
+and a sample is removed. While editing a returned sample, the containers, preservatives
+and their order stay fixed. The submitted version, paper sheet, handovers and receipt
+carry those codes. Intake can scan a field label to match it to the received container
+and retain its link to the laboratory label. A field label has no draft revision.
+
 Preparation and save times on these pages are shown in the laboratory's zone.
 
 As of 2026-12-07, a registered client sampler can record a common-carrier dispatch while
@@ -1178,10 +1199,6 @@ Rules:
   or use a keyboard scanner. Receiving the sample records each matched code with its assigned laboratory container label
   in staff submission history. A bottle can still be received without a code, including when an
   older declaration has none. Staff record unresolved differences in the receipt discrepancy.
-  For future collections started without a server plan, the laboratory will print sheets of
-  unassigned container codes in advance. The sampler will scan or type a code for each
-  container. The server will refuse a code already tied to another container. Planned kits
-  (below) will have labels tied to the kit’s expected containers.
 - **Location.** As of 2026-12-06, a registered client sampler can request one device position
   for a sample on its collection form, including a prepared form used offline. The sampler can
   replace or remove it before recording collection. The named collection location remains required

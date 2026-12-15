@@ -1,4 +1,6 @@
-"""Issue client-specific bottle numbers without creating a sample or starting custody."""
+"""Issue client-specific bottle numbers, then bind them once to a field collection."""
+
+import re
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -9,7 +11,7 @@ from receipt.labels import MAX_LABELS, Label
 from receipt.models import Client
 
 from .labels import _short
-from .models import FieldLabelSheet
+from .models import FieldLabelClaim, FieldLabelSheet
 from .permissions import INTAKE_ROLES, require_role
 
 
@@ -48,6 +50,60 @@ def issue_sheet(*, actor, client, quantity, request_id):
         },
     )
     return sheet
+
+
+_FIELD_CODE = re.compile(r"FLD-([0-9]{6,19})-([0-9]{3})", re.ASCII | re.IGNORECASE)
+
+
+def collection_codes(values, quantity):
+    """Accept either a complete physical bottle list or no preprinted labels at all."""
+    if values is None:
+        return []
+    if not 1 <= quantity <= 20 or len(values) != quantity:
+        raise ValidationError({"field_labels": "Enter one field label code for every bottle."})
+    codes = []
+    for position, value in enumerate(values, 1):
+        value = value.strip()
+        match = _FIELD_CODE.fullmatch(value)
+        if (
+            not match
+            or not 0 < int(match[1]) < 2**63
+            or match[1] != f"{int(match[1]):06d}"
+            or not 1 <= int(match[2]) <= MAX_LABELS
+        ):
+            raise ValidationError({"field_labels": f"Bottle {position} needs a complete FLD code."})
+        code = value.upper()
+        if code in codes:
+            raise ValidationError({"field_labels": f"Bottle {position} repeats an earlier code."})
+        codes.append(code)
+    return codes
+
+
+def _assign_codes(*, client_id, collection, codes):
+    """Under the new delivery's transaction, lock every sheet in the same order."""
+    slots = [tuple(map(int, code.split("-")[1:])) for code in codes]
+    sheets = {
+        sheet.pk: sheet
+        for sheet in FieldLabelSheet.objects.select_for_update()
+        .filter(client_id=client_id, pk__in={key for key, _ in slots})
+        .order_by("pk")
+    }
+    taken = set(
+        FieldLabelClaim.objects.filter(sheet_id__in=sheets).values_list("sheet_id", "sequence")
+    )
+    claims = []
+    for position, (key, sequence) in enumerate(slots, 1):
+        if key not in sheets or sequence > sheets[key].quantity or (key, sequence) in taken:
+            # Unknown, out-of-range, other-client and assigned codes disclose no other record.
+            raise ValidationError(
+                {"field_labels": f"Bottle {position} code unavailable. Check with intake."}
+            )
+        claims.append(
+            FieldLabelClaim(
+                sheet_id=key, sequence=sequence, collection=collection, position=position
+            )
+        )
+    FieldLabelClaim.objects.bulk_create(claims)
 
 
 def sheet_bottles(sheet):

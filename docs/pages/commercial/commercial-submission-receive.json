@@ -58,6 +58,10 @@
     "Receiving the same expected sample twice at the same time cannot create two samples."
   ],
   "sections": [
+    {"title": "Preprinted field labels", "items": [
+      {"label": "FLD codes", "description": "Compare each field label with the type and preservative in the accepted container group. Labels issued before the trip have no draft revision. Use the complete code for that physical bottle."},
+      {"label": "Planned bottle code / Scan with camera", "description": "Type or scan the field code on the matching container row. Clear a wrong entry before scanning again. A code must belong to this sample and cannot be linked twice. Record any discrepancy."}
+    ]},
     {
       "title": "Access",
       "paragraphs": [
@@ -261,7 +265,7 @@
       "items": [
         {
           "label": "Accepted bottle plan",
-          "description": "For samples with planned codes in the accepted declaration, compare the draft revision and the codes for each declared container group with the labels and paperwork. A group that came from a packed kit says so and lists the kit's bottle codes (KIT-…); they are matched exactly like any planned code. Older declarations have no recorded codes to match. For a sample a client sampler sent from a field device as a new collection, the plan says so and shows no draft revision: the sampler labelled those bottles by hand and no planned label was printed for them. Its codes apply only to a bottle that carries a printed planned label; leave the code blank for a hand-labelled bottle."
+          "description": "For samples with planned codes in the accepted declaration, compare the draft revision and the codes for each declared container group with the labels and paperwork. A group that came from a packed kit says so and lists the kit's bottle codes (KIT-…); they are matched exactly like any planned code. Older declarations have no recorded codes to match. Preprinted field labels have FLD codes and no draft revision. For a new collection with handwritten labels, leave the planned code blank unless the bottle carries a matching printed code."
         },
         {
           "label": "Container type",
@@ -399,6 +403,11 @@
     "receipt/temperature.py",
     "laboratory/calibration.py",
     "tests/test_thermometer_correction.py",
-    "commercial/tests/test_thermometer_receipt.py"
+    "commercial/tests/test_thermometer_receipt.py",
+    "commercial/labels.py",
+    "commercial/field_labels.py",
+    "commercial/field_new_collections.py",
+    "commercial/tests/test_field_label_delivery.py",
+    "e2e/test_field_label_delivery.py"
   ]
 }

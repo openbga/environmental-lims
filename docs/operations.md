@@ -721,6 +721,13 @@ Close and reopen older tabs to use the updated app. This keeps earlier tabs from
 only the text and deleting the photo. On a rollback, use the photo-capable app to send any
 remaining entries. Never clear browser storage to resolve a version mismatch.
 
+After deploying field labels, prepare the projects again to add the label fields to
+the offline form. The first save with FLD codes upgrades the new-collection store
+to version 3, preserving earlier entries and registrations. Close older tabs and
+use this version or later to send the saved entries. An older tab cannot read the
+upgraded store and must not send only the observations without their bottle codes.
+Before reprinting any unused labels, check for sheets in the field and unsent entries.
+
 `FIELD_CLOCK_CONFIRMATION_MINUTES` sets the device clock difference that requires a
 collection time check at receipt. It accepts whole minutes from zero upward and defaults to 5.
 Set it to 0 to require confirmation whenever the entire measured range is ahead of or behind

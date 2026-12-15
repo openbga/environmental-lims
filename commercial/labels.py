@@ -1,5 +1,4 @@
-"""Planned bottle labels for a client submission. They say PLANNED and carry their own PLN- code:
-no lab accession number and no claim that anything was received, collected or preserved."""
+"""Bottle references for a submission. A planned label is not a lab accession number."""
 
 from django.core.exceptions import ValidationError
 from django.db.models import Prefetch
@@ -8,7 +7,7 @@ from catalog.templatetags.catalog_extras import plain_decimal
 from receipt.kit_models import kit_number
 from receipt.labels import Label
 
-from .models import SubmissionBottle
+from .models import FieldLabelClaim, Submission, SubmissionBottle
 
 # Read the assigned kit bottles and their packed lines in one query when many samples are read.
 KIT_PREFETCH = Prefetch(
@@ -71,21 +70,43 @@ def container_display(description, bottle):
     return f"{bottle['nominal_volume']} {bottle['volume_unit']} {bottle['container_type']}"
 
 
-def planned_bottle_groups(sample):
+def field_codes(submission_id):
+    """Read every assigned field label on the shipment in original bottle order."""
+    claims = (
+        FieldLabelClaim.objects.filter(
+            collection__object_type=Submission._meta.label_lower,
+            collection__object_id=str(submission_id),
+            collection__action="submission.sample_collected",
+        )
+        .select_related("sheet", "collection")
+        .only("sheet__quantity", "collection__after", "sequence", "position")
+        .order_by("position")
+    )
+    result = {}
+    for claim in claims:
+        codes = result.setdefault(claim.collection.after["sample_id"], [])
+        if claim.position != len(codes) + 1:
+            raise ValueError("Incomplete field bottle assignment.")
+        codes.append(claim.sheet.bottle_code(claim.sequence))
+    return result
+
+
+def planned_bottle_groups(sample, *, assigned=None):
     """Yield each container group with its bottle numbers and codes for the current plan.
 
-    A sample started from a packed kit uses that kit's bottle codes, in kit order, spread across
-    its containers by quantity. Any other sample gets generated `PLN-` codes."""
-    kit_codes = [link.kit_bottle.code for link in kit_links(sample)]
+    Retain preprinted field labels or packed kit codes, otherwise generate plan references."""
+    if assigned is None:
+        assigned = field_codes(sample.submission_id)
+    bound = assigned.get(sample.pk) or [link.kit_bottle.code for link in kit_links(sample)]
     containers = sorted(sample.containers.all(), key=lambda container: container.pk)
-    if kit_codes and len(kit_codes) != sum(container.quantity for container in containers):
+    if bound and len(bound) != sum(container.quantity for container in containers):
         raise ValueError(f"Sample {sample.pk} holds a different number of containers than bottles.")
     first = 1
     for container in containers:
         end = first + container.quantity
         numbers = range(first, end)
-        if kit_codes:
-            codes = kit_codes[first - 1 : end - 1]
+        if bound:
+            codes = bound[first - 1 : end - 1]
         else:
             codes = [f"PLN-{sample.submission_id}-{sample.pk}-{number:02d}" for number in numbers]
         yield container, list(zip(numbers, codes, strict=True))
@@ -102,11 +123,12 @@ def planned_labels(submission, *, draft_revision=None):
         .prefetch_related("containers", KIT_PREFETCH)
         .order_by("position", "pk")
     )
+    assigned = field_codes(submission.pk)
     for sample in samples:
         total = sample.container_total
         kit = sample_kit_number(sample)
         facts = sample_bottle_facts(sample)
-        for container, bottles in planned_bottle_groups(sample):
+        for container, bottles in planned_bottle_groups(sample, assigned=assigned):
             # A label has a fixed size. A kit container's type comes from the packed bottle facts
             # and is the only thing shortened; the packed volume and unit stay whole on a line of
             # their own that wraps within the label.

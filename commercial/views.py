@@ -408,6 +408,7 @@ _NEW_COLLECTION_ROWS = [
     ("collection_location", "Collection location"),
     ("tests", "Intended tests"),
     ("containers", "Containers"),
+    ("field_labels", "Field label codes in bottle order"),
 ]
 
 
@@ -479,6 +480,8 @@ def _new_collection_comparisons(events):
         value = side.get(key)
         if key == "tests" and value is not None:
             return "; ".join(sorted(tests.get(pk, str(pk)) for pk in value))
+        if key == "field_labels" and value:
+            return ", ".join(value)
         if key == "containers" and value is not None:
             return "; ".join(
                 f"{row['quantity']} × {row['description']} · "

@@ -87,7 +87,7 @@ window.vrNewCollections = function (field) {
           done("ok");
         }
       };
-    }, Boolean(after?.photo));
+    }, after?.fields.use_field_labels ? 3 : after?.photo ? 2 : 1);
   }
 
   // The offline list shows the saves of the open sign-in and registration only.
@@ -103,6 +103,179 @@ window.vrNewCollections = function (field) {
   }
 
   // ------------------------------------------------------------------ the form
+
+  const validFieldLabel = (code) =>
+    /^FLD-(?!000000-)(?:[0-9]{6}|[1-9][0-9]{6,18})-(?:00[1-9]|0[1-9][0-9]|1[0-9]{2}|200)$/.test(code);
+
+  function intactLabels(fields) {
+    if (!fields.use_field_labels) return fields.containers.every((row) => !row.field_labels);
+    return fields.containers.every((row) => Array.isArray(row.field_labels) &&
+      row.field_labels.length === row.quantity && row.field_labels.every(validFieldLabel));
+  }
+
+  function fieldLabelEditor(entry, offlineForm, getRows) {
+    // The container formset keeps its row numbers when a type is removed. Keep a
+    // separate slot per bottle within that row so a quantity edit never shifts codes.
+    const panel = entry.querySelector("[data-field-labels]");
+    if (!panel) return null; // An earlier project preparation still works with handwritten labels.
+    const toggle = entry.elements.namedItem("use_field_labels");
+    const editor = panel.querySelector("[data-field-label-editor]");
+    const list = editor.querySelector("[data-field-label-list]");
+    const hint = editor.querySelector("[data-field-label-hint]");
+    const template = editor.querySelector("template");
+    const preview = editor.querySelector("[data-bottle-camera]");
+    const slots = new Map();
+    const codeOf = (slot) => slot.input.value.trim().toUpperCase();
+    let ready = false;
+    panel.hidden = false;
+
+    function canRead(slot) {
+      return slot.active && toggle.checked && !slot.input.disabled && !codeOf(slot) && entry.isConnected;
+    }
+
+    function syncButtons() {
+      for (const slot of slots.values()) {
+        slot.scan.hidden = !ready || !slot.active;
+        slot.scan.disabled = !canRead(slot) || camera?.scanning(slot.scan);
+      }
+    }
+
+    // The offline Field work shell already has the bottle reader. On the connected
+    // collection page the same inputs accept a keyboard scanner or typed code.
+    const camera = offlineForm && window.vrBottleCamera?.(preview, () => {
+      ready = true;
+      syncButtons();
+    }, entry);
+    if (camera) {
+      const removal = new MutationObserver(() => {
+        if (entry.isConnected) return;
+        removal.disconnect();
+        camera.destroy();
+      });
+      removal.observe(document.body, { childList: true, subtree: true });
+    }
+
+    function makeSlot(key) {
+      const block = template.content.firstElementChild.cloneNode(true);
+      const input = block.querySelector("input");
+      const scan = block.querySelector("button");
+      const label = block.querySelector("label");
+      const info = block.querySelector("[data-label-bottle]");
+      label.htmlFor = input.id = "field-label-" + key;
+      info.id = input.id + "-details";
+      input.setAttribute("aria-describedby", info.id);
+      const slot = { block, input, scan, info, label };
+      input.addEventListener("input", syncButtons);
+      scan.addEventListener("click", () => {
+        if (!canRead(slot)) return;
+        camera.stop();
+        block.append(preview);
+        camera.start(scan, input, {
+          fieldLabels: true,
+          canRead: () => canRead(slot),
+          check(code) {
+            if (!validFieldLabel(code)) return "Use a preprinted FLD label for a new collection.";
+            if (Array.from(slots.values()).some((other) => codeOf(other) === code)) {
+              return "This code is already entered. Check the bottle label.";
+            }
+          },
+          fill(code) {
+            input.value = code;
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            input.focus();
+            camera.announce("Field label entered. Check the container and preservative.");
+          },
+        });
+      });
+      slots.set(key, slot);
+      return slot;
+    }
+
+    function refresh() {
+      camera?.stop();
+      editor.append(preview);
+      editor.hidden = !toggle.checked;
+      if (!toggle.checked) return;
+      const ordered = [];
+      for (const slot of slots.values()) slot.active = false;
+      for (const row of getRows()) {
+        if (!/^\d{1,2}$/.test(row.quantity) || Number(row.quantity) > 20) continue;
+        for (let n = 1; n <= Number(row.quantity) && ordered.length < 20; n++) {
+          const key = `${row.index}-${n}`;
+          const slot = slots.get(key) || makeSlot(key);
+          ordered.push(slot.block);
+          slot.active = true;
+          slot.label.textContent = `Bottle ${ordered.length} field code`;
+          slot.scan.setAttribute("aria-label", `Scan with camera for bottle ${ordered.length}`);
+          slot.info.textContent = `${row.description} · ${row.preservation || "Preservative not stated"}`;
+        }
+      }
+      hint.textContent = ordered.length ?
+        "Enter each code in bottle order. Intake checks availability when you send." :
+        "Describe the containers and enter quantities above to add codes.";
+      for (const slot of slots.values()) {
+        if (slot.active || !codeOf(slot)) continue;
+        slot.label.textContent = "Code without a bottle";
+        slot.info.textContent = "Restore its container and quantity or clear this code.";
+        ordered.push(slot.block);
+      }
+      list.replaceChildren(...ordered);
+      syncButtons();
+    }
+
+    toggle.addEventListener("change", () => {
+      if (!toggle.checked && Array.from(slots.values()).some(codeOf)) {
+        toggle.checked = true;
+        hint.textContent = "Clear the field codes before switching to handwritten labels.";
+        return;
+      }
+      refresh();
+    });
+    for (const event of ["change", "input"]) {
+      entry.addEventListener(event, ({ target }) => {
+        if (toggle.checked && target.name?.startsWith("containers-")) refresh();
+      });
+    }
+
+    function capture(rows) {
+      if (!toggle.checked) return false;
+      for (const row of rows) {
+        row.field_labels = [];
+        for (let n = 1; n <= Math.min(20, Number(row.quantity)); n++) {
+          const slot = slots.get(`${row.index}-${n}`);
+          row.field_labels.push(slot?.active ? codeOf(slot) : "");
+        }
+      }
+      return true;
+    }
+
+    function validate(flag) {
+      if (!toggle.checked) return;
+      const used = new Set();
+      for (const slot of slots.values()) {
+        const code = codeOf(slot);
+        if (!slot.active) {
+          if (code) flag(slot.input, "Restore the container or clear this code.");
+        } else if (!validFieldLabel(code)) {
+          flag(slot.input, "Enter the complete FLD code printed on this bottle.");
+        } else if (used.has(code)) {
+          flag(slot.input, "This field label is already entered for another bottle.");
+        }
+        used.add(code);
+      }
+    }
+
+    function restore(fields) {
+      toggle.checked = true;
+      refresh();
+      fields.containers.forEach((row, index) => {
+        row.field_labels.forEach((code, i) => { slots.get(`${index}-${i + 1}`).input.value = code; });
+      });
+      syncButtons();
+    }
+
+    return { capture, validate, restore, refresh, stop: () => camera?.stop() };
+}
 
   function form(root, offlineForm) {
     const entry = root.querySelector("form");
@@ -131,7 +304,12 @@ window.vrNewCollections = function (field) {
     let busy = false;
     let expiryTimer;
     let edits = 0;
-    const noteEdit = () => { edits += 1; };
+    const noteEdit = () => {
+      edits += 1;
+      if (saved && !busy && !save.disabled) {
+        showStatus("Unsaved changes. Save again before closing to keep your edits.", "warning");
+      }
+    };
     entry.addEventListener("input", noteEdit);
     entry.addEventListener("change", noteEdit);
     const photo = photos.capture(entry, field, () => photo.render(saved, busy));
@@ -154,6 +332,7 @@ window.vrNewCollections = function (field) {
     }
     if (!delivery.value) delivery.value = newDeliveryId();
     const clocks = collectionClocks(root, entry);
+    const fieldLabels = fieldLabelEditor(entry, offlineForm, () => containerRows(new FormData(entry)));
 
     function showStatus(message, tone = "info") {
       statusText.textContent = message;
@@ -218,7 +397,9 @@ window.vrNewCollections = function (field) {
         ...(fields.collection_type === "composite" ? ["collection_started_at", "collection_started_at_occurrence"] : [])]) {
         if (text(name)) fields[name] = text(name);
       }
-      return { fields, rows: containerRows(data) };
+      const rows = containerRows(data);
+      if (fieldLabels?.capture(rows)) fields.use_field_labels = "on";
+      return { fields, rows };
     }
 
     function testInfo(id) {
@@ -271,6 +452,7 @@ window.vrNewCollections = function (field) {
         }
       }
       if (total > 20) flag(element(rows.at(-1).index, "quantity"), "A sample may have at most 20 containers.");
+      fieldLabels?.validate(flag);
       const first = [timeProblem, ...problems].filter(Boolean)
         .sort((a, b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1)[0];
       return first;
@@ -312,6 +494,7 @@ window.vrNewCollections = function (field) {
       save.disabled = true;
       print.disabled = true;
       photo.render(saved, true);
+      fieldLabels?.stop();
       showStatus(message + (saved ? " The saved copy stays on this device." : " Copy any unsaved details."), "warning");
     }
 
@@ -336,6 +519,7 @@ window.vrNewCollections = function (field) {
 
     async function onSave() {
       if (busy || save.disabled) return;
+      fieldLabels?.refresh();
       const current = read();
       const invalid = validate(current);
       if (invalid) {
@@ -350,6 +534,7 @@ window.vrNewCollections = function (field) {
       const capturedEdits = edits;
       const snapshot = JSON.stringify(current);
       busy = true;
+      showStatus("Saving on this device…");
       photo.render(saved, true);
       try {
         const image = await photo.prepare(saved);
@@ -363,8 +548,8 @@ window.vrNewCollections = function (field) {
           return;
         }
         const { fields, rows } = current;
-        fields.containers = rows.map(({ description, preservation, quantity }) =>
-          ({ description, preservation, quantity: Number(quantity) }));
+        fields.containers = rows.map(({ description, preservation, quantity, field_labels }) =>
+          ({ description, preservation, quantity: Number(quantity), ...(field_labels ? { field_labels } : {}) }));
         const record = {
           scope, delivery_id: fields.delivery_id, projectId: root.dataset.projectId,
           project: { name: root.dataset.projectName, number: root.dataset.projectNumber || "" },
@@ -446,6 +631,11 @@ window.vrNewCollections = function (field) {
         setListOrOther(`containers-${index}-preservation`, container.preservation);
         setValue(entry.elements.namedItem(`containers-${index}-quantity`), String(container.quantity));
       });
+      if (!intactLabels(fields) || (fields.use_field_labels && !fieldLabels)) {
+        block("Cannot open the saved field labels here. Keep this copy and prepare the project again.");
+        return;
+      }
+      if (fields.use_field_labels) fieldLabels.restore(fields);
       clocks.restore(fields);
       showSaved(record);
       if (missing.length) {
@@ -714,7 +904,8 @@ window.vrNewCollections = function (field) {
       fact("Collection photo", photos.describe(record)),
       fact("Intended tests", lines(names.tests)),
       fact("Containers", lines(fields.containers.map((container) =>
-        `${container.quantity} × ${container.description} · ${container.preservation || "Preservative not stated"}`))),
+        `${container.quantity} × ${container.description} · ${container.preservation || "Preservative not stated"}` +
+        (Array.isArray(container.field_labels) ? " · " + container.field_labels.join(", ") : "")))),
     );
     facts.querySelectorAll(".vr-fact").forEach((item) => {
       if (item.querySelector("ul")) item.classList.add("vr-fact-wide");
@@ -772,6 +963,7 @@ window.vrNewCollections = function (field) {
       body.set(`containers-${index}-description`, container.description);
       body.set(`containers-${index}-preservation`, container.preservation || "");
       body.set(`containers-${index}-quantity`, String(container.quantity));
+      container.field_labels?.forEach((code) => body.append("field_labels", code));
     });
     const sentAt = new Date();
     body.set("device_sent_at", sentAt.toISOString());
@@ -825,6 +1017,10 @@ window.vrNewCollections = function (field) {
     // One saved entry goes to the laboratory. The copy stays until the laboratory confirms it.
     async function send(record, button) {
       if (sending || denied || !navigator.onLine) return;
+      if (!intactLabels(record.fields)) {
+        status.textContent = "Cannot read the saved field labels. Keep this collection and contact intake.";
+        return;
+      }
       if (photos.stored(record) === false) {
         status.textContent = photos.UNREADABLE;
         return;

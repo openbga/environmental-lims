@@ -56,6 +56,10 @@
     "If the client resubmitted after you opened the page, your decision is refused. Reload and review the latest version."
   ],
   "sections": [
+    {"title": "Field labels", "items": [
+      {"label": "Declared containers", "description": "A group labelled before collection shows the FLD codes in the order recorded. Compare them with the shipment and the paper custody sheet. The same codes identify the bottles at handover and receipt."},
+      {"label": "Conflicting delivery", "description": "If the same delivery identifier arrives with changed codes, compare the original and attempted bottle order in the history. The first assignment remains in force."}
+    ]},
     {
       "title": "Access",
       "paragraphs": [
@@ -376,6 +380,9 @@
     "commercial/direct_handover.py",
     "commercial/templates/commercial/_direct_handovers.html",
     "commercial/templates/commercial/_handover_times.html",
-    "e2e/test_direct_intake_handover.py"
+    "e2e/test_direct_intake_handover.py",
+    "commercial/field_labels.py",
+    "commercial/tests/test_field_label_delivery.py",
+    "e2e/test_field_label_delivery.py"
   ]
 }

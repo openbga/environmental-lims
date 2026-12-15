@@ -23,6 +23,7 @@ from receipt.models import Container, Order, Project, Sample
 from . import field_collection_clock, field_readings
 from .labels import (
     KIT_PREFETCH,
+    field_codes,
     kit_links,
     planned_bottle_groups,
     sample_bottle_facts,
@@ -223,15 +224,13 @@ def save_sample(
     _editable(submission)
     check_revision(submission, expected_revision)
     tests = list(tests)
-    # Bottles taken from a packed kit keep the containers and codes the kit gave them. Their
-    # details are edited as usual, but whatever containers arrive with the form are ignored.
-    kit_bound = (
-        bool(sample_id)
-        and SubmissionBottle.objects.filter(
-            sample_id=sample_id, sample__submission=submission
-        ).exists()
+    # Preprinted field labels and packed kits identify physical bottles. The order,
+    # containers and preservatives must survive a return and any edits to sample details.
+    bottles_bound = sample_id is not None and (
+        SubmissionBottle.objects.filter(sample_id=sample_id, sample__submission=submission).exists()
+        or sample_id in field_codes(submission.pk)
     )
-    if kit_bound:
+    if bottles_bound:
         containers = [
             {"description": c.description, "preservation": c.preservation, "quantity": c.quantity}
             for c in SubmissionContainer.objects.filter(sample_id=sample_id).order_by("pk")
@@ -274,7 +273,7 @@ def save_sample(
         for name, value in data.items():
             setattr(sample, name, value)
         sample.save()
-        if not kit_bound:
+        if not bottles_bound:
             sample.containers.all().delete()
     else:
         if submission.samples.count() >= MAX_SAMPLES:
@@ -284,7 +283,7 @@ def save_sample(
             submission=submission, position=submission.samples.count() + 1, **data
         )
     sample.tests.set(tests)
-    if not kit_bound:
+    if not bottles_bound:
         SubmissionContainer.objects.bulk_create(
             SubmissionContainer(sample=sample, **c) for c in containers
         )
@@ -439,6 +438,7 @@ def declaration_data(submission):
         ).order_by("position", "pk")
     )
     field_collections = _latest_field_collections(submission, declared_samples)
+    assigned = field_codes(submission.pk)
     for sample in declared_samples:
         field_collection = field_collections.get(sample.pk, {})
         site_zone = _field_collection_zone(sample, field_collection)
@@ -468,6 +468,7 @@ def declaration_data(submission):
         samples.append(
             {
                 "id": sample.pk,
+                **({"field_labels": True} if sample.pk in assigned else {}),
                 "client_sample_id": sample.client_sample_id,
                 "matrix": sample.matrix,
                 "matrix_label": sample.get_matrix_display(),
@@ -500,7 +501,7 @@ def declaration_data(submission):
                         "bottle_codes": [code for _, code in bottles],
                         **({"kit": kit, "bottle": bottle} if kit else {}),
                     }
-                    for container, bottles in planned_bottle_groups(sample)
+                    for container, bottles in planned_bottle_groups(sample, assigned=assigned)
                 ],
             }
         )
@@ -864,9 +865,7 @@ def _receipt_clock_confirmation(submission, accepted, declaration):
 
 
 def sent_as_new_collection(data):
-    """Whether a frozen version was sent whole from a field device as one new collection.
-
-    Its bottles were labelled by hand in the field: no planned label was printed for them."""
+    """Whether a frozen version was sent whole from a field device as one new collection."""
     return bool((data.get("field_submission") or {}).get("delivery_id"))
 
 
@@ -906,6 +905,7 @@ def receipt_declaration_context(*, actor, submission, expected):
         "declared_seal_numbers": data.get("declared_seal_numbers") or "",
         "draft_revision": data.get("draft_revision"),
         "new_collection": sent_as_new_collection(data),
+        "field_labels": bool(declaration and declaration.get("field_labels")),
         "containers": containers,
         "field_data": declaration.get("field_data") if declaration else None,
         "planned_bottle_codes": _planned_bottle_codes(containers),
