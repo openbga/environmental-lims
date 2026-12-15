@@ -853,8 +853,7 @@ window.vrPreparedWork = function (database) {
           button.addEventListener("click", () => open({ key: row.key }));
           item.append(button);
           if (transfer) {
-            const note = pending ? pending.find((entry) => entry.shipment === row.key[1] &&
-              entry.revision === row.entry.expected_revision)?.status : "Saved transfer status unavailable";
+            const note = transfers.summary(pending, row.key[1], row.entry.expected_revision);
             if (note) {
               const saved = document.createElement("span");
               saved.className = "vr-muted d-block";

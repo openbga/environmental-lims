@@ -42,7 +42,7 @@
   ],
   "sections": [
     {"title": "Saved and prepared transfers", "items": [
-      {"label": "Prepare transfer / Prepared transfers", "description": "Both samplers prepare the accepted shipment while connected on separate registered browsers. Reopen Field work offline on this browser and choose the shipment under Prepared transfers."},
+      {"label": "Prepare transfer / Prepared transfers", "description": "Both samplers prepare the accepted shipment while connected on separate registered browsers. Reopen Field work offline on this browser and choose the shipment under Prepared transfers. Its counts distinguish entries you have yet to send from those with unconfirmed delivery."},
       {"label": "Save transfer on device", "description": "Choose handing over or receiving, the other sampler and every bottle that changed hands. Enter the condition and any seal numbers. Saving retains the device time and offset. Check Saved transfers on this device after reopening."},
       {"label": "Saved transfers / View saved transfer", "description": "While connected, check the accepted version, names, device, bottle codes, time, offset, condition and seals before sending. This list is for your registration. Sign in again on the same browser if needed."},
       {"label": "Send transfer", "description": "Send one entry. If delivery is unconfirmed, try again. An unchanged retry confirms the same observation. Check the submission to see whether both samplers named each other and the same bottles. A saved entry needs a saved counterpart."},

@@ -56,7 +56,7 @@ def capture(page, side, other, codes, condition):
     saved = reopened.locator("[data-field-offline-transfers]")
     expect(saved).to_contain_text("Not sent to the laboratory")
     saved.get_by_role("button").click()
-    pending = reopened.locator("[data-transfer-saved]")
+    pending = reopened.locator("[data-transfer-saved] li").filter(has_text=condition)
     pending.get_by_text("View saved transfer", exact=True).click()
     expect(pending).to_contain_text("Device UTC offset")
     for text in (condition, "A-004", *codes, other.username):
@@ -205,6 +205,30 @@ def test_intake_refuses_late_entry_then_revocation_clears_only_local_copy(
     )
     [record] = transfers.transfers(shipment, snapshot.pk)
     assert record.pending and record.offer.actor_id == sender.pk and not record.receipt
+
+
+def test_offline_transfer_list_shows_sent_without_reply_and_unsent(page, demo, accepted_shipment):
+    receiver = seed_second_sampler(demo.password)
+    shipment = accepted_shipment
+    snapshot = shipment.snapshots.get()
+    sample = snapshot.data["samples"][0]
+    first, second = [code for row in sample["containers"] for code in row["bottle_codes"]]
+    _register_browser(page, demo.password, "Field phone")
+    prepare(page, shipment)
+    saved = capture(page, "sender", receiver, [first], "First bottle")
+    client = open_field_connected(saved)
+    delivery = reverse("field:deliver-transfer", args=[shipment.pk, snapshot.number])
+    client.route(f"**{delivery}", lambda route: route.abort(), times=1)
+    panel = client.locator("[data-transfer-recovery]")
+    panel.get_by_role("button", name="Send transfer", exact=True).click()
+    expect(panel).to_contain_text("Delivery is unconfirmed.")
+    both = capture(client, "sender", receiver, [second], "Second bottle")
+    reopened = launch_field_offline(both)
+    summary = reopened.locator("[data-field-offline-transfers]")
+    expect(summary).to_contain_text("Not sent to the laboratory (1)")
+    expect(summary).to_contain_text("Delivery unconfirmed (1)")
+    expect(summary.get_by_role("button")).to_have_count(1)
+    assert not AuditEvent.objects.filter(action__in=transfers.OFFLINE_ACTIONS).exists()
 
 
 def test_expiry_closes_the_blank_form_but_keeps_saved_observations(

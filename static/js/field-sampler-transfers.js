@@ -9,8 +9,8 @@ window.vrSamplerTransfers = function (field, handoverPrint) {
   const STALE = "This prepared transfer changed. Open Field work again to check the current copy.";
   const REVOKED = "This browser registration was revoked. Contact the laboratory.";
   const UNAVAILABLE = "Could not prepare this transfer. Reconnect and check the accepted shipment.";
-  const UNSENT = "Saved on this device · Not sent to the laboratory";
-  const RETRY = "Saved on this device · Delivery unconfirmed";
+  const UNSENT = "Not sent to the laboratory";
+  const RETRY = "Delivery unconfirmed";
 
   function matches(scope, verifiedAt, marker) {
     return identity.sameSignIn(marker) && identity.matches(scope, verifiedAt);
@@ -147,11 +147,23 @@ window.vrSamplerTransfers = function (field, handoverPrint) {
       const request = store.index("scope").getAll(scope);
       request.onsuccess = () => done(request.result.map((entry) => ({
         shipment: entry.submission_id, revision: entry.snapshot_number,
-        status: entry.sendAttempt ? RETRY : UNSENT,
+        attempted: Boolean(entry.sendAttempt),
       })));
     }, "transfer");
     if (!matches(scope, verifiedAt, loginMarker) || result === field.REVOKED) return null;
     return result;
+  }
+
+  function summary(entries, shipment, revision) {
+    if (!entries) return "Saved transfer status unavailable";
+    const matching = entries.filter((entry) => entry.shipment === shipment && entry.revision === revision);
+    if (!matching.length) return "";
+    const retry = matching.filter((entry) => entry.attempted).length;
+    const unsent = matching.length - retry;
+    const counts = [];
+    if (unsent) counts.push(`${UNSENT} (${unsent})`);
+    if (retry) counts.push(`${RETRY} (${retry})`);
+    return "Saved on this device · " + counts.join(" · ");
   }
 
   function capture(root) {
@@ -222,7 +234,7 @@ window.vrSamplerTransfers = function (field, handoverPrint) {
         const obs = entry.observations;
         const action = obs.side === "sender" ? "Handed to" : "Received from";
         item.querySelector("[data-transfer-summary]").textContent = `${action} ${entry.otherName} · ${obs.bottle_codes.join(", ")}`;
-        item.querySelector("[data-transfer-state]").textContent = entry.sendAttempt ? RETRY : UNSENT;
+        item.querySelector("[data-transfer-state]").textContent = "Saved on this device · " + (entry.sendAttempt ? RETRY : UNSENT);
         showObservations(item, entry);
         list.append(item);
       }
@@ -296,7 +308,7 @@ window.vrSamplerTransfers = function (field, handoverPrint) {
     }).catch(() => { status.textContent = field.STORAGE_UNAVAILABLE; });
   }
 
-  return { list, capture, init() {
+  return { list, summary, capture, init() {
     document.querySelectorAll("[data-prepare-transfer]:not([data-field-ready])").forEach((root) => {
       root.dataset.fieldReady = "";
       prepare(root);

@@ -32,7 +32,7 @@
       {"label": "Shipment / COC / Accepted version", "description": "Identify the accepted declaration and chain of custody. Use Back to submission to check the declaration or choose a different shipment."},
       {"label": "Your account / Field device", "description": "Check the signed-in sampler and the registered browser. Each person uses a different account and browser."},
       {"label": "Prepare transfer for offline use", "description": "Store a fresh blank copy with the eligible bottles and other sampler names. Preparation requires a connection and does not reserve bottles or send a transfer."},
-      {"label": "Field work", "description": "While connected, open Field device. Without signal on this browser, reopen Prepared transfers. The list shows the shipment, version and any saved entry status."}
+      {"label": "Field work", "description": "While connected, open Field device. Without signal on this browser, reopen Prepared transfers. The list shows the shipment and version. It counts unsent entries separately from entries awaiting delivery confirmation."}
     ]},
     {"title": "Transfer observations", "items": [
       {"label": "Your part in the transfer", "description": "Choose I handed over bottles or I received bottles. Each person records only their own action."},
