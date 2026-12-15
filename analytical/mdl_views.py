@@ -1,4 +1,9 @@
-"""MDL study and control chart pages. Views translate requests; mdl_services decide and write."""
+"""MDL study, control chart and QC limit version pages. Views translate requests; mdl_services
+and limit_versions decide and write."""
+
+import hashlib
+import json
+from datetime import datetime
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -9,12 +14,13 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from accounts.roles import has_role
+from accounts.roles import has_role, require_role
 from catalog.models import TestDefinition
+from core.models import AuditEvent
 
-from . import charts, mdl, mdl_services, selectors
+from . import charts, limit_versions, mdl, mdl_services, selectors, services
 from . import forms as f
-from .models import MDLCalculation, MDLObservation, QCType
+from .models import MDLCalculation, MDLObservation, QCLimit, QCType
 from .qc import trim
 from .views import (
     _cleaned,
@@ -488,15 +494,25 @@ def chart_list(request):
     )
 
 
-@login_required
-def chart_detail(request, definition_id, qc_type, measure):
-    _staff(request)
+def _chart(request, definition_id, qc_type, measure):
+    """(definition, phase, phase query) of a chart route, or 404 for an unknown combination."""
     phase, phase_query = _chart_phase(request)
     if qc_type not in QCType.values or measure not in charts.measures_for(qc_type):
         raise Http404
     definition = get_object_or_404(
         TestDefinition.objects.select_related("analyte", "method"), pk=definition_id
     )
+    return definition, phase, phase_query
+
+
+def _chart_title(definition, qc_type, measure):
+    return f"{definition.analyte} · {QCType(qc_type).label} · {charts.QCMeasure(measure).label}"
+
+
+@login_required
+def chart_detail(request, definition_id, qc_type, measure):
+    _staff(request)
+    definition, phase, phase_query = _chart(request, definition_id, qc_type, measure)
     form = f.ChartBaselineForm(request.GET or None)
     valid = not form.is_bound or form.is_valid()
     baseline = int(form.cleaned_data.get("baseline") or 30) if valid and form.is_bound else 30
@@ -509,12 +525,16 @@ def chart_detail(request, definition_id, qc_type, measure):
         request,
         "chart_detail.html",
         {
-            "page_title": f"{definition.analyte} · {QCType(qc_type).label} · "
-            f"{charts.QCMeasure(measure).label}",
+            "page_title": _chart_title(definition, qc_type, measure),
             "definition": definition,
+            "qc_type": qc_type,
+            "measure": measure,
             "qc_label": QCType(qc_type).label,
             "measure_label": charts.QCMeasure(measure).label,
             "series": series,
+            "waiting": limit_versions.waiting(series.timeline, timezone.now())
+            if series and series.timeline
+            else [],
             "min_baseline": charts.MIN_BASELINE_POINTS,
             "chart_data": charts.chart_payload(series) if series and series.points else None,
             "baseline_form": form,
@@ -523,5 +543,175 @@ def chart_detail(request, definition_id, qc_type, measure):
             "max_plotted": charts.MAX_PLOTTED,
             "phase": phase,
             "phase_query": phase_query,
+        },
+    )
+
+
+# The newest points offered for selection on the adoption page: those the chart draws.
+ADOPT_POINTS = charts.MAX_PLOTTED
+SELECTION_CHANGED = (
+    "The selected points changed after the figures were calculated. Nothing was saved. Check "
+    "the figures below, then adopt."
+)
+
+
+def _selection_digest(use, suspect):
+    text = json.dumps([sorted(use), sorted(suspect)])
+    return hashlib.sha256(text.encode()).hexdigest()[:16]
+
+
+@login_required
+def chart_adopt(request, definition_id, qc_type, measure):
+    """Select chart points, see their figures beside the limits in force, and adopt limits as a
+    new version. Administrators only; limit_versions.adopt authorizes and decides again."""
+    _staff(request)
+    require_role(request.user, *services.CONFIG_ROLES)
+    definition, phase, phase_query = _chart(request, definition_id, qc_type, measure)
+    series = charts.build_series(definition, qc_type, measure, 0, phase=phase)
+    chart_url = reverse("analytical:chart-detail", args=[definition.pk, qc_type, measure])
+    context = {
+        "page_title": "Adopt limits",
+        "chart_title": _chart_title(definition, qc_type, measure),
+        "chart_url": chart_url + phase_query,
+        "definition": definition,
+        "series": series,
+        "phase": phase,
+        "phase_query": phase_query,
+        "min_points": charts.MIN_BASELINE_POINTS,
+    }
+    if series.in_force is None:
+        return _render(request, "chart_adopt.html", context)
+    now = timezone.now()
+    offered = list(reversed(series.points[-ADOPT_POINTS:]))  # newest first
+    by_id = {p.measurement_id: p for p in offered}
+    posted = request.method == "POST"
+    if posted:
+        use = [pk for pk in f.posted_ids(request, "use") if pk in by_id]
+        suspect = [pk for pk in f.posted_ids(request, "suspect") if pk in use]
+    else:
+        use = [p.measurement_id for p in offered[: charts.MIN_BASELINE_POINTS]]
+        suspect = []
+    digest = _selection_digest(use, suspect)
+    token = limit_versions.state_token(series.timeline, now)
+    if posted and request.POST.get("action") != "calculate":
+        # The hidden values are re-issued with the page; the posted ones are what is checked.
+        form = f.AdoptLimitsForm(
+            {**request.POST.dict(), "state": token, "calculated": digest}, unit=series.unit
+        )
+        if form.is_valid():
+            if request.POST.get("calculated") != digest:
+                form.add_error(None, SELECTION_CHANGED)
+            else:
+                try:
+                    version = limit_versions.adopt(
+                        actor=request.user,
+                        limit_id=series.limit_id,
+                        lower=form.cleaned_data["lower"],
+                        upper=form.cleaned_data["upper"],
+                        reason=form.cleaned_data["reason"],
+                        effective_at=form.cleaned_data["effective_at"],
+                        measurement_ids=use,
+                        suspect_ids=suspect,
+                        expected_state=request.POST.get("state", ""),
+                    )
+                except ValidationError as exc:
+                    f.add_service_errors(form, exc)
+                else:
+                    messages.success(
+                        request,
+                        f"Limits adopted as version {version.number}, in force from "
+                        f"{timezone.localtime(version.effective_at):%Y-%m-%d %H:%M}.",
+                    )
+                    return redirect("analytical:qc-limit-history", pk=series.limit_id)
+    else:
+        initial = {"state": token, "calculated": digest}
+        if posted:  # Calculate: keep what was typed, validate nothing yet
+            initial.update(
+                {
+                    name: request.POST.get(name, "")
+                    for name in ("lower", "upper", "effective_at", "reason")
+                }
+            )
+        form = f.AdoptLimitsForm(initial=initial, unit=series.unit)
+    for point in offered:
+        point.used = point.measurement_id in use
+        point.suspect = point.measurement_id in suspect
+    figures = charts.selection_statistics([by_id[pk] for pk in use], suspect)
+    return _render(
+        request,
+        "chart_adopt.html",
+        {
+            **context,
+            "form": form,
+            "points": offered,
+            "more_points": len(series.points) - len(offered),
+            "figures": figures,
+            "comparison": limit_versions.comparison(
+                limit_versions.figures_json(figures), series.in_force.lower, series.in_force.upper
+            ),
+            "few": figures["selected"]["n"] < charts.MIN_BASELINE_POINTS,
+            "submit_label": f"Adopt limits as version {series.timeline.versions[-1].number + 1}",
+            "limit_heading": f"Limits in force (version {series.in_force.number})",
+            "in_force_text": "in force: "
+            + limit_versions.range_text(series.in_force.lower, series.in_force.upper, series.unit)
+            + f", version {series.in_force.number}",
+            "few_label": f"Fewer than {charts.MIN_BASELINE_POINTS} points",
+            "waiting": limit_versions.waiting(series.timeline, now),
+            "has_times": True,
+        },
+    )
+
+
+@login_required
+def qc_limit_history(request, pk):
+    """Every version of one QC limit and the changes made to it. Any staff member may read it."""
+    _staff(request)
+    limit = get_object_or_404(
+        QCLimit.objects.select_related("definition__analyte", "definition__method"), pk=pk
+    )
+    versions = limit_versions.history(limit)
+    for version in versions:
+        if basis := version["basis"]:
+            version["comparison"] = limit_versions.comparison(
+                basis, basis["in_force"]["lower"], basis["in_force"]["upper"]
+            )
+            # Newest first, with the stored analysis start as a time the page shows in lab time.
+            version["points"] = [
+                {**point, "when": datetime.fromisoformat(point["analysed_at"])}
+                for point in reversed(basis["points"])
+            ]
+            suspect = sum(point["suspect"] for point in basis["points"])
+            version["number_text"] = str(version["version"].number)
+            version["points_text"] = f"{len(basis['points'])} points, {suspect} marked as suspect"
+    chart_url = ""
+    phase_query = "" if limit.phase == "analysis" else f"?phase={limit.phase}"
+    if limit.measure in charts.measures_for(limit.qc_type):
+        chart_url = (
+            reverse(
+                "analytical:chart-detail", args=[limit.definition_id, limit.qc_type, limit.measure]
+            )
+            + phase_query
+        )
+    events = list(
+        AuditEvent.objects.filter(object_type=QCLimit._meta.label_lower, object_id=str(limit.pk))
+        .select_related("actor")
+        .order_by("-occurred_at", "-id")[:50]
+    )[::-1]
+    return _render(
+        request,
+        "qc_limit_history.html",
+        {
+            "page_title": "Limit history",
+            "limit": limit,
+            "unit": charts.UNIT_FOR.get(limit.measure, limit.definition.unit),
+            "versions": versions,
+            "in_force": next((v for v in versions if v["state"] == "in_force"), None),
+            "adopted": [v for v in versions if v["row"]],
+            "chart_url": chart_url,
+            "chart_title": _chart_title(limit.definition, limit.qc_type, limit.measure)
+            if chart_url
+            else "",
+            "phase_query": phase_query,
+            "history": events,
         },
     )

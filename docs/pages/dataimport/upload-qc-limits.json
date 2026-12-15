@@ -36,9 +36,9 @@
   ],
   "good_to_know": [
     "Nothing is saved until you import the checked preview, and any error blocks the whole file.",
-    "A row finds its limit by test, phase, QC type and measure.",
+    "A row finds its limit by test, phase, QC type and measure, and changes the version in force now.",
+    "Changing a limit makes every current QC measurement it covers be judged again, which can hold release of approved results.",
     "An import never creates records of another type. The tests the limits name must exist first.",
-    "These are the laboratory's own acceptance limits, kept as exact decimals: in the result unit for a measured value, in percent for recovery and RPD.",
     "The uploaded file is not kept. History records its file name and SHA-256 digest, so keep your copy."
   ],
   "sections": [
@@ -131,7 +131,8 @@
         "A row matches the QC limit of the same test (method version, analyte and matrix), phase, QC type and measure. The test must already exist.",
         "A row whose key matches an existing record changes it; a row whose key matches none creates a record. Records are found by these keys, never by database IDs. A column absent from the file leaves that value of existing records alone. A column present with a blank cell clears an optional value; it is an error for a required one. A new record needs every required column, and an omitted optional column takes the same default as a new record entered by hand (active unless active says no).",
         "A row may refer only to records that already exist in the referenced type; a missing reference is an error naming it, and nothing is created in another record type. Two rows for the same record are an error.",
-        "Give a lower limit, an upper limit or both; the lower cannot exceed the upper. Limits are exact decimals with at most 10 decimal places, in the result unit for a measured value and in percent for recovery and RPD. These are the laboratory's own acceptance limits."
+        "Give a lower limit, an upper limit or both; the lower cannot exceed the upper. Limits are exact decimals with at most 10 decimal places, in the result unit for a measured value and in percent for recovery and RPD. These are the laboratory's own acceptance limits.",
+        "A limit has versions: version 1 as created here or on the QC limit form, and any versions an administrator adopted from the QC control chart. A row that matches an existing limit is compared with, and changes, the version in force now, exactly as the QC limit form does; lower, upper and active belong to that version. Every current QC measurement that version covers, on open and closed batches, is then judged against the imported limits, and a failure holds release of approved results until a reviewer records a corrective action or the QC is corrected. Earlier versions, and a version waiting for a future effective time, are not changed. An import never adopts a version with an effective time; that is done from the control chart."
       ]
     },
     {
@@ -204,6 +205,7 @@
     "dataimport/tests/test_import.py",
     "analytical/services.py",
     "analytical/models.py",
-    "analytical/forms.py"
+    "analytical/forms.py",
+    "analytical/limit_versions.py"
   ]
 }

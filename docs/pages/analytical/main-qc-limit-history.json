@@ -1,0 +1,106 @@
+{
+  "id": "analytical-main-qc-limit-history",
+  "routes": [
+    "analytical:qc-limit-history"
+  ],
+  "title": "Limit history",
+  "purpose": "Read every version of one QC limit: its bounds, when it is or was in force, who adopted it, why, and the control chart points behind it.",
+  "summary": "See every version of one QC limit: its bounds, when it is or was in force, who adopted it and why, and the chart points behind an adopted version. Any staff member can read it.",
+  "tasks": [
+    {
+      "title": "Find the limits a QC result was judged against",
+      "steps": [
+        "Compare the QC measurement's analysis start with the In force column. The version whose period contains it judged the measurement."
+      ]
+    },
+    {
+      "title": "See what an adopted version was based on",
+      "steps": [
+        "Select the version number, or open its points panel below the table.",
+        "Read the adopted limits, the limits in force at adoption, the figures and every selected point."
+      ]
+    },
+    {
+      "title": "Change the limits in force",
+      "steps": [
+        "As an administrator, select [[Edit QC limit]] to correct the version in force, or open the [[Control chart]] and adopt a new version."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "Version 1 is the limit set on the configuration form or by import. It counts as in force from the start.",
+    "The table shows each version's current bounds. The History panel lists every change to them, with before and after values.",
+    "A version that is no longer in force cannot be changed.",
+    "Never in force means a later adoption took effect at or before that version's own effective time."
+  ],
+  "sections": [
+    {
+      "title": "Access and identity",
+      "paragraphs": [
+        "Active internal staff with a laboratory role can read this page; clients cannot. It changes nothing. The header names the analyte, QC type and measure, the exact method/version, matrix and Analytical QC or Preparation QC. It is reached from Limit history on a QC control chart, from the Version in force column of QC configuration and from the QC limit form. The breadcrumb returns to QC control charts and to this limit's chart."
+      ],
+      "items": [
+        {
+          "label": "Control chart",
+          "description": "Opens the control chart of this test, QC type, measure and phase. Not shown when the limit's measure is not one that QC type is evaluated on."
+        },
+        {
+          "label": "Edit QC limit",
+          "description": "Administrators only. Opens the QC limit form, which changes the version in force now."
+        }
+      ]
+    },
+    {
+      "title": "Versions",
+      "paragraphs": [
+        "Every version, newest first. A QC measurement is judged against the highest-numbered version whose effective time is at or before the measurement's analysis start."
+      ],
+      "items": [
+        {
+          "label": "Version",
+          "description": "Version 1 is the limit as set on the configuration form or by the setup import. Versions adopted from a control chart are numbered from 2 and link to their points."
+        },
+        {
+          "label": "Limits",
+          "description": "The version's current inclusive bounds in the unit shown. Switched off marks a version whose limit was deactivated on the QC limit form: QC it covers is Not evaluated."
+        },
+        {
+          "label": "In force",
+          "description": "In force, Waiting (adopted with a future effective time), Superseded or Never in force, with the time it is in force from and, when a later version replaced it, until when and by which version. Version 1 is in force from the start."
+        },
+        {
+          "label": "Adopted / Reason",
+          "description": "Who adopted the version, when, and the reason given. Version 1 has no adoption record; its changes are in the History panel."
+        },
+        {
+          "label": "Points",
+          "description": "Number of control chart points selected for the adoption."
+        }
+      ]
+    },
+    {
+      "title": "Points behind a version",
+      "paragraphs": [
+        "One collapsible panel per adopted version; the newest is open. It shows the limits as adopted, the limits and version in force at the adoption, the figures the administrator saw (count, mean, sample standard deviation and mean minus and plus 3 standard deviations, for all selected points and without those marked as suspect) and every selected point, newest first: analysis start, QC sample, batch, observed text, exact value and its suspect mark. This record is kept as it was at adoption and does not change when a QC measurement is later corrected."
+      ]
+    },
+    {
+      "title": "History",
+      "paragraphs": [
+        "The latest 50 audit events of the limit, oldest first: its creation, every change made on the QC limit form or by the setup import (with the version changed and before and after values), and every adoption with its reason."
+      ]
+    }
+  ],
+  "sources": [
+    "analytical/urls.py",
+    "analytical/mdl_views.py",
+    "analytical/limit_versions.py",
+    "analytical/qc.py",
+    "analytical/models.py",
+    "analytical/migrations/0019_qc_limit_versions.py",
+    "analytical/templates/analytical/qc_limit_history.html",
+    "analytical/templates/analytical/_limit_figures.html",
+    "analytical/tests/test_limit_versions.py",
+    "core/templatetags/navigation.py"
+  ]
+}

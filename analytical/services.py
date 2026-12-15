@@ -26,6 +26,7 @@ from .models import (
     BatchEquipmentCheck,
     PreparedTest,
     QCCorrectiveAction,
+    QCLimit,
     QCMeasurement,
     QCSample,
     QCType,
@@ -1553,6 +1554,13 @@ def save_config(*, actor, instance, reason="", expected_state=None):
         raise ValidationError("This configuration record no longer exists.")
     if not _config_method_ids(old).issubset(method_ids):
         raise ValidationError("The configuration method changed. Reload before continuing.")
+    if isinstance(old, QCLimit):
+        # A limit has versions: the form and the import change the one in force now.
+        from . import limit_versions
+
+        return limit_versions.change(
+            actor=actor, old=old, instance=instance, reason=reason, expected_state=expected_state
+        )
     check_original_state(old, expected_state)
     reason = (reason or "").strip()
     if old and not reason:

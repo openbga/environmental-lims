@@ -1,9 +1,11 @@
 {% extends "base.html" %}
 {% load ui %}
 {% comment %}Generic short form. Context: page_title, form, crumbs (list of (label, url); the last has url None), cancel_url (a resolved URL),
-submit_label, has_times (the form has a time field), optional config_note and history (oldest first).{% endcomment %}
+submit_label, has_times (the form has a time field), optional config_note and history (oldest first),
+and limit (the QC limit being edited, as analytical.limit_versions.show returns it).{% endcomment %}
 {% block breadcrumbs %}{% if crumbs %}{% breadcrumbs crumbs=crumbs %}{% endif %}{% endblock %}
 {% block content %}
+{% if limit %}{% include "analytical/_limit_version_note.html" %}{% endif %}
 {% form_page form=form cancel_url=cancel_url submit_label=submit_label times=has_times note=config_note %}{% endform_page %}
 {% if history %}{% history_panel events=history class="mt-3" %}{% endhistory_panel %}{% endif %}
 {% endblock %}

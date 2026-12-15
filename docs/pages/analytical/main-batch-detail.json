@@ -369,11 +369,11 @@
         },
         {
           "label": "Evaluation",
-          "description": "Pass, Fail or Not evaluated against currently active limits for the phase and test."
+          "description": "Pass, Fail or Not evaluated against the limit version in force for the phase and test at the measurement's analysis start."
         },
         {
           "label": "Detail",
-          "description": "Calculated recovery/RPD or value finding and its limit explanation."
+          "description": "Calculated recovery/RPD or value finding and its limit explanation, then the limits it was judged against and their version number. A measure that cannot be computed (for example a control sample reported as a non-detect) says why and still names the limits and version in force at its analysis start."
         },
         {
           "label": "Entered by",
@@ -586,6 +586,7 @@
     "analytical/tests/test_batch_source_download.py",
     "e2e/test_workbook_import.py",
     "analytical/templates/analytical/_equipment_checks.html",
-    "analytical/tests/test_batch_equipment_checks.py"
+    "analytical/tests/test_batch_equipment_checks.py",
+    "analytical/limit_versions.py"
   ]
 }
