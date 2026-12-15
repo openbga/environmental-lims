@@ -13,6 +13,8 @@ from core import lab_ops
 from core.models import AuditEvent
 from receipt import kit_orders
 from receipt.kit_models import Kit
+from receipt.kits import save_kit_template
+from receipt.tests.test_kits import lines
 from receipt.tests.test_kits import template as template
 from receipt.tests.test_kits import world as world
 
@@ -206,6 +208,51 @@ def test_stale_check_role_and_client_are_rechecked(client, world, template, remo
     world["client"].save()
     page = client.post(url, {**data, "order_action": "check"})
     assert b"needs an account code" in page.content and not links and not Kit.objects.exists()
+
+
+def test_failed_check_shows_a_preview_that_guards_manual_packing(client, world, template, remote):
+    order, calls, links = remote
+    client.force_login(world["custodian"])
+    url = reverse("receipt:kit-create")
+    data = {"template": template.pk, "order_reference": NUMBER}
+    order["status"] = "closed"
+    failed = client.post(url, {**data, "order_action": "check"})
+    form = failed.context["form"]
+    assert form.errors["order_reference"] and form["order_reference"].value() == NUMBER
+    assert b"HDPE-500-HNO3" in failed.content
+
+    save_kit_template(
+        actor=world["pm"], template=template, name="Changed", lines=lines(world), reason="Edit"
+    )
+    manual = {**data, **{field.name: field.value() or "" for field in form.hidden_fields()}}
+    refused = client.post(url, {**manual, "order_action": "manual"})
+    assert refused.status_code == 200 and b"changed after you opened" in refused.content
+    assert not Kit.objects.exists() and len(calls) == 1 and not links
+    latest = refused.context["form"]["previewed"].value()
+    assert latest == f"{template.pk}:2"
+    assert (
+        client.post(url, {**data, "previewed": latest, "order_action": "manual"}).status_code == 302
+    )
+    assert Kit.objects.get().order_reference == NUMBER and len(calls) == 1
+
+
+def test_changed_template_can_be_checked_again_from_the_confirmation_error(
+    client, world, template, remote
+):
+    client.force_login(world["pm"])
+    url = reverse("receipt:kit-create")
+    data = {**checked(client, template), "previewed": f"{template.pk}:1"}
+    save_kit_template(
+        actor=world["pm"], template=template, name="Changed", lines=lines(world), reason="Edit"
+    )
+    stale = client.post(url, data)
+    form = stale.context["form"]
+    assert form.non_field_errors() and b"Changed" in stale.content
+    retry = {**data, **{field.name: field.value() or "" for field in form.hidden_fields()}}
+    refreshed = client.post(url, {**retry, "order_action": "check"})
+    assert b'name="order_action" value="confirm"' in refreshed.content
+    assert refreshed.context["form"]["previewed"].value() == f"{template.pk}:2"
+    assert not Kit.objects.exists()
 
 
 def test_no_connection_or_lost_lookup_still_allows_reference_and_printing(

@@ -35,7 +35,7 @@
   "good_to_know": [
     "The kit gets its own number, for example KIT-000012, and one planned label code for every bottle.",
     "Packing is refused when the template, project or client is inactive, a bottle type is retired or a test is inactive. The message says which.",
-    "If the template was edited after you opened this page, packing stops so you can check the new contents.",
+    "If the template changed after you saw its contents, packing stops. Compare the updated bottles and tests before packing or checking the supply order again. This also applies after a failed lookup.",
     "[[Pack kit]] keeps a typed reference even when Lab Ops is unavailable. It sends nothing. A pending link on a matched kit can be retried from the kit."
   ],
   "sections": [

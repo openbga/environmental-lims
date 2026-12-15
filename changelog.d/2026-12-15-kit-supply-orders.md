@@ -7,7 +7,7 @@ area: Bottle kits
 link: receipt:kit-list
 pr: 258
 ---
-When packing, check an open supply order for the project’s client and confirm the match. The kit shows the status, shipping details and check time. Filter Bottle kits for pending links to retry, or pack with a typed reference without connecting.
+When packing, check an open supply order for the project’s client and confirm the match. The kit shows the status, shipping details and check time. Filter Bottle kits for pending links to retry, or pack with a typed reference without connecting. If the template changes after a failed lookup, check its new contents before packing.
 
 ## Technical notes
 

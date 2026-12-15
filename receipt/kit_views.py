@@ -217,10 +217,9 @@ def kit_create(request):
             template = form.fields["template"].clean(form["template"].value())
         except ValidationError:
             template = None
-    if template is not None and not form.is_bound:
-        form.initial["previewed"] = f"{template.pk}:{template.revision}"
     preview = None
     if template is not None:
+        form.prepare_preview(template)
         preview = list(
             template.lines.select_related("bottle_type")
             .prefetch_related("tests")

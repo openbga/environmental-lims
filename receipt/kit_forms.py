@@ -193,6 +193,18 @@ class PackKitForm(StyledForm, forms.Form):
     # chosen afterwards is not refused for the preview's revision.
     previewed = forms.CharField(required=False, widget=forms.HiddenInput)
 
+    def prepare_preview(self, template):
+        """Tie the next action to the contents shown, even on a failed lookup or pack."""
+        previewed = f"{template.pk}:{template.revision}"
+        if self.is_bound:
+            # The submitted values have already been checked. Keep operator input and errors,
+            # but the new preview supersedes the previous revision and any failed confirmation.
+            self.data = self.data.copy()
+            self.data[self.add_prefix("previewed")] = previewed
+            self.data[self.add_prefix("order_check")] = ""
+        else:
+            self.initial["previewed"] = previewed
+
     def expected_revision(self, template):
         """The revision the preview showed for `template`, or None when it showed another."""
         pk, _, revision = (self.cleaned_data.get("previewed") or "").partition(":")

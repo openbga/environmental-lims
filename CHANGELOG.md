@@ -20,7 +20,7 @@ The same list is shown in the application under What's new.
 
 - **Added:** Check a Lab Ops supply order when packing a bottle kit (2026-12-15, Bottle kits, [#258](https://github.com/openbga/environmental-lims/pull/258))
 
-  When packing, check an open supply order for the project’s client and confirm the match. The kit shows the status, shipping details and check time. Filter Bottle kits for pending links to retry, or pack with a typed reference without connecting.
+  When packing, check an open supply order for the project’s client and confirm the match. The kit shows the status, shipping details and check time. Filter Bottle kits for pending links to retry, or pack with a typed reference without connecting. If the template changes after a failed lookup, check its new contents before packing.
 
   Technical notes:
 
