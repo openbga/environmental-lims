@@ -1,7 +1,7 @@
 {% load commercial_extras %}
 <section class="field-actions">
   <h2>Recorded handovers</h2>
-  <p>In laboratory recording order. The device time, when available, is the sampler’s observation. A handover to another sampler is confirmed only when the recipient records their own action.</p>
+  <p>In laboratory recording order. The device time, when available, is the sampler’s observation. A transfer between samplers is confirmed only when both have recorded the same bottles and each other.</p>
   {% for action in actions %}
     <article class="field-action">
       <h3>{{ forloop.counter }}. {{ action.title }}{% if action.status %} · {{ action.status }}{% endif %}</h3>

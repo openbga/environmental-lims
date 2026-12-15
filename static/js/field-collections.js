@@ -7,6 +7,7 @@
   const DATABASE = "vr-field-collections";
   const HANDOVER_DATABASE = "vr-field-carrier-handovers";
   const DIRECT_HANDOVER_DATABASE = "vr-field-direct-handovers";
+  const TRANSFER_DATABASE = "vr-field-sampler-transfers";
   // Unplanned collections stay apart from planned drafts, which every recovery check sends by ID.
   const NEW_COLLECTION_DATABASE = "vr-field-new-collections";
   const KEY = ["scope", "submission_id", "sample_id"];
@@ -160,7 +161,7 @@
   }
 
   function handoverTransaction(name, mode, operation) {
-    // Keep direct entries away from older tabs that interpret every row as a carrier dispatch.
+    // Keep each type separate from earlier tabs that interpret every row as a carrier dispatch.
     return new Promise((resolve, reject) => {
       const request = indexedDB.open(name, 1);
       request.onupgradeneeded = () => {
@@ -270,8 +271,8 @@
     }
   }
 
-  async function accessHandovers(scope, mode, operation, direct = false) {
-    const name = direct ? DIRECT_HANDOVER_DATABASE : HANDOVER_DATABASE;
+  async function accessHandovers(scope, mode, operation, kind = "carrier") {
+    const name = { carrier: HANDOVER_DATABASE, direct: DIRECT_HANDOVER_DATABASE, transfer: TRANSFER_DATABASE }[kind];
     const revokedEarlier = await transaction("readonly", (_drafts, revoked, done) => {
       const guard = revoked.get(scope);
       guard.onsuccess = () => done(Boolean(guard.result));
@@ -376,10 +377,11 @@
     }, ["prepared", "preparationClock"]);
     const results = await Promise.allSettled([
       collections, purgeHandovers(scope, HANDOVER_DATABASE), purgeHandovers(scope, DIRECT_HANDOVER_DATABASE),
-      purgeNewCollections(scope),
+      purgeNewCollections(scope), purgeHandovers(scope, TRANSFER_DATABASE),
     ]);
     preparedWork?.notify({ scope, state: REVOKED, handoversPurged: results[1].status === "fulfilled",
-      directHandoversPurged: results[2].status === "fulfilled", newCollectionsPurged: results[3].status === "fulfilled" });
+      directHandoversPurged: results[2].status === "fulfilled", newCollectionsPurged: results[3].status === "fulfilled",
+      transfersPurged: results[4].status === "fulfilled" });
     const failed = results.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;
   }
@@ -395,6 +397,7 @@
       // also checked at each handover access if the notification never arrives.
       if (!event.detail.handoversPurged) purgeHandovers(event.detail.scope, HANDOVER_DATABASE).catch(() => {});
       if (!event.detail.directHandoversPurged) purgeHandovers(event.detail.scope, DIRECT_HANDOVER_DATABASE).catch(() => {});
+      if (!event.detail.transfersPurged) purgeHandovers(event.detail.scope, TRANSFER_DATABASE).catch(() => {});
       if (!event.detail.newCollectionsPurged) purgeNewCollections(event.detail.scope).catch(() => {});
     }
   });
@@ -3881,10 +3884,12 @@
     REVOKED, UNVERIFIED, STORAGE_UNAVAILABLE, SCOPE_HEADER, STATE_HEADER, CONNECTION_TIMEOUT,
     PHOTO_DELIVERY_TIMEOUT,
     directChangeKey: "vr-field-direct-handover-changed",
+    transferChangeKey: "vr-field-sampler-transfer-changed",
   };
   const handoverPrint = window.vrHandoverPrint?.(handoverField);
   const initHandovers = window.vrCarrierHandovers?.(handoverField, handoverPrint);
   const initDirectHandovers = window.vrDirectHandovers?.(handoverField, handoverPrint);
+  const transfers = window.vrSamplerTransfers?.(handoverField);
   const newCollections = window.vrNewCollections?.({
     preparedWork, accessNewCollections, collectionClocks, localSaveError, commitDates, confirmDiscard, photos, printSheet, RECORDED_HEADER,
     readRegistration, denyAccess, occurrenceOffset, elapsedTimer, REVOKED, UNVERIFIED, STORAGE_UNAVAILABLE, RECONNECT, CONNECTION_TIMEOUT,
@@ -3894,6 +3899,7 @@
   function init() {
     initHandovers?.();
     initDirectHandovers?.();
+    transfers?.init();
     const shell = document.querySelector("[data-field-offline]:not([data-field-ready])");
     if (shell && preparedWork) {
       shell.dataset.fieldReady = "";
@@ -3903,6 +3909,8 @@
           initHandovers();
         } else if (root.hasAttribute("data-field-direct-handover")) {
           initDirectHandovers();
+        } else if (root.hasAttribute("data-field-transfer")) {
+          transfers.capture(root);
         } else if (root.hasAttribute("data-field-new-collection")) {
           root.dataset.fieldReady = "";
           newCollections?.form(root, offlineForm);
@@ -3920,7 +3928,7 @@
           await readRegistration(check, csrf, [], AbortSignal.timeout(CONNECTION_TIMEOUT), false,
             [{ submission_id: submissionId, expected_revision: revision }]).catch(() => {});
         }
-      }, newCollections);
+      }, newCollections, transfers);
     }
     updateShipmentReview();
     document.querySelectorAll("[data-field-shipment-declaration]:not([data-field-ready])").forEach((root) => {

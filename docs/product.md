@@ -920,7 +920,24 @@ remain with the accepted version. Neither the version nor the stored custody she
 
 The last confirmed receiver for each bottle appears at carrier dispatch, direct handover
 and receipt. Another sampler can still hand over the bottles. An unconfirmed transfer
-does not change the last receiver. Saving both observations offline remains planned.
+does not change the last receiver.
+
+On an accepted shipment both samplers can instead prepare a transfer before losing
+coverage. Each registers their own browser, saves handing over or receiving the bottles,
+names the other sampler and records the condition and observed seals. The device keeps the
+observation, its UTC instant and the local offset through tab closure. After reconnecting
+each signs in as needed and sends their own entry. An unchanged retry can confirm an
+earlier delivery even after laboratory receipt.
+
+Either entry can arrive first. A pair requires the same accepted version, the same two
+accounts in the same roles, separate registered browsers and exactly the same bottle codes.
+There is no maximum interval between the observations. The laboratory records its own
+time for each delivery and preserves both accounts of the condition and seals. Until the
+pair matches, each entry stays visible as unpaired for intake to compare. The last
+confirmed receiver changes only on the second matching delivery. Connected confirmation
+and withdrawal apply to a connected handover. Saved entries are compared only with
+other saved entries. Receipt, cancellation or handover to a carrier or intake prevents a
+new transfer of those bottles. A refused entry stays on the device for follow-up.
 
 A sampler can print their saved direct handover from the open form, including offline
 within the sign-in period. The local copy identifies the shipment, accepted version,

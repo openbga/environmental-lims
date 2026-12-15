@@ -1,0 +1,72 @@
+{% extends "layouts/portal.html" %}
+{% load l10n ui commercial_extras %}
+{% block breadcrumbs %}
+  {% url 'client_commercial:submission-list' as list_url %}
+  {% url 'client_commercial:submission-detail' shipment.pk as record_url %}
+  {% breadcrumbs section="Submissions" section_url=list_url record=shipment.number record_url=record_url current=page_title %}
+{% endblock %}
+{% block content %}
+  {% url 'client_commercial:submission-detail' shipment.pk as record_url %}
+  {% if unavailable %}
+    {% notice tone="warning" label="Unavailable" blocking=True %}{{ unavailable }} <a href="{{ record_url }}">Back to submission</a>{% endnotice %}
+  {% else %}
+    {% panel title="Transfer between samplers" class="mb-3" %}
+      <p>Before leaving coverage, both samplers prepare this shipment on their own registered browsers. When the bottles change hands, each saves their own entry in Field work.</p>
+      <dl class="vr-facts">
+        {% fact label="Shipment" value=shipment.number %}
+        {% fact label="COC" value=snapshot.data.coc_reference %}
+        {% fact label="Accepted version" value=snapshot.number|unlocalize %}
+        {% fact label="Your account" value=sampler_name %}
+        {% fact label="Field device" value=device.name %}
+      </dl>
+      <p class="vr-form-note">This browser will keep the bottle list, sample identifiers and other sampler names for offline use. Saved transfers stay here until sent or discarded.</p>
+      <div data-prepare-transfer data-scope="{{ field_scope }}" data-verified-at="{{ field_verified_at|unlocalize }}" data-server-now="{{ field_server_now|unlocalize }}" data-offline-until="{{ field_offline_until|unlocalize }}"
+           data-submission-id="{{ shipment.pk|unlocalize }}" data-snapshot-number="{{ snapshot.number|unlocalize }}">
+        <div class="vr-bulkbar">
+          <button type="button" class="btn btn-primary" aria-describedby="transfer-status" disabled>Prepare transfer for offline use</button>
+          <a class="btn btn-outline-secondary" href="{% url 'field:device' %}" data-open-transfer hidden>Field work</a>
+          <a class="btn btn-link" href="{{ record_url }}">Back to submission</a>
+        </div>
+        <p class="vr-form-note mt-2" id="transfer-status" role="status">Checking offline access…</p>
+        <noscript>Enable JavaScript to prepare a transfer or use Transfer bottles on the submission while connected.</noscript>
+        <template>
+          <div data-field-transfer data-submission-id="{{ shipment.pk|unlocalize }}" data-snapshot-number="{{ snapshot.number|unlocalize }}"
+               data-shipment-number="{{ shipment.number }}" data-coc-reference="{{ snapshot.data.coc_reference|default_if_none:'' }}"
+               data-sampler-name="{{ sampler_name }}" data-device-name="{{ device.name }}" data-delivery-max-bytes="{{ delivery_max_bytes|unlocalize }}">
+            <p>Check the labels together. Save only your own observation. Send it from Field device when connected.</p>
+            <dl class="vr-facts">
+              {% fact label="Your account" value=sampler_name %}
+              {% fact label="Field device" value=device.name %}
+            </dl>
+            {% if form.bottle_groups %}
+              <details class="mb-3" data-transfer-bottles>
+                <summary>Available bottles</summary>
+                <dl class="vr-facts">
+                  {% for sample, container, codes in form.bottle_groups %}
+                    {% fact wide=True %}
+                      {% fill label %}<span class="text-break">{{ sample.client_sample_id }} · {{ container|container_display }} · {{ container.preservation|default:"Preservative not stated" }}</span>{% endfill %}
+                      {% include "commercial/_dispatch_codes.html" with codes=codes only %}
+                    {% endfact %}
+                  {% endfor %}
+                </dl>
+              </details>
+            {% endif %}
+            <div data-transfer-saved hidden>
+              <h3 class="h6">Saved transfers on this device</h3>
+              <ul class="list-group mb-3"></ul>
+            </div>
+            <form method="dialog" novalidate>
+              <fieldset class="vr-form-section">
+                {% for field in form.visible_fields %}{{ field.as_field_group }}{% endfor %}
+              </fieldset>
+              {% form_actions no_submit=True cancel_url="" %}
+                <button class="btn btn-primary" type="button" data-transfer-save disabled>Save transfer on device</button>
+              {% endform_actions %}
+            </form>
+            <p role="status" tabindex="-1" class="mt-2" data-transfer-status></p>
+          </div>
+        </template>
+      </div>
+    {% endpanel %}
+  {% endif %}
+{% endblock %}

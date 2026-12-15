@@ -8,12 +8,12 @@ window.vrHandoverPrint = function (field) {
     `The laboratory already recorded this delivery identifier. Check the ${direct ? "handover" : "dispatch"} on the submission.`;
   const PRINT_MISSING = "This handover is no longer saved on this device.";
 
-  function handoverUrl(template, entry, direct, delivery = false) {
+  function handoverUrl(template, entry, direct, delivery = false, transfer = false) {
     const { submission_id: shipment, snapshot_number: version, sample_id: sample } = entry;
     const ids = direct ? [shipment, version, sample] : [shipment, version];
     if (!ids.every((id) => /^[1-9][0-9]*$/.test(id))) return;
     const path = (shipment, version, sample) => `/shipments/${shipment}/versions/${version}` +
-      (direct ? `/samples/${sample}/handover/` : "/dispatch/") + (delivery ? "deliver/" : "");
+      (direct ? `/samples/${sample}/handover/` : transfer ? "/transfers/" : "/dispatch/") + (delivery ? "deliver/" : "");
     const url = new URL(template, location.href);
     const placeholder = path(0, 0, 0);
     if (url.origin !== location.origin || url.search || url.hash || !url.pathname.endsWith(placeholder)) return;
@@ -35,7 +35,10 @@ window.vrHandoverPrint = function (field) {
       condition: observations.condition,
       seals: observations.seal_numbers || "None recorded",
     };
-    if (direct) {
+    if (entry.otherName) {
+      facts["other-sampler"] = entry.otherName;
+      facts.side = observations.side === "sender" ? "Handed over" : "Received";
+    } else if (direct) {
       facts["client-sample"] = entry.clientSampleId || "Unavailable in this copy";
       if (!item.hasAttribute("data-field-print-sheet")) {
         facts.time = observations.handed_over_at.replace("T", " ").replace(/Z$/, "");
@@ -94,7 +97,7 @@ window.vrHandoverPrint = function (field) {
         handovers.put(row);
         done(true);
       };
-    }, true);
+    }, "direct");
     if (result === field.REVOKED) await field.denyAccess(entry.scope, result);
     else if (result) field.notifyHandovers(entry.scope, field.directChangeKey);
     return result === true;
@@ -136,7 +139,7 @@ window.vrHandoverPrint = function (field) {
     return field.accessHandovers(entry.scope, "readonly", (handovers, done) => {
       const read = handovers.get([entry.scope, entry.delivery_id]);
       read.onsuccess = () => done(read.result);
-    }, direct);
+    }, direct ? "direct" : "carrier");
   }
 
   function printButton(template, entry, { allowed, checkPreparation, describePhoto, report, small = false }) {

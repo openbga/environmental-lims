@@ -58,6 +58,14 @@ The same list is shown in the application under What's new.
 
   > The optional connection is off by default. Use a separate pickup-only grant with `LAB_OPS_PICKUP_TOKEN`, the existing HTTPS origins and an optional `LAB_OPS_PICKUP_FORM_PATH`. The API omits ticket category. Limit each connection to its own categories for both reads and links. Identical pickup and supply tokens disable both integrations. Keep connections disabled on restored test copies. See the Lab Ops pickups section in the operations guide.
 
+- **Added:** Record a bottle transfer on two devices without a connection (2026-12-15, Submissions, [#264](https://github.com/openbga/environmental-lims/pull/264))
+
+  Both samplers can prepare an accepted shipment, then save their own observations in Field work while offline. Either can send first from Field device. Check both names, bottle lists, device times and laboratory times on the shipment. Until the entries agree on who transferred which bottles, they stay unpaired.
+
+  Technical notes:
+
+  > Reopen Field work online after the upgrade. Prepare on each registered browser before leaving coverage. The browser stores other sampler names and bottle choices for the offline period. Unsent entries stay in separate browser storage. Keep this version available to recover entries during a rollback. Earlier releases cannot display the new actions. No database migration is needed.
+
 - **Added:** Record bottle transfers between two field samplers (2026-12-15, Submissions, [#262](https://github.com/openbga/environmental-lims/pull/262))
 
   On an accepted shipment, hand collected bottles to another sampler of your client. Select the labels and describe the condition and seals. The other sampler confirms on a separate registered browser. Clients and intake staff can compare both observations, and see who last confirmed taking each bottle before dispatch, direct delivery or receipt.

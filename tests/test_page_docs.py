@@ -78,6 +78,7 @@ NON_PAGE_ROUTES = {
     "field:offline-shell": "Public fallback document explained in Field device help",
     "field:service-worker": "JavaScript for opening Field work without a connection",
     "field:collection-status": "JSON delivery and plan status for browser-saved field collections",
+    "field:deliver-transfer": "Saved transfer delivery from the Field device page",
     "field:deliver-carrier-dispatch": "Saved handover delivery from the Field device page",
     "field:deliver-direct-handover": "Saved direct handover delivery from the Field device page",
     "field:send-new-collection": "Saved new collection delivery from Saved new collections",

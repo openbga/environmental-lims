@@ -709,9 +709,9 @@ need exact limits.
 
 ## Local field collections
 
-Registered field browsers allow local saves of sample collections, carrier dispatches and direct
-handovers to intake for `FIELD_OFFLINE_CAPTURE_DAYS` days after sign-in (default 7).
-This period also limits reopening prepared carrier dispatch and direct handover forms
+Registered field browsers allow local saves of sample collections, transfers between
+samplers, carrier dispatches and direct handovers to intake for `FIELD_OFFLINE_CAPTURE_DAYS` days after sign-in (default 7).
+This period also limits reopening prepared transfer, carrier dispatch and direct handover forms
 after the tab closes. Set it to 0 to disable new local saves. An existing
 session from before the upgrade needs a fresh sign-in for this feature. Expiry preserves
 saved entries. A revoked registration clears its saved entries when the browser learns
@@ -726,6 +726,14 @@ to get the photo controls. The first local photo save upgrades that collection s
 Close and reopen older tabs to use the updated app. This keeps earlier tabs from sending
 only the text and deleting the photo. On a rollback, use the photo-capable app to send any
 remaining entries. Never clear browser storage to resolve a version mismatch.
+
+A browser prepared for a sampler transfer can hold names of other samplers for that client,
+sample identifiers and labelled bottle choices. Each saved entry holds the two parties,
+codes, device time and offset, condition and observed seals. There is no transfer photo.
+Use the same browser and account after signing in again. Acknowledge delivery of both
+entries and check the match on the shipment before retiring a device. Before rollback,
+keep a transfer-capable copy available to send remaining entries. Earlier releases cannot
+show these observations in the shipment history or in new field custody downloads.
 
 `FIELD_CLOCK_CONFIRMATION_MINUTES` sets the device clock difference that requires a
 collection time check at receipt. It accepts whole minutes from zero upward and defaults to 5.

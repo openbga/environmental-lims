@@ -9,11 +9,14 @@
   {% fact label="Device handover time (UTC)" %}<time data-handover-time></time>{% endfact %}
   {% fact label="Device UTC offset" %}<span data-handover-offset></span>{% endfact %}
   {% if not print_copy %}{% fact label="Bottles handed over" wide=True class="text-break" %}<span data-handover-bottles></span>{% endfact %}{% endif %}
-  {% if not direct %}
+  {% if transfer %}
+    {% fact label="Your action" %}<span data-handover-side></span>{% endfact %}
+    {% fact label="Other sampler" class="text-break" %}<span data-handover-other-sampler></span>{% endfact %}
+  {% elif not direct %}
     {% fact label="Carrier" class="text-break" %}<span class="vr-preserve-space" data-handover-carrier></span>{% endfact %}
     {% fact label="Tracking number" class="text-break" %}<span class="vr-preserve-space" data-handover-tracking></span>{% endfact %}
   {% endif %}
   {% fact label="Bottle condition" class="text-break" %}<span class="vr-preserve-space" data-handover-condition></span>{% endfact %}
-  {% fact label="Handover photo" %}<span data-handover-photo></span>{% endfact %}
+  {% if not transfer %}{% fact label="Handover photo" %}<span data-handover-photo></span>{% endfact %}{% endif %}
   {% fact label="Observed seal numbers" wide=True class="text-break" %}<span class="vr-preserve-space" data-handover-seals></span>{% endfact %}
 </dl>

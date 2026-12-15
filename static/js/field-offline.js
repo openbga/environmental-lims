@@ -13,12 +13,14 @@ window.vrPreparedWork = function (database) {
   const DIRECT_STALE = "This prepared direct handover is no longer available. Return to prepared work or review the submission online.";
   const NEW_STALE = "The prepared project choices changed. Return to prepared work and open the project again.";
   const DISPATCH = "dispatch";
+  const TRANSFER = "transfer";
+  const TRANSFER_STALE = "This prepared transfer changed. Return to prepared work or prepare it again.";
   const DIRECT_PREFIX = "direct:";
   // A project prepared for unplanned collections: [scope, "project:<id>", NEW_COLLECTION].
   const NEW_COLLECTION = "new-collection";
   const PROJECT_PREFIX = "project:";
   const isDirect = (sampleId) => typeof sampleId === "string" && sampleId.startsWith(DIRECT_PREFIX);
-  const isHandover = (sampleId) => sampleId === DISPATCH || isDirect(sampleId);
+  const isHandover = (sampleId) => sampleId === DISPATCH || isDirect(sampleId) || sampleId === TRANSFER;
   const isNewCollection = (sampleId) => sampleId === NEW_COLLECTION;
   const recordVerifiedAt = (row) => row?.directVerifiedAt ?? row?.verifiedAt;
   const UNAVAILABLE = "Browser storage is unavailable. Check that this browser allows site storage.";
@@ -49,6 +51,7 @@ window.vrPreparedWork = function (database) {
     if (isDirect(sampleId)) return tag + ":handover";
     // Sorts after the handovers, beyond the range older tabs read.
     if (isNewCollection(sampleId)) return tag + ":project";
+    if (sampleId === TRANSFER) return tag + ":transfer";
     return tag;
   }
 
@@ -244,7 +247,7 @@ window.vrPreparedWork = function (database) {
         } else if (sameSignIn && tag !== grant.windowKey) {
           // A prepared copy from a prior sign-in cannot reopen. Saved handovers
           // remain in their own store for authenticated recovery.
-          deleteMatching(prepared, grant.scope, (row) => isDirect(row.sample_id));
+          deleteMatching(prepared, grant.scope, (row) => isDirect(row.sample_id) || row.sample_id === TRANSFER);
         }
         cursor.result.continue();
       };
@@ -445,7 +448,7 @@ window.vrPreparedWork = function (database) {
     const index = tx.objectStore("prepared").index("labels");
     // Only the launch list includes handovers and prepared projects. Online collection checks
     // read draft plans.
-    const lastTag = includeHandovers ? labelWindow(tag, NEW_COLLECTION) : tag;
+    const lastTag = includeHandovers ? labelWindow(tag, TRANSFER) : tag;
     const request = index.openKeyCursor(IDBKeyRange.bound([scope, tag], [scope, lastTag + "\0"], false, true));
     request.onsuccess = () => {
       const cursor = request.result;
@@ -529,12 +532,14 @@ window.vrPreparedWork = function (database) {
     }));
   }
 
-  function shell(root, initForm, preserve, bottleCamera, checkShipment, newCollections) {
+  function shell(root, initForm, preserve, bottleCamera, checkShipment, newCollections, transfers) {
     const labZone = root.dataset.labZone || "";
     if (location.pathname !== new URL(root.dataset.fieldLaunchUrl, location.href).pathname || location.search) return;
     const list = root.querySelector("[data-field-offline-list]");
     const shipments = root.querySelector("[data-field-offline-shipments]");
     const shipmentList = shipments.querySelector("ul");
+    const transferPanel = root.querySelector("[data-field-offline-transfers]");
+    const transferList = transferPanel.querySelector("ul");
     const dispatches = root.querySelector("[data-field-offline-dispatches]");
     const dispatchList = dispatches.querySelector("ul");
     const directHandovers = root.querySelector("[data-field-offline-direct-handovers]");
@@ -576,10 +581,11 @@ window.vrPreparedWork = function (database) {
     }
 
     function clearLists() {
-      list.hidden = shipments.hidden = dispatches.hidden = directHandovers.hidden = projects.hidden = savedNew.hidden = true;
+      list.hidden = shipments.hidden = transferPanel.hidden = dispatches.hidden = directHandovers.hidden = projects.hidden = savedNew.hidden = true;
       list.replaceChildren();
       shipmentList.replaceChildren();
       dispatchList.replaceChildren();
+      transferList.replaceChildren();
       directList.replaceChildren();
       projectList.replaceChildren();
       savedNewList.replaceChildren();
@@ -634,7 +640,7 @@ window.vrPreparedWork = function (database) {
         online.hidden = true;
       } else {
         clear();
-        if ([STALE, SHIPMENT_STALE, DISPATCH_STALE, DIRECT_STALE, NEW_STALE].includes(message)) back.hidden = false;
+        if ([STALE, SHIPMENT_STALE, DISPATCH_STALE, DIRECT_STALE, TRANSFER_STALE, NEW_STALE].includes(message)) back.hidden = false;
       }
       status.textContent = message;
       if (restoreFocus) {
@@ -657,11 +663,12 @@ window.vrPreparedWork = function (database) {
         const expired = !binding && expiredHere();
         let message = expired ? EXPIRED : result.error || UNVERIFIED;
         if (message === STALE && entryKey?.[2] === "") message = SHIPMENT_STALE;
+        if (message === STALE && entryKey?.[2] === TRANSFER) message = TRANSFER_STALE;
         if (message === STALE && entryKey?.[2] === DISPATCH) message = DISPATCH_STALE;
         if (message === STALE && isDirect(entryKey?.[2])) message = DIRECT_STALE;
         if (message === STALE && isNewCollection(entryKey?.[2])) message = NEW_STALE;
         const same = active && matches(active.key[0], active.verifiedAt);
-        const retainStale = active?.ownedChange && [STALE, DISPATCH_STALE, DIRECT_STALE, NEW_STALE].includes(message);
+        const retainStale = active?.ownedChange && [STALE, DISPATCH_STALE, DIRECT_STALE, TRANSFER_STALE, NEW_STALE].includes(message);
         refuse(message, expired || same && (message === EXPIRED || retainStale));
         return;
       }
@@ -673,7 +680,8 @@ window.vrPreparedWork = function (database) {
         const record = result.record;
         if (active?.handover && (active.loadedAt !== record.loadedAt || active.revision !== record.revision ||
             active.preparationId !== record.preparationId)) {
-          refuse(active.handover === DISPATCH ? DISPATCH_STALE : DIRECT_STALE, true);
+          refuse(active.handover === TRANSFER ? TRANSFER_STALE :
+            active.handover === DISPATCH ? DISPATCH_STALE : DIRECT_STALE, true);
           return;
         }
         if (active && active.revision !== record.revision) {
@@ -687,6 +695,7 @@ window.vrPreparedWork = function (database) {
           const collection = template.content.querySelector("[data-field-collection]");
           const declaration = entryKey[2] === "";
           const dispatch = entryKey[2] === DISPATCH;
+          const transfer = entryKey[2] === TRANSFER;
           const direct = isDirect(entryKey[2]);
           const newCollection = isNewCollection(entryKey[2]);
           const handover = template.content.firstElementChild;
@@ -713,28 +722,28 @@ window.vrPreparedWork = function (database) {
             }
             panel.open = true;
             label = record.shipment + " · Draft revision " + record.revision;
-          } else if (dispatch || direct) {
-            const selector = dispatch ? "[data-field-handover]" : "[data-field-direct-handover]";
+          } else if (dispatch || direct || transfer) {
+            const selector = transfer ? "[data-field-transfer]" : dispatch ? "[data-field-handover]" : "[data-field-direct-handover]";
             if (template.content.childElementCount !== 1 || !handover?.matches(selector + "[data-field-local-only]") ||
                 handover.dataset.scope !== binding.scope || handover.dataset.submissionId !== entryKey[1] ||
                 handover.dataset.snapshotNumber !== record.revision || !Number.isFinite(record.loadedAt) ||
                 direct && (!record.preparationId || DIRECT_PREFIX + handover.dataset.sampleId !== entryKey[2] ||
                   handover.dataset.clientSampleId !== record.sample || handover.dataset.shipmentNumber !== record.shipment)) {
-              refuse(dispatch ? DISPATCH_STALE : DIRECT_STALE);
+              refuse(transfer ? TRANSFER_STALE : dispatch ? DISPATCH_STALE : DIRECT_STALE);
               return;
             }
             Object.assign(handover.dataset, {
               verifiedAt: binding.verifiedAt, offlineUntil: result.clock.until, serverNow: result.clock.server,
               windowKey: result.clock.windowKey, loadedAt: record.loadedAt,
             });
-            handover.dataset[dispatch ? "dispatchUrl" : "handoverUrl"] = record.url;
+            if (!transfer) handover.dataset[dispatch ? "dispatchUrl" : "handoverUrl"] = record.url;
             if (direct) handover.dataset.preparationId = record.preparationId;
             const coc = handover.dataset.cocReference;
             label = `${direct ? label : record.shipment}${coc ? " · COC " + coc : ""} · Accepted version ${record.revision}. ` +
               `Bottles available as of ${new Date(record.loadedAt).toLocaleString()}.`;
             const heading = document.createElement("h2");
             heading.className = "h5";
-            heading.textContent = dispatch ? "Record carrier dispatch" : "Hand over to laboratory";
+            heading.textContent = transfer ? "Record transfer" : dispatch ? "Record carrier dispatch" : "Hand over to laboratory";
             template.content.prepend(heading);
           } else if (collection) {
             collection.dataset.serverNow = String(result.clock.server);
@@ -747,7 +756,8 @@ window.vrPreparedWork = function (database) {
           body.replaceChildren(template.content);
           back.hidden = false;
           back.textContent = collection && !newCollection ? "Back to prepared samples" : "Back to prepared work";
-          if (dispatch) online.textContent = "Review current dispatch online";
+          if (transfer) online.textContent = "Review current transfer choices online";
+          else if (dispatch) online.textContent = "Review current dispatch online";
           else if (direct) online.textContent = "Review current handover online";
           else online.textContent = declaration ? "Review current shipment online" : "Review current collection online";
           online.href = record.url;
@@ -782,6 +792,8 @@ window.vrPreparedWork = function (database) {
         // Saved new collections of this sign-in. Only identifiers and labels reach the list.
         const saved = newCollections ? await newCollections.list(binding.scope, result.clock.windowKey,
           binding.verifiedAt).catch(() => null) : [];
+        const pending = result.rows.some((row) => row.key[2] === TRANSFER) ?
+          await transfers.list(binding).catch(() => null) : [];
         if (version !== request) return;
         clearLists();
         for (const row of result.rows) {
@@ -804,6 +816,7 @@ window.vrPreparedWork = function (database) {
           }
           const declaration = row.key[2] === "";
           const dispatch = row.key[2] === DISPATCH;
+          const transfer = row.key[2] === TRANSFER;
           const direct = isDirect(row.key[2]);
           let target = list;
           let label = row.sample + " · " + row.shipment;
@@ -812,6 +825,10 @@ window.vrPreparedWork = function (database) {
             target = shipmentList;
             label = `Review ${row.shipment} · Draft revision ${row.entry.expected_revision}`;
             itemType = "fieldOfflineShipment";
+          } else if (transfer) {
+            target = transferList;
+            label = `Open ${row.shipment} · `;
+            itemType = "fieldOfflineTransfer";
           } else if (dispatch) {
             target = dispatchList;
             label = `Open ${row.shipment} · `;
@@ -824,7 +841,7 @@ window.vrPreparedWork = function (database) {
           const item = document.createElement("li");
           item.className = "list-group-item";
           const button = window.vrUi.button(label, "quiet");
-          if (dispatch || direct) {
+          if (dispatch || direct || transfer) {
             button.classList.add("d-inline-block");
             const version = document.createElement("span");
             version.className = "text-nowrap";
@@ -835,6 +852,18 @@ window.vrPreparedWork = function (database) {
           button.dataset[itemType] = row.key.join("/");
           button.addEventListener("click", () => open({ key: row.key }));
           item.append(button);
+          if (transfer) {
+            const note = pending ? pending.find((entry) => entry.shipment === row.key[1] &&
+              entry.revision === row.entry.expected_revision)?.status : "Saved transfer status unavailable";
+            if (note) {
+              const saved = document.createElement("span");
+              saved.className = "vr-muted d-block";
+              saved.id = "field-offline-transfer-" + row.key[1];
+              saved.textContent = note;
+              button.setAttribute("aria-describedby", saved.id);
+              item.append(saved);
+            }
+          }
           if (row.saved) {
             const saved = document.createElement("span");
             saved.className = "vr-muted d-block";
@@ -866,6 +895,7 @@ window.vrPreparedWork = function (database) {
           savedNewList.append(item);
         }
         shipments.hidden = !shipmentList.childElementCount;
+        transferPanel.hidden = !transferList.childElementCount;
         dispatches.hidden = !dispatchList.childElementCount;
         directHandovers.hidden = !directList.childElementCount;
         projects.hidden = !projectList.childElementCount;
@@ -875,6 +905,7 @@ window.vrPreparedWork = function (database) {
         showLookup(!list.hidden);
         const actions = [];
         if (!shipments.hidden) actions.push("Open a prepared shipment to review its declaration.");
+        if (!transferPanel.hidden) actions.push("Open a prepared transfer to record handing over or receiving bottles.");
         if (!dispatches.hidden) actions.push("Open a prepared dispatch to record a carrier handover on this device.");
         if (!directHandovers.hidden) actions.push("Open a prepared direct handover to record it on this device.");
         if (!list.hidden) actions.push("Open a prepared sample to record a collection on this device.");
@@ -890,13 +921,13 @@ window.vrPreparedWork = function (database) {
 
     function itemKey(node) {
       return node?.dataset.fieldOfflineSample || node?.dataset.fieldOfflineShipment || node?.dataset.fieldOfflineDispatch ||
-        node?.dataset.fieldOfflineDirect || node?.dataset.fieldOfflineProject || node?.dataset.fieldOfflineNewCollection;
+        node?.dataset.fieldOfflineDirect || node?.dataset.fieldOfflineTransfer || node?.dataset.fieldOfflineProject || node?.dataset.fieldOfflineNewCollection;
     }
 
     function focusItem(key) {
       Array.from(root.querySelectorAll(
         "[data-field-offline-sample], [data-field-offline-shipment], [data-field-offline-dispatch], [data-field-offline-direct], " +
-        "[data-field-offline-project], [data-field-offline-new-collection]"))
+        "[data-field-offline-transfer], [data-field-offline-project], [data-field-offline-new-collection]"))
         .find((node) => itemKey(node) === key)?.focus({ preventScroll: true });
     }
 
@@ -1012,7 +1043,7 @@ window.vrPreparedWork = function (database) {
 
   return { remember, forget, reserveDirect, cancelDirect, checkDirect, forgetDirect, retireDirect,
     retireRecordedDirect, prune, notify, guardDraft, canUse, shell, canQueue, signInKey: windowKey,
-    NEW_COLLECTION, PROJECT_PREFIX,
+    NEW_COLLECTION, PROJECT_PREFIX, TRANSFER,
     async entries(binding) { return (await read(binding)).rows?.map((row) => row.entry) || []; },
     // Projects prepared under this sign-in, with the server time their choices were loaded.
     async projects(binding) {

@@ -227,7 +227,7 @@ window.vrDirectHandovers = function (field, handoverPrint) {
       return field.accessHandovers(scope, mode, (store, done) => {
         const lookup = store.index("shipment").getAll([scope, submissionId, snapshotNumber]);
         lookup.onsuccess = () => operation(store, lookup.result.find((row) => row.sample_id === sampleId), done);
-      }, true);
+      }, "direct");
     }
 
     async function checkSaved() {

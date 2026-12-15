@@ -1,15 +1,18 @@
 {% load l10n ui %}
 {% if transfers or transfer_url %}
   {% panel title="Transfers between samplers" heading_id="sampler-transfers-heading" flush=True class="mb-3" %}
-    {% fill actions %}{% if transfer_url %}<a href="{{ transfer_url }}" class="btn btn-outline-secondary btn-sm">Transfer bottles</a>{% endif %}{% endfill %}
+    {% fill actions %}{% if transfer_url %}
+      <a href="{{ prepare_transfer_url }}" class="btn btn-outline-secondary btn-sm">Prepare transfer</a>
+      <a href="{{ transfer_url }}" class="btn btn-outline-secondary btn-sm">Transfer bottles</a>
+    {% endif %}{% endfill %}
     {% for row in transfers %}
       {% panel_section rule=forloop.counter0 %}
-        <h3 class="h5">{% if row.receipt %}Confirmed{% elif row.withdrawal %}Withdrawn{% else %}Awaiting confirmation{% endif %} · {{ row.offer.after.sender_name }} → {{ row.offer.after.receiver_name }}</h3>
-        {% if row.pending %}<p class="vr-muted">The receiving sampler has yet to confirm. The last confirmed receiver stays unchanged.</p>{% endif %}
+        <h3 class="h5">{{ row.status }} · {{ row.first.after.sender_name }} → {{ row.first.after.receiver_name }}</h3>
+        {% if row.pending %}<p class="vr-muted">{% if row.offline %}Both samplers must send their saved entries for the same bottles. Compare any differences with the other sampler and intake.{% else %}The receiving sampler has yet to confirm.{% endif %} The last confirmed receiver stays unchanged.</p>{% endif %}
         <dl class="vr-facts">
-          {% fact label="Accepted version" value=row.offer.after.snapshot|unlocalize %}
-          {% fact label="Bottles in transfer" wide=True %}{% include "commercial/_dispatch_codes.html" with codes=row.offer.after.bottle_codes only %}{% endfact %}
-          {% include "commercial/_transfer_observation.html" with event=row.offer label="Relinquished by" only %}
+          {% fact label="Accepted version" value=row.first.after.snapshot|unlocalize %}
+          {% fact label="Bottles in transfer" wide=True %}{% include "commercial/_dispatch_codes.html" with codes=row.first.after.bottle_codes only %}{% endfact %}
+          {% if row.offer %}{% include "commercial/_transfer_observation.html" with event=row.offer label="Relinquished by" only %}{% endif %}
         </dl>
         {% if row.receipt %}
           <dl class="vr-facts">
@@ -22,14 +25,14 @@
             {% fact label="Field device" value=row.withdrawal.after.field_device_name %}
             {% fact label="Reason for withdrawal" wide=True value=row.withdrawal.reason %}
           </dl>
-        {% elif sampler_id == row.offer.after.receiver_id %}
+        {% elif not row.offline and sampler_id == row.offer.after.receiver_id %}
           <a class="btn btn-primary btn-sm" href="{% url 'field:confirm-transfer' submission_id row.offer.after.snapshot row.offer.pk %}">Confirm receiving bottles</a>
-        {% elif sampler_id == row.offer.after.sender_id %}
+        {% elif not row.offline and sampler_id == row.offer.after.sender_id %}
           <a class="btn btn-outline-danger btn-sm" href="{% url 'field:withdraw-transfer' submission_id row.offer.after.snapshot row.offer.pk %}">Withdraw transfer</a>
         {% endif %}
       {% endpanel_section %}
     {% empty %}
-      {% panel_section %}<p class="vr-muted mb-0">No transfers recorded. Record a handover here when another field sampler takes the bottles.</p>{% endpanel_section %}
+      {% panel_section %}<p class="vr-muted mb-0">No transfers recorded. Use Prepare transfer on both devices for offline work, or Transfer bottles to hand over while connected.</p>{% endpanel_section %}
     {% endfor %}
   {% endpanel %}
 {% endif %}

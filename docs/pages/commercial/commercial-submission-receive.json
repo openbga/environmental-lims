@@ -58,6 +58,10 @@
     "Receiving the same expected sample twice at the same time cannot create two samples."
   ],
   "sections": [
+    {"title": "Offline transfers", "items": [
+      {"label": "Unpaired / Confirmed", "description": "A saved transfer pairs only with a saved entry naming the same sender, receiver and complete bottle list on this version. Either may arrive first. Compare unpaired entries with both samplers. They leave the last confirmed receiver unchanged."},
+      {"label": "Device time / Recorded by laboratory", "description": "The device time includes the UTC offset at save. Each side also has the time the laboratory received the entry. The times can differ. Check both accounts of bottle condition and seals."}
+    ]},
     {"title": "Transfers between samplers", "items": [
       {"label": "Transfers between samplers", "description": "These records cover transfers involving at least one bottle of this sample. A handover can include bottles from other samples. Check the codes, both observations and any later handover against the delivery."},
       {"label": "Accepted version / Bottles in transfer", "description": "Check the codes that changed hands together against the accepted version."},
@@ -430,6 +434,8 @@
     "core/lab_ops.py",
     "commercial/tests/test_pickup_views.py",
     "commercial/tests/test_pickups.py",
-    "e2e/test_pickups.py"
+    "e2e/test_pickups.py",
+    "commercial/tests/test_offline_transfers.py",
+    "e2e/test_offline_sampler_transfers.py"
   ]
 }
