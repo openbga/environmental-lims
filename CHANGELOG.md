@@ -10,6 +10,14 @@ The same list is shown in the application under What's new.
 
 ### High impact
 
+- **Security:** Always lock shared accounts added to an announced demonstration (2026-12-15, [#257](https://github.com/openbga/environmental-lims/pull/257))
+
+  A public demonstration that adds a second client later now protects the shared account’s email, password and two-factor settings on every full seed.
+
+  Technical notes:
+
+  > On an existing announced synthetic demo, use `seed_demo --full` with its shared demo password. This leaves the announcement and existing passwords unchanged. No reset or migration is needed.
+
 - **Added:** Apply a thermometer's correction to the temperature recorded at receipt (2026-12-15, Samples, [#247](https://github.com/openbga/environmental-lims/pull/247))
 
   A thermometer's calibration in the equipment register can now carry its correction in °C. At receipt, choose the thermometer in Thermometer from the register: the receipt keeps the temperature exactly as read, the correction of its accepted calibration and the corrected temperature, and the preservation screen judges the unrounded corrected value. New report versions print all three; issued reports, receipt copies for clients and samples received earlier are unchanged.
