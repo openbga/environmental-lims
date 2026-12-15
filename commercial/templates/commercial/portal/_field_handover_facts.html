@@ -8,7 +8,12 @@
   {% fact label="Field device" class="text-break" %}<span data-handover-device-name></span>{% endfact %}
   {% fact label="Device handover time (UTC)" %}<time data-handover-time></time>{% endfact %}
   {% fact label="Device UTC offset" %}<span data-handover-offset></span>{% endfact %}
-  {% if not print_copy %}{% fact label="Bottles handed over" wide=True class="text-break" %}<span data-handover-bottles></span>{% endfact %}{% endif %}
+  {% if not print_copy %}
+    {% fact wide=True class="text-break" %}
+      {% fill label %}{% if transfer %}Bottles transferred{% else %}Bottles handed over{% endif %}{% endfill %}
+      <span data-handover-bottles></span>
+    {% endfact %}
+  {% endif %}
   {% if transfer %}
     {% fact label="Your action" %}<span data-handover-side></span>{% endfact %}
     {% fact label="Other sampler" class="text-break" %}<span data-handover-other-sampler></span>{% endfact %}

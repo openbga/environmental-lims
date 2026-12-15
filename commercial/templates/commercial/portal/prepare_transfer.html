@@ -34,7 +34,7 @@
                data-shipment-number="{{ shipment.number }}" data-coc-reference="{{ snapshot.data.coc_reference|default_if_none:'' }}"
                data-sampler-name="{{ sampler_name }}" data-device-name="{{ device.name }}" data-delivery-max-bytes="{{ delivery_max_bytes|unlocalize }}">
             <p>Check the labels together. Save only your own observation. Send it from Field device when connected.</p>
-            <dl class="vr-facts">
+            <dl class="vr-facts mb-3" data-transfer-account>
               {% fact label="Your account" value=sampler_name %}
               {% fact label="Field device" value=device.name %}
             </dl>
@@ -51,9 +51,19 @@
                 </dl>
               </details>
             {% endif %}
-            <div data-transfer-saved hidden>
+            <div data-transfer-saved class="my-3" hidden>
               <h3 class="h6">Saved transfers on this device</h3>
-              <ul class="list-group mb-3"></ul>
+              <ul class="list-group"></ul>
+              <template data-transfer-entry>
+                <li class="list-group-item text-break">
+                  <p class="mb-1" data-transfer-summary></p>
+                  <p class="vr-form-note mb-2" data-transfer-state></p>
+                  <details>
+                    <summary>View saved transfer</summary>
+                    {% include "commercial/portal/_field_handover_facts.html" with transfer=True only %}
+                  </details>
+                </li>
+              </template>
             </div>
             <form method="dialog" novalidate>
               <fieldset class="vr-form-section">

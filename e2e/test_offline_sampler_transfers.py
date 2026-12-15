@@ -57,6 +57,8 @@ def capture(page, side, other, codes, condition):
     expect(saved).to_contain_text("Not sent to the laboratory")
     saved.get_by_role("button").click()
     pending = reopened.locator("[data-transfer-saved]")
+    pending.get_by_text("View saved transfer", exact=True).click()
+    expect(pending).to_contain_text("Device UTC offset")
     for text in (condition, "A-004", *codes, other.username):
         expect(pending).to_contain_text(text)
     return reopened
@@ -242,3 +244,31 @@ def test_expiry_closes_the_blank_form_but_keeps_saved_observations(
     expect(panel).to_contain_text("Your entry was recorded.")
     event = AuditEvent.objects.get(action=transfers.OFFLINE_OFFER)
     assert event.after["condition"] == "Saved before expiry"
+
+
+def test_inline_preparation_preserves_only_unsaved_input_until_sign_out(
+    page, demo, accepted_shipment, settings
+):
+    settings.FIELD_OFFLINE_CAPTURE_DAYS = 1
+    page.clock.install()
+    seed_second_sampler(demo.password)
+    _register_browser(page, demo.password, "Field tablet")
+    prepare(page, accepted_shipment)
+    form = page.locator("[data-field-transfer] form")
+    field(form, "Bottle condition").fill("Caps dry, ice intact")
+    page.clock.fast_forward(timedelta(days=1, minutes=1) // timedelta(milliseconds=1))
+    copy = page.locator("[data-field-transcription]")
+    expect(copy).to_contain_text("Copy any unsaved details")
+    expect(page.locator("[data-transfer-saved]")).to_have_count(0)
+    expect(page.locator("[data-transfer-save]")).to_be_hidden()
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    condition = field(copy, "Bottle condition")
+    expect(condition).to_have_value("Caps dry, ice intact")
+    expect(condition).not_to_be_editable()
+    other_tab = page.context.new_page()
+    other_tab.goto(reverse("field:device"))
+    sign_out(other_tab, "^demo_client")
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(copy).to_have_count(0)
+    expect(page.locator("[data-field-transfer]")).to_have_count(0)
+    assert not AuditEvent.objects.filter(action__in=transfers.OFFLINE_ACTIONS).exists()

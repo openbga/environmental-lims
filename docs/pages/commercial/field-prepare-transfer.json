@@ -24,6 +24,7 @@
     "An unpaired entry leaves the last confirmed receiver unchanged. Both parties, their roles and the complete set of bottle codes must match. Either sampler may send first.",
     "Use the connected Transfer bottles and Confirm receiving bottles actions together, or have both samplers send saved entries. The two workflows do not pair with each other.",
     "Keep a lost device in mind. It can hold names, sample and bottle identifiers and saved observations. Tell the laboratory so it can revoke the registration.",
+    "If offline access expires while you are entering details, copy them from the read-only form before you close it or sign out. They are not saved.",
     "A new sign-in requires fresh preparation. Saved observations remain available for delivery from the same registration unless revoked."
   ],
   "sections": [
@@ -39,8 +40,9 @@
       {"label": "Bottles transferred / Available bottles", "description": "Select each label once. For a large shipment, check Available bottles and enter one code per line. Only collected bottles awaiting receipt and available for dispatch can transfer."},
       {"label": "Bottle condition / Observed seal numbers", "description": "Describe the condition you see in up to 160 characters. If you observed seals, list their numbers in up to 500 characters."},
       {"label": "Save transfer on device", "description": "Keep your observations with your device time and UTC offset. Saved transfers on this device lists entries that still need confirmation of delivery."},
+      {"label": "View saved transfer", "description": "Review the other sampler, bottles, condition, seals, device time and UTC offset for a saved entry. The status shows whether a delivery attempt needs checking."},
       {"label": "Send transfer", "description": "On Field device, send this entry from the same registration. Sending again after a lost reply confirms the original. A refusal keeps the entry and gives the reason."}
     ]}
   ],
-  "sources": ["commercial/field_urls.py", "commercial/sampler_transfer_views.py", "commercial/field_device_forms.py", "commercial/sampler_transfers.py", "commercial/field_dispatch.py", "commercial/templates/commercial/portal/prepare_transfer.html", "commercial/templates/commercial/_sampler_transfers.html", "commercial/templates/commercial/_transfer_observation.html", "static/js/field-sampler-transfers.js", "static/js/field-offline.js", "static/js/field-carrier-handovers.js", "static/js/field-collections.js", "commercial/tests/test_offline_transfers.py", "e2e/test_offline_sampler_transfers.py"]
+  "sources": ["commercial/field_urls.py", "commercial/sampler_transfer_views.py", "commercial/field_device_forms.py", "commercial/sampler_transfers.py", "commercial/field_dispatch.py", "commercial/templates/commercial/portal/prepare_transfer.html", "commercial/templates/commercial/_sampler_transfers.html", "commercial/templates/commercial/_transfer_observation.html", "commercial/templates/commercial/portal/_field_handover_facts.html", "static/js/field-handover-print.js", "static/js/field-sampler-transfers.js", "static/js/field-offline.js", "static/js/field-carrier-handovers.js", "static/js/field-collections.js", "commercial/tests/test_offline_transfers.py", "e2e/test_offline_sampler_transfers.py"]
 }

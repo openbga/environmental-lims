@@ -3880,7 +3880,7 @@
 
   const handoverField = {
     accessHandovers, notifyHandovers, preparedWork, elapsedTimer, readRegistration, denyAccess, confirmDiscard, localSaveError,
-    printFocus, printSheet,
+    printFocus, printSheet, preserveObservations,
     REVOKED, UNVERIFIED, STORAGE_UNAVAILABLE, SCOPE_HEADER, STATE_HEADER, CONNECTION_TIMEOUT,
     PHOTO_DELIVERY_TIMEOUT,
     directChangeKey: "vr-field-direct-handover-changed",
@@ -3889,7 +3889,7 @@
   const handoverPrint = window.vrHandoverPrint?.(handoverField);
   const initHandovers = window.vrCarrierHandovers?.(handoverField, handoverPrint);
   const initDirectHandovers = window.vrDirectHandovers?.(handoverField, handoverPrint);
-  const transfers = window.vrSamplerTransfers?.(handoverField);
+  const transfers = window.vrSamplerTransfers?.(handoverField, handoverPrint);
   const newCollections = window.vrNewCollections?.({
     preparedWork, accessNewCollections, collectionClocks, localSaveError, commitDates, confirmDiscard, photos, printSheet, RECORDED_HEADER,
     readRegistration, denyAccess, occurrenceOffset, elapsedTimer, REVOKED, UNVERIFIED, STORAGE_UNAVAILABLE, RECONNECT, CONNECTION_TIMEOUT,

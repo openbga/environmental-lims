@@ -1,7 +1,8 @@
 // A prepared copy contains a blank form. Each sampler's observation has its own
 // immutable delivery identifier and survives replacement of the blank form.
-window.vrSamplerTransfers = function (field) {
+window.vrSamplerTransfers = function (field, handoverPrint) {
   "use strict";
+  const { showObservations } = handoverPrint;
   const work = field.preparedWork;
   const identity = window.vrFieldIdentity;
   const EXPIRED = "Sign in again and prepare this transfer on your registered browser.";
@@ -22,19 +23,38 @@ window.vrSamplerTransfers = function (field) {
     const status = root.querySelector("[role=status]");
     const button = root.querySelector("button");
     const link = root.querySelector("[data-open-transfer]");
-    const active = () => root.isConnected && matches(scope, verifiedAt, marker) &&
-      Number(serverNow) + elapsed() < Number(offlineUntil);
-    let form;
+    let form, timer, denied;
     let busy = false;
+    let dirty = false;
+    const remaining = () => Number(offlineUntil) - Number(serverNow) - elapsed();
+    const active = () => !denied && root.isConnected && matches(scope, verifiedAt, marker) && remaining() > 0;
 
     function update(message) {
+      clearTimeout(timer);
       const allowed = active();
       button.disabled = busy || Boolean(form) || !allowed || !navigator.onLine;
-      if (!allowed) {
-        form?.remove();
+      if (allowed) {
+        timer = setTimeout(update, Math.min(remaining(), 2147483647));
+      } else {
+        // Like the reopened Field work form, keep unsaved input for transcription
+        // on expiry. Signing out or revoking the registration clears it.
+        const focused = form?.contains(document.activeElement);
+        if (form && dirty && !denied && remaining() <= 0 && identity.sameSignIn(marker)) {
+          const input = form.querySelector("form");
+          if (!input.hasAttribute("data-field-transcription")) {
+            form.replaceChildren(field.preserveObservations(input));
+          }
+        } else {
+          form?.remove();
+          form = null;
+          dirty = false;
+        }
         link.hidden = true;
+        status.textContent = denied || EXPIRED;
+        if (focused) status.focus({ preventScroll: true });
+        return;
       }
-      if (message || !allowed) status.textContent = message || EXPIRED;
+      if (message) status.textContent = message;
       else if (!busy && !form) status.textContent = navigator.onLine ?
         "Prepare a blank form. Both samplers can then reopen it from Field work offline." :
         "Reconnect to prepare this transfer.";
@@ -74,6 +94,8 @@ window.vrSamplerTransfers = function (field) {
       if (!active()) return EXPIRED;
       form = document.importNode(blank, true);
       Object.assign(form.dataset, { verifiedAt, offlineUntil, windowKey, loadedAt, serverNow: Number(serverNow) + elapsed() });
+      // The online preparation already identifies the account and device above.
+      form.querySelector("[data-transfer-account]").remove();
       root.append(form);
       window.vrControls?.init(form);
       capture(form);
@@ -98,10 +120,22 @@ window.vrSamplerTransfers = function (field) {
       }
     });
     for (const event of ["online", "offline", "pageshow", "focus"]) window.addEventListener(event, () => update());
+    root.addEventListener("input", () => { dirty = true; });
+    root.addEventListener("change", () => { dirty = true; });
+    root.addEventListener("vr:form-saved", () => { dirty = false; });
+    document.addEventListener("visibilitychange", () => update());
     document.addEventListener("vr:field-identity-changed", () => update());
+    document.addEventListener("vr:field-access-denied", (event) => {
+      if (event.detail.scope !== scope) return;
+      if (event.detail.state === field.REVOKED) denied = REVOKED;
+      else denied ||= EXPIRED;
+      update();
+    });
     window.addEventListener("pagehide", () => {
+      clearTimeout(timer);
       form?.remove();
       form = null;
+      dirty = false;
       link.hidden = true;
     });
     update();
@@ -184,12 +218,12 @@ window.vrSamplerTransfers = function (field) {
       const list = saved.querySelector("ul");
       list.replaceChildren();
       for (const entry of entries) {
-        const item = document.createElement("li");
-        item.className = "list-group-item text-break";
+        const item = saved.querySelector("template").content.firstElementChild.cloneNode(true);
         const obs = entry.observations;
         const action = obs.side === "sender" ? "Handed to" : "Received from";
-        item.textContent = `${action} ${entry.otherName} · ${obs.bottle_codes.join(", ")} · ${obs.condition} · ` +
-          `Seals ${obs.seal_numbers || "not recorded"} · ${obs.handed_over_at} · ${entry.sendAttempt ? RETRY : UNSENT}`;
+        item.querySelector("[data-transfer-summary]").textContent = `${action} ${entry.otherName} · ${obs.bottle_codes.join(", ")}`;
+        item.querySelector("[data-transfer-state]").textContent = entry.sendAttempt ? RETRY : UNSENT;
+        showObservations(item, entry);
         list.append(item);
       }
       saved.hidden = !entries.length;

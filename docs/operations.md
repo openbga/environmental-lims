@@ -732,8 +732,9 @@ sample identifiers and labelled bottle choices. Each saved entry holds the two p
 codes, device time and offset, condition and observed seals. There is no transfer photo.
 Use the same browser and account after signing in again. Acknowledge delivery of both
 entries and check the match on the shipment before retiring a device. Before rollback,
-keep a transfer-capable copy available to send remaining entries. Earlier releases cannot
-show these observations in the shipment history or in new field custody downloads.
+keep transfer-capable code available to send remaining entries and serve custody downloads.
+Earlier versions omit these observations from the shipment history and may refuse the latest
+custody copy if its event list no longer matches. Keep the saved copies and their event lists intact.
 
 `FIELD_CLOCK_CONFIRMATION_MINUTES` sets the device clock difference that requires a
 collection time check at receipt. It accepts whole minutes from zero upward and defaults to 5.
