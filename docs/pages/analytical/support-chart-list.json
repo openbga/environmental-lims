@@ -24,7 +24,8 @@
   "good_to_know": [
     "The lab's configured limits decide QC status. The chart's statistical bands describe the data only.",
     "Series include every current measurement, not only open batches or passing QC.",
-    "Measurements counts every current observation, including ones that cannot be plotted, such as non-detects."
+    "Measurements counts every current observation, including ones that cannot be plotted, such as non-detects.",
+    "An administrator adopts new QC limits from a chart: open the chart and select Adopt limits. Earlier QC keeps the limits it was judged against."
   ],
   "sections": [
     {
@@ -112,6 +113,7 @@
     "analytical/models.py",
     "analytical/tests/test_charts.py",
     "core/grids.py",
-    "analytical/templates/analytical/chart_list.html"
+    "analytical/templates/analytical/chart_list.html",
+    "analytical/limit_versions.py"
   ]
 }

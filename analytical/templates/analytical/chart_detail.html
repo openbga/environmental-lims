@@ -6,8 +6,14 @@
   <li>Unit: {{ series.unit|default:definition.unit }}</li>
   <li>{% if phase == "preparation" %}Preparation QC{% else %}Analytical QC{% endif %}</li>
 {% endpage_meta %}{% endblock %}
+{% block page_actions %}
+{% if series.limit_id %}<a class="btn btn-outline-secondary" href="{% url 'analytical:qc-limit-history' series.limit_id %}">Limit history</a>{% endif %}
+{% if can_configure and series.in_force %}<a class="btn btn-primary" href="{% url 'analytical:chart-adopt' definition.pk qc_type measure %}{{ phase_query }}">Adopt limits</a>{% endif %}
+{% endblock %}
 {% block page_intro %}<p class="vr-page-intro">The laboratory's configured limits decide QC status; the statistical bands describe the recent data only.</p>{% endblock %}
 {% block content %}
+{% if can_configure and series and not series.in_force %}{% notice tone="neutral" label="No limit in force" %}Adopting limits from this chart is not offered until a limit is in force for this test, phase, QC type and measure. Set the method's limits on the <a href="{% url 'analytical:qc-config' %}">QC configuration</a> page.{% endnotice %}{% endif %}
+{% for version in waiting %}{% notice tone="info" label="Waiting" %}Limit version {{ version.number }} ({% include "analytical/_limit_range.html" with lower=version.lower upper=version.upper unit=series.unit %}) takes effect <time datetime="{{ version.effective_at|date:'c' }}">{{ version.effective_at|date:"Y-m-d H:i T" }}</time>. QC analyzed from then on is judged against it.{% endnotice %}{% endfor %}
 {% panel title="Chart settings" heading_id="baseline-heading" class="mb-3" %}
     {# form: filter #}
     <form class="vr-form" method="get" action="{{ request.path }}" novalidate>
@@ -19,7 +25,7 @@
 {% if series %}
 {% panel title="Chart" heading_id="chart-heading" class="mb-3" %}
   {% fill count %}{{ series.counts.points }} plotted point{{ series.counts.points|pluralize }}{% if series.counts.points > max_plotted %}; the latest {{ max_plotted }} are drawn{% endif %}{% endfill %}
-    <p class="vr-form-note"><strong>Configured limits</strong> (solid red line, square markers when a point is outside) are the lab's own acceptance limits and decide QC status. <strong>Statistical bands</strong> (dashed lines, triangle markers beyond 3 SD) describe the recent data only. They are not QC limits: they do not set, replace or certify a configured limit, and a point inside them is not thereby accepted.</p>
+    <p class="vr-form-note"><strong>Configured limits</strong> (solid red line, square markers when a point is outside) are the lab's own acceptance limits and decide QC status. The lines are the version in force now; each point is judged against the version in force at its analysis start. <strong>Statistical bands</strong> (dashed lines, triangle markers beyond 3 SD) describe the recent data only. They are not QC limits: they do not set, replace or certify a configured limit, and a point inside them is not thereby accepted.</p>
     {% if chart_data %}
     <div class="ratio ratio-16x9">
       <canvas id="control-chart" role="img" aria-label="Control chart of {{ definition.analyte }}, {{ qc_label }}, {{ measure_label }}: {{ series.counts.points }} point{{ series.counts.points|pluralize }} in observation order, {{ series.counts.outside_configured }} outside configured limits. The data table below lists every point.">Control chart. The data table below lists every point.</canvas>
@@ -27,7 +33,7 @@
     {{ chart_data|json_script:"control-chart-data" }}
     {% else %}{% empty_state title="Nothing to plot" body="No current QC measurement gives a numerical value for this measure." %}{% endif %}
     <dl class="vr-facts">
-      {% fact label="Configured limits" %}{% if series.configured %}{% if series.configured.0 is not None %}{{ series.configured.0|plain_decimal }}{% else %}no lower{% endif %} to {% if series.configured.1 is not None %}{{ series.configured.1|plain_decimal }}{% else %}no upper{% endif %} {{ series.unit }}{% else %}<span class="vr-muted">none configured for this measure</span>{% endif %}{% endfact %}
+      {% fact label="Configured limits" %}{% if series.configured %}{% if series.configured.0 is not None %}{{ series.configured.0|plain_decimal }}{% else %}no lower{% endif %} to {% if series.configured.1 is not None %}{{ series.configured.1|plain_decimal }}{% else %}no upper{% endif %} {{ series.unit }}{% else %}<span class="vr-muted">none configured for this measure</span>{% endif %}{% if series.in_force %} · version {{ series.in_force.number }}, in force {% if series.in_force.effective_at %}from <time datetime="{{ series.in_force.effective_at|date:'c' }}">{{ series.in_force.effective_at|date:"Y-m-d H:i T" }}</time>{% else %}from the start{% endif %}{% endif %}{% endfact %}
       {% fact label="Outside configured limits" %}{{ series.counts.outside_configured }}{% if series.counts.unevaluated %} · {{ series.counts.unevaluated }} not evaluated (no limit or missing input){% endif %}{% endfact %}
       {% if series.stats %}
       {% fact label="Baseline" %}{{ series.stats.n }} points · mean {{ series.stats.mean|plain_decimal }} · sample SD {{ series.stats.sd|plain_decimal }}{% endfact %}
@@ -50,7 +56,7 @@
         <th scope="row" class="vr-nowrap"><time datetime="{{ p.when|date:'c' }}" title="{{ p.when|date:'Y-m-d H:i T' }}">{{ p.when|date:"Y-m-d H:i" }}</time></th>
         <td class="vr-id">{{ p.qc_sample }}</td><td>{{ p.batch }}</td><td class="vr-id">{{ p.observed_text }}</td>
         <td class="text-end">{{ p.value|plain_decimal }}</td>
-        <td>{% include "analytical/_qc_status.html" with status=p.configured_status %}</td>
+        <td>{% include "analytical/_qc_status.html" with status=p.configured_status %}{% if p.limit_version %} <span class="vr-muted small">version {{ p.limit_version }}</span>{% endif %}</td>
         <td>{% if not series.stats %}<span class="vr-muted">not evaluated</span>{% elif p.band == "control" %}Beyond 3 SD{% elif p.band == "warning" %}Beyond 2 SD{% else %}Within 2 SD{% endif %}{% if series.stats and p.in_baseline %} <span class="vr-muted small">(in baseline)</span>{% endif %}</td>
       </tr>{% endfor %}</tbody>
   </table></div>

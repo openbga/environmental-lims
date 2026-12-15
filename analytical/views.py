@@ -32,6 +32,7 @@ from . import (
     calibration,
     holding,
     importing,
+    limit_versions,
     selectors,
     services,
     solids_sources,
@@ -1672,7 +1673,9 @@ def qc_config(request):
     _staff(request)
     form = f.ConfigFilterForm(request.GET or None)
     method = _cleaned(form).get("method")
-    limits = QCLimit.objects.select_related("definition__method", "definition__analyte")
+    limits = QCLimit.objects.select_related(
+        "definition__method", "definition__analyte"
+    ).prefetch_related("versions")
     rules_qs = HoldingTimeRule.objects.select_related("method", "analyte")
     reqs = QCRequirement.objects.select_related("method")
     preservation = PreservationRule.objects.select_related(
@@ -1709,6 +1712,10 @@ def qc_config(request):
             holding.duration_label(rule.warning_window) if rule.warning_window else ""
         )
 
+    limit_page = _paginate(_grid(request), limits)
+    now = timezone.now()
+    for limit in limit_page:  # each row reads as the version in force now
+        limit_versions.show(limit, now, limit.versions.all())
     ctx = _filter_context(request, form)
     return _render(
         request,
@@ -1722,7 +1729,7 @@ def qc_config(request):
             "preparation_requirements": preparations,
             "calculation_rules": calculation_rules,
             "requirements": reqs,
-            "limits": _paginate(_grid(request), limits),
+            "limits": limit_page,
             "qualifiers": Qualifier.objects.all(),
         },
     )
@@ -1736,6 +1743,9 @@ def config_edit(request, kind, pk=None):
     model, form_class, title = f.CONFIG_KINDS[kind]
     services.require_role(request.user, *services.CONFIG_ROLES)
     instance = get_object_or_404(model, pk=pk) if pk else None
+    if isinstance(instance, QCLimit):
+        # The form shows and changes the version in force now (analytical.limit_versions).
+        limit_versions.show(instance)
     form = form_class(request.POST or None, instance=instance)
     protect_form(form, instance)
     if request.method == "POST" and form.is_valid():
@@ -1778,5 +1788,6 @@ def config_edit(request, kind, pk=None):
             "history": history,
             "config_note": "Changes are audited with before and after values. These values are "
             "lab policy; the demonstration seed is not a validated set.",
+            "limit": instance if isinstance(instance, QCLimit) else None,
         },
     )

@@ -245,20 +245,27 @@
         },
         {
           "label": "Lower",
-          "description": "Inclusive lower acceptance bound, or a dash if none."
+          "description": "Inclusive lower acceptance bound of the version in force, or a dash if none."
         },
         {
           "label": "Upper",
-          "description": "Inclusive upper acceptance bound, or a dash if none."
+          "description": "Inclusive upper acceptance bound of the version in force, or a dash if none."
+        },
+        {
+          "label": "Version in force",
+          "description": "Number of the version in force now; version 1 is the limit as added here or imported. Opens the limit history for every staff member. A version adopted with a future effective time is listed beneath with the time it takes effect."
         },
         {
           "label": "Active",
-          "description": "Whether current QC evaluation uses the limit."
+          "description": "Whether the version in force is switched on. QC covered by a switched-off version is Not evaluated."
         },
         {
           "label": "Add QC limit",
           "description": "Administrators create bounds for the exact test, phase, QC type and measure. Missing applicable limits produce Not evaluated and hold approval."
         }
+      ],
+      "paragraphs": [
+        "Each row is the version of the limit in force now. Saving a change on the QC limit form changes that version, and every current QC measurement it covers is judged against it again. Limits adopted from a QC control chart start a new version with an effective time instead; the note above the table links to the charts."
       ]
     },
     {
@@ -340,6 +347,7 @@
     "analytical/templates/analytical/result_bottles.html",
     "analytical/templates/analytical/result_detail.html",
     "analytical/templates/analytical/batch_entry.html",
-    "analytical/tests/test_bod.py"
+    "analytical/tests/test_bod.py",
+    "analytical/limit_versions.py"
   ]
 }

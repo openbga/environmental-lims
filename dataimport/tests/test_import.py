@@ -9,8 +9,9 @@ import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
+from django.utils import timezone
 
-from analytical.models import HoldingTimeRule, QCLimit
+from analytical.models import HoldingTimeRule, QCLimit, QCLimitVersion
 from catalog import services as catalog_services
 from catalog.models import Analyte, Method, TestDefinition
 from core.models import AuditEvent
@@ -348,6 +349,62 @@ def test_absent_column_is_left_alone_and_blank_clears_optional(admin_user, catal
     assert missing.rows[0].errors == [
         "title: required for a new method version; the column is missing from the file."
     ]
+
+
+def test_a_limit_file_changes_the_version_in_force_and_leaves_earlier_versions(admin_user, catalog):
+    """A limit with a version adopted from its control chart: the file is compared with, and
+    changes, the version in force now. Version 1 and absent columns stay as they are."""
+    _, _, test = catalog
+    limit = QCLimit.objects.create(
+        definition=test, qc_type="lcs", measure="recovery", lower=80, upper=120
+    )
+    adopted = timezone.now() - timedelta(hours=1)
+    version = QCLimitVersion.objects.create(
+        limit=limit,
+        number=2,
+        lower=85,
+        upper=115,
+        effective_at=adopted,
+        adopted_at=adopted,
+        adopted_by=admin_user,
+        reason="Synthetic adoption",
+        basis={"points": []},
+    )
+    data = csv(
+        "method_code,method_version,analyte,matrix,phase,qc_type,measure,lower",
+        "EPA 200.8,5.4,Lead,water,analysis,lcs,recovery,90",
+    )
+    shown = preview("qc-limits", admin_user, data)
+    assert shown.rows[0].changes == [("lower", "85", "90")]  # against version 2, not version 1
+    commit("qc-limits", admin_user, data, reason="Synthetic: bound corrected")
+    version.refresh_from_db()
+    limit.refresh_from_db()
+    assert (version.lower, version.upper) == (Decimal("90"), Decimal("115"))
+    assert (limit.lower, limit.upper) == (Decimal("80"), Decimal("120"))
+    event = AuditEvent.objects.get(action="config.qclimit.updated")
+    assert (event.before["version"], event.after["version"]) == (2, 2)
+    assert preview("qc-limits", admin_user, data).rows[0].action == "unchanged"
+    # a version adopted after the preview makes the preview stale
+    now = timezone.now()
+    QCLimitVersion.objects.create(
+        limit=limit,
+        number=3,
+        lower=88,
+        upper=112,
+        effective_at=now,
+        adopted_at=now,
+        adopted_by=admin_user,
+        reason="Synthetic adoption",
+        basis={"points": []},
+    )
+    stale = csv(
+        "method_code,method_version,analyte,matrix,phase,qc_type,measure,lower",
+        "EPA 200.8,5.4,Lead,water,analysis,lcs,recovery,91",
+    )
+    token = preview("qc-limits", admin_user, stale).state_token
+    QCLimitVersion.objects.filter(number=3).update(upper=Decimal("111"))
+    with pytest.raises(ValidationError, match="different from the preview"):
+        commit("qc-limits", admin_user, stale, reason="Synthetic", token=token)
 
 
 def test_identity_locks_are_the_services(admin_user, catalog):

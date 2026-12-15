@@ -40,18 +40,18 @@ from .models import (
     MDLCalculation,
     MDLStudy,
     QCCorrectiveAction,
-    QCLimit,
     QCMeasure,
     QCMeasurement,
     Result,
     ResultRevision,
 )
 from .qc import (
-    APPLICABLE_MEASURES,
     FAIL,
     NOT_EVALUATED,
     PASS,
     evaluate_stored,
+    limit_phase,
+    load_limit_timelines,
     measurement_issue_key,
 )
 
@@ -428,7 +428,7 @@ def qc_findings(kind=None, *, status=None, batch_ids=None, scope=None):
     """The QC findings for batches of one kind (or both) and, when given, one batch status.
 
     Evaluated with the evaluator the batch page and review use (analytical.qc), in three queries
-    however many batches there are: the current measurements, the active limits they use and
+    however many batches there are: the current measurements, the limit versions they use and
     the recorded dispositions. A shortfall or a missing measurement is neither.
     """
     measurements = QCMeasurement.objects.filter(is_current=True).select_related("qc_sample__batch")
@@ -441,14 +441,9 @@ def qc_findings(kind=None, *, status=None, batch_ids=None, scope=None):
     if scope is not None:  # any other batch scope, as a Q on QCMeasurement
         measurements = measurements.filter(scope)
     measurements = list(measurements)
-    definitions = {m.definition_id for m in measurements}
-    limits = {}
-    for limit in QCLimit.objects.filter(definition_id__in=definitions, is_active=True).order_by():
-        key = (limit.definition_id, limit.qc_type, limit.phase)
-        limits.setdefault(key, {})[limit.measure] = (limit.lower, limit.upper)
-    for m in measurements:  # a combination with no limits is known to have none: no query
-        phase = "preparation" if m.qc_sample.batch.kind == "preparation" else "analysis"
-        limits.setdefault((m.definition_id, m.qc_sample.qc_type, phase), {})
+    limits = load_limit_timelines(
+        {(m.definition_id, m.qc_sample.qc_type, limit_phase(m)) for m in measurements}
+    )
     recorded = set(
         QCCorrectiveAction.objects.filter(
             batch__in={m.qc_sample.batch_id for m in measurements}
@@ -463,9 +458,8 @@ def qc_findings(kind=None, *, status=None, batch_ids=None, scope=None):
                 failing[batch.pk] = (batch.kind, batch.created_at, batch.status)
                 targets.add((batch.pk, m.definition_id))
         elif evaluation.status == NOT_EVALUATED:
-            phase = "preparation" if batch.kind == "preparation" else "analysis"
-            configured = limits[(m.definition_id, m.qc_sample.qc_type, phase)]
-            if set(APPLICABLE_MEASURES[m.qc_sample.qc_type]) - set(configured):
+            # A measure with no limit in force at this measurement's analysis start.
+            if any(e.limit_version is None for e in evaluation.measures):
                 unconfigured[batch.pk] = (batch.kind, batch.created_at, batch.status)
     return QCFindings(failing, unconfigured, frozenset(targets))
 
