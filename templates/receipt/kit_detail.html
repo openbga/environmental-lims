@@ -30,6 +30,20 @@ template and the catalog may have changed since.
   </dl>
   <p class="vr-muted small mb-0">The bottles and tests below are copied from the template when the kit is packed. Later changes to the template or the bottle catalog do not change this kit.</p>
 {% endpanel %}
+{% if order %}
+{% panel title="Lab Ops supply order" heading_id="order-heading" class="mb-3" %}
+  {% include "receipt/_kit_order.html" with order=order only %}
+  {% if order.linked %}
+    <p>Lab Ops confirmed the kit link.</p>
+  {% else %}
+    {% notice tone="warning" label="Kit link pending" %}This kit is packed. You can print its labels while the link is pending.{% endnotice %}
+    {% if can_pack %}
+      {% url 'receipt:kit-order-link' kit.pk as link_url %}
+      <div class="mt-2">{% post_button action=link_url label="Retry kit link" %}</div>
+    {% endif %}
+  {% endif %}
+{% endpanel %}
+{% endif %}
 {% panel title="Bottles in this kit" heading_id="kit-lines-heading" count=lines|length table=True class="mb-3" %}
   {% include "receipt/_kit_lines_table.html" with lines=lines packed=True caption="Bottles in this kit" %}
 {% endpanel %}

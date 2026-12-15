@@ -1,0 +1,10 @@
+{% load ui %}
+{% comment %}A checked supply order, either the preview or the snapshot recorded at packing.{% endcomment %}
+<dl class="vr-facts">
+  {% fact label="Supply order" value=order.number class="vr-id" %}
+  {% fact label="Account code" value=order.account %}
+  {% fact label="Order status" %}{% if order.status == "waiting_client" %}Waiting for client{% elif order.status == "waiting_third_party" %}Waiting for third party{% else %}Open{% endif %}{% endfact %}
+  {% fact label="Shipped on" value=order.shipped_on|default:"Not supplied" %}
+  {% fact label="Tracking" value=order.tracking|default:"Not supplied" class="text-break" %}
+  {% fact label="Checked" %}<time datetime="{{ order.checked_at|date:'c' }}">{{ order.checked_at|date:"Y-m-d H:i:s T" }}</time>{% endfact %}
+</dl>

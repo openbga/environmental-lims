@@ -3,15 +3,17 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db.models import CharField, Count, Value
+from django.db.models import Case, CharField, Count, Exists, OuterRef, Value, When
 from django.db.models.functions import Cast, Concat, LPad
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.views.decorators.http import require_POST
 
 from accounts.roles import has_role, require_role, require_staff
 from core.models import AuditEvent
 
+from . import kit_orders
 from .kit_forms import KitFilter, KitLineFormSet, KitTemplateFilter, KitTemplateForm, PackKitForm
 from .kit_labels import kit_labels
 from .kit_models import Kit, KitTemplate
@@ -56,6 +58,8 @@ def _can(user):
 
 
 EVENT_TITLES = {
+    kit_orders.MATCHED: "Supply order matched",
+    kit_orders.LINKED: "Kit linked in Lab Ops",
     "receipt.kit.packed": "Kit packed",
     "receipt.kit.custody_started": "Custody record started",
     "receipt.kit.custody_released": "Custody record deleted, kit free again",
@@ -83,9 +87,17 @@ def _history(model_label, pk):
 @login_required
 def kit_list(request):
     require_staff(request.user)
+    links = AuditEvent.objects.filter(
+        object_type="receipt.kit", object_id=Cast(OuterRef("pk"), CharField())
+    )
     return list_response(
         request,
         queryset=Kit.objects.select_related("project__client", "packed_by").annotate(
+            order_link=Case(
+                When(Exists(links.filter(action=kit_orders.LINKED)), then=Value("linked")),
+                When(Exists(links.filter(action=kit_orders.MATCHED)), then=Value("pending")),
+                default=Value("none"),
+            ),
             bottle_count=Count("bottles"),
             number_text=Concat(Value("KIT-"), LPad(Cast("pk", CharField()), 6, Value("0"))),
         ),
@@ -104,13 +116,14 @@ def kit_list(request):
             "client": "project__client",
             "project": "project",
             "template": "template",
+            "order_link": "order_link",
         },
         date_fields=(("packed", "packed_at"),),
         template="receipt/kit_list.html",
         title="Bottle kits",
         placeholder="Kit number, order number, template, project or client",
         inline=("client", "project"),
-        more=("template", "packed_from", "packed_to"),
+        more=("template", "order_link", "packed_from", "packed_to"),
         extra=_can(request.user),
     )
 
@@ -128,6 +141,7 @@ def kit_detail(request, pk):
         ),
         pk=pk,
     )
+    events = _history("receipt.kit", kit.pk)
     lines = list(kit.lines.prefetch_related("bottles").order_by("position"))
     return render(
         request,
@@ -138,7 +152,8 @@ def kit_detail(request, pk):
             "custody_link": getattr(kit, "custody_link", None),
             "lines": lines,
             "bottle_total": sum(line.quantity for line in lines),
-            "events": _history("receipt.kit", kit.pk),
+            "events": events,
+            "order": kit_orders.order_details(events),
             **_can(request.user),
         },
     )
@@ -153,20 +168,49 @@ def kit_create(request):
         request.POST or None,
         initial={"template": initial_id} if initial_id.isdigit() else {},
     )
-    template = None
+    template = order = kit = None
     if request.method == "POST" and form.is_valid():
         template = form.cleaned_data["template"]
+        number = form.cleaned_data["order_reference"]
+        action = request.POST.get("order_action", "")
+        checked = form.cleaned_data["order_check"]
         try:
-            kit = pack_kit(
-                actor=request.user,
-                template=template,
-                order_reference=form.cleaned_data["order_reference"],
-                expected_revision=form.expected_revision(template),
-            )
+            if action == "check":
+                order, token = kit_orders.check_order(
+                    actor=request.user,
+                    template=template,
+                    number=number,
+                    expected_revision=form.expected_revision(template),
+                )
+                form = PackKitForm(
+                    initial={
+                        "template": template,
+                        "order_reference": number,
+                        "order_check": token,
+                    }
+                )
+            elif action == "confirm":
+                kit = kit_orders.pack_matched(
+                    actor=request.user,
+                    template=template,
+                    number=number,
+                    token=checked,
+                )
+            elif action == "manual" or (not action and not checked):
+                kit = pack_kit(
+                    actor=request.user,
+                    template=template,
+                    order_reference=number,
+                    expected_revision=form.expected_revision(template),
+                )
+            else:
+                raise ValidationError(kit_orders.RECHECK)
         except ValidationError as exc:
             _errors(form, exc)
-        else:
+        if kit:
             messages.success(request, f"Packed {kit.number}.")
+            if action == "confirm":
+                _send_kit_link(request, kit)
             return redirect("receipt:kit-detail", pk=kit.pk)
     else:
         try:
@@ -190,9 +234,34 @@ def kit_create(request):
             "form": form,
             "template": template,
             "preview": preview,
+            "order": order,
+            "can_check": kit_orders.enabled(),
             "cancel_url": reverse("receipt:kit-list"),
         },
     )
+
+
+def _send_kit_link(request, kit):
+    try:
+        linked = kit_orders.send_link(actor=request.user, kit=kit)
+    except ValidationError as exc:
+        messages.error(request, " ".join(exc.messages))
+    else:
+        if linked:
+            messages.success(request, "Lab Ops confirmed the kit link.")
+        else:
+            messages.warning(
+                request, "Kit link pending. Retry from this kit when Lab Ops is available."
+            )
+
+
+@login_required
+@require_POST
+def kit_order_link(request, pk):
+    require_role(request.user, *PACK_ROLES)
+    kit = get_object_or_404(Kit, pk=pk)
+    _send_kit_link(request, kit)
+    return redirect("receipt:kit-detail", pk=pk)
 
 
 @login_required

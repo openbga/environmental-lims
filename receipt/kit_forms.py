@@ -186,9 +186,9 @@ class PackKitForm(StyledForm, forms.Form):
         required=False,
         max_length=120,
         label="Order number",
-        help_text="Optional. The client's supply order or request number, kept as typed text. "
-        "Nothing is looked up or sent.",
+        help_text="Optional. Without a confirmed match, the kit keeps the typed reference.",
     )
+    order_check = forms.CharField(required=False, widget=forms.HiddenInput, max_length=4096)
     # "<template id>:<revision>" of the template previewed on this page, so a different template
     # chosen afterwards is not refused for the preview's revision.
     previewed = forms.CharField(required=False, widget=forms.HiddenInput)
@@ -228,6 +228,15 @@ class KitTemplateFilter(SearchFilter):
 
 class KitFilter(KitTemplateFilter):
     active = None
+    order_link = forms.ChoiceField(
+        required=False,
+        choices=[
+            ("", "Any order link"),
+            ("pending", "Link pending"),
+            ("linked", "Link confirmed"),
+            ("none", "No match"),
+        ],
+    )
     template = forms.ModelChoiceField(
         queryset=KitTemplate.objects.select_related("project"),
         required=False,
