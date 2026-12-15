@@ -241,22 +241,12 @@ def test_lost_confirmation_and_changed_content_under_the_same_identity(
     saved_button(launch, second).click()
     form = launch.locator("[data-field-offline-form]")
     field(form, "Collector").fill("Changed after the lost reply")
+    save_status = form.locator("[data-field-new-collection-status]")
+    expect(save_status).to_contain_text("Unsaved changes")
     save(form)
-    # The reopened form already says it is saved: wait for the changed copy itself.
-    launch.wait_for_function(
-        """async (collector) => new Promise((resolve) => {
-            const opening = indexedDB.open('vr-field-new-collections');
-            opening.onsuccess = () => {
-                const db = opening.result;
-                const request = db.transaction('collections').objectStore('collections').getAll();
-                request.onsuccess = () => {
-                    db.close();
-                    resolve(request.result.some((row) => row.fields.collector_name === collector));
-                };
-            };
-        })""",
-        arg="Changed after the lost reply",
-    )
+    expect(save_status).to_contain_text("Saved on this device")
+    [updated] = stored_collections(launch)
+    assert updated["fields"]["collector_name"] == "Changed after the lost reply"
     device = open_field_connected(launch)
     panel = saved_panel(device)
     send_button(panel, second).click()

@@ -13,6 +13,7 @@ from django.core.management import call_command
 from django.urls import reverse
 from helpers import field, pdf_text, pick, sign_in, sign_out
 from playwright.sync_api import Locator, Page, Playwright, Route, expect
+from test_dispatch_photos import photo_file
 from test_field_collection import (
     assert_request_clock,
     open_planned_samples,
@@ -1178,8 +1179,9 @@ def test_recovered_print_refuses_a_copy_changed_during_the_check(
     assert not FieldCollectionDelivery.objects.exists()
 
 
+@pytest.mark.parametrize("with_photo", [False, True])
 def test_letter_collection_keeps_field_notes_before_handover(
-    page: Page, demo: Lab, planned_sample: SubmissionSample, tmp_path: Path
+    page: Page, demo: Lab, planned_sample: SubmissionSample, tmp_path: Path, with_photo: bool
 ):
     sample = planned_sample
     sample.containers.filter(description="250 mL HDPE").update(quantity=2)
@@ -1189,7 +1191,13 @@ def test_letter_collection_keeps_field_notes_before_handover(
     page.context.set_offline(True)
     page.wait_for_function("!navigator.onLine")
     field(dialog, "Collected at").fill("2025-01-15T08:45")
-    save_collection_on_device(dialog)
+    if with_photo:
+        pick(field(dialog, "Photo shows"), "sampling_point")
+        field(dialog, "Photo file").set_input_files(photo_file("site.png", "PNG", "green"))
+        dialog.get_by_role("button", name="Save on this device", exact=True).click()
+        expect(dialog.get_by_text("Collection and photo saved on this device.")).to_be_visible()
+    else:
+        save_collection_on_device(dialog)
     dialog.get_by_role("button", name="Print saved collection", exact=True).click()
     expect(page.locator("body")).to_have_attribute("data-print-invoked", "yes")
 
@@ -1206,6 +1214,8 @@ def test_letter_collection_keeps_field_notes_before_handover(
     assert len(pages) == 2
     assert f"DRAFTREVISION{sample.submission.revision}" in pages[0].upper()
     assert "FieldnotesNofieldnotes." in pages[0]
+    subject = "Samplingpoint·Savedonthisdevice" if with_photo else "Nonesaved"
+    assert "Collectionphoto" in pages[0] and subject in pages[0]
 
 
 def test_print_saved_collection_offline(

@@ -131,7 +131,12 @@ window.vrNewCollections = function (field) {
     let busy = false;
     let expiryTimer;
     let edits = 0;
-    const noteEdit = () => { edits += 1; };
+    const noteEdit = () => {
+      edits += 1;
+      if (saved && !busy && !save.disabled) {
+        showStatus("Unsaved changes. Save again before closing to keep your edits.", "warning");
+      }
+    };
     entry.addEventListener("input", noteEdit);
     entry.addEventListener("change", noteEdit);
     const photo = photos.capture(entry, field, () => photo.render(saved, busy));
@@ -350,6 +355,7 @@ window.vrNewCollections = function (field) {
       const capturedEdits = edits;
       const snapshot = JSON.stringify(current);
       busy = true;
+      showStatus("Saving on this device…");
       photo.render(saved, true);
       try {
         const image = await photo.prepare(saved);
