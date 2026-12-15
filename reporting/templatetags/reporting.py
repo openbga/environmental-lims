@@ -3,7 +3,7 @@ from datetime import datetime
 from django import template
 
 from analytical.models import QCType
-from reporting.content import basis_label
+from reporting.content import basis_label, qc_measure_text
 from reporting.daily_load import daily_load_supported
 from reporting.pdf import logo_url as snapshot_logo_url
 
@@ -77,6 +77,12 @@ def qc_type_label(value):
         return QCType(value).label
     except ValueError:
         return words(value)
+
+
+@register.filter
+def qc_detail(measure):
+    """A QC measure's detail with the limits it was judged against (content.qc_measure_text)."""
+    return qc_measure_text(measure)
 
 
 @register.filter

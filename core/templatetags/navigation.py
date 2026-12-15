@@ -250,7 +250,7 @@ STAFF_NAV = (
         "QC control charts",
         "analytical:chart-list",
         "graph-up",
-        ("analytical:chart-detail",),
+        ("analytical:chart-detail", "analytical:chart-adopt", "analytical:qc-limit-history"),
     ),
     # Release
     NavItem(

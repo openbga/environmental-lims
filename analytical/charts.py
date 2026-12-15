@@ -2,7 +2,9 @@
 
 Two kinds of limit are kept apart and labelled as such:
 
-* configured limits: the lab's own QCLimit rows. They decide QC status at approval and release.
+* configured limits: the lab's own QCLimit rows and the versions adopted from a chart. They decide
+  QC status at approval and release; each point is judged against the version in force at its
+  analysis start, and the chart draws the version in force now.
 * statistical bands: mean +/- 2 and +/- 3 sample standard deviations (n - 1 divisor, no c4 bias
   correction) of the chosen recent points, as they are: nothing checks that the process was in
   statistical control during them, and the bands are recomputed on every view. They describe the
@@ -18,8 +20,14 @@ from decimal import Decimal
 
 from django.utils import timezone
 
-from .models import QCLimit, QCMeasure, QCMeasurement, ResultKind
-from .qc import APPLICABLE_MEASURES, evaluate_measurement, evaluate_stored, plain
+from .models import QCMeasure, QCMeasurement, ResultKind
+from .qc import (
+    APPLICABLE_MEASURES,
+    evaluate_measurement,
+    evaluate_stored,
+    load_limit_timelines,
+    plain,
+)
 
 # At least 20 points before bands are drawn. MARLAP Chapter 18 Procedure 18.1 says "ideally at
 # least 20"; EPA 815-R-05-004 section 7.2.8 says "usually 20 to 30" for laboratory fortified blank
@@ -39,6 +47,7 @@ class Point:
     observed_text: str
     value: Decimal
     configured_status: str  # pass, fail or not_evaluated against configured limits
+    limit_version: int | None = None  # the limit version it was judged against, if any
     in_baseline: bool = False
     band: str = ""  # "", "warning" (beyond 2 SD) or "control" (beyond 3 SD); statistical only
 
@@ -51,7 +60,10 @@ class Series:
     unit: str
     points: list = field(default_factory=list)
     not_plotted: dict = field(default_factory=dict)  # reason -> count
-    configured: tuple | None = None  # (lower, upper) of the lab's active limit
+    configured: tuple | None = None  # (lower, upper) of the limit version in force now
+    limit_id: int | None = None  # the QCLimit row of this chart, in force or not
+    timeline: object = None  # its versions (analytical.qc.LimitTimeline)
+    in_force: object = None  # the version in force now, when it is active
     stats: dict | None = None
     stats_reason: str = ""
     baseline: int = 30
@@ -100,10 +112,15 @@ def build_series(definition, qc_type, measure, baseline=30, phase="analysis"):
         unit=UNIT_FOR.get(measure, definition.unit),
         baseline=baseline,
     )
-    limit = QCLimit.objects.filter(
-        definition=definition, qc_type=qc_type, measure=measure, is_active=True, phase=phase
-    ).first()
-    series.configured = (limit.lower, limit.upper) if limit else None
+    key = (definition.pk, qc_type, phase)
+    cache = load_limit_timelines([key])
+    series.timeline = cache[key].get(measure)
+    if series.timeline:
+        series.limit_id = series.timeline.versions[0].limit_id
+        now_in_force = series.timeline.at(timezone.now())
+        if now_in_force.is_active:
+            series.in_force = now_in_force
+            series.configured = now_in_force.bounds
     measurements = (
         QCMeasurement.objects.filter(
             definition=definition,
@@ -114,7 +131,6 @@ def build_series(definition, qc_type, measure, baseline=30, phase="analysis"):
         .select_related("qc_sample__batch")
         .order_by("analysis_started_at", "pk")
     )
-    cache = {}
 
     def skip(reason):
         series.not_plotted[reason] = series.not_plotted.get(reason, 0) + 1
@@ -130,10 +146,7 @@ def build_series(definition, qc_type, measure, baseline=30, phase="analysis"):
             if value is None:
                 skip("Not computable (non-detect or missing spike/reference input)")
                 continue
-        status = next(
-            (x.status for x in evaluate_stored(m, cache).measures if x.measure == measure),
-            "not_evaluated",
-        )
+        judged = next((x for x in evaluate_stored(m, cache).measures if x.measure == measure), None)
         series.points.append(
             Point(
                 m.pk,
@@ -142,7 +155,8 @@ def build_series(definition, qc_type, measure, baseline=30, phase="analysis"):
                 m.analysis_started_at,
                 m.observed_text,
                 value,
-                status,
+                judged.status if judged else "not_evaluated",
+                judged.limit_version if judged else None,
             )
         )
     _statistics(series)
@@ -172,6 +186,32 @@ def _statistics(series):
         p.in_baseline = p.measurement_id in in_baseline
         distance = abs(p.value - mean)
         p.band = "control" if distance > 3 * sd else "warning" if distance > 2 * sd else ""
+
+
+# ------------------------------------------------------------- figures for adopting limits
+
+
+def describe(values):
+    """Count, mean, sample standard deviation (n - 1) and mean +/- 3 SD of exact Decimals. The
+    standard deviation needs two values; with fewer it and the limits are None."""
+    n = len(values)
+    if n < 2:
+        return {"n": n, "mean": values[0] if n else None, "sd": None, "control": None}
+    mean, sd = statistics.mean(values), statistics.stdev(values)
+    return {"n": n, "mean": mean, "sd": sd, "control": (mean - 3 * sd, mean + 3 * sd)}
+
+
+def selection_statistics(points, suspect_ids):
+    """The figures an administrator adopts limits from: every selected point, and the selection
+    without the points marked as suspect (None when none is marked). Nothing is excluded by a
+    statistical test: suspect is the administrator's own mark."""
+    suspect_ids = set(suspect_ids)
+    kept = [p.value for p in points if p.measurement_id not in suspect_ids]
+    return {
+        "selected": describe([p.value for p in points]),
+        "without_suspect": describe(kept) if len(kept) != len(points) else None,
+        "suspect": len(points) - len(kept),
+    }
 
 
 # --------------------------------------------------------------------------- Chart.js payload

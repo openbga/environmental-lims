@@ -1,0 +1,7 @@
+{% comment %}The calculation from selected chart points beside limits. Parameters: rows (analytical.limit_versions.comparison), unit, limit_heading (the limits column), heading_id (the panel heading that names the table).{% endcomment %}
+<div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="{{ heading_id }}">
+  <thead><tr><th scope="col">Figure{% if unit %} ({{ unit }}){% endif %}</th><th scope="col" class="text-end">All selected points</th><th scope="col" class="text-end">Without suspect points</th><th scope="col" class="text-end">{{ limit_heading }}</th></tr></thead>
+  <tbody>{% for label, selected, without, limit in rows %}
+    <tr><th scope="row">{{ label }}</th><td class="text-end vr-id">{{ selected }}</td><td class="text-end vr-id">{% if without %}{{ without }}{% elif forloop.first %}<span class="vr-muted">none marked</span>{% endif %}</td><td class="text-end vr-id">{{ limit }}</td></tr>{% endfor %}
+  </tbody>
+</table></div>

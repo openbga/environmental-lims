@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% load catalog_extras ui %}
+{% comment %}Adopt limits from a control chart (administrators): choose points, read their figures beside the
+limits in force, and save the adopted limits as a new version. One form: "Calculate" shows the
+figures of the ticked points; the submit saves only a selection whose figures were shown. Context:
+series, chart_url, chart_title, and when a limit is in force: form, points (newest first, with used
+and suspect), comparison, few, next_version, waiting, more_points, limit_heading.{% endcomment %}
+{% block breadcrumbs %}{% url 'analytical:chart-list' as list_url %}{% breadcrumbs section="QC control charts" section_url=list_url|add:phase_query record=chart_title record_url=chart_url %}{% endblock %}
+{% block page_meta %}{% page_meta %}
+  <li>{{ chart_title }}</li><li>{{ definition.method }}</li><li>{% matrix_tag matrix=definition.matrix size="lg" %}</li>
+  <li>{% if phase == "preparation" %}Preparation QC{% else %}Analytical QC{% endif %}</li>
+{% endpage_meta %}{% endblock %}
+{% block page_intro %}<p class="vr-page-intro">Adopted limits are a new version with an effective time. QC analyzed before that time keeps the version it was judged against.</p>{% endblock %}
+{% block content %}
+{% if not series.in_force %}
+{% notice tone="warning" label="No limit in force" blocking=True %}Adoption is not offered for this chart: no limit is in force for this test, phase, QC type and measure. Set the method's limits on the <a href="{% url 'analytical:qc-config' %}">QC configuration</a> page first, then adopt from the chart once the laboratory has enough results. <a href="{{ chart_url }}">Back to the chart</a>.{% endnotice %}
+{% else %}
+{% notice tone="info" label="Before you adopt" %}An earlier version cannot be corrected once a new one is in force. If a bound of the limits in force is wrong, correct it on the <a href="{% url 'analytical:config-edit' 'qc-limit' series.limit_id %}">QC limit form</a> before adopting: that correction still reaches the QC those limits cover.{% endnotice %}
+{% for version in waiting %}{% notice tone="warning" label="Waiting" %}Version {{ version.number }} ({% include "analytical/_limit_range.html" with lower=version.lower upper=version.upper unit=series.unit %}) was adopted earlier and takes effect <time datetime="{{ version.effective_at|date:'c' }}">{{ version.effective_at|date:"Y-m-d H:i T" }}</time>. A version adopted now replaces it from the new version's own effective time.{% endnotice %}{% endfor %}
+{% form_page form=form cancel_url=chart_url submit_label=submit_label times=True id="adopt-form" class="vr-form-wide" %}
+{% for field in form.hidden_fields %}{{ field }}{% endfor %}
+{% panel title="Calculation beside the limits in force" heading_id="figures-heading" count=in_force_text table=True flush=True class="mb-3" %}
+  {% if few %}{% panel_section %}{% notice tone="warning" label=few_label %}{{ figures.selected.n }} point{{ figures.selected.n|pluralize }} selected. The figures are shown, and limits can still be adopted. Common practice is to use the method's limits until the laboratory has at least {{ min_points }} results (descriptive guidance, not a threshold of this application).{% endnotice %}{% endpanel_section %}{% endif %}
+  {% include "analytical/_limit_figures.html" with rows=comparison unit=series.unit limit_heading=limit_heading heading_id="figures-heading" %}
+  {% panel_section %}<p class="vr-form-note">Sample standard deviation (n − 1 divisor), shown to six decimal places. Nothing is left out by a statistical test: a point is suspect only when you mark it. The adopted limits are your laboratory's choice; this application does not check them against the method's limits.</p>{% endpanel_section %}
+{% endpanel %}
+{% panel title="Points" heading_id="points-heading" count="newest first, exact values" table=True flush=True class="mb-3" %}
+  {% panel_section %}<p class="vr-form-note"><span data-vr-select-count="use" aria-live="polite">{{ figures.selected.n }} of {{ points|length }} selected</span>. Tick the points to use, mark any you consider suspect, then select Calculate.{% if more_points %} The newest {{ points|length }} points are offered; {{ more_points }} older point{{ more_points|pluralize }} {{ more_points|pluralize:"is,are" }} on the chart only.{% endif %}</p>{% endpanel_section %}
+  <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="points-heading">
+    <thead><tr><th scope="col">{% select_all name="use" label="Use every point listed" %} Use</th><th scope="col">Suspect</th><th scope="col">Analysed</th><th scope="col">QC sample</th><th scope="col">Batch</th><th scope="col">Observed</th><th scope="col" class="text-end">Value ({{ series.unit }})</th><th scope="col">Judged against</th></tr></thead>
+    <tbody>{% for p in points %}
+      <tr>
+        <td>{% row_select name="use" value=p.measurement_id checked=p.used label="Use "|add:p.qc_sample|add:" of batch "|add:p.batch %}</td>
+        <td>{% row_select name="suspect" value=p.measurement_id checked=p.suspect label="Mark "|add:p.qc_sample|add:" of batch "|add:p.batch|add:" as suspect" %}</td>
+        <th scope="row" class="vr-nowrap"><time datetime="{{ p.when|date:'c' }}" title="{{ p.when|date:'Y-m-d H:i T' }}">{{ p.when|date:"Y-m-d H:i" }}</time></th>
+        <td class="vr-id">{{ p.qc_sample }}</td><td>{{ p.batch }}</td><td class="vr-id">{{ p.observed_text }}</td>
+        <td class="text-end">{{ p.value|plain_decimal }}</td>
+        <td>{% include "analytical/_qc_status.html" with status=p.configured_status %}{% if p.limit_version %} <span class="vr-muted small">version {{ p.limit_version }}</span>{% endif %}</td>
+      </tr>{% endfor %}</tbody>
+  </table></div>
+  {% panel_section %}<button class="btn btn-outline-secondary" type="submit" name="action" value="calculate">Calculate</button>{% endpanel_section %}
+{% endpanel %}
+<fieldset class="vr-form-section">
+  <legend>Limits to adopt</legend>
+  {% for field in form.visible_fields %}{{ field.as_field_group }}{% endfor %}
+</fieldset>
+{% endform_page %}
+{% endif %}
+{% endblock %}

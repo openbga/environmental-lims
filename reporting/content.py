@@ -12,6 +12,7 @@ import hashlib
 import json
 from dataclasses import dataclass, field
 from datetime import date
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
@@ -52,6 +53,24 @@ def number_text(value):
     if "." in text:
         text = text.rstrip("0").rstrip(".")
     return text
+
+
+def qc_measure_text(measure):
+    """One evaluated QC measure as a report prints it: its stored detail, followed by the limits
+    it was judged against when the detail does not state them (a measure within its limits).
+    The limits are those of the limit version in force at the QC measurement's analysis start."""
+    detail = measure.get("detail") or ""
+    lower, upper = (
+        None if measure.get(key) is None else number_text(Decimal(measure[key]))
+        for key in ("lower", "upper")
+    )
+    if measure.get("status") != "pass" or (lower is None and upper is None):
+        return detail
+    if lower is not None and upper is not None:
+        limits = f"{lower} to {upper}"
+    else:
+        limits = f"at least {lower}" if lower is not None else f"at most {upper}"
+    return f"{detail.rstrip('.')} ({limits})"
 
 
 def basis_label(row, matrix):

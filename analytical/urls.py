@@ -122,4 +122,10 @@ urlpatterns = [
         mdl_views.chart_detail,
         name="chart-detail",
     ),
+    path(
+        "charts/<int:definition_id>/<slug:qc_type>/<slug:measure>/adopt/",
+        mdl_views.chart_adopt,
+        name="chart-adopt",
+    ),
+    path("qc-limits/<int:pk>/history/", mdl_views.qc_limit_history, name="qc-limit-history"),
 ]

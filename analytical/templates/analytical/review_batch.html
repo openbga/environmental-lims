@@ -29,7 +29,7 @@ services; this page only presents them.{% endcomment %}
         {% for sample, m in qc_attention %}
         <tr><th scope="row" class="vr-id">{{ sample.label }}</th><td>{{ sample.get_qc_type_display }}</td><td>{{ m.analyte_name }}</td>
           <td class="text-end vr-id">{{ m.observed_text }} {{ m.unit }}</td>
-          <td>{% include "analytical/_qc_status.html" with status=m.evaluation.status %}</td><td class="small">{{ m.evaluation.summary }}</td></tr>
+          <td>{% include "analytical/_qc_status.html" with status=m.evaluation.status %}</td><td class="small">{{ m.evaluation.summary }}{% if m.evaluation.limits_used %}<div class="vr-muted">{{ m.evaluation.limits_used|capfirst }}</div>{% endif %}</td></tr>
         {% endfor %}
       </tbody>
     </table>
@@ -45,7 +45,7 @@ services; this page only presents them.{% endcomment %}
         {% for sample, m in qc_rows %}
         <tr><th scope="row" class="vr-id">{{ sample.label }}</th><td>{{ sample.get_qc_type_display }}</td><td>{{ m.analyte_name }}</td>
           <td class="text-end vr-id">{{ m.observed_text }} {{ m.unit }}</td>
-          <td>{% include "analytical/_qc_status.html" with status=m.evaluation.status %}</td><td class="small">{{ m.evaluation.summary }}</td></tr>
+          <td>{% include "analytical/_qc_status.html" with status=m.evaluation.status %}</td><td class="small">{{ m.evaluation.summary }}{% if m.evaluation.limits_used %}<div class="vr-muted">{{ m.evaluation.limits_used|capfirst }}</div>{% endif %}</td></tr>
         {% endfor %}
       </tbody>
     </table>

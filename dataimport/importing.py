@@ -31,6 +31,7 @@ from django.db import DatabaseError, connection, transaction
 
 from accounts.roles import has_role, require_role
 from analytical import importing as result_import
+from analytical import limit_versions
 from analytical import services as analytical_services
 from analytical.forms import hours_field
 from analytical.models import HoldingTimeRule, PreservationRule, QCLimit, QCRequirement
@@ -441,6 +442,9 @@ def find_qc_limit(keys):
     if errors:
         raise RowError(*errors)
     existing = QCLimit.objects.filter(definition=test, **chosen).first()
+    if existing is not None:
+        # The file is compared with, and changes, the version in force now.
+        limit_versions.show(existing)
     label = f"{_test_label(keys)} · {chosen['phase']} · {chosen['qc_type']} · {chosen['measure']}"
     return existing, {"definition": test, **chosen}, label
 
@@ -524,6 +528,19 @@ def write_config(record_type, actor, existing, new_fields, data, reason, state):
         instance=_fresh(record_type, existing, new_fields, data),
         reason=reason,
         expected_state=state,
+    )
+
+
+def write_qc_limit(record_type, actor, existing, new_fields, data, reason, state):
+    """A QC limit row of the file changes the version in force now: columns the file leaves out
+    keep that version's values (analytical.limit_versions)."""
+    instance = _fresh(record_type, existing, new_fields, {})
+    if existing:
+        limit_versions.show(instance)
+    for attr, value in data.items():
+        setattr(instance, attr, value)
+    analytical_services.save_config(
+        actor=actor, instance=instance, reason=reason, expected_state=state
     )
 
 
@@ -890,7 +907,7 @@ TYPES = (
         "The tests the limits name.",
         "analytical:qc-config",
         find_qc_limit,
-        write_config,
+        write_qc_limit,
     ),
     RecordType(
         "preservation-rules",

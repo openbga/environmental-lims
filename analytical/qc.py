@@ -1,5 +1,10 @@
 """Deterministic QC evaluation. No acceptance thresholds live here: limits and frequencies come
-from QCLimit and QCRequirement rows, and anything not configured is reported as not evaluated."""
+from QCLimit and QCRequirement rows, and anything not configured is reported as not evaluated.
+
+A limit has versions. The QCLimit row is version 1, in force from the start; a version adopted
+from a control chart (QCLimitVersion) is in force from its effective time. A stored measurement is
+judged against the version in force at its recorded analysis start (`LimitTimeline.at`), wherever
+its evaluation is read: batch page, review, approval and release, charts, dashboards, reports."""
 
 import hashlib
 import json
@@ -81,6 +86,15 @@ class MeasureEvaluation:
     lower: Decimal | None = None
     upper: Decimal | None = None
     detail: str = ""
+    # Number of the limit version the bounds came from; None when no limit applied. Not part of
+    # as_json: a disposition is bound to the values and limits (measurement_issue_key), and
+    # dispositions recorded before limits had versions must keep matching.
+    limit_version: int | None = None
+    # (lower, upper) of that version, set with limit_version. `lower` and `upper` above are the
+    # bounds the measure was compared with and stay None when it could not be computed (a
+    # non-detect, a missing spike, unspiked result or reference); they are part of as_json, so
+    # the version's bounds are carried here to be shown without changing a finding key.
+    limit_bounds: tuple[Decimal | None, Decimal | None] | None = None
 
     def as_json(self):
         def text(x):
@@ -115,6 +129,21 @@ class Evaluation:
             else:
                 parts.append(f"{m.measure}: {m.detail}")
         return "; ".join(parts) or "No evaluation"
+
+    @property
+    def limits_used(self):
+        """The limit version in force for each measure and its bounds, as one line of text. A
+        measure that could not be computed is included: its version is still the one in force."""
+        return "; ".join(
+            f"{m.measure} limits {_range_text(*m.limit_bounds)}, version {m.limit_version}"
+            for m in self.measures
+            if m.limit_version is not None
+        )
+
+    @property
+    def limit_versions(self):
+        """{measure: version number} of the limits used, for the stored QC evidence."""
+        return {m.measure: m.limit_version for m in self.measures if m.limit_version is not None}
 
     def as_json(self):
         return {"status": self.status, "measures": [m.as_json() for m in self.measures]}
@@ -224,22 +253,134 @@ def evaluate_measurement(
     return Evaluation(overall, tuple(results))
 
 
-def active_limit_bounds(definition_id, qc_type, cache=None, phase="analysis"):
+@dataclass(frozen=True)
+class LimitVersion:
+    """One version of a QC limit as the evaluation reads it. Version 1 is the QCLimit row
+    (`pk` None, `effective_at` None: in force from the start); the others are adopted."""
+
+    limit_id: int
+    number: int
+    lower: Decimal | None
+    upper: Decimal | None
+    is_active: bool
+    effective_at: object = None
+    pk: int | None = None
+
+    @property
+    def bounds(self):
+        return (self.lower, self.upper)
+
+
+@dataclass(frozen=True)
+class LimitTimeline:
+    """Every version of one limit (test, phase, QC type and measure), version 1 first."""
+
+    versions: tuple[LimitVersion, ...]
+
+    def at(self, when):
+        """The version in force at `when`: the highest-numbered one whose effective time is at or
+        before it. A later adoption therefore replaces an earlier one from its own effective time
+        on, and never reaches back before it."""
+        return max(
+            (v for v in self.versions if v.effective_at is None or v.effective_at <= when),
+            key=lambda v: v.number,
+        )
+
+    def until(self, version):
+        """When `version` stops being in force: the earliest effective time of a later-numbered
+        version, or None while nothing replaces it."""
+        later = [v.effective_at for v in self.versions if v.number > version.number]
+        return min(later) if later else None
+
+    def never_in_force(self, version):
+        """A later adoption took effect at or before this version's own effective time."""
+        end = self.until(version)
+        return end is not None and version.effective_at is not None and end <= version.effective_at
+
+
+def limit_phase(measurement):
+    return "preparation" if measurement.qc_sample.batch.kind == "preparation" else "analysis"
+
+
+def load_limit_timelines(keys):
+    """{(definition id, QC type, phase): {measure: LimitTimeline}} for `keys`, in one query however
+    many there are. A key with no limit maps to {}. Limits switched off are included: whether a
+    measurement has a limit depends on the version in force at its analysis."""
+    timelines = {key: {} for key in keys}
+    if not timelines:
+        return timelines
+    rows = {}
+    for (
+        pk,
+        definition_id,
+        qc_type,
+        phase,
+        measure,
+        lower,
+        upper,
+        is_active,
+        *version,
+    ) in (
+        QCLimit.objects.filter(definition_id__in={key[0] for key in timelines})
+        .order_by()
+        .values_list(
+            "pk",
+            "definition_id",
+            "qc_type",
+            "phase",
+            "measure",
+            "lower",
+            "upper",
+            "is_active",
+            "versions__pk",
+            "versions__number",
+            "versions__lower",
+            "versions__upper",
+            "versions__is_active",
+            "versions__effective_at",
+        )
+    ):
+        key = (definition_id, qc_type, phase)
+        if key not in timelines:
+            continue
+        first = LimitVersion(pk, 1, lower, upper, is_active)
+        found = rows.setdefault(pk, (key, measure, [first]))[2]
+        if version[0] is not None:
+            version_pk, number, v_lower, v_upper, v_active, effective_at = version
+            found.append(
+                LimitVersion(pk, number, v_lower, v_upper, v_active, effective_at, version_pk)
+            )
+    for key, measure, versions in rows.values():
+        timelines[key][measure] = LimitTimeline(tuple(sorted(versions, key=lambda v: v.number)))
+    return timelines
+
+
+def limits_in_force(definition_id, qc_type, when, cache=None, phase="analysis"):
+    """{measure: LimitVersion} of the active limits in force at `when` for one test, QC type and
+    phase. `cache` is a dict of timelines (load_limit_timelines), filled on a miss."""
     key = (definition_id, qc_type, phase)
-    if cache is not None and key in cache:
-        return cache[key]
-    rows = QCLimit.objects.filter(
-        definition_id=definition_id, qc_type=qc_type, is_active=True, phase=phase
-    )
-    bounds = {row.measure: (row.lower, row.upper) for row in rows}
-    if cache is not None:
-        cache[key] = bounds
-    return bounds
+    if cache is None or key not in cache:
+        loaded = load_limit_timelines([key])
+        if cache is None:
+            cache = loaded
+        else:
+            cache.update(loaded)
+    in_force = {measure: timeline.at(when) for measure, timeline in cache[key].items()}
+    return {measure: version for measure, version in in_force.items() if version.is_active}
 
 
 def evaluate_stored(measurement, cache=None):
+    """Evaluate a stored QC measurement against the limit versions in force at its recorded
+    analysis start. `cache` holds the limit timelines already read (load_limit_timelines)."""
     qc_type = measurement.qc_sample.qc_type
-    return evaluate_measurement(
+    versions = limits_in_force(
+        measurement.definition_id,
+        qc_type,
+        measurement.analysis_started_at,
+        cache,
+        phase=limit_phase(measurement),
+    )
+    evaluation = evaluate_measurement(
         qc_type,
         kind=measurement.kind,
         observed=measurement.observed_value,
@@ -247,13 +388,19 @@ def evaluate_stored(measurement, cache=None):
         spike=measurement.spike_value,
         native=measurement.native_value,
         reference=measurement.reference_value,
-        limits=active_limit_bounds(
-            measurement.definition_id,
-            qc_type,
-            cache,
-            phase="preparation"
-            if measurement.qc_sample.batch.kind == "preparation"
-            else "analysis",
+        limits={measure: version.bounds for measure, version in versions.items()},
+    )
+    return replace(
+        evaluation,
+        measures=tuple(
+            replace(
+                m,
+                limit_version=versions[m.measure].number,
+                limit_bounds=versions[m.measure].bounds,
+            )
+            if m.measure in versions
+            else m
+            for m in evaluation.measures
         ),
     )
 
@@ -355,25 +502,15 @@ class BatchQC:
             qc_sample__batch_id__in=ids, is_current=True
         ).select_related("qc_sample__batch", "analysis_batch", "entered_by"):
             states[m.qc_sample.batch_id].measurements[(m.qc_sample_id, m.definition_id)] = m
-        # The limits every stored measurement is evaluated against, read once for all batches
-        # (active_limit_bounds' own cache key and result), not once per measurement.
-        wanted = {
-            (
-                m.definition_id,
-                m.qc_sample.qc_type,
-                "preparation" if m.qc_sample.batch.kind == "preparation" else "analysis",
-            )
-            for state in states.values()
-            for m in state.measurements.values()
-        }
-        limits = {key: {} for key in wanted}
-        if wanted:
-            for row in QCLimit.objects.filter(
-                definition_id__in={key[0] for key in wanted}, is_active=True
-            ):
-                key = (row.definition_id, row.qc_type, row.phase)
-                if key in limits:
-                    limits[key][row.measure] = (row.lower, row.upper)
+        # The limit versions every stored measurement is evaluated against, read once for all
+        # batches (limits_in_force's own cache), not once per measurement.
+        limits = load_limit_timelines(
+            {
+                (m.definition_id, m.qc_sample.qc_type, limit_phase(m))
+                for state in states.values()
+                for m in state.measurements.values()
+            }
+        )
         for state in states.values():
             state._limits = limits
         for a in (
@@ -608,6 +745,7 @@ class BatchQC:
                         else {}
                     ),
                     "evaluation": ev.as_json(),
+                    "limit_versions": ev.limit_versions,
                 }
             )
         issues = [
