@@ -208,6 +208,41 @@ def test_laboratory_sees_the_photo_in_history_and_on_the_receive_page(client, la
     assert reader.get(portal).status_code == reader.get(staff).status_code == 302
 
 
+@pytest.mark.parametrize("edit", ["clear", "location", "id", "time"])
+def test_changed_draft_keeps_original_photos_in_history_only(client, lab, recorded, edit):
+    submission, event = recorded
+    client.post(entry_url(submission, event), photo_fields(picture()))
+    staff = download_url("commercial", submission, event, CollectionPhoto.objects.get())
+    sample = submission.samples.get()
+    changes = {
+        "clear": {"collected_at": None, "planned_collection_on": timezone.localdate()},
+        "location": {"collection_location": "Synthetic south port"},
+        "id": {"client_sample_id": "OF002-0002"},
+        "time": {"collected_at": sample.collected_at - timedelta(minutes=5)},
+    }[edit]
+    add_sample(
+        lab,
+        submission,
+        sample_id=sample.pk,
+        **{
+            "client_sample_id": sample.client_sample_id,
+            "collection_location": sample.collection_location,
+            "collector_name": sample.collector_name,
+            "collected_at": sample.collected_at,
+            **changes,
+        },
+    )
+    submit(lab, submission)
+    submissions.accept_submission(actor=lab["pm"], submission_id=submission.pk, snapshot_number=1)
+    client.force_login(lab["custodian"])
+    detail = client.get(reverse("commercial:submission-detail", args=[submission.pk]))
+    assert staff.encode() in detail.content
+    assert client.get(staff).status_code == 200
+    page = client.get(reverse("commercial:submission-receive", args=[submission.pk, sample.pk]))
+    assert page.status_code == 200
+    assert staff.encode() not in page.content
+
+
 def test_a_sent_new_collection_takes_photos_like_a_planned_one(lab):
     sampler = Client()
     _, scope = register_with_scope(sampler, lab["a"]["user"])

@@ -153,4 +153,18 @@ def accepted_collection(submission, snapshot_id, sample_id):
     event = submissions._submitted_field_collection(submission, snapshot, sample_id)
     if event is None or "field_device_id" not in event.after:
         return None
+    # A draft edit can reuse the same row for a different site or an uncollected plan.
+    # Use the frozen identity and times. Earlier photos still belong in shipment history.
+    row = next((s for s in snapshot.data["samples"] if s["id"] == sample_id), None)
+    if not row or not row.get("collection_time_zone"):
+        return None
+    details = event.after
+    if any(row[key] != details.get(key) for key in ("client_sample_id", "collection_location")):
+        return None
+    # Older connected entries recorded the interval but omitted the collection type.
+    if "collection_type" not in details:
+        kind = "composite" if details.get("collection_started_at") else "grab"
+        details = {**details, "collection_type": kind}
+    if not submissions._matches_declared_collection(row, details):
+        return None
     return load_photo_metadata([event])[0]
