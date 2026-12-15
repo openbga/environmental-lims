@@ -35,6 +35,7 @@ _SCRIPTS = (
     "js/bottle-camera.js",
     "js/field-offline.js",
     "js/field-handover-photo.js",
+    "js/field-collection-photo.js",
     "js/field-handover-print.js",
     "js/field-carrier-handovers.js",
     "js/field-direct-handovers.js",

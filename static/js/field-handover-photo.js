@@ -1,4 +1,4 @@
-// Direct and carrier handovers keep the original image alongside their saved observations.
+// Handovers and collections keep the original image alongside their saved observations.
 window.vrHandoverPhoto = (() => {
   "use strict";
 
@@ -71,8 +71,8 @@ window.vrHandoverPhoto = (() => {
       (choice) => [choice.dataset.handoverPhotoKind, choice.content.textContent]));
   }
 
-  function capture(form, field, update, options) {
-    const section = form.querySelector("[data-field-handover-photo]");
+  function capture(form, field, update, options, onClear) {
+    const section = form.querySelector("[data-field-handover-photo], [data-field-collection-photo]");
     const kind = form.elements.namedItem("photo_kind");
     const file = form.elements.namedItem("photo_file");
     const clearButton = section?.querySelector("[data-field-handover-clear-photo]");
@@ -146,6 +146,7 @@ window.vrHandoverPhoto = (() => {
     }
 
     clearButton?.addEventListener("click", () => {
+      onClear?.();
       clear();
       update();
       const target = section.hidden ? form.querySelector("button[type=submit]") : (kind.tomselect?.focus_node || kind);
