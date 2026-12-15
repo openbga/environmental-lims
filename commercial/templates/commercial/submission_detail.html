@@ -46,6 +46,7 @@ Accepting opens an order in intake only. Physical receipt is recorded per sample
     </dl>
 {% endpanel %}
 {% if snap.outcome == "accepted" %}
+  {% include "commercial/_sampler_transfers.html" with transfers=transfers only %}
   {% include "commercial/_carrier_dispatches.html" with events=dispatches submission_id=submission.pk download_view="commercial:dispatch-photo-download" only %}
   {% include "commercial/_direct_handovers.html" with events=direct_handovers shipment_status=submission.status submission_id=submission.pk download_view="commercial:dispatch-photo-download" only %}
 {% endif %}
@@ -120,7 +121,9 @@ Accepting opens an order in intake only. Physical receipt is recorded per sample
 {% endif %}
 {% history_panel events=history class="mt-3" %}
   {% for event in history %}
-    {% if event.delivery_rows %}
+    {% if event.transfer_title %}
+      {% history_item title=event.transfer_title at=event.occurred_at actor=event.actor reason=event.reason detail=event.detail %}
+    {% elif event.delivery_rows %}
       {% history_item title="Field collection retry refused" at=event.occurred_at actor=event.actor reason=event.reason extra="commercial/_field_delivery_comparison.html" %}
     {% elif event.action == "submission.carrier_dispatched" %}
       {% history_item title="Carrier dispatch recorded" at=event.occurred_at detail=event.after.sampler_name %}

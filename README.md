@@ -242,7 +242,8 @@ docker compose --profile app exec -e DEMO_PASSWORD web python manage.py seed_dem
 
 Open <http://127.0.0.1:8000> and sign in as `demo_custodian`, `demo_project_manager`,
 `demo_analyst`, `demo_reviewer`, `demo_approver`, `demo_admin`, `demo_client` or, with `--full`,
-`demo_sewer_client` (a second client) with that password.
+`demo_sampler` (same client as `demo_client`) or `demo_sewer_client` (a second client) with that
+password.
 Stop it with `docker compose --profile app down`; add `--volumes` to delete the trial database.
 
 ## Local development
@@ -270,7 +271,9 @@ Add `--full` for a synthetic working week: three clients, about 50 samples from 
 a batch awaiting review, a QC failure that needs a disposition, control-chart history, an MDL
 study, and draft, released and amended reports, with the quotes, submissions, inventory,
 equipment and training records. `demo_client` has a portal shipment the laboratory has partly
-received, for its receipt copy. A portal account for a second client, `demo_sewer_client`
+received, for its receipt copy. To try a field transfer, register separate browsers for
+`demo_client` and `demo_sampler` and use an accepted shipment with collected, coded bottles
+awaiting receipt. A portal account for a second client, `demo_sewer_client`
 (Example County Sewer District), uses the same password; each client is refused the other's
 records. It takes about 20 seconds and adds nothing when run again.
 For a public demonstration, `seed_demo --announce-accounts` also posts an announcement on the

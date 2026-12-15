@@ -1,0 +1,41 @@
+{
+  "id": "field-confirm-transfer",
+  "routes": ["field:confirm-transfer"],
+  "title": "Confirm receiving bottles",
+  "purpose": "Confirm your own receipt of a set of bottles from another sampler.",
+  "summary": "Record the condition and seals you saw. Your confirmed receipt identifies you as the last receiving sampler for those bottles until the next confirmation.",
+  "tasks": [
+    {"title": "Check and confirm delivery", "steps": [
+      "On your own registered browser, open the accepted submission and select [[Confirm receiving bottles]] on the pending transfer addressed to you.",
+      "Match every code and check the sender and their observations. Contact the sender if the list differs.",
+      "Record your own [[Bottle condition]] and any [[Observed seal numbers]], then select [[Confirm receiving bottles]]. Check for both observations on the submission."
+    ]},
+    {"title": "Check a handover that has changed", "steps": [
+      "Return to the submission. Look for a withdrawal, a dispatch, a direct handover or a receipt since the sender recorded the transfer.",
+      "If it still needs confirmation, check the bottles and your registration before trying again."
+    ]}
+  ],
+  "good_to_know": [
+    "Use this form while connected. The laboratory keeps each signed-in action with its own time and registered browser. The submitted version and custody sheet stay unchanged.",
+    "Only the named recipient can confirm, from a different registered browser. Both accounts must still be active for the same client. The bottles must still be available.",
+    "A confirmation cannot be withdrawn. The laboratory records physical receipt separately."
+  ],
+  "sections": [
+    {"title": "Check the handover", "items": [
+      {"label": "Shipment / COC / Accepted version", "description": "Match the submission and chain of custody references and version with the bottles in front of you."},
+      {"label": "Your account / Your field device", "description": "Check your signed-in name and registered browser. This device must still be active when you submit."}
+    ]},
+    {"title": "Check the sender’s record", "items": [
+      {"label": "Receiving sampler / Bottles", "description": "The intended receiver and every code are fixed for this handover."},
+      {"label": "Relinquished by / Recorded by laboratory / Field device", "description": "Check the person who handed over the bottles, when the laboratory recorded that action and which registered browser the sender used."},
+      {"label": "Bottle condition / Observed seal numbers", "description": "Compare the sender’s observations with what you saw. Not recorded means the sender did not enter any seals."}
+    ]},
+    {"title": "Record what you received", "items": [
+      {"label": "Bottle condition", "description": "Describe the condition you see when the bottles change hands. Enter up to 160 characters."},
+      {"label": "Observed seal numbers", "description": "Optionally enter the seals you can read, up to 500 characters in all. Keep any leading zeroes."},
+      {"label": "Confirm receiving bottles", "description": "Confirm the complete set together. A missing code or extra bottle needs checking with the sender before you confirm."},
+      {"label": "Cancel / Close form / Back to submission", "description": "Leave without saving. If the action is unavailable, return to the submission to check the latest record."}
+    ]}
+  ],
+  "sources": ["commercial/field_urls.py", "commercial/sampler_transfer_views.py", "commercial/field_device_forms.py", "commercial/sampler_transfers.py", "commercial/field_dispatch.py", "commercial/templates/commercial/portal/sampler_transfer.html", "commercial/templates/commercial/_transfer_observation.html", "commercial/templates/commercial/_sampler_transfers.html", "commercial/tests/test_sampler_transfers.py", "commercial/tests/test_sampler_transfer_views.py", "e2e/test_sampler_transfers.py"]
+}

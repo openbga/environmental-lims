@@ -902,8 +902,19 @@ The laboratory rechecks the accepted sample and its bottles. A conflicting dispa
 receipt leaves the observations on the device for reconciliation. Retrying an identical
 delivery confirms the original event. Both parties can see the device time and the time
 the laboratory recorded the handover. The custodian confirms physical receipt against
-the handover minute, even if the sampler sent the entry later. Transfers between field
-samplers remain planned.
+the handover minute, even if the sampler sent the entry later.
+
+As of 2026-12-15, two active portal accounts of the same client can record a transfer
+while connected, each on their own registered browser. The sender selects the receiving
+sampler and bottles available for carrier dispatch on an accepted shipment. The receiver
+confirms the entire list while the bottles are still available. Each records the condition
+and any seals. The client and intake staff can see both names, browsers, times and
+observations. Until confirmation the sender can withdraw with a reason. All observations
+remain with the accepted version. Neither the version nor the stored custody sheet changes.
+
+The last confirmed receiver for each bottle appears at carrier dispatch, direct handover
+and receipt. Another sampler can still hand over the bottles. An unconfirmed transfer
+does not change the last receiver. Saving both observations offline remains planned.
 
 A sampler can print their saved direct handover from the open form, including offline
 within the sign-in period. The local copy identifies the shipment, accepted version,

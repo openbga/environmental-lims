@@ -48,7 +48,8 @@ ANNOUNCED_ACCOUNTS = (
     ("demo_approver", "report release"),
     ("demo_project_manager", "clients, projects, quotes and reports"),
     ("demo_client", "the client portal"),
-    # Created by --full only (the second client's portal account); listed when it exists.
+    # These two accounts are created by --full only and listed when present.
+    ("demo_sampler", "a second sampler for the same client as demo_client"),
     ("demo_sewer_client", "the client portal of a second client"),
 )
 
@@ -61,7 +62,8 @@ class Command(BaseCommand):
             "--full",
             action="store_true",
             help="Also create a synthetic working week: a second client with its portal account "
-            "demo_sewer_client, a few dozen samples in "
+            "demo_sewer_client, another sampler demo_sampler for the first client, "
+            "a few dozen samples in "
             "every state, batches with QC, control-chart history, an MDL study, draft, released "
             "and amended reports, and the commercial and laboratory demo records.",
         )

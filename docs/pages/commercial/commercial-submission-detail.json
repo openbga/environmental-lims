@@ -56,6 +56,11 @@
     "If the client resubmitted after you opened the page, your decision is refused. Reload and review the latest version."
   ],
   "sections": [
+    {"title": "Transfers between samplers", "items": [
+      {"label": "Accepted version / Bottles in transfer", "description": "Check the codes that changed hands together against the accepted version."},
+      {"label": "Relinquished by / Received by", "description": "Each sampler records their own action. For each, check the name, registered field device, time recorded by the laboratory, condition and any observed seals."},
+      {"label": "Awaiting confirmation / Confirmed / Withdrawn", "description": "An unconfirmed handover leaves the last confirmed receiver unchanged. A confirmation adds the recipient’s observations. A withdrawal keeps the sender’s original entry and shows who withdrew it, when, from which browser and why."}
+    ]},
     {
       "title": "Access",
       "paragraphs": [
@@ -376,6 +381,11 @@
     "commercial/direct_handover.py",
     "commercial/templates/commercial/_direct_handovers.html",
     "commercial/templates/commercial/_handover_times.html",
-    "e2e/test_direct_intake_handover.py"
+    "e2e/test_direct_intake_handover.py",
+    "commercial/sampler_transfers.py",
+    "commercial/templates/commercial/_sampler_transfers.html",
+    "commercial/templates/commercial/_transfer_observation.html",
+    "commercial/tests/test_sampler_transfer_views.py",
+    "e2e/test_sampler_transfers.py"
   ]
 }

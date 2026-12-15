@@ -27,6 +27,7 @@ from . import (
     field_readings,
     pricing,
     quotes,
+    sampler_transfers,
     submissions,
 )
 from .field_devices import COLLECTION_DELIVERY_CONFLICT
@@ -687,7 +688,13 @@ def submission_detail(request, pk):
         [event for event in events if event.action == collection_photos.COLLECTION_ACTION]
     )
     for event in events:
-        if event.action == "submission.sample_collected":
+        if event.action in sampler_transfers.TITLES:
+            event.transfer_title = sampler_transfers.TITLES[event.action]
+            event.detail = (
+                f"{event.after['sender_name']} → {event.after['receiver_name']} · "
+                f"{event.after['field_device_name']} · {', '.join(event.after['bottle_codes'])}"
+            )
+        elif event.action == "submission.sample_collected":
             event.device_position = event.after.get("device_position")
             event.field_data = _event_field_data(event.after)
             event.delivery_clock = _field_delivery_clock(event.after.get("delivery_clock"))
@@ -717,9 +724,11 @@ def submission_detail(request, pk):
                 event.after.get("collection_time_confirmation")
             )
             event.planned_bottle_links = event.after.get("planned_bottle_links")
+    transfers = []
     dispatches = []
     direct_handovers = []
     if snap.outcome == SubmissionSnapshot.Outcome.ACCEPTED:
+        transfers = sampler_transfers.transfers(submission, snap.pk, events=events)
         dispatches = [
             event
             for event in reversed(events)
@@ -746,6 +755,7 @@ def submission_detail(request, pk):
             "awaiting": awaiting,
             "expected": expected,
             "camera_samples": camera_samples,
+            "transfers": transfers,
             "dispatches": dispatches,
             "direct_handovers": direct_handovers,
             "history": events,
@@ -887,6 +897,11 @@ def submission_receive(request, pk, sample_pk):
     field_collection = collection_photos.accepted_collection(
         submission, declaration["snapshot_id"], expected.pk
     )
+    transfers = (
+        sampler_transfers.transfers(submission, declaration["snapshot_id"], codes=codes)
+        if codes
+        else []
+    )
     response = render(
         request,
         "commercial/receive_sample.html",
@@ -898,6 +913,8 @@ def submission_receive(request, pk, sample_pk):
             "submission": submission,
             "expected": expected,
             "receipt_handover": handover,
+            "transfers": transfers,
+            "last_receivers": sampler_transfers.last_receivers(transfers, codes),
             "direct_handover": direct,
             "independently_received": independently_received,
             "declared_seal_numbers": declaration["declared_seal_numbers"],
