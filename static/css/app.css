@@ -5067,24 +5067,15 @@ details.card:not([open]) > summary.card-header {
   --vr-line: var(--vr-line-setup);
 }
 
-/* Dashboard: one lane per area, side by side from 1200px. */
+/* Dashboard: one lane per area, side by side. Columns follow the panel's own width, not the
+   viewport, so lanes wrap when the Help drawer narrows the page: each lane is at least
+   13rem (or the whole panel when narrower) and a row holds at most five. Empty tracks are
+   kept, so a tier with fewer lanes keeps the same lane width. */
 .vr-lines {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(max(min(100%, 13rem), (100% - 4 * var(--vr-space-3)) / 5), 1fr));
   gap: var(--vr-space-3);
   padding: var(--vr-space-2) var(--vr-space-4) var(--vr-space-4);
-}
-
-@media (min-width: 768px) {
-  .vr-lines {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1200px) {
-  .vr-lines {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
 }
 
 .vr-line {
