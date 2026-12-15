@@ -43,7 +43,7 @@
       {"label": "Checked by / Last checked", "description": "The account and laboratory time of the last successful check. A failed check keeps the earlier values."},
       {"label": "Custody link pending / Custody link confirmed", "description": "Pending means the pickup was matched locally but Lab Ops has yet to confirm the link. Open Shipment pickup and retry the original link."},
       {"label": "Check pickup again", "description": "Refresh the status and optional details of the matched request. The last check stays visible when Lab Ops is unreachable."},
-      {"label": "Retry custody link", "description": "Available to intake staff on a pending match with a connection. Retry the same link without making another pickup or changing receipt."},
+      {"label": "Retry custody link", "description": "Only intake staff can retry the original pending link with a connection. This action remains available after a return or cancellation. It leaves the shipment status and receipt unchanged."},
       {"label": "Cancel / Close form", "description": "Leave without recording a new reference or match."}
     ]}
   ],

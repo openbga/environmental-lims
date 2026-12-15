@@ -90,7 +90,9 @@ def details(shipment, *, events=None, staff=False):
         "site": data.get("site", ""),
         "courier": data.get("courier", "") if staff else "",
         "by": data["by"],
-        "at": event.occurred_at,
+        "at": event.occurred_at
+        if event.action == MANUAL
+        else datetime.fromisoformat(data["checked_at"]),
     }
 
 
@@ -152,7 +154,15 @@ def _read(account, number, *, open_only=True):
         raise ValidationError(UNAVAILABLE) from exc
 
 
-def _locked(actor, browser_id, submission_id):
+def pending(pickup):
+    return bool(pickup and not pickup["manual"] and not pickup["linked"])
+
+
+def editable(shipment):
+    return shipment.status in STATES and shipment.project.is_active and shipment.client.is_active
+
+
+def _locked(actor, browser_id, submission_id, *, retry=False):
     device = None
     if browser_id is not None:
         actor = field_devices._lock_client_actor(actor)
@@ -163,16 +173,18 @@ def _locked(actor, browser_id, submission_id):
     shipment = Submission.objects.select_for_update().get(pk=submission_id)
     if device and shipment.client_id != actor.client_id:
         raise PermissionDenied
-    if shipment.status not in STATES:
+    if shipment.status == Submission.Status.DRAFT:
         raise ValidationError("Choose a submitted or accepted shipment.")
-    project = Project.objects.select_for_update(no_key=True).get(pk=shipment.project_id)
+    shipment.project = Project.objects.select_for_update(no_key=True).get(pk=shipment.project_id)
     shipment.client = Client.objects.select_for_update(no_key=True).get(pk=shipment.client_id)
-    if (
-        not shipment.client.is_active
-        or not project.is_active
-        or project.client_id != shipment.client_id
-    ):
-        raise ValidationError("Check that the project and client are active.")
+    if shipment.project.client_id != shipment.client_id:
+        raise PermissionDenied
+    # Staff may finish the same committed link even if a return or cancellation
+    # occurred after the original request. Recheck the exact account before sending.
+    if not (retry and device is None) and not editable(shipment):
+        raise ValidationError(
+            "Choose a submitted or accepted shipment on an active project and client."
+        )
     return actor, device, shipment
 
 
@@ -336,7 +348,7 @@ def check(*, actor, browser_id, submission_id, option=None):
 def send_link(*, actor, browser_id, submission_id):
     """Only after local commit. A retry sends the original link with the original key."""
     with transaction.atomic():
-        actor, device, shipment = _locked(actor, browser_id, submission_id)
+        actor, device, shipment = _locked(actor, browser_id, submission_id, retry=True)
         events = history(shipment)
         if events.filter(action=LINKED).exists():
             return True
@@ -350,7 +362,7 @@ def send_link(*, actor, browser_id, submission_id):
         if not lab_ops.read_order(settings.LAB_OPS_PICKUP_TOKEN, match["account"], match["number"]):
             return False
         with transaction.atomic():
-            actor, device, shipment = _locked(actor, browser_id, submission_id)
+            actor, device, shipment = _locked(actor, browser_id, submission_id, retry=True)
             if not _same_account(shipment, match):
                 return False
         lab_ops.link(settings.LAB_OPS_PICKUP_TOKEN, match["reference"], match["key"])

@@ -11,7 +11,8 @@
   {% if pickup %}{% include "commercial/_pickup.html" with pickup=pickup staff=staff heading_id="saved-pickup-heading" only %}{% endif %}
   {{ form.state }}
   {% if matched %}
-    <p>Checking again updates the last known ticket details. The shipment keeps the same pickup.</p>
+    {% if retry_only %}<p>Only the pending custody link can be retried. The shipment status stays unchanged.</p>
+    {% else %}<p>Checking again updates the last known ticket details. The shipment keeps the same pickup.</p>{% endif %}
     {% if not connected %}{% notice tone="warning" label="Connection unavailable" %}You can still read the last checked details and receive the shipment.{% endnotice %}{% endif %}
   {% else %}
     <fieldset class="vr-form-section">
@@ -46,7 +47,7 @@
   {% fill actions %}
     {% if matched %}
       {% if connected %}
-        <button class="btn btn-outline-secondary" type="submit" name="action" value="refresh">Check pickup again</button>
+        {% if not retry_only %}<button class="btn btn-outline-secondary" type="submit" name="action" value="refresh">Check pickup again</button>{% endif %}
         {% if staff and not pickup.linked %}<button class="btn btn-primary" type="submit" name="action" value="retry">Retry custody link</button>{% endif %}
       {% endif %}
     {% else %}

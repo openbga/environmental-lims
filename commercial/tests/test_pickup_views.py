@@ -1,7 +1,7 @@
 import pytest
 from django.urls import reverse
 
-from commercial import direct_handover, field_devices, pickups
+from commercial import direct_handover, field_devices, pickups, submissions
 from commercial.models import Submission
 from commercial.selectors import history
 
@@ -9,6 +9,7 @@ from .test_field_device_views import _register_browser
 from .test_pickups import COURIER, NUMBER, staff
 from .test_pickups import remote as remote
 from .test_pickups import shipment as shipment
+from .test_submissions import add_sample, draft, submit
 
 pytestmark = pytest.mark.django_db
 
@@ -153,3 +154,69 @@ def test_no_courier_and_closed_request_preserve_receipt(client, lab, shipment, r
     assert not receipt.context["form"]["relinquished_by"].value()
     assert b"Resolved" in receipt.content
     assert Submission.objects.get(pk=shipment.pk).status == "accepted"
+
+
+@pytest.mark.parametrize("cancel", [True, False])
+def test_pending_link_is_recoverable_after_return_or_cancellation(
+    client, lab, shipment, remote, cancel
+):
+    if not cancel:
+        shipment = draft(lab)
+        add_sample(lab, shipment)
+        submit(lab, shipment)
+        shipment.refresh_from_db()
+    args = staff(lab, shipment)
+    [option], _ = pickups.choices(**args)
+    pickups.check(**args, option=option["token"])
+    assert not pickups.send_link(**args)
+    if cancel:
+        submissions.cancel_expected_submission(
+            actor=lab["custodian"],
+            submission_id=shipment.pk,
+            expected_revision=shipment.revision,
+            reason="Never arrived",
+        )
+    else:
+        submissions.return_submission(
+            actor=lab["custodian"],
+            submission_id=shipment.pk,
+            snapshot_number=1,
+            reason="Correct location",
+        )
+    shipment.refresh_from_db()
+    assert shipment.status == ("cancelled" if cancel else "returned")
+    before = shipment.revision, shipment.status, shipment.order_id
+    client.force_login(lab["custodian"])
+    path = reverse("commercial:submission-pickup", args=[shipment.pk])
+    detail = reverse("commercial:submission-detail", args=[shipment.pk])
+    assert path.encode() in client.get(detail).content
+    form = client.get(path)
+    assert b'value="retry"' in form.content and b'value="refresh"' not in form.content
+    assert client.post(path, {"action": "refresh"}).status_code == 200
+    assert not history(shipment).filter(action=pickups.UPDATED).exists()
+    assert client.post(path, {"action": "retry"}).url == detail
+    assert len(remote["links"]) == 1 and pickups.details(shipment)["linked"]
+    shipment.refresh_from_db()
+    assert (shipment.revision, shipment.status, shipment.order_id) == before
+    if cancel:
+        assert shipment.order.is_cancelled
+    assert path.encode() not in client.get(detail).content
+
+
+def test_last_checked_time_belongs_to_lab_ops_read_not_the_later_audit_insert(
+    lab, shipment, remote
+):
+    from datetime import timedelta
+
+    args = staff(lab, shipment)
+    pickups.record_manual(**args, number="Example", token=pickups.edit_token(**args))
+    manual = history(shipment).get(action=pickups.MANUAL)
+    assert pickups.details(shipment)["at"] == manual.occurred_at
+    [option], _ = pickups.choices(**args)
+    pickups.check(**args, option=option["token"])
+    pickups.check(**args)
+    for action in (pickups.MATCHED, pickups.UPDATED):
+        event = history(shipment).get(action=action)
+        checked = event.occurred_at - timedelta(minutes=3)
+        event.after["checked_at"] = checked.isoformat()
+        assert pickups.details(shipment, events=[event])["at"] == checked

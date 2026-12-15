@@ -723,6 +723,7 @@ def submission_detail(request, pk):
             if event.after["snapshot_id"] == str(snap.pk)
         ]
         load_dispatch_photo_metadata([*dispatches, *direct_handovers])
+    pickup = pickups.details(submission, events=events, staff=True) if is_latest else None
     return render(
         request,
         "commercial/submission_detail.html",
@@ -737,8 +738,9 @@ def submission_detail(request, pk):
             "awaiting": awaiting,
             "expected": expected,
             "camera_samples": camera_samples,
-            "pickup": pickups.details(submission, events=events, staff=True) if is_latest else None,
-            "pickup_available": is_latest and submission.status in pickups.STATES,
+            "pickup": pickup,
+            "pickup_available": is_latest
+            and (pickups.editable(submission) or pickups.pending(pickup)),
             "dispatches": dispatches,
             "direct_handovers": direct_handovers,
             "history": events,

@@ -58,14 +58,15 @@ def _page(request, shipment, device):
         "submission_id": shipment.pk,
         "browser_id": device.browser_id if device else None,
     }
+    pickup = pickups.details(shipment, staff=staff)
+    retry_only = staff and pickups.pending(pickup) and not pickups.editable(shipment)
     try:
-        token = pickups.edit_token(**args)
+        token = "" if retry_only else pickups.edit_token(**args)
     except ValidationError as exc:
         messages.error(request, " ".join(exc.messages))
         return redirect(back)
     except Submission.DoesNotExist as exc:
         raise Http404 from exc
-    pickup = pickups.details(shipment, staff=staff)
     matched = pickup and not pickup["manual"]
     post = request.POST if request.method == "POST" else None
     form = PickupForm(
@@ -81,6 +82,8 @@ def _page(request, shipment, device):
     if form.is_valid():
         action = post.get("action")
         try:
+            if retry_only and (action != "retry" or "confirm" in post):
+                raise ValidationError("Only the pending custody link can be retried.")
             if action == "manual":
                 pickups.record_manual(
                     **args,
@@ -130,6 +133,7 @@ def _page(request, shipment, device):
             "pickup": pickup,
             "staff": staff,
             "matched": matched,
+            "retry_only": retry_only,
             "connected": pickups.enabled(),
             "options": options,
             "cursor": cursor,

@@ -760,7 +760,8 @@ Lab Ops times have no offset. They remain local times as entered.
 Under **Client submissions**, filter **Pickup link** to **Link pending** and open
 **Shipment pickup**. Check the original account code, origins, scopes and connection before
 using **Retry custody link**. A retry uses the original content and idempotency key.
-Keep the same connection on token rotation. **Check pickup again** refreshes the stored
+A return or cancellation leaves intake staff able to finish that pending link without
+reopening the submission. Keep the same connection on token rotation. **Check pickup again** refreshes the stored
 details even after the ticket closes. There is no background synchronization. Remove
 the pickup token to stop calls and keep it unset on restored test copies.
 
