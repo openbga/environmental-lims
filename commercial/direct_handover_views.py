@@ -161,7 +161,7 @@ def hand_over(request, submission_id, snapshot_number, sample_id):
                 sampler_transfers.transfers(shipment, snapshot.pk), sample["bottle_codes"]
             )
             if sample
-            else {},
+            else [],
             "form": form,
             **access,
             **capture,

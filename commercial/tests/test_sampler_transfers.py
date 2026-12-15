@@ -95,7 +95,7 @@ def test_transfer_preserves_the_declaration_and_tracks_the_last_receiver_per_bot
     decide(reverse, onward)
     records = transfers.transfers(shipment, snapshot.pk)
     assert len(records) == 2
-    assert transfers.last_receivers(records, [first, second]) == {
+    assert dict(transfers.last_receivers(records, [first, second])) == {
         transfers.name(receiver.owner): [first],
         transfers.name(sender.owner): [second],
     }

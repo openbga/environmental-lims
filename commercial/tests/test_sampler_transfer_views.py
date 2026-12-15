@@ -35,11 +35,12 @@ def observe(shipment, user):
     }
 
 
-def test_both_sides_appear_in_order_on_authorized_shipment_and_at_intake(client, lab):
+@pytest.mark.parametrize("username", ["registered_receiver", "items"])
+def test_both_sides_appear_in_order_on_authorized_shipment_and_at_intake(client, lab, username):
     shipment = accepted(lab)
     first, second = client, Client()
     sender = lab["a"]["user"]
-    receiver = make_user("registered_receiver", client=sender.client)
+    receiver = make_user(username, client=sender.client)
     _register_browser(first, sender)
     _register_browser(second, receiver)
     start, portal, staff = urls(shipment)
@@ -48,7 +49,7 @@ def test_both_sides_appear_in_order_on_authorized_shipment_and_at_intake(client,
     assert form.status_code == 200
     assert list(form.context["form"].fields["receiver_id"].choices) == [
         ("", "Choose a sampler"),
-        (receiver.pk, "registered_receiver"),
+        (receiver.pk, username),
     ]
     payload = observe(shipment, receiver)
     assert first.post(start, payload).url == portal
@@ -78,7 +79,7 @@ def test_both_sides_appear_in_order_on_authorized_shipment_and_at_intake(client,
     for response in (first.get(portal), second.get(portal), intake.get(staff)):
         text = response.content
         assert text.index(b"Caps &lt;closed&gt;") < text.index(b"Dry caps")
-        assert b"000B" in text and b"registered_receiver" in text
+        assert b"000B" in text and username.encode() in text
         assert confirm.encode() not in text and withdraw.encode() not in text
     sample = shipment.samples.get()
     dispatch = reverse("field:carrier-dispatch", args=[shipment.pk, 1])
@@ -87,8 +88,8 @@ def test_both_sides_appear_in_order_on_authorized_shipment_and_at_intake(client,
     for response in (first.get(dispatch), first.get(direct), intake.get(receive_url)):
         assert response.status_code == 200
         assert b"Last confirmed receiving sampler" in response.content
-        assert b"registered_receiver" in response.content
-        assert response.context["last_receivers"] == {receiver.username: payload["bottle_codes"]}
+        assert username.encode() in response.content
+        assert response.context["last_receivers"] == [(receiver.username, payload["bottle_codes"])]
     assert (
         first.post(dispatch, {**payload, "carrier": "Example carrier", "tracking": "009"}).url
         == portal

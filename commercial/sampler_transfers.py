@@ -93,7 +93,8 @@ def last_receivers(rows, codes):
         if code in latest:
             label = latest[code].after["receiver_name"]
             grouped.setdefault(label, []).append(code)
-    return grouped
+    # Template lookups prefer mapping keys, and "items" is a valid account name.
+    return list(grouped.items())
 
 
 def _participants(actor, other_id, browser_id):
