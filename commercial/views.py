@@ -433,6 +433,17 @@ def _utc_text(value):
     return f"{wall.isoformat(' ', timespec=timespec)} UTC"
 
 
+def _delivery_photo_rows(original, attempted):
+    """Compare only what travelled with the delivery, excluding later attachments."""
+    previous = original.get("delivery_photo") or {}
+    current = attempted.get("delivery_photo") or {}
+    if previous.get("kind") != current.get("kind"):
+        labels = dict(CollectionPhoto.Kind.choices)
+        yield "Photo subject", labels.get(previous.get("kind")), labels.get(current.get("kind"))
+    if previous.get("sha256") != current.get("sha256"):
+        yield "Photo SHA-256", previous.get("sha256"), current.get("sha256")
+
+
 def _new_collection_comparisons(events):
     """A refused resend of a new field collection beside the version first recorded."""
     conflicts = [event for event in events if event.action == NEW_COLLECTION_CONFLICT]
@@ -501,6 +512,7 @@ def _new_collection_comparisons(events):
             for key, label in _NEW_COLLECTION_ROWS
             if key in context or shown(original, key) != shown(event.after, key)
         ]
+        event.delivery_rows.extend(_delivery_photo_rows(original, event.after))
 
 
 def _field_delivery_comparisons(events, submission):
@@ -545,6 +557,7 @@ def _field_delivery_comparisons(events, submission):
             or (key != "time_zone" and not event.original_visible)
             or original.get(key) != event.after.get(key)
         ]
+        event.delivery_rows.extend(_delivery_photo_rows(original, event.after))
         original_position = original.get("device_position") or {}
         attempted_position = event.after.get("device_position") or {}
         event.delivery_rows.extend(

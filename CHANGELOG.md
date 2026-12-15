@@ -38,6 +38,14 @@ The same list is shown in the application under What's new.
 
   After reconnecting, a registered client sampler can review each unplanned collection saved on the browser under Saved new collections on Field device or New collections and choose Send to the laboratory. The laboratory checks it again and records it in one step as a submitted chain of custody for the project, with the sampler, registered browser, site time zone and one frozen version, which intake accepts and receives as any submission. Resending after a lost confirmation returns the same submission, a changed entry under the same identity is refused and shown to intake beside the original, and a retired test or inactive project leaves the saved entry on the device with the reasons. Preparation and save times now show in the laboratory's time zone.
 
+- **Added:** Store a photo with a planned or new collection while offline (2026-12-15, Submissions, [#259](https://github.com/openbga/environmental-lims/pull/259))
+
+  On a registered browser, save one original photo of the sampling point, sample or bottle label with a planned or new collection. The printed copy identifies the subject. Reconnect and send both together from Field device. If the laboratory refuses the entry, the photo and the reason stay with your observations.
+
+  Technical notes:
+
+  > Reopen Field work online and prepare forms again to get the new controls. Each saved collection can hold a JPEG or PNG up to 10 MiB and 16 million pixels, including any embedded details. Allow room on field devices and for multipart uploads. The photo counts toward the six permitted per recorded collection. Saving the first photo updates that browser store in place. Reopen older tabs online before sending. Keep the updated app available for any saved work during a rollback.
+
 - **Added:** Adopt QC limits from a control chart as a new version with an effective time (2026-12-14, QC control charts, [#238](https://github.com/openbga/environmental-lims/pull/238))
 
   On a QC control chart, an administrator can select Adopt limits, tick the points to use, mark any as suspect, and read their count, mean, sample standard deviation and mean ± 3 standard deviations beside the limits in force. The limits they adopt are saved as a new version with a reason and an effective time, which cannot be earlier than the adoption. QC analyzed before that time keeps the limits, evaluation and disposition it had, so adopting creates no hold on approved results; QC analyzed from then on is judged against the new version. Each QC evaluation names the version it used, and Limit history lists every version with who adopted it, when, why and the points behind it. The QC limit form and the setup import still change the version in force and re-evaluate the QC it covers, as before. The batch quality control summary of new report versions prints the limits each QC measurement was judged against, also when it is within them.

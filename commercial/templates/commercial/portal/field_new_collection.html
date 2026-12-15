@@ -72,6 +72,7 @@ only. Preparation stores the [data-field-new-collection] element for Field work 
       </fieldset>
       {% endwith %}
       {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+      {% include "commercial/portal/_field_collection_photo.html" with photo_form=photo_form only %}
       {% fill actions %}
         <button type="button" class="btn btn-outline-danger order-first me-auto" data-field-discard hidden>Discard saved collection</button>
         <button type="button" class="btn btn-primary" data-field-save hidden>Save on this device</button>

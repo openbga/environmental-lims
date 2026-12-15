@@ -20,6 +20,8 @@ _COLLECTION_FIELDS = {
     "collector_name",
     "collection_location",
     "device_position",
+    "photo_kind",
+    "photo_sha256",
     "delivery_id",
     "expected_revision",
     *FIELD_DATA_NAMES,
@@ -91,6 +93,12 @@ def _receipt_matches(receipt, submission, sample_id, expected_revision, fields):
     if not form.is_valid():
         return False
     collection = {key: value for key, value in form.cleaned_data.items() if key != "delivery_id"}
+    # Status compares metadata only. A send always revalidates the actual uploaded bytes.
+    if "photo_kind" in fields or "photo_sha256" in fields:
+        collection["delivery_photo"] = {
+            "kind": fields.get("photo_kind"),
+            "sha256": fields.get("photo_sha256"),
+        }
     try:
         return field_devices.matches_collection_delivery(
             receipt, submission_id=submission.pk, sample_id=sample_id, **collection

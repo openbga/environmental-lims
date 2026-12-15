@@ -16,6 +16,7 @@ from receipt.models import Sample
 from receipt.widgets import RequestedTestsField
 
 from . import (
+    collection_photos,
     dispatch_photos,
     field_collection_clock,
     field_devices,
@@ -112,6 +113,46 @@ class CollectionPhotoForm(DispatchPhotoForm):
         label="Photo shows",
         choices=[("", "Choose what the photo shows"), *CollectionPhoto.Kind.choices],
     )
+
+
+class SavedCollectionPhotoForm(StyledForm, forms.Form):
+    """Optional on the device. Once selected, all three parts travel together."""
+
+    photo_kind = forms.ChoiceField(
+        required=False,
+        label="Photo shows",
+        choices=[("", "Choose what the photo shows"), *CollectionPhoto.Kind.choices],
+    )
+    photo_file = forms.FileField(
+        required=False,
+        label="Photo file",
+        widget=forms.FileInput(
+            attrs={**PHOTO_FILE_ATTRS, "data-photo-max-pixels": dispatch_photos.MAX_PHOTO_PIXELS}
+        ),
+        help_text=PHOTO_FILE_HELP,
+    )
+
+    @staticmethod
+    def read(data, files):
+        if not files and not any(
+            value
+            for key in ("photo_kind", "photo_file", "photo_sha256")
+            for value in data.getlist(key)
+        ):
+            return None
+        if (
+            set(files) != {"photo_file"}
+            or "photo_file" in data
+            or len(files.getlist("photo_file")) != 1
+            or len(data.getlist("photo_kind")) != 1
+            or len(data.getlist("photo_sha256")) != 1
+        ):
+            raise forms.ValidationError(
+                "Send one saved photo with its type and checksum, or clear the photo before saving."
+            )
+        return collection_photos.prepare_photo(
+            kind=data["photo_kind"], uploaded=files["photo_file"], sha256=data["photo_sha256"]
+        )
 
 
 class BottleConditionForm(StyledForm, forms.Form):

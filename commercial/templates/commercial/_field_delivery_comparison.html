@@ -7,7 +7,7 @@ original_note explains a missing original column.{% endcomment %}
     <thead><tr><th scope="col">Field</th>{% if event.original_visible %}<th scope="col">Originally recorded</th>{% endif %}<th scope="col">Refused retry</th></tr></thead>
     <tbody>{% for label, original, attempted in event.delivery_rows %}
       <tr>
-        <th scope="row">{{ label }}</th>
+        <th scope="row" class="text-wrap">{{ label }}</th>
         {% if event.original_visible %}<td class="text-wrap text-break">{{ original|default_if_none:"Not entered" }}</td>{% endif %}
         <td class="text-wrap text-break">{{ attempted|default_if_none:"Not entered" }}</td>
       </tr>
