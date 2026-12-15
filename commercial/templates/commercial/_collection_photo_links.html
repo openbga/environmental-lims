@@ -1,0 +1,17 @@
+{% comment %}
+Photos a sampler attached to one field collection. Parameters: event (a submission.sample_collected
+audit event with `sampler_photos` from collection_photos.load_photo_metadata), submission_id,
+download_view (the staff or portal download URL name). Each photo shows when it reached the laboratory.
+{% endcomment %}
+{% if event.sampler_photos %}
+  <ul class="list-unstyled mb-0">
+    {% for photo in event.sampler_photos %}
+      <li>
+        <a href="{% url download_view submission_id event.pk photo.pk %}" download>Download {{ photo.get_kind_display|lower }} photo<span class="visually-hidden"> {{ forloop.counter }} for sample {{ event.after.client_sample_id }}</span></a> ·
+        reached the laboratory <time class="vr-nowrap" datetime="{{ photo.uploaded_at|date:'c' }}">{{ photo.uploaded_at|date:"Y-m-d H:i:s T" }}</time>
+      </li>
+    {% endfor %}
+  </ul>
+{% else %}
+  <span class="vr-muted">No photos attached.</span>
+{% endif %}

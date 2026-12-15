@@ -842,8 +842,8 @@ receives it as any portal submission; laboratory IDs and the first custody event
 receipt. The same identifier with the same content returns the existing submission. With
 different content, the original version stays unchanged and the attempt is recorded once for
 intake to compare in the submission history. A refused send records nothing and leaves the entry
-and its reasons on the device. Numbered labels for unplanned bottles and photos at collection
-remain planned. Preparation and save times on these pages are shown in the laboratory's zone.
+and its reasons on the device. Numbered labels for unplanned bottles and saving a photo offline
+with a collection remain planned. Preparation and save times on these pages are shown in the laboratory's zone.
 
 As of 2026-12-07, a registered client sampler can record a common-carrier dispatch while
 connected, at the time the bottles change hands. The laboratory must have accepted the
@@ -959,6 +959,22 @@ and records them together. If confirmation is interrupted,
 sending the same entry again confirms the original handover and attachment. A refusal leaves
 the entry on the device for follow-up. The photo counts toward the six for that handover.
 
+As of 2026-12-15, once a field collection has reached the laboratory, the sampler who recorded it
+can attach photos of the sampling point, the sample or a bottle label from the same active
+registered browser while connected. This covers the collection of a planned sample and a new
+collection sent from the field, on a draft and after sending. The checks are those of handover
+photos. A collection can have up to six still JPEG or PNG files, each up to 10 MiB and 16 million
+pixels. The laboratory stores the original and checks its SHA-256 against the browser’s value.
+Sending the same file and type again confirms the existing photo. The time a photo
+reached the laboratory is recorded apart from the collection time, so a late photo shows as
+late. A photo changes nothing in the recorded observations, a submitted version or its stored
+custody sheet, and can carry embedded details such as the camera position, which are kept. The
+client sees each collection's photo count on the shipment in the portal and downloads the
+originals. Intake staff see them with the collection in the shipment history and under the
+sampler's field data on the receive page. Staff photos at receipt stay a separate record.
+Stored-file verification and upgrade notes count them as Collection photos. Saving a photo
+offline with a collection remains planned.
+
 Delivery: an installable web app served by this application at its own path, sharing its
 accounts, roles, audit trail and deployment. It is the one place where the application works
 offline (see Architecture); the server stays the system of record. Not chosen: native iOS and
@@ -1002,7 +1018,7 @@ Rules:
   staff. Nothing sent from the field overwrites a laboratory record. A submitted field record is
   frozen; a later change is a correction with a reason. A handover saved for a carrier or direct
   delivery to intake can carry one photo. The sampler can attach more photos to either
-  recorded handover one at a time. Each counts when its stored bytes match the SHA-256
+  recorded handover, or to a recorded collection, one at a time. Each counts when its stored bytes match the SHA-256
   the device computed.
 - **Time.** From 2026-12-04, the first successful delivery of a field collection can record
   the browser's dispatch time and UTC offset alongside the server's receipt time. After the

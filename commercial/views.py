@@ -20,6 +20,7 @@ from core.security_headers import BOTTLE_CAMERA_POLICY
 from receipt.models import Project, Sample
 
 from . import (
+    collection_photos,
     direct_handover,
     field_collection_clock,
     field_dispatch,
@@ -49,7 +50,14 @@ from .forms import (
 )
 from .labels import planned_labels
 from .lists import grid_response
-from .models import PriceList, Quote, Submission, SubmissionSample, SubmissionSnapshot
+from .models import (
+    CollectionPhoto,
+    PriceList,
+    Quote,
+    Submission,
+    SubmissionSample,
+    SubmissionSnapshot,
+)
 from .permissions import INTAKE_ROLES, PRICING_ROLES, QUOTE_ROLES, staff_role_required
 from .pricing import test_label
 from .selectors import (
@@ -662,6 +670,9 @@ def submission_detail(request, pk):
             }
     events = list(history(submission))
     _field_delivery_comparisons(events, submission)
+    collection_photos.load_photo_metadata(
+        [event for event in events if event.action == collection_photos.COLLECTION_ACTION]
+    )
     for event in events:
         if event.action == "submission.sample_collected":
             event.device_position = event.after.get("device_position")
@@ -672,6 +683,9 @@ def submission_detail(request, pk):
             )
             if zone := event.after.get("time_zone"):
                 event.detail = f"{event.after['client_sample_id']} · Collection time zone · {zone}"
+        elif event.action == collection_photos.PHOTO_ADDED_ACTION:
+            kind = CollectionPhoto.Kind(event.after["kind"]).label
+            event.detail = f"{event.after['client_sample_id']} · {kind}"
         elif event.action == "submission.kit_started":
             event.detail = f"Started from kit {event.after['kit']}"
         elif event.action == "submission.submitted" and event.after.get("field_device_name"):
@@ -857,6 +871,9 @@ def submission_receive(request, pk, sample_pk):
                 return redirect("commercial:submission-detail", pk=pk)
     if direct:
         load_dispatch_photo_metadata([direct])
+    field_collection = collection_photos.accepted_collection(
+        submission, declaration["snapshot_id"], expected.pk
+    )
     response = render(
         request,
         "commercial/receive_sample.html",
@@ -872,6 +889,7 @@ def submission_receive(request, pk, sample_pk):
             "independently_received": independently_received,
             "declared_seal_numbers": declaration["declared_seal_numbers"],
             "field_data": declaration["field_data"],
+            "field_collection": field_collection,
             "bottle_plan": declaration if codes else None,
             "collection_time_confirmation": _receipt_clock_confirmation(confirmation),
             "now": timezone.now(),

@@ -128,8 +128,10 @@ Accepting opens an order in intake only. Physical receipt is recorded per sample
       {% history_item title="Direct handover recorded" at=event.occurred_at detail=event.after.sampler_name %}
     {% elif event.action == "submission.dispatch_photo_added" %}
       {% history_item title="Handover photo added" at=event.occurred_at actor=event.actor %}
+    {% elif event.action == "submission.collection_photo_added" %}
+      {% history_item title="Collection photo added" at=event.occurred_at actor=event.actor detail=event.detail %}
     {% elif event.action == "submission.sample_collected" %}
-      {% history_item title=event.action|action_label at=event.occurred_at actor=event.actor reason=event.reason detail=event.detail extra="commercial/_field_delivery_clock.html" %}
+      {% history_item title=event.action|action_label at=event.occurred_at actor=event.actor reason=event.reason detail=event.detail extra="commercial/_field_collection_history.html" %}
     {% elif event.collection_time_confirmation or event.planned_bottle_links %}
       {% history_item title=event.action|action_label at=event.occurred_at actor=event.actor reason=event.reason changes=event.changes detail=event.detail extra="commercial/_sample_receipt_history.html" %}
     {% else %}

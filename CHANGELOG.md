@@ -18,6 +18,14 @@ The same list is shown in the application under What's new.
 
   > Migrations `laboratory.0004_thermometer_correction` and `receipt.0017_receipt_thermometer_correction` add empty columns and two check constraints; no existing row is rewritten, so earlier receipts keep their reading, preservation screen finding and recorded assessments. Reversing either migration is refused once a calibration carries a correction or a receipt names a register thermometer, including as part of reversing an earlier migration; keep the schema when rolling back the application. The synthetic demo seed adds two receipt thermometers (DEMO-TH-01 without a correction, DEMO-TH-02 with +0.06 °C).
 
+- **Added:** Attach photos to a field collection from the sampler's registered browser (2026-12-15, Submissions, [#252](https://github.com/openbga/environmental-lims/pull/252))
+
+  On the shipment, open Field collections to attach up to six photos of the sampling point, sample or bottle label. Use the registered browser that recorded the collection while connected. Clients and intake staff can download the originals and see when they reached the laboratory without changing the submitted version or custody sheet.
+
+  Technical notes:
+
+  > Migration `commercial.0019_collection_photo` stores the originals in PostgreSQL and protects them from updates and deletion. It cannot be reversed once a collection has a photo. The file inventory, `verify_stored_files` and upgrade notes now include Collection photos. Allow for up to six JPEG or PNG files of 10 MiB each per collection in database and backup storage.
+
 - **Added:** Check a Lab Ops supply order when packing a bottle kit (2026-12-15, Bottle kits, [#258](https://github.com/openbga/environmental-lims/pull/258))
 
   When packing, check an open supply order for the project’s client and confirm the match. The kit shows the status, shipping details and check time. Filter Bottle kits for pending links to retry, or pack with a typed reference without connecting. If the template changes after a failed lookup, check its new contents before packing.

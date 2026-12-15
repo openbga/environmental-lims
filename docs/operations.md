@@ -8,10 +8,11 @@ shell or secret manager, never in Git, tickets or logs.
 ## What is protected
 
 All state is in PostgreSQL: results and revisions, custody and audit events, issued report PDFs
-and snapshots, stored custody sheet PDFs, handover photos, subcontract source PDFs, EDD exports and confirmed
+and snapshots, stored custody sheet PDFs, handover and field collection photos, subcontract source PDFs, EDD exports and confirmed
 result import uploads. Allow up to 1 MiB of source data per confirmed file import when sizing
 the database and its backups, including separate imports of worksheets from one file. Each
-carrier dispatch or direct handover to intake can hold up to six original photos of up to 10 MiB each.
+carrier dispatch or direct handover to intake, and each field collection, can hold up to six original
+photos of up to 10 MiB each.
 There is no file storage to back up separately. The container filesystem is disposable.
 
 Treat every dump as sensitive. It holds lab records and account data, including each user's
@@ -244,8 +245,8 @@ union all select 'issued_invoices', count(*), max(id)::text from commercial_issu
    records and nonconformance events. Each issued report version and each issued or voided
    invoice must have its file. Custody sheet checks validate stored PDFs against their
    recorded SHA-256. A submission version gets a stored PDF on its first successful download.
-   The `Handover photos` (sampler) and `Receipt photos` (laboratory receipt) categories check
-   each stored photo’s byte length and SHA-256.
+   The `Handover photos` and `Collection photos` (sampler) and `Receipt photos` (laboratory
+   receipt) categories check each stored photo’s byte length and SHA-256.
    Compare against the file inventory saved with the backup to detect a missing sheet or photo.
    For each original and amended report, the command also recalculates the checksum of the
    frozen report content used for result downloads. It compares that checksum with the one
@@ -338,7 +339,10 @@ union all select 'issued_invoices', count(*), max(id)::text from commercial_issu
    new inventories include the handover photo category and its immutable-row trigger.
    Backups made before migration `receipt.0016_receipt_photo` likewise use their source
    release for comparison. After migration, new inventories include the `Receipt photos`
-   category and its immutable-row trigger, `receipt_photo_immutable`.
+   category and its immutable-row trigger, `receipt_photo_immutable`. Backups made before
+   migration `commercial.0019_collection_photo` likewise use their source release. After
+   migration, new inventories include the `Collection photos` category and its immutable-row
+   trigger, `collection_photo_immutable`.
 
    To save the comparison for a recovery script, run:
 

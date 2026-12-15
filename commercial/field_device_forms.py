@@ -30,7 +30,7 @@ from .forms import (
     SubmissionContainerFormSet,
     SubmissionSampleForm,
 )
-from .models import DispatchPhoto, FieldDevice, SubmissionSample
+from .models import CollectionPhoto, DispatchPhoto, FieldDevice, SubmissionSample
 from .pricing import test_label
 
 PHOTO_KINDS = [("", "Choose a type"), *DispatchPhoto.Kind.choices]
@@ -103,6 +103,13 @@ class DispatchPhotoForm(StyledForm, forms.Form):
             "required": "Your browser did not prepare the photo. Reselect it and try again.",
             "invalid": "The checksum is invalid. Reselect the photo and try again.",
         },
+    )
+
+
+class CollectionPhotoForm(DispatchPhotoForm):
+    kind = forms.ChoiceField(
+        label="Photo shows",
+        choices=[("", "Choose what the photo shows"), *CollectionPhoto.Kind.choices],
     )
 
 

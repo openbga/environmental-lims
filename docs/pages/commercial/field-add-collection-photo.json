@@ -1,0 +1,41 @@
+{
+  "id": "field-add-collection-photo",
+  "routes": ["field:add-collection-photo"],
+  "title": "Add collection photo",
+  "purpose": "Attach an original photo to a field collection you recorded.",
+  "summary": "Attach a photo of the sampling point, the sample or a bottle label to a collection you recorded from this registered browser. Your client and intake staff can download the original.",
+  "tasks": [
+    {"title": "Attach a photo to your collection", "steps": [
+      "On the shipment, find the collection under Field collections and select [[Add collection photo]] on the registered browser that recorded it.",
+      "Choose what the image shows under [[Photo shows]]. Under [[Photo file]], select one still JPEG or PNG.",
+      "Select [[Add collection photo]] while connected. On the shipment, check the photo count and the time it reached the laboratory."
+    ]},
+    {"title": "Confirm a photo after a connection problem", "steps": [
+      "Reconnect and check the collection on the shipment. If the photo is not counted, reopen [[Add collection photo]] on the same registered browser.",
+      "Select the same [[Photo shows]] choice and the original [[Photo file]], then submit. The laboratory confirms a matching photo once."
+    ]}
+  ],
+  "good_to_know": [
+    "Only the account that recorded the collection can attach photos, from the registered browser it used, while that registration is active.",
+    "The laboratory keeps the original image, including any details the file carries such as the camera position. Check what you are sharing.",
+    "The time beside each photo is when it reached the laboratory. The collection keeps its own time, so a late photo shows as late.",
+    "A photo changes nothing in the recorded collection, a submitted version or its paper custody sheet. Photos cannot be edited or removed."
+  ],
+  "sections": [
+    {"title": "Identify the collection", "items": [
+      {"label": "Shipment / Client sample ID / Collected / Field device", "description": "The shipment and sample the collection belongs to, the collection time in the site time zone the sampler chose, and this registered browser."},
+      {"label": "Attached photos", "description": "Shown once the collection has a photo. Each line downloads the original, names what it shows and gives when it reached the laboratory."}
+    ]},
+    {"title": "Choose and send the file", "items": [
+      {"label": "Collection photos confirmed", "description": "How many of the six photos for this collection the laboratory has recorded. When all six are confirmed, a new file is refused with a message and the attached photos stay; sending an attached file again with its recorded choice still confirms it."},
+      {"label": "Photo shows", "description": "Required. Sampling point, Sample or Bottle label, according to what the image shows."},
+      {"label": "Photo file", "description": "One still JPEG or PNG of up to 10 MiB and 16 million pixels, checked from the file content. An unreadable, animated or other file, a larger file or a larger image is refused with the reason, and nothing is attached. Choose one file at a time."},
+      {"label": "Add collection photo", "description": "Needs a secure connection and a browser with JavaScript and checksum support. The browser calculates the file’s SHA-256 and the laboratory records the photo only when the bytes it stored match it. Resending the exact file with the same choice confirms the existing photo. The same file cannot be recorded on this collection with a different choice."},
+      {"label": "Cancel / Close form", "description": "Leave without sending a photo. Select the file again when you return."}
+    ]},
+    {"title": "Who can attach", "paragraphs": [
+      "Another browser registered to the same account goes to Field device with a message. Another account of your client cannot open this form, and an account of another client gets page not found. After the laboratory revokes the registration, the form refuses the photo. Photos can be attached while the shipment is a draft and after it is sent or received; there is no deadline."
+    ]}
+  ],
+  "sources": ["commercial/field_urls.py", "commercial/collection_photo_views.py", "commercial/collection_photos.py", "commercial/dispatch_photos.py", "commercial/field_device_forms.py", "commercial/models.py", "commercial/templates/commercial/portal/collection_photo_form.html", "commercial/templates/commercial/portal/_field_collections.html", "commercial/templates/commercial/_collection_photo_links.html", "static/js/dispatch-photos.js", "commercial/tests/test_collection_photos.py", "commercial/tests/test_collection_photo_views.py"]
+}

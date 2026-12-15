@@ -20,7 +20,8 @@
     "Saved on this device means the entry is only in this browser. The laboratory has not received it.",
     "For a composite, the start must not be after the end. A time later than the device clock is refused.",
     "The choices are those your portal offered when the project was prepared. A choice dropped later is flagged when you reopen a saved entry.",
-    "After the offline period ends, the form stops saving. Saved entries stay on the device for review while connected."
+    "After the offline period ends, the form stops saving. Saved entries stay on the device for review while connected.",
+    "After the laboratory confirms the send, open the new submission and select [[Add collection photo]] to attach photos of the sampling point, sample or bottle label."
   ],
   "sections": [
     {"title": "Project", "items": [
@@ -52,9 +53,10 @@
       {"label": "Save on this device", "description": "Checks the entries on the device and stores them in this browser for your registration. Saving again updates the same entry. Nothing is sent to the laboratory from this form: send the entry from Saved new collections on Field device or New collections while connected. Changing an entry after a send whose confirmation was lost makes the laboratory refuse it as a different collection. Saving needs the same sign-in and registration and an open offline period; offline, the project must still be prepared."},
       {"label": "On this device", "description": "Confirms when the entry was saved, in the laboratory’s time zone, and that the laboratory has not received it, or explains why it could not be saved. A browser that cannot make a delivery identifier cannot save new collections."},
       {"label": "Discard saved collection / Keep saved collection / Discard", "description": "Removes the saved entry from this browser after you confirm. The form keeps what you typed; saving again stores it as a new entry."},
+      {"label": "Photos", "description": "This form saves no photo. Once the collection is sent, the submission shows it under Field collections, where the account and registered browser that sent it can attach up to six photos while connected."},
       {"label": "Cancel", "description": "Returns to New collections without saving."},
       {"label": "Expired or unverified access", "description": "When the offline period ends or the sign-in changes, saving stops and the form says why. Copy any unsaved entries. Saved entries remain for review on Field device while connected."}
     ]}
   ],
-  "sources": ["commercial/field_new_collection_views.py", "commercial/field_device_forms.py", "commercial/forms.py", "commercial/templates/commercial/portal/field_new_collection.html", "commercial/templates/commercial/portal/_container_row.html", "static/js/field-new-collections.js", "static/js/field-collections.js", "static/js/test-picker.js", "receipt/vocabulary.py", "receipt/models.py", "commercial/tests/test_field_new_collections.py", "e2e/test_field_new_collection.py", "commercial/field_new_collections.py"]
+  "sources": ["commercial/collection_photos.py", "commercial/field_new_collection_views.py", "commercial/field_device_forms.py", "commercial/forms.py", "commercial/templates/commercial/portal/field_new_collection.html", "commercial/templates/commercial/portal/_container_row.html", "static/js/field-new-collections.js", "static/js/field-collections.js", "static/js/test-picker.js", "receipt/vocabulary.py", "receipt/models.py", "commercial/tests/test_field_new_collections.py", "e2e/test_field_new_collection.py", "commercial/field_new_collections.py"]
 }
