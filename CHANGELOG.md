@@ -22,6 +22,14 @@ The same list is shown in the application under What's new.
 
   After reconnecting, a registered client sampler can review each unplanned collection saved on the browser under Saved new collections on Field device or New collections and choose Send to the laboratory. The laboratory checks it again and records it in one step as a submitted chain of custody for the project, with the sampler, registered browser, site time zone and one frozen version, which intake accepts and receives as any submission. Resending after a lost confirmation returns the same submission, a changed entry under the same identity is refused and shown to intake beside the original, and a retired test or inactive project leaves the saved entry on the device with the reasons. Preparation and save times now show in the laboratory's time zone.
 
+- **Security:** Update Django to 5.2.20 (2026-12-15, [#253](https://github.com/openbga/environmental-lims/pull/253))
+
+  This release includes the Django 5.2.20 security update.
+
+  Technical notes:
+
+  > Rebuild the application image or run `uv sync --locked --no-dev` with the updated lockfile. Restart the application on the new build. This patch requires no database migration.
+
 - **Added:** Adopt QC limits from a control chart as a new version with an effective time (2026-12-14, QC control charts, [#238](https://github.com/openbga/environmental-lims/pull/238))
 
   On a QC control chart, an administrator can select Adopt limits, tick the points to use, mark any as suspect, and read their count, mean, sample standard deviation and mean ± 3 standard deviations beside the limits in force. The limits they adopt are saved as a new version with a reason and an effective time, which cannot be earlier than the adoption. QC analyzed before that time keeps the limits, evaluation and disposition it had, so adopting creates no hold on approved results; QC analyzed from then on is judged against the new version. Each QC evaluation names the version it used, and Limit history lists every version with who adopted it, when, why and the points behind it. The QC limit form and the setup import still change the version in force and re-evaluate the QC it covers, as before. The batch quality control summary of new report versions prints the limits each QC measurement was judged against, also when it is within them.
