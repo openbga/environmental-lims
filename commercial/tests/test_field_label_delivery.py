@@ -3,11 +3,18 @@
 from uuid import uuid4
 
 import pytest
+from django.db.models import Prefetch
 from django.test import Client
 from django.urls import reverse
 
 from commercial import custody_pdf, field_labels, labels, submissions
-from commercial.models import CollectionPhoto, FieldCollectionDelivery, FieldLabelClaim, Submission
+from commercial.models import (
+    CollectionPhoto,
+    FieldCollectionDelivery,
+    FieldLabelClaim,
+    Submission,
+    SubmissionContainer,
+)
 
 from .conftest import make_user, sample_data
 from .test_concurrency import race
@@ -17,7 +24,7 @@ from .test_field_labels import issue
 from .test_field_new_collection_send import bottle_plan, entry, records, register, send
 from .test_field_new_collection_send import sampler as sampler
 from .test_offline_collection_photos import photo
-from .test_submissions import current
+from .test_submissions import current, submit
 
 pytestmark = pytest.mark.django_db
 
@@ -95,6 +102,45 @@ def test_unavailable_partial_or_bad_labels_refuse_the_whole_collection(lab, samp
         assert not FieldLabelClaim.objects.exists() and not CollectionPhoto.objects.exists()
 
 
+def test_receipt_keeps_field_label_order_after_return_and_resubmission(lab, sampler):
+    client, _, scope = sampler
+    sheet = issue(lab, quantity=3)
+    codes = [sheet.bottle_code(i) for i in (2, 3, 1)]
+    data = labelled(lab, *codes)
+    data.update(
+        {
+            "containers-TOTAL_FORMS": "2",
+            "containers-1-quantity": "1",
+            "containers-1-description": "Glass bottle",
+            "containers-1-preservation": "Chilled",
+        }
+    )
+    assert send(client, scope, data).status_code == 200
+    shipment = Submission.objects.get()
+    submissions.return_submission(
+        actor=lab["custodian"], submission_id=shipment.pk, snapshot_number=1, reason="Recheck"
+    )
+    submit(lab, shipment)
+    submissions.accept_submission(
+        actor=lab["custodian"], submission_id=shipment.pk, snapshot_number=2
+    )
+    expected = shipment.samples.prefetch_related(
+        Prefetch("containers", queryset=SubmissionContainer.objects.order_by("-pk"))
+    ).get()
+    _, rows = submissions.prefill_receipt(expected)
+    [sample] = shipment.snapshots.get(number=2).data["samples"]
+    expected_pairs = [
+        (code, group["description"], group["preservation"])
+        for group in sample["containers"]
+        for code in group["bottle_codes"]
+    ]
+    assert [
+        (code, row["description"], row["preservation"])
+        for code, row in zip(codes, rows, strict=True)
+    ] == expected_pairs
+    assert expected_pairs[-1] == (codes[2], "Glass bottle", "Chilled")
+
+
 def test_returned_sample_cannot_reassign_or_free_the_printed_codes(lab, sampler):
     client, _, scope = sampler
     sheet = issue(lab)
@@ -125,7 +171,15 @@ def test_returned_sample_cannot_reassign_or_free_the_printed_codes(lab, sampler)
         **sample_data(lab),
     )
     assert sample.containers.get().quantity == 2
-    assert [label.code for label in labels.planned_labels(shipment)] == codes
+    revision = current(shipment)
+    copies = labels.planned_labels(shipment, draft_revision=revision)
+    assert [label.code for label in copies] == codes
+    assert all(label.draft_revision is None for label in copies)
+    assert all(
+        "FIELD COPY" in label.heading and "Same bottle only" in label.detail for label in copies
+    )
+    copies_url = reverse("client_commercial:submission-draft-labels", args=[shipment.pk, revision])
+    assert client.get(copies_url).content.startswith(b"%PDF-")
     assert (
         submissions.declaration_data(shipment)["samples"][0]["containers"][0]["bottle_codes"]
         == codes

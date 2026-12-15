@@ -24,7 +24,13 @@ from .forms import (
     SubmissionSampleForm,
     apply_errors,
 )
-from .labels import field_codes, planned_bottle_groups, sample_bottle_facts, sample_kit_number
+from .labels import (
+    field_codes,
+    ordered_containers,
+    planned_bottle_groups,
+    sample_bottle_facts,
+    sample_kit_number,
+)
 from .lists import grid_response
 from .models import Quote, Submission, SubmissionSnapshot
 from .permissions import client_required
@@ -445,7 +451,7 @@ def _sample_initial(source):
     form_initial["tests"] = [t.pk for t in source.tests.all()]
     rows = [
         {"description": c.description, "preservation": c.preservation, "quantity": c.quantity}
-        for c in source.containers.all()
+        for c in ordered_containers(source)
     ]
     return form_initial, rows
 

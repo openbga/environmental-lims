@@ -489,8 +489,10 @@ draft started from it (before it is submitted); once a record is submitted the k
 Field label sheets add `commercial.0020_field_label_sheets`. Keep both tables and their
 history triggers during a code rollback. Reversal refuses once a sheet exists. Older code
 cannot recognize assigned field labels and may generate different numbers for those bottles.
-Pause label printing, field submissions, handovers and receipt of affected shipments until
-the compatible release is back in service. Preserve unsent collections on each device.
+Pause edits to affected shipments (including returned samples), label printing, field
+submissions, handovers and receipt until compatible code is back in service. An older
+worker could replace a returned sample’s container groups without preserving the label
+assignments. Preserve unsent collections on each device.
 
 Run calibration evidence adds `analytical.0013`: an immutable calibration table and nullable
 result-provenance fields. Keep these objects during a code rollback; reversing refuses once a

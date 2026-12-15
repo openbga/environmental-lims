@@ -51,7 +51,7 @@
   "good_to_know": [
     "Acceptance records no physical receipt. Samples stay expected until each is received.",
     "If a received collection detail differs from the accepted declaration, History shows what changed and why. The original submission stays on file.",
-    "Planned bottle labels say PLANNED and carry no lab ID. Printing them records nothing.",
+    "Use a FIELD COPY only for the original bottle. Neither PLANNED nor FIELD COPY labels are laboratory IDs.",
     "A linked quote does not prove it covers every test or sample declared.",
     "If the client resubmitted after you opened the page, your decision is refused. Reload and review the latest version."
   ],
@@ -193,7 +193,7 @@
       "items": [
         {
           "label": "Planned bottle labels",
-          "description": "Open an inline PDF with one label per currently declared container. Labels use PLN codes and say PLANNED, Not received, not a lab ID. They distinguish client-declared collection dates from planned dates. Printing changes no receipt, collection, custody or preservation record. No declared containers produces an error. The action remains available on sent, returned, accepted and cancelled declarations; it is not a receipt label."
+          "description": "Open an inline PDF with one label per currently declared container. A PLANNED label shows the generated PLN code or a packed KIT code. For an assigned FLD code the label says FIELD COPY and has no draft revision. Use a copy only for the original bottle. They distinguish client-declared collection dates from planned dates. Printing changes no receipt, collection, custody or preservation record. No declared containers produces an error. The action remains available on sent, returned, accepted and cancelled declarations; it is not a receipt label."
         },
         {
           "label": "Accept into intake",
@@ -217,7 +217,7 @@
         },
         {
           "label": "Download paper custody sheet",
-          "description": "Download the PDF for the selected submitted version. The first download saves a PDF of the frozen declaration, including any shipment seal numbers. If the version includes a device position for a sample, the sheet prints its latitude, longitude, reported accuracy in metres and capture time in UTC. A sample’s field readings and preservation steps print under the label field data, not laboratory results, with any 15-minute warning. Newer sheets show the submitted draft revision and list planned codes by container. A label printed before collection or a draft edit may show an earlier revision. A change to the plan can reassign a code. If the revisions differ, check the bottle description, quantity and preservative with the laboratory before relying on the label. Earlier versions omit the codes. A version a sampler sent from a field device as a new collection lists no planned codes and no revision check, because the sampler labelled those bottles by hand; a sheet saved before that change keeps what it printed. Clients and intake staff get that same file on later downloads. When the version preserves the sampler’s site zone, the sheet prints that zone and each collection time with its UTC offset. You can print it after a return, resubmission, acceptance or cancellation. Use the paper spaces for collection details, the containers transferred and signatures. Printing creates no electronic receipt or custody event. If the sheet is too large to print, contact the laboratory to arrange a paper chain of custody. If generation temporarily fails, try again. If the saved file fails its integrity check, contact the laboratory."
+          "description": "Download the PDF for the selected submitted version. The first download saves a PDF of the frozen declaration, including any shipment seal numbers. If the version includes a device position for a sample, the sheet prints its latitude, longitude, reported accuracy in metres and capture time in UTC. A sample’s field readings and preservation steps print under the label field data, not laboratory results, with any 15-minute warning. Newer sheets show the submitted draft revision and list planned codes by container. A label printed before collection or a draft edit may show an earlier revision. A change to the plan can reassign a code. If the revisions differ, check the bottle description, quantity and preservative with the laboratory before relying on the label. Earlier versions omit the codes. For a version sent as a new field collection, the sheet lists any preprinted FLD codes without a revision check. Handwritten bottles have no printed plan codes. Earlier saved sheets keep their original contents. Clients and intake staff get that same file on later downloads. When the version preserves the sampler’s site zone, the sheet prints that zone and each collection time with its UTC offset. You can print it after a return, resubmission, acceptance or cancellation. Use the paper spaces for collection details, the containers transferred and signatures. Printing creates no electronic receipt or custody event. If the sheet is too large to print, contact the laboratory to arrange a paper chain of custody. If generation temporarily fails, try again. If the saved file fails its integrity check, contact the laboratory."
         }
       ]
     },

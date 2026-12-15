@@ -25,6 +25,7 @@ from .labels import (
     KIT_PREFETCH,
     field_codes,
     kit_links,
+    ordered_containers,
     planned_bottle_groups,
     sample_bottle_facts,
     sample_kit_number,
@@ -191,7 +192,7 @@ def _sample_state(sample):
         "tests": sorted(t.pk for t in sample.tests.all()),
         "containers": [
             {"description": c.description, "preservation": c.preservation, "quantity": c.quantity}
-            for c in sample.containers.all()
+            for c in ordered_containers(sample)
         ],
     }
 
@@ -1156,7 +1157,7 @@ def prefill_receipt(expected):
     """Initial values for the receipt form: declared collection details only. Receipt facts
     (time, temperature, seals, condition, preservation check) are left for the receiver."""
     containers = []
-    for container in expected.containers.all():
+    for container in ordered_containers(expected):
         containers.extend(
             {"description": container.description, "preservation": container.preservation}
             for _ in range(container.quantity)

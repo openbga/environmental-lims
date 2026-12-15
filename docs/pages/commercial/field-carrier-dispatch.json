@@ -38,7 +38,7 @@
     ]},
     {"title": "Access and shipment", "items": [
       {"label": "Access", "description": "Open the form while connected using your active client account and registered field browser. You can record a handover for your own client’s accepted shipment. If prompted to register, open Field device before returning to the submission."},
-      {"label": "Shipment and accepted version", "description": "Check the shipment number, accepted version, registered field device and displayed draft revision used for the labels. A change to a bottle plan can reassign a code. Reconcile any earlier printed label with the accepted container description and preservation before including it."}
+      {"label": "Shipment and accepted version", "description": "Check the shipment number, accepted version, registered field device and any draft revision printed on the labels. Preprinted field labels and their replacement copies have no revision. A change to a bottle plan can reassign a code. Reconcile any earlier printed label with the accepted container description and preservation before including it."}
     ]},
     {"title": "Prepare a dispatch before leaving coverage", "items": [
       {"label": "Prepare dispatch for offline use", "description": "Loads a blank form with the bottles currently eligible for this accepted version. You can prepare it again to refresh the list. Preparation saves the form for this sign-in and browser. Use Save handover on this device at handover to keep your actual entries and photo."},

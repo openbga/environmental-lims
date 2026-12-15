@@ -863,6 +863,8 @@ and a sample is removed. While editing a returned sample, the containers, preser
 and their order stay fixed. The submitted version, paper sheet, handovers and receipt
 carry those codes. Intake can scan a field label to match it to the received container
 and retain its link to the laboratory label. A field label has no draft revision.
+A label download for an assigned bottle keeps its code and says FIELD COPY.
+Use that copy only to replace the label on the original bottle.
 
 Preparation and save times on these pages are shown in the laboratory's zone.
 
@@ -1157,8 +1159,8 @@ Rules:
   Program (Sampler's Guide 2020, section 4.3), get a printed copy to sign. The product makes no
   claim that a drawn or attributed signature satisfies any program.
 - **Labels.** As of 2026-12-05, a client can download planned bottle labels for a draft or
-  returned shipment from its Samples panel. Each declared bottle gets a label with its code and
-  the draft revision. Online, a registered client sampler can type or keyboard-scan the complete
+  returned shipment from its Samples panel. Each planned bottle gets a label with its PLN or KIT code
+  and the draft revision. A preprinted FLD label keeps its code without a revision. Online, a registered client sampler can type or keyboard-scan the complete
   code in Planned samples to find the uncollected draft sample. The lookup checks that the
   numbered bottle exists in the current plan and shows its draft revision. The sampler compares
   that revision with the one printed on the label before using it. If the browser goes offline

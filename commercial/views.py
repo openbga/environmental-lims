@@ -919,7 +919,7 @@ def submission_receive(request, pk, sample_pk):
 
 @staff_role_required(*INTAKE_ROLES)
 def submission_labels(request, pk):
-    """PDF of PLANNED bottle labels. Read-only: nothing is received or recorded by printing."""
+    """Copies of declared bottle labels. Printing does not receive a sample or record custody."""
     from receipt.labels import render_label_pdf
 
     submission = _staff_submission(pk)

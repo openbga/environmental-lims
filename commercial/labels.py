@@ -91,6 +91,11 @@ def field_codes(submission_id):
     return result
 
 
+def ordered_containers(sample):
+    """Keep each bottle in declaration order even when container rows were prefetched."""
+    return sorted(sample.containers.all(), key=lambda container: container.pk)
+
+
 def planned_bottle_groups(sample, *, assigned=None):
     """Yield each container group with its bottle numbers and codes for the current plan.
 
@@ -98,7 +103,7 @@ def planned_bottle_groups(sample, *, assigned=None):
     if assigned is None:
         assigned = field_codes(sample.submission_id)
     bound = assigned.get(sample.pk) or [link.kit_bottle.code for link in kit_links(sample)]
-    containers = sorted(sample.containers.all(), key=lambda container: container.pk)
+    containers = ordered_containers(sample)
     if bound and len(bound) != sum(container.quantity for container in containers):
         raise ValueError(f"Sample {sample.pk} holds a different number of containers than bottles.")
     first = 1
@@ -126,6 +131,9 @@ def planned_labels(submission, *, draft_revision=None):
     assigned = field_codes(submission.pk)
     for sample in samples:
         total = sample.container_total
+        field_copy = sample.pk in assigned
+        heading = "FIELD COPY" if field_copy else "PLANNED"
+        notice = "Same bottle only, no lab ID" if field_copy else "Not received, not a lab ID"
         kit = sample_kit_number(sample)
         facts = sample_bottle_facts(sample)
         for container, bottles in planned_bottle_groups(sample, assigned=assigned):
@@ -139,11 +147,11 @@ def planned_labels(submission, *, draft_revision=None):
                 labels.append(
                     Label(
                         code=code,
-                        heading=f"PLANNED · {submission.number} · bottle {number} of {total}",
+                        heading=f"{heading} · {submission.number} · bottle {number} of {total}",
                         sample_id=_short(sample.client_sample_id, 60),
-                        detail=f"Not received, not a lab ID · {detail}",
+                        detail=f"{notice} · {detail}",
                         collected=_collected(sample),
-                        draft_revision=draft_revision,
+                        draft_revision=None if field_copy else draft_revision,
                         extra=f"From kit {kit}" if kit else "",
                         volume=f"{facts['nominal_volume']} {facts['volume_unit']}" if facts else "",
                     )
