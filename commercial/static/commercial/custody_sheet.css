@@ -89,13 +89,16 @@ h4 { font-size: 9.5pt; margin-bottom: 2pt; }
 .coc-reference, .transfer-reference { margin-bottom: 3pt; }
 
 main > section + section { margin-top: 9pt; }
-.facts {
-  display: grid;
-  grid-template-columns: 2.12in 1fr;
-  gap: 0.5pt 6pt;
+.facts, .handover-facts {
   break-inside: avoid;
   margin-bottom: 4pt;
 }
+.facts, .handover-facts > div {
+  display: grid;
+  grid-template-columns: 2.12in 1fr;
+  gap: 0.5pt 6pt;
+}
+.handover-facts > div + div { margin-top: 0.5pt; }
 dt { font-weight: bold; }
 .notes { white-space: pre-line; margin-bottom: 5pt; orphans: 2; widows: 2; }
 .seal-numbers { white-space: pre-wrap; }
