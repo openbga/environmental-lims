@@ -33,8 +33,8 @@ from core.models import LabCertificate
 from core.months import Month
 from laboratory import nonconformance as laboratory
 from laboratory.models import Equipment
+from receipt import corrections, storage
 from receipt import services as receipt
-from receipt import storage
 from receipt.models import Client, Order, Project, RequestedTest, Sample
 from receipt.subcontracts import dispatch_subcontract, enter_external_result
 from reporting.content import assemble
@@ -114,8 +114,10 @@ def _fail(exc):
     return CommandError("Full demo seeding stopped; nothing was saved: " + " ".join(messages))
 
 
-def seed_full_demo(*, stdout, verbosity=1):
-    """Add the synthetic working week to the demo laboratory (after the basic demo seed)."""
+def seed_full_demo(*, stdout, verbosity=1, password):
+    """Add the synthetic working week to the demo laboratory (after the basic demo seed).
+
+    `password` is DEMO_PASSWORD, for the second client's portal account if it is new."""
     pending = not Order.objects.filter(coc_reference__startswith=COC_PREFIX).exists()
     if pending:
         approver = User.objects.get(username="demo_approver")
@@ -136,6 +138,8 @@ def seed_full_demo(*, stdout, verbosity=1):
         seed_role_page_attention(week)  # likewise, with its own marker
         seed_delivery_attention(week)  # likewise: on-time delivery and the client's held samples
         seed_performance_history(week)  # likewise: four past months for Laboratory performance
+        seed_receipt_copy(week)  # likewise: a partly received portal submission (receipt copy)
+        seed_second_client_account(week, password)  # likewise: SEWER_ACCOUNT and its draft
     except (ValidationError, PermissionDenied, ReportRenderError) as exc:
         raise _fail(exc) from exc
     return pending
@@ -1837,3 +1841,211 @@ def seed_performance_history(week):
             reason="Synthetic: the client asked for a later date after delivery.",
         )
     return True
+
+
+# The client receipt copy (#222): an accepted portal submission of the demonstration client with
+# one sample received, one of its two bottles broken in transit, a later correction of an
+# observation, and one declared sample still expected. Its own function and marker (the
+# submission token), made through the services the portal and intake use, so the submission's
+# history, the receipt custody event and the correction are recorded as they are in use.
+
+RECEIPT_COPY_TOKEN = uuid.UUID("8f0b1c52-3d4e-4a6f-9b7c-1e2d3f4a5b60")
+RECEIPT_COPY_COC = "TC-COC-2026-0304"
+RECEIPT_COPY_RECEIVED = "TC-OF001-R1"
+RECEIPT_COPY_EXPECTED = "TC-OF001-R2"
+# Written by laboratory staff: kept off the client's copy (the tests check the page source).
+RECEIPT_COPY_DISCREPANCY = (
+    "Synthetic discrepancy: the second 250 mL bottle arrived cracked at the shoulder and about "
+    "half empty; the cooler liner was wet."
+)
+RECEIPT_COPY_DISPOSITION_NOTE = (
+    "Synthetic disposition note: analyse from the intact bottle and qualify the results for the "
+    "broken bottle's loss."
+)
+RECEIPT_COPY_CORRECTION = (
+    "Synthetic correction: the cooler held wet ice; ice packs was selected by mistake."
+)
+
+
+def seed_receipt_copy(week):
+    """Add the demonstration client's partly received portal submission once (its own token)."""
+    if Submission.objects.filter(token=RECEIPT_COPY_TOKEN).exists():
+        return False
+    client_user = User.objects.get(username="demo_client")
+    project = Project.objects.get(client=client_user.client, name=OUTFALL)
+    water = week.tests("DEMO-METALS-AQ", "water")[:2]
+    collected_at = week.ago(hours=28).replace(second=0, microsecond=0)
+    declared = {
+        RECEIPT_COPY_RECEIVED: "Test Creek Outfall 001",
+        RECEIPT_COPY_EXPECTED: "Test Creek Outfall 001, second port",
+    }
+    # Declared and sent by the client the day before, a few minutes apart (each history entry
+    # keeps its own time), and accepted by intake that evening.
+    declared_at = week.ago(hours=26)
+    with _Clock(declared_at):
+        submission = submissions.create_submission(
+            actor=client_user,
+            token=RECEIPT_COPY_TOKEN,
+            project=project,
+            coc_reference=RECEIPT_COPY_COC,
+            expected_arrival=week.today,
+            carrier="Overnight courier, tracking synthetic",
+            cooler_count=1,
+            contact_name="Synthetic Contact",
+            contact_phone="555-0100",
+            special_instructions="Synthetic demonstration shipment.",
+        )
+    for minutes, (ident, location) in enumerate(declared.items(), 2):
+        with _Clock(declared_at + timedelta(minutes=minutes)):
+            submissions.save_sample(
+                actor=client_user,
+                submission_id=submission.pk,
+                expected_revision=Submission.objects.get(pk=submission.pk).revision,
+                tests=water,
+                containers=[
+                    {"description": "250 mL HDPE", "preservation": "HNO3 to pH < 2", "quantity": 2}
+                ],
+                client_sample_id=ident,
+                matrix="water",
+                source_type="surface_water",
+                collection_type="grab",
+                collection_started_at=None,
+                collected_at=collected_at,
+                collector_name="Synthetic Sampler",
+                collection_location=location,
+                field_notes="",
+            )
+    submission.refresh_from_db()
+    with _Clock(declared_at + timedelta(minutes=10)):
+        submissions.submit_submission(
+            actor=client_user, submission_id=submission.pk, expected_revision=submission.revision
+        )
+    with _Clock(week.ago(hours=22)):
+        submissions.accept_submission(
+            actor=week.custodian, submission_id=submission.pk, snapshot_number=1
+        )
+    submission.refresh_from_db()
+    expected = submission.samples.get(client_sample_id=RECEIPT_COPY_RECEIVED)
+    accepted = submission.snapshots.get(number=1).data["samples"]
+    codes = next(row for row in accepted if row["id"] == expected.pk)["containers"][0][
+        "bottle_codes"
+    ]
+    received_at = week.ago(hours=4).replace(second=0, microsecond=0)
+    with _Clock(received_at):
+        sample = submissions.receive_expected_sample(
+            actor=week.custodian,
+            submission_sample_id=expected.pk,
+            expected_revision=Order.objects.values_list("revision", flat=True).get(
+                pk=submission.order_id
+            ),
+            tests=water,
+            containers=[
+                {
+                    "description": "250 mL HDPE",
+                    "condition": "Intact",
+                    "preservation": "HNO3 to pH < 2",
+                    "planned_bottle_code": codes[0],
+                },
+                {
+                    "description": "250 mL HDPE",
+                    "condition": "Broken in transit",
+                    "preservation": "HNO3 to pH < 2",
+                    "planned_bottle_code": codes[1],
+                },
+            ],
+            relinquished_by="Overnight courier (synthetic)",
+            client_sample_id=RECEIPT_COPY_RECEIVED,
+            matrix="water",
+            source_type="surface_water",
+            collection_type="grab",
+            collection_started_at=None,
+            collected_at=collected_at,
+            collector_name="Synthetic Sampler",
+            collection_location=declared[RECEIPT_COPY_RECEIVED],
+            received_at=received_at,
+            cooler_temperature=Decimal("4.1"),
+            cooler_temperature_original="4.1",
+            coolant="ice_packs",
+            temperature_instrument="Synthetic IR thermometer DEMO-IR-01",
+            seal_condition="Intact",
+            preservation_check="Synthetic: pH < 2 checked on the intact bottle",
+            discrepancy=RECEIPT_COPY_DISCREPANCY,
+            disposition="qualify",
+            disposition_note=RECEIPT_COPY_DISPOSITION_NOTE,
+            current_location="Receipt bench",
+        )
+    # Corrected later the same day, at the real time of seeding.
+    corrections.correct_sample(
+        actor=week.custodian,
+        sample_id=sample.pk,
+        expected_revision=sample.revision,
+        section="observations",
+        reason=RECEIPT_COPY_CORRECTION,
+        coolant="wet_ice",
+    )
+    return True
+
+
+# The second client's portal account (#234), so the portal can show one client refused another
+# client's records: demo_client cannot open this client's records, nor this account theirs. Its
+# draft submission is a record only this client sees (staff do not see client drafts). Later
+# portal features for a second client build on this account; keep its name stable.
+
+SEWER_ACCOUNT = "demo_sewer_client"
+SEWER_DRAFT_TOKEN = uuid.UUID("2b7e4d19-6c0a-4f83-a5d2-9e1f0c3b4a75")
+
+
+def seed_second_client_account(week, password):
+    """Create SEWER_ACCOUNT for the second client once, like demo_client, and its draft.
+
+    An existing account keeps its password and client; the draft is added once (its token) and
+    only while the account still belongs to the second client."""
+    sewer = Client.objects.get(name=SEWER)
+    account, new = User.objects.get_or_create(
+        username=SEWER_ACCOUNT,
+        defaults={
+            "email": "sewer-client@example.invalid",
+            "first_name": "Synthetic",
+            "last_name": "Plant Operator",
+            "client": sewer,
+        },
+    )
+    if new:
+        account.set_password(password)
+        account.save()
+    if account.client_id != sewer.pk or Submission.objects.filter(token=SEWER_DRAFT_TOKEN).exists():
+        return new
+    with _Clock(week.ago(minutes=30)):  # started a little before seeding, one step at a time
+        draft = submissions.create_submission(
+            actor=account,
+            token=SEWER_DRAFT_TOKEN,
+            project=week.plant,
+            coc_reference="CSD-COC-2026-0101",
+            expected_arrival=week.today + timedelta(days=2),
+            carrier="Synthetic courier",
+            cooler_count=1,
+            contact_name="Synthetic Plant Operator",
+            contact_phone="555-0140",
+            special_instructions="Synthetic demonstration shipment.",
+        )
+    with _Clock(week.ago(minutes=27)):
+        submissions.save_sample(
+            actor=account,
+            submission_id=draft.pk,
+            expected_revision=Submission.objects.get(pk=draft.pk).revision,
+            tests=week.tests("DEMO-METALS-AQ", "wastewater")[:2],
+            containers=[
+                {"description": "1 L HDPE", "preservation": "HNO3 to pH < 2", "quantity": 1}
+            ],
+            client_sample_id="P2-EFF-0102",
+            matrix="wastewater",
+            source_type="effluent",
+            collection_type="grab",
+            collection_started_at=None,
+            collected_at=None,
+            planned_collection_on=week.today + timedelta(days=1),
+            collector_name="Synthetic Plant Operator",
+            collection_location="Synthetic Plant 2 effluent channel",
+            field_notes="",
+        )
+    return new

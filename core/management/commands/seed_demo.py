@@ -48,6 +48,8 @@ ANNOUNCED_ACCOUNTS = (
     ("demo_approver", "report release"),
     ("demo_project_manager", "clients, projects, quotes and reports"),
     ("demo_client", "the client portal"),
+    # Created by --full only (the second client's portal account); listed when it exists.
+    ("demo_sewer_client", "the client portal of a second client"),
 )
 
 
@@ -58,7 +60,8 @@ class Command(BaseCommand):
         parser.add_argument(
             "--full",
             action="store_true",
-            help="Also create a synthetic working week: a second client, a few dozen samples in "
+            help="Also create a synthetic working week: a second client with its portal account "
+            "demo_sewer_client, a few dozen samples in "
             "every state, batches with QC, control-chart history, an MDL study, draft, released "
             "and amended reports, and the commercial and laboratory demo records.",
         )
@@ -143,13 +146,6 @@ class Command(BaseCommand):
         if new:
             client_user.set_password(password)
             client_user.save()
-        if options.get("announce_accounts"):
-            posted = self._announce_accounts(password)
-            self.stdout.write(
-                "Demo accounts announced on the sign-in page."
-                if posted
-                else "Demo accounts announcement already present; left as it is."
-            )
         seed_synthetic_dataset()
         water_tests = list(
             TestDefinition.objects.filter(
@@ -187,11 +183,21 @@ class Command(BaseCommand):
         if options.get("full"):
             from ._demo_full import seed_full_demo  # loads reporting/PDF code only when asked
 
-            created = seed_full_demo(stdout=self.stdout, verbosity=options["verbosity"])
+            created = seed_full_demo(
+                stdout=self.stdout, verbosity=options["verbosity"], password=password
+            )
             self.stdout.write(
                 "Synthetic working week created."
                 if created
                 else "Synthetic working week already present; nothing added."
+            )
+        # After --full, so the announcement lists the second client's account it creates.
+        if options.get("announce_accounts"):
+            posted = self._announce_accounts(password)
+            self.stdout.write(
+                "Demo accounts announced on the sign-in page."
+                if posted
+                else "Demo accounts announcement already present; left as it is."
             )
         self._analyze()
         self.stdout.write(

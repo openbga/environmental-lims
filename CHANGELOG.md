@@ -552,6 +552,14 @@ The same list is shown in the application under What's new.
 
   Correct receipt observations now starts with the cooler temperature as it was read, such as 7.8 rather than 7.800, and a correction that leaves the temperature alone no longer rewrites its text. The correction history and the client's receipt copy no longer show a temperature change nobody made.
 
+- **Added:** The full demonstration shows a client's receipt copy and a second client account (2026-12-15, [#248](https://github.com/openbga/environmental-lims/pull/248))
+
+  The synthetic demonstration now has a portal shipment of demo_client that the laboratory has partly received, with a bottle broken in transit and a later correction, so the receipt copy can be opened and printed without recording a receipt first. A second client account, demo_sewer_client, is listed with the other demo accounts and shows that each client is refused the other's records.
+
+  Technical notes:
+
+  > Only `seed_demo --full` (and `reset_demo --full`) adds these records and the `demo_sewer_client` account, which uses `DEMO_PASSWORD`. With `--announce-accounts`, the sign-in announcement is now posted after the full demonstration is seeded so it can list that account; an announcement already posted on an existing database is left as it is.
+
 - **Fixed:** Dashboard lanes wrap beside the Help panel instead of overlapping their counts (2026-12-14, Dashboard, [#230](https://github.com/openbga/environmental-lims/pull/230))
 
   The lanes on each dashboard page and on the client portal Home now size to the space the page has, not to the window. With Help open, or on a narrower window, they wrap onto more rows so every count stays clear of its label; a wide page without Help still shows five lanes to a row.
