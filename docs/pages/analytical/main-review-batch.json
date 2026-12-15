@@ -106,7 +106,7 @@
         },
         {
           "label": "Detail",
-          "description": "Value/recovery/RPD calculation and limits explanation, then the limits it was judged against and their version number."
+          "description": "Value/recovery/RPD calculation and limits explanation, then the limits it was judged against and their version number. A measure that cannot be computed says why and still names the limits and version in force at its analysis start."
         },
         {
           "label": "Frequency not met",

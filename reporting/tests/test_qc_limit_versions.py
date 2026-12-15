@@ -9,6 +9,7 @@ from django.utils import timezone
 from analytical import limit_versions
 from analytical import services as analytical
 from analytical.models import QCLimit, Result
+from analytical.qc import BatchQC
 from reporting import services
 from reporting.content import assemble, qc_measure_text
 from reporting.models import ReportVersion
@@ -146,3 +147,42 @@ def test_a_measure_outside_or_without_limits_prints_its_stored_detail_only():
     assert qc_measure_text(blank) == "Non-detect with reporting limit within the limit (at most 2)"
     missing = {"status": "not_evaluated", "lower": None, "upper": None, "detail": "No limit."}
     assert qc_measure_text(missing) == "No limit."
+
+
+def test_a_report_prints_qc_that_cannot_be_computed_with_a_limit_in_force(world, people):
+    """An LCS reported ND has a limit version in force and no recovery to compare with it: the
+    evidence names the version, carries no bounds, and the summary prints the stored detail."""
+    definition = world["definition"]
+    QCLimit.objects.create(
+        definition=definition,
+        qc_type="lcs",
+        measure="recovery",
+        lower=Decimal("80"),
+        upper=Decimal("120"),
+    )
+    batch = Result.objects.get(requested_test__sample=world["sample_a"]).batch
+    control(people, batch, definition, "ND", timezone.now() - timedelta(minutes=30))
+    held = assemble(world["report_a"], actor=people["approver"])
+    assert any("Recovery cannot be computed" in blocker for blocker in held.blockers)
+    (issue,) = BatchQC.load(batch).issues(definition)
+    analytical.record_corrective_action(
+        actor=people["reviewer"],
+        batch_id=batch.pk,
+        target_key=issue.key,
+        disposition="accept_qualified",
+        note="Synthetic: LCS reported ND, accepted with a narrative.",
+    )
+    assembly = assemble(world["report_a"], actor=people["approver"])
+    assert assembly.releasable
+    (found,) = (b for b in assembly.content["batches"] if b["number"] == batch.number)
+    (measurement,) = found["qc"]["Lead (synthetic)"]["measurements"]
+    (measure,) = measurement["evaluation"]["measures"]
+    assert (measure["status"], measure["lower"], measure["upper"]) == ("not_evaluated", None, None)
+    assert measurement["limit_versions"] == {"recovery": 1}
+    html = render_html(
+        {"content": assembly.content, "content_sha256": assembly.fingerprint, "release": None},
+        preview=True,
+    )
+    summary = html[html.index("Batch quality control summary") :]
+    assert "Recovery cannot be computed from a non-detect." in summary
+    assert "80 to 120" not in summary  # no limits are printed beside QC that was not compared

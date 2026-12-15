@@ -16,7 +16,7 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
-from conftest import NARROW
+from conftest import DESKTOP, NARROW
 from django.core.management import call_command
 from django.utils import timezone
 from helpers import field, local_input, receive_water, sign_in, sign_out
@@ -26,6 +26,7 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 LIMIT_KEYS = "method_code,method_version,analyte,matrix,phase,qc_type,measure"
 COPPER_LCS = "DEMO-METALS-AQ,demo-1,Copper,water,analysis,lcs,recovery"
+WIDE = {"width": 1440, "height": 900}
 
 
 def shot(page: Page, request, name: str):
@@ -281,6 +282,25 @@ def test_adopt_limits_from_a_chart_as_a_version_with_an_effective_time(
     page.goto(f"/analytical/batches/{late.pk}/")
     row = page.get_by_role("row").filter(has_text="Recovery limits 85 to 115, version 1")
     expect(row).to_contain_text("Pass")
+    # a control sample reported as a non-detect has no recovery to compare: the batch and review
+    # pages still open, say why and name the version in force, at desktop and phone widths
+    not_computed = control_sample(analyst, "ND", timezone.now())
+    page.set_viewport_size(WIDE)
+    for path in (
+        f"/analytical/review/batches/{not_computed.pk}/",
+        f"/analytical/batches/{not_computed.pk}/",
+    ):
+        page.goto(path)
+        row = page.get_by_role("row").filter(
+            has_text="Recovery cannot be computed from a non-detect."
+        )
+        expect(row.first).to_contain_text("Not evaluated")
+        expect(row.first).to_contain_text("Recovery limits 97.2 to 102.8, version 2")
+    shot(page, request, "batch-not-computed")
+    page.set_viewport_size(NARROW)
+    expect(row.first).to_contain_text("Recovery limits 97.2 to 102.8, version 2")
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+    page.set_viewport_size(DESKTOP)
 
     # ---- 5. correcting a bound of the version in force still holds an approved result
     batch, approved = approved_copper_result(analyst, reviewer, "100")  # 100 %: passes version 2
@@ -359,7 +379,7 @@ def test_adopt_limits_from_a_chart_as_a_version_with_an_effective_time(
     page.set_viewport_size(NARROW)
     expect(page.get_by_role("button", name="Adopt limits as version 3")).to_be_visible()
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
-    page.set_viewport_size({"width": 1366, "height": 860})
+    page.set_viewport_size(DESKTOP)
 
     # ---- 6. a reviewer and an analyst read the chart and the history but cannot adopt
     for role in ("reviewer", "analyst"):

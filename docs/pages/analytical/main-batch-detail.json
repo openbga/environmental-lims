@@ -373,7 +373,7 @@
         },
         {
           "label": "Detail",
-          "description": "Calculated recovery/RPD or value finding and its limit explanation, then the limits it was judged against and their version number."
+          "description": "Calculated recovery/RPD or value finding and its limit explanation, then the limits it was judged against and their version number. A measure that cannot be computed (for example a control sample reported as a non-detect) says why and still names the limits and version in force at its analysis start."
         },
         {
           "label": "Entered by",

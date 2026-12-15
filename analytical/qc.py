@@ -90,6 +90,11 @@ class MeasureEvaluation:
     # as_json: a disposition is bound to the values and limits (measurement_issue_key), and
     # dispositions recorded before limits had versions must keep matching.
     limit_version: int | None = None
+    # (lower, upper) of that version, set with limit_version. `lower` and `upper` above are the
+    # bounds the measure was compared with and stay None when it could not be computed (a
+    # non-detect, a missing spike, unspiked result or reference); they are part of as_json, so
+    # the version's bounds are carried here to be shown without changing a finding key.
+    limit_bounds: tuple[Decimal | None, Decimal | None] | None = None
 
     def as_json(self):
         def text(x):
@@ -127,9 +132,10 @@ class Evaluation:
 
     @property
     def limits_used(self):
-        """The limits each measure was judged against and their version, as one line of text."""
+        """The limit version in force for each measure and its bounds, as one line of text. A
+        measure that could not be computed is included: its version is still the one in force."""
         return "; ".join(
-            f"{m.measure} limits {_range_text(m.lower, m.upper)}, version {m.limit_version}"
+            f"{m.measure} limits {_range_text(*m.limit_bounds)}, version {m.limit_version}"
             for m in self.measures
             if m.limit_version is not None
         )
@@ -387,7 +393,13 @@ def evaluate_stored(measurement, cache=None):
     return replace(
         evaluation,
         measures=tuple(
-            replace(m, limit_version=versions[m.measure].number) if m.measure in versions else m
+            replace(
+                m,
+                limit_version=versions[m.measure].number,
+                limit_bounds=versions[m.measure].bounds,
+            )
+            if m.measure in versions
+            else m
             for m in evaluation.measures
         ),
     )

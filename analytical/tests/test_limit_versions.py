@@ -2,8 +2,10 @@
 and leaves earlier QC alone; the configuration form and the import change the version in force
 and keep the release gate (analytical.eligibility.release_blockers)."""
 
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from types import SimpleNamespace
+from zoneinfo import ZoneInfo
 
 import pytest
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -16,10 +18,18 @@ from analytical import charts, limit_versions, selectors
 from analytical import services as svc
 from analytical.eligibility import release_blockers
 from analytical.models import QCLimit, QCLimitVersion, QCMeasurement
-from analytical.qc import BatchQC, evaluate_stored
+from analytical.qc import (
+    BatchQC,
+    LimitTimeline,
+    LimitVersion,
+    evaluate_measurement,
+    evaluate_stored,
+    measurement_issue_key,
+)
 from core.models import AuditEvent
 
 from .test_charts import lcs_history
+from .test_preparation import aliquot, prep_world
 from .test_workflow import entered, prepared, start
 
 pytestmark = pytest.mark.django_db
@@ -249,6 +259,220 @@ def test_a_later_adoption_replaces_a_waiting_version_from_its_own_effective_time
     assert timeline.at(now + timedelta(days=11)).number == 3  # version 2 never takes effect
     states = {row["version"].number: row["state"] for row in limit_versions.history(limit)}
     assert states == {1: "in_force", 2: "never", 3: "waiting"}
+    # a later adoption taking effect at exactly a waiting version's time replaces it from then
+    adopt(config, admin_user, lower="85", upper="115", effective_at=now + timedelta(days=1))
+    timeline = limit_versions.timeline_of(limit)
+    assert timeline.at(now + timedelta(days=1)).number == 4
+    states = {row["version"].number: row["state"] for row in limit_versions.history(limit)}
+    assert states == {1: "in_force", 2: "never", 3: "never", 4: "waiting"}
+    assert [v.number for v in limit_versions.show(limit).waiting] == [4]
+
+
+def test_the_version_in_force_is_resolved_by_instant_across_a_clock_change():
+    """On the day clocks go back, 01:00 to 02:00 local time happens twice. Effective times come
+    from PostgreSQL as UTC; an analysis start may be UTC (read back) or lab time (just parsed)."""
+    lab = ZoneInfo("America/New_York")
+    effective = datetime(2026, 11, 1, 1, 15, fold=1, tzinfo=lab).astimezone(UTC)  # 01:15 EST
+    assert effective == datetime(2026, 11, 1, 6, 15, tzinfo=UTC)
+    timeline = LimitTimeline(
+        (
+            LimitVersion(1, 1, D("80"), D("120"), True),
+            LimitVersion(1, 2, D("95"), D("105"), True, effective, 7),
+        )
+    )
+    first_pass = datetime(2026, 11, 1, 1, 45, fold=0, tzinfo=lab)  # 01:45 EDT, half an hour before
+    second_pass = datetime(2026, 11, 1, 1, 45, fold=1, tzinfo=lab)  # 01:45 EST, half an hour after
+    for when, number in (
+        (first_pass, 1),  # a later wall-clock reading, an earlier instant: still version 1
+        (first_pass.astimezone(UTC), 1),
+        (datetime(2026, 11, 1, 6, 14, 59, tzinfo=UTC), 1),
+        (datetime(2026, 11, 1, 1, 15, fold=1, tzinfo=lab), 2),  # inclusive at the effective time
+        (effective, 2),
+        (second_pass, 2),
+        (second_pass.astimezone(UTC), 2),
+    ):
+        assert timeline.at(when).number == number, when
+
+
+# ------------------------------------------- QC that cannot be computed, with a limit in force
+
+NOT_COMPUTABLE = {
+    "LCS reported as a non-detect": ("lcs", {"kind": "non_detect", "observed": None}),
+    "LCS without a spike amount": ("lcs", {"spike": None}),
+    "matrix spike with no unspiked result": ("matrix_spike", {"native": None}),
+    "duplicate reported as a non-detect": (
+        "lab_duplicate",
+        {"kind": "non_detect", "observed": None},
+    ),
+    "duplicate with no reference": ("lab_duplicate", {"reference": None}),
+    "pair with a mean of zero": ("lab_duplicate", {"observed": D("1"), "reference": D("-1")}),
+    "MSD with no unspiked result and no reference": (
+        "matrix_spike_duplicate",
+        {"native": None, "reference": None},
+    ),
+}
+
+
+@pytest.mark.parametrize("case", NOT_COMPUTABLE)
+def test_qc_that_cannot_be_computed_names_the_version_in_force_and_keeps_its_finding_key(case):
+    """The limits shown come from the version; `lower`/`upper` of the measure stay None, so the
+    finding key (and a disposition recorded under it) is what it was before limits had versions."""
+    qc_type, changed = NOT_COMPUTABLE[case]
+    inputs = {
+        "kind": "detected",
+        "observed": D("10"),
+        "reporting_limit": D("0.005"),
+        "spike": D("10"),
+        "native": D("1"),
+        "reference": D("9"),
+        **changed,
+    }
+    adopted_at = timezone.now() - timedelta(days=1)
+    timelines = {
+        measure: LimitTimeline(
+            (
+                LimitVersion(1, 1, D("80"), D("120"), True),
+                LimitVersion(1, 2, None, D("20"), True, adopted_at, 7),
+            )
+        )
+        for measure in ("recovery", "rpd")
+    }
+    stored = SimpleNamespace(
+        pk=5,
+        definition_id=3,
+        qc_sample=SimpleNamespace(qc_type=qc_type, batch=SimpleNamespace(kind="analytical")),
+        analysis_started_at=timezone.now(),
+        kind=inputs["kind"],
+        observed_value=inputs["observed"],
+        reporting_limit_applied=inputs["reporting_limit"],
+        spike_value=inputs["spike"],
+        native_value=inputs["native"],
+        reference_value=inputs["reference"],
+    )
+    evaluation = evaluate_stored(stored, {(3, qc_type, "analysis"): timelines})
+    assert evaluation.status == "not_evaluated"
+    for measure in evaluation.measures:
+        assert (measure.status, measure.lower, measure.upper) == ("not_evaluated", None, None)
+        assert (measure.limit_version, measure.limit_bounds) == (2, (None, D("20")))
+    assert evaluation.limits_used == "; ".join(
+        f"{m.measure} limits at most 20, version 2" for m in evaluation.measures
+    )
+    assert evaluation.limit_versions == {m.measure: 2 for m in evaluation.measures}
+    unversioned = evaluate_measurement(
+        qc_type, **inputs, limits={m: (None, D("20")) for m in timelines}
+    )
+    assert evaluation.as_json() == unversioned.as_json()
+    assert measurement_issue_key(stored, evaluation) == measurement_issue_key(stored, unversioned)
+
+
+def test_dashboards_call_qc_unconfigured_only_when_a_measure_has_no_limit_in_force(config, analyst):
+    lead = config["defs"]["Lead"]
+    QCLimit.objects.create(
+        definition=lead,
+        qc_type="matrix_spike_duplicate",
+        measure="recovery",
+        lower=D("75"),
+        upper=D("125"),
+    )  # and no RPD limit
+    batch = start(config, analyst)
+    msd = svc.add_qc_sample(
+        actor=analyst,
+        batch_id=batch.pk,
+        qc_type="matrix_spike_duplicate",
+        label="MSD-1",
+        parent_sample=config["samples"][0],
+    )
+    measurement = svc.record_qc_measurement(
+        actor=analyst,
+        qc_sample_id=msd.pk,
+        definition_id=lead.pk,
+        observed_text="10.0",
+        spike_value="10",
+        native_value="0.5",
+        reference_value="10.2",
+        reporting_limit_applied="0.005",
+        analysis_started_at=timezone.now() - timedelta(hours=1),
+    )
+    evaluation = evaluate_stored(measurement)
+    assert [(m.measure, m.status, m.limit_version) for m in evaluation.measures] == [
+        ("recovery", "pass", 1),
+        ("rpd", "not_evaluated", None),
+    ]
+    assert evaluation.limits_used == "recovery limits 75 to 125, version 1"
+    assert set(selectors.qc_findings().unconfigured) == {batch.pk}
+    # an LCS reported ND is not evaluated either, but its limit is in force: nothing to configure
+    other = start(config, analyst, samples=config["samples"][1:])
+    assert judged(lcs(config, analyst, "ND", batch=other))[:2] == ("not_evaluated", 1)
+    assert set(selectors.qc_findings().unconfigured) == {batch.pk}
+
+
+def test_batch_page_opens_with_an_lcs_reported_nd_and_names_its_limit_version(
+    config, analyst, client
+):
+    batch = start(config, analyst)
+    measurement = lcs(config, analyst, "ND", batch=batch)
+    assert judged(measurement) == ("not_evaluated", 1, None, None)
+    client.force_login(analyst)
+    page = client.get(reverse("analytical:batch-detail", args=[batch.pk]))
+    assert page.status_code == 200
+    html = page.content.decode()
+    assert "Recovery cannot be computed from a non-detect." in html
+    assert "Recovery limits 80 to 120, version 1" in html
+
+
+def test_review_page_opens_with_an_lcs_reported_nd_and_names_its_limit_version(
+    config, analyst, reviewer, admin_user, client
+):
+    lcs_history(config, analyst, ["10.0", "10.1"])
+    adopt(config, admin_user)  # version 2, 95 to 105, in force from now
+    batch = start(config, analyst)
+    measurement = lcs(config, analyst, "ND", batch=batch)
+    revision = entered(config, analyst, batch)
+    svc.submit_result(actor=analyst, revision_id=revision.pk)
+    assert judged(measurement) == ("not_evaluated", 2, None, None)
+    client.force_login(reviewer)
+    page = client.get(reverse("analytical:review-batch", args=[batch.pk]))
+    assert page.status_code == 200
+    assert [m.pk for _sample, m in page.context["qc_attention"]] == [measurement.pk]
+    html = page.content.decode()
+    assert "Recovery cannot be computed from a non-detect." in html
+    # once under QC needing attention and once in the full QC table
+    assert html.count("Recovery limits 95 to 105, version 2") == 2
+
+
+def test_preparation_page_opens_with_a_duplicate_reported_nd_and_names_its_limit_version(
+    lab, analyst, client
+):
+    prep = prep_world(lab, analyst)
+    sample = lab["samples"][0]
+    aliquot(prep, sample, analyst)
+    lead = lab["defs"]["Lead"]
+    QCLimit.objects.create(
+        definition=lead, phase="preparation", qc_type="lab_duplicate", measure="rpd", upper=D("20")
+    )
+    duplicate = svc.add_qc_sample(
+        actor=analyst,
+        batch_id=prep.pk,
+        qc_type="lab_duplicate",
+        label="DUP-1",
+        parent_sample=sample,
+    )
+    measurement = svc.record_qc_measurement(
+        actor=analyst,
+        qc_sample_id=duplicate.pk,
+        definition_id=lead.pk,
+        observed_text="ND",
+        reference_value="0.012",
+        reporting_limit_applied="0.005",
+        analysis_started_at=timezone.now() - timedelta(hours=1),
+    )
+    assert judged(measurement) == ("not_evaluated", 1, None, None)
+    client.force_login(analyst)
+    page = client.get(reverse("analytical:prep-detail", args=[prep.pk]))
+    assert page.status_code == 200
+    html = page.content.decode()
+    assert "Relative percent difference cannot be computed" in html
+    assert "Rpd limits at most 20, version 1" in html
 
 
 # ------------------------------------------------------------------------ conditions on adoption
