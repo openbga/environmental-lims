@@ -26,6 +26,14 @@ The same list is shown in the application under What's new.
 
   > Migration `commercial.0019_collection_photo` stores the originals in PostgreSQL and protects them from updates and deletion. It cannot be reversed once a collection has a photo. The file inventory, `verify_stored_files` and upgrade notes now include Collection photos. Allow for up to six JPEG or PNG files of 10 MiB each per collection in database and backup storage.
 
+- **Added:** Print single-use bottle labels before a field trip (2026-12-15, Submissions)
+
+  From Client submissions, open Field label sheets to issue up to 200 numbered barcodes for a client. Print one per bottle. The register records who issued the sheet and when. Check with the field crew before reprinting unused labels because a collection can still be on a device without a connection.
+
+  Technical notes:
+
+  > Migration `commercial.0020_field_label_sheets` creates two tables with history triggers for issued numbers and their assignments. Keep both during rollback. Stop application traffic before reversing the migration. Reversal refuses once a sheet exists. Older code cannot identify these field labels. The recovery summary adds `field_label_sheets` and `field_label_claims`. It accepts complete earlier summaries and identifies the missing groups.
+
 - **Added:** Send a new field collection saved offline to the laboratory (2026-12-15, Submissions, [#235](https://github.com/openbga/environmental-lims/pull/235))
 
   After reconnecting, a registered client sampler can review each unplanned collection saved on the browser under Saved new collections on Field device or New collections and choose Send to the laboratory. The laboratory checks it again and records it in one step as a submitted chain of custody for the project, with the sampler, registered browser, site time zone and one frozen version, which intake accepts and receives as any submission. Resending after a lost confirmation returns the same submission, a changed entry under the same identity is refused and shown to intake beside the original, and a retired test or inactive project leaves the saved entry on the device with the reasons. Preparation and save times now show in the laboratory's time zone.

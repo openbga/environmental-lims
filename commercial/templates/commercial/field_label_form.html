@@ -1,0 +1,7 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block breadcrumbs %}{% url 'commercial:field-label-list' as list_url %}{% breadcrumbs section="Field label sheets" section_url=list_url current="Issue field labels" %}{% endblock %}
+{% block content %}
+{% url 'commercial:field-label-list' as cancel_url %}
+{% form_page form=form cancel_url=cancel_url submit_label="Issue field labels" %}{% endform_page %}
+{% endblock %}

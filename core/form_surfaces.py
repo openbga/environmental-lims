@@ -131,6 +131,7 @@ FORM_SURFACES = {
     "commercial:price-list-edit": "xl",
     "commercial:submission-receive": "xl",
     "commercial:field-device-revoke": "lg",
+    "commercial:field-label-create": "lg",
     "field:collect-sample": "lg",
     "field:carrier-dispatch": "lg",
     "field:direct-handover": "lg",

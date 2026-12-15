@@ -41,6 +41,9 @@
     "Expected arrival is the client's plan. A past date does not flag the shipment as overdue."
   ],
   "sections": [
+    {"title": "Labels before collection", "items": [
+      {"label": "Field label sheets", "description": "Open the staff register to issue and print single-use bottle labels for a client’s new collections. Search by sheet or bottle code to check the original submission."}
+    ]},
     {
       "title": "Access",
       "paragraphs": [
@@ -178,6 +181,8 @@
     "commercial/templates/commercial/submission_list.html",
     "commercial/field_device_views.py",
     "core/dashboard_figures.py",
-    "core/project_scope.py"
+    "core/project_scope.py",
+    "commercial/field_label_views.py",
+    "commercial/tests/test_field_labels.py"
   ]
 }

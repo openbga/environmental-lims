@@ -195,8 +195,9 @@ the archive has been restored.
 If an older backup contains only some of the inventories, run the individual comparisons for
 the references available. For example, `verify_backup_records --compare PATH/source-records.json`
 names groups whose count or greatest identifier changed. Matching these figures can still
-miss edits to individual rows. A summary saved by an earlier version lacks the equipment groups
-(`equipment_events`, `batch_equipment_checks`); the comparison reports them as not recorded.
+miss edits to individual rows. Compare a complete summary from one version. The comparison
+identifies any groups added later as not recorded. For example, backups before
+`commercial.0020` lack `field_label_sheets` and `field_label_claims`.
 
 For a separately managed backup with writes paused, save the JSON with
 `python manage.py verify_backup_records > source-records.json` on the source. For older backups, compare any
@@ -484,6 +485,12 @@ Older code can run with the additive schema but cannot read the link: a started 
 print generated `PLN-` codes instead of its kit's codes, and its kit would read as unused. Do not
 print labels or hand over bottles from such drafts on older code. To release a kit, delete the
 draft started from it (before it is submitted); once a record is submitted the kit stays linked.
+
+Field label sheets add `commercial.0020_field_label_sheets`. Keep both tables and their
+history triggers during a code rollback. Reversal refuses once a sheet exists. Older code
+cannot recognize assigned field labels and may generate different numbers for those bottles.
+Pause label printing, field submissions, handovers and receipt of affected shipments until
+the compatible release is back in service. Preserve unsent collections on each device.
 
 Run calibration evidence adds `analytical.0013`: an immutable calibration table and nullable
 result-provenance fields. Keep these objects during a code rollback; reversing refuses once a

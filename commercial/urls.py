@@ -5,6 +5,7 @@ from . import (
     custody_views,
     dispatch_photo_views,
     field_device_views,
+    field_label_views,
     invoice_views,
     views,
 )
@@ -41,6 +42,10 @@ urlpatterns = [
     path("quotes/<int:pk>/issue/", views.quote_issue, name="quote-issue"),
     path("quotes/<int:pk>/revise/", views.quote_revise, name="quote-revise"),
     path("quotes/<int:pk>/withdraw/", views.quote_withdraw, name="quote-withdraw"),
+    path("field-labels/", field_label_views.sheet_list, name="field-label-list"),
+    path("field-labels/issue/", field_label_views.sheet_create, name="field-label-create"),
+    path("field-labels/<int:pk>/", field_label_views.sheet_detail, name="field-label-detail"),
+    path("field-labels/<int:pk>/unused.pdf", field_label_views.sheet_pdf, name="field-label-pdf"),
     path("field-devices/", field_device_views.field_device_list, name="field-device-list"),
     path(
         "field-devices/<int:pk>/",

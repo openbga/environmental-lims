@@ -20,6 +20,57 @@ MISSING_CLIENT = "Client not recorded"
 MAX_DISPATCH_PHOTO_BYTES = 10 * 1024 * 1024
 
 
+class FieldLabelSheet(models.Model):
+    """A batch of single-use bottle numbers issued before any sample exists."""
+
+    request_id = models.UUIDField(unique=True, editable=False)
+    client = models.ForeignKey(Client, on_delete=models.PROTECT)
+    quantity = models.PositiveSmallIntegerField()
+    issued_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    issued_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def number(self):
+        return f"FLD-{self.pk:06d}"
+
+    def bottle_code(self, sequence):
+        if not 1 <= sequence <= self.quantity:
+            raise ValueError("Bottle number is outside the issued range.")
+        return f"{self.number}-{sequence:03d}"
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(quantity__range=(1, 200)), name="field_label_sheet_quantity"
+            )
+        ]
+
+
+class FieldLabelClaim(models.Model):
+    """A permanent association with the original collection, even after a return or edit."""
+
+    sheet = models.ForeignKey(FieldLabelSheet, on_delete=models.PROTECT, related_name="claims")
+    sequence = models.PositiveSmallIntegerField()
+    collection = models.ForeignKey(
+        "core.AuditEvent", on_delete=models.PROTECT, related_name="field_labels"
+    )
+    position = models.PositiveSmallIntegerField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["sheet", "sequence"], name="field_label_used_once"),
+            models.UniqueConstraint(
+                fields=["collection", "position"], name="field_label_bottle_once"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(sequence__range=(1, 200)), name="field_label_sequence"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(position__range=(1, 20)), name="field_label_position"
+            ),
+        ]
+
+
 class FieldDevice(models.Model):
     """A browser registration tied to the account and client at enrollment."""
 
