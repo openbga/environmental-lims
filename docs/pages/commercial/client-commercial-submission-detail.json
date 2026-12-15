@@ -50,7 +50,7 @@
     }
   ],
   "good_to_know": [
-    "Submitting does not record a receipt. Lab status shows Received as only after the laboratory physically receives a sample.",
+    "Submitting does not record a receipt. Lab status shows Received as only after the laboratory physically receives a sample. Then [[Receipt copy]] shows what it recorded.",
     "Accepted means the laboratory expects the samples. It does not mean any sample has arrived.",
     "Samples not yet collected can be submitted. Actual collection details are confirmed at receipt.",
     "Only a draft that was never submitted can be deleted. A cancelled submission cannot be reinstated by you; contact the laboratory.",
@@ -165,7 +165,7 @@
         },
         {
           "label": "Lab status",
-          "description": "Received as shows the lab ID for a receipt linked to the expected sample. Expected means the accepted row has no linked receipt. If intake recorded a matching client sample ID directly on the same order, its bottles are unavailable for dispatch even while this row shows Expected."
+          "description": "Received as shows the lab ID for a receipt linked to the expected sample. Expected means the accepted row has no linked receipt. If intake recorded a matching client sample ID directly on the same order, its bottles are unavailable for dispatch even while this row shows Expected. Receipt copy shows what the laboratory recorded for each received sample."
         },
         {
           "label": "Download planned bottle labels",
@@ -297,6 +297,10 @@
       ],
       "items": [
         {
+          "label": "Receipt copy",
+          "description": "Shown once the laboratory has received at least one sample from this submission. Opens a printable copy of what it recorded at receipt: each received sample's lab ID, receipt time, containers and their condition, and the disposition, with later corrections marked and samples still expected listed apart. Before any receipt there is no button. The copy leaves the accepted declaration and its paper custody sheet unchanged."
+        },
+        {
           "label": "Edit",
           "description": "Open shipment/project fields while Draft or Returned for changes."
         },
@@ -377,6 +381,7 @@
     "e2e/test_direct_intake_handover.py",
     "commercial/direct_handover_views.py",
     "static/js/field-direct-handovers.js",
-    "e2e/test_prepared_direct_handover.py"
+    "e2e/test_prepared_direct_handover.py",
+    "commercial/templates/commercial/portal/receipt_copy.html"
   ]
 }

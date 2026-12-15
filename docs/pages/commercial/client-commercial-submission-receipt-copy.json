@@ -1,0 +1,148 @@
+{
+  "id": "client-commercial-submission-receipt-copy",
+  "routes": [
+    "client_commercial:submission-receipt-copy"
+  ],
+  "title": "Receipt copy",
+  "purpose": "Read and print what the laboratory recorded when it received the samples of one of your submissions.",
+  "summary": "A printable copy of what the laboratory recorded when your samples arrived: each received sample's lab ID, receipt time, containers and their condition, and the disposition, with samples still expected listed apart.",
+  "tasks": [
+    {
+      "title": "Print what the laboratory received",
+      "steps": [
+        "Open the submission and select [[Receipt copy]]. The button appears once the laboratory has received at least one sample.",
+        "Select [[Print]], or use the browser's print command. The printout leaves out navigation and buttons."
+      ]
+    },
+    {
+      "title": "Check which bottles arrived and in what condition",
+      "steps": [
+        "Under each received sample, compare [[Declared containers]] with the rows of the containers table.",
+        "Read [[Condition at receipt]] for each laboratory container. A planned bottle code shows when the laboratory matched the bottle's label at receipt."
+      ]
+    },
+    {
+      "title": "See what has not arrived",
+      "steps": [
+        "Read [[Still expected]]. It lists declared samples the laboratory has not received yet, with their declared containers."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "This copy does not change your submission. Your accepted declaration and its paper custody sheet stay exactly as you submitted them.",
+    "If the laboratory later corrects an observation or the disposition, the copy shows the new value, strikes through the one recorded at receipt and lists the change.",
+    "The copy shows recorded condition and disposition only. Ask the laboratory about the reasons behind a disposition or a discrepancy.",
+    "Only samples received from this submission appear. A sample the laboratory logged in some other way is not on this copy."
+  ],
+  "sections": [
+    {
+      "title": "Access",
+      "paragraphs": [
+        "Sign in with an active client account. The copy is limited to submissions of the client attached to your account, including those created by colleagues for the same client. Another client's submission is treated as missing, and staff accounts cannot open portal pages."
+      ]
+    },
+    {
+      "title": "Header and states",
+      "items": [
+        {
+          "label": "Submission / Project / COC",
+          "description": "The SUB number, project and chain-of-custody reference of the submission the copy belongs to. The breadcrumb links back to the submission."
+        },
+        {
+          "label": "N of M samples received",
+          "description": "How many of the declared samples the laboratory has received so far."
+        },
+        {
+          "label": "Nothing received yet",
+          "description": "The laboratory has not recorded receipt of any sample on this submission. The copy fills in as samples are received. Back to the submission returns to the submission page."
+        },
+        {
+          "label": "Print",
+          "description": "Opens the browser's print dialog for this page. Printing uses a light layout without navigation, buttons or the application footer, whatever screen theme you use. It is shown once at least one sample is received. The printout is a copy of the page as viewed; it is not an issued document and nothing is recorded when you print."
+        }
+      ]
+    },
+    {
+      "title": "Received samples",
+      "paragraphs": [
+        "One section per received sample, in the order you declared the samples. The copy shows only the fields listed here. The discrepancy description and disposition note written at receipt, other laboratory notes, the thermometer used, laboratory photos and the names or contact details of laboratory staff are not shown."
+      ],
+      "items": [
+        {
+          "label": "Your sample ID",
+          "description": "The sample ID from your accepted declaration."
+        },
+        {
+          "label": "Lab ID",
+          "description": "The laboratory's identifier for the sample, used on its reports."
+        },
+        {
+          "label": "Received",
+          "description": "When the laboratory recorded the sample as received, in the laboratory's time zone."
+        },
+        {
+          "label": "Disposition",
+          "description": "The laboratory's receipt decision: Proceed, Qualify, Hold or Reject."
+        },
+        {
+          "label": "Custody seal",
+          "description": "The custody seal condition the laboratory recorded for the sample."
+        },
+        {
+          "label": "Preservation check",
+          "description": "The result of the laboratory's preservation check at receipt."
+        },
+        {
+          "label": "Cooler temperature (°C, as read)",
+          "description": "The cooler temperature in degrees Celsius exactly as the laboratory read it."
+        },
+        {
+          "label": "Coolant on arrival",
+          "description": "Wet ice, ice packs, dry ice or none, as recorded. Not recorded when the laboratory left it blank."
+        },
+        {
+          "label": "Corrected after receipt. Recorded at receipt:",
+          "description": "Shown under a value the laboratory changed after receipt. The current value is above; the struck-through value is the one recorded at receipt."
+        },
+        {
+          "label": "Declared containers",
+          "description": "The containers you declared for the sample in the accepted version: quantity, container and preservative."
+        },
+        {
+          "label": "Lab container / Planned bottle code / Container / Preservation / Condition at receipt",
+          "description": "One row per container the laboratory labelled for the sample, with the condition it recorded on arrival, for example a broken bottle. Planned bottle code shows the code from your declaration when the laboratory matched that bottle's label at receipt, otherwise a dash."
+        }
+      ]
+    },
+    {
+      "title": "Still expected",
+      "items": [
+        {
+          "label": "Your sample ID / Declared containers",
+          "description": "Declared samples with no receipt linked yet, with the containers you declared. Shown once at least one sample has been received."
+        }
+      ]
+    },
+    {
+      "title": "Corrections after receipt",
+      "paragraphs": [
+        "Shown after the other panels when the laboratory has changed a value on this copy after receipt. Each entry names the sample by your sample ID and lab ID, gives when the change was made and lists each value before (struck through) and after, oldest first. The reason and the person who made the change are not shown."
+      ]
+    }
+  ],
+  "sources": [
+    "commercial/portal_urls.py",
+    "commercial/portal_views.py",
+    "commercial/permissions.py",
+    "commercial/submissions.py",
+    "commercial/templates/commercial/portal/receipt_copy.html",
+    "commercial/templates/commercial/portal/submission_detail.html",
+    "commercial/tests/test_receipt_copy.py",
+    "receipt/corrections.py",
+    "receipt/services.py",
+    "receipt/models.py",
+    "templates/includes/history_item.html",
+    "static/js/app.js",
+    "static/css/app.css"
+  ]
+}
