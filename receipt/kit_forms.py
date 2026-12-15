@@ -186,12 +186,24 @@ class PackKitForm(StyledForm, forms.Form):
         required=False,
         max_length=120,
         label="Order number",
-        help_text="Optional. The client's supply order or request number, kept as typed text. "
-        "Nothing is looked up or sent.",
+        help_text="Optional. Without a confirmed match, the kit keeps the typed reference.",
     )
+    order_check = forms.CharField(required=False, widget=forms.HiddenInput, max_length=4096)
     # "<template id>:<revision>" of the template previewed on this page, so a different template
     # chosen afterwards is not refused for the preview's revision.
     previewed = forms.CharField(required=False, widget=forms.HiddenInput)
+
+    def prepare_preview(self, template):
+        """Tie the next action to the contents shown, even on a failed lookup or pack."""
+        previewed = f"{template.pk}:{template.revision}"
+        if self.is_bound:
+            # The submitted values have already been checked. Keep operator input and errors,
+            # but the new preview supersedes the previous revision and any failed confirmation.
+            self.data = self.data.copy()
+            self.data[self.add_prefix("previewed")] = previewed
+            self.data[self.add_prefix("order_check")] = ""
+        else:
+            self.initial["previewed"] = previewed
 
     def expected_revision(self, template):
         """The revision the preview showed for `template`, or None when it showed another."""
@@ -228,6 +240,15 @@ class KitTemplateFilter(SearchFilter):
 
 class KitFilter(KitTemplateFilter):
     active = None
+    order_link = forms.ChoiceField(
+        required=False,
+        choices=[
+            ("", "Any order link"),
+            ("pending", "Link pending"),
+            ("linked", "Link confirmed"),
+            ("none", "No match"),
+        ],
+    )
     template = forms.ModelChoiceField(
         queryset=KitTemplate.objects.select_related("project"),
         required=False,
