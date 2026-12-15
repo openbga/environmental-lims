@@ -142,9 +142,9 @@ class ObservationsCorrectionForm(ReceiptCorrectionForm):
         if "cooler_temperature" in data:
             posted = self.data.get("cooler_temperature", "").strip()
             recorded = self.instance.cooler_temperature_original
-            # A reading left at its recorded value keeps its text as read: "7.800" posted for a
-            # reading read as 7.8 is not a change of the temperature.
-            if recorded and data["cooler_temperature"] == self.instance.cooler_temperature:
+            # Preserve a round trip through the stored decimal. A distinct spelling
+            # such as 7.80 for 7.8 is itself a correction to the observed precision.
+            if recorded and posted in (recorded, str(self.instance.cooler_temperature)):
                 posted = recorded
             data["cooler_temperature_original"] = posted
         return data

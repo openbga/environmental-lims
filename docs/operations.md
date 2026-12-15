@@ -522,6 +522,15 @@ refuses reversal once it contains a stored custody sheet. Earlier releases gener
 sheets from the frozen submission on each download. To retrieve the saved PDF, use a
 release that reads the stored bytes.
 
+Keep the thermometer columns from `laboratory.0004` and `receipt.0017` on code
+rollback. Reversal refuses to discard a calibration correction or a receipt’s register
+thermometer. Earlier code screens the reading as read. For example, against an upper
+limit of 8 °C it would treat a reading of 7.8 °C corrected to 8.2 °C as within range.
+The recorded decision may then appear out of date. Do not use that code to change
+a reading with a correction. The database refuses a new reading without its matching
+corrected value and the request can fail with a server error. Return to a compatible
+release before correcting observations or reviewing preservation.
+
 If rolling back to a release without local field collection, ask samplers to send their
 saved entries first when possible. Outstanding entries live in the sampler’s browser
 profile. Keep that profile and its site data until a compatible release can recover them.
