@@ -1,5 +1,5 @@
 {% extends "layouts/portal.html" %}
-{% load l10n ui %}
+{% load l10n tz ui %}
 {% comment %}
 Projects a registered client sampler can prepare to start an unplanned collection offline.
 Context: page_obj (eligible projects), grid context from commercial.lists.grid_response,
@@ -18,10 +18,11 @@ cannot prepare new work, or "").
 {% endif %}
 {% panel title="Projects for new collections" heading_id="new-collection-projects-heading" table=True hidden_title=True %}
   {% grid_toolbar label="Filter projects" placeholder="Project name, number, site or permit" grid="field.new-collections" inline=inline invalid=filter_form.errors chips=active_filters sort=sort %}
-  {% if not start_unavailable %}
+  {% if not start_unavailable %}{% get_current_timezone as lab_zone %}
     <div class="vr-bulkbar" role="group" aria-label="Prepare projects for offline use" data-field-project-preparation hidden
          data-scope="{{ field_scope }}" data-server-now="{{ field_server_now|unlocalize }}"
-         data-verified-at="{{ field_verified_at|unlocalize }}" data-offline-until="{{ field_offline_until|unlocalize }}">
+         data-verified-at="{{ field_verified_at|unlocalize }}" data-offline-until="{{ field_offline_until|unlocalize }}"
+         data-lab-zone="{{ lab_zone }}">
       <button type="button" class="btn btn-outline-secondary" data-field-prepare-projects disabled>Prepare for offline use</button>
       <p class="vr-form-note mb-0" role="status" data-field-project-preparation-status></p>
     </div>
