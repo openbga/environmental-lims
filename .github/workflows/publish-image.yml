@@ -1,0 +1,152 @@
+name: Publish image
+
+# Builds the Dockerfile for linux/amd64, checks the exact image the way a hosted installation
+# starts it, and publishes it to ghcr.io/openbga/environmental-lims. The job summary gives the
+# immutable digest and the 40-character source commit to pin a deployment to.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-image-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: roots_ci
+          POSTGRES_PASSWORD: disposable_ci_password
+          POSTGRES_DB: roots_image_check
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U roots_ci -d roots_image_check" --health-interval 5s --health-retries 10
+    env:
+      IMAGE: ghcr.io/openbga/environmental-lims
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Identify the source commit
+        id: source
+        run: |
+          commit="$(git rev-parse HEAD)"
+          if ! [[ "$commit" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Unexpected source commit '$commit'"
+            exit 1
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+      - name: Build for linux/amd64
+        env:
+          COMMIT: ${{ steps.source.outputs.commit }}
+        run: |
+          # One plain linux/amd64 manifest, without attestation entries, so the digest names it.
+          docker build --platform linux/amd64 --provenance=false --sbom=false \
+            --label "org.opencontainers.image.source=https://github.com/openbga/environmental-lims" \
+            --label "org.opencontainers.image.revision=$COMMIT" \
+            --label "org.opencontainers.image.licenses=AGPL-3.0-only" \
+            --label "org.opencontainers.image.title=OpenBGA Environmental LIMS" \
+            --tag "$IMAGE:sha-$COMMIT" .
+      - name: Configure a disposable installation
+        run: |
+          cat > "$RUNNER_TEMP/image-check.env" <<'ENV'
+          DEBUG=false
+          SECRET_KEY=disposable-ci-only-key-never-for-a-real-deployment-2026
+          DATABASE_URL=postgresql://roots_ci:disposable_ci_password@127.0.0.1:5432/roots_image_check
+          RENDER_EXTERNAL_HOSTNAME=image-check.onrender.com
+          PORT=10000
+          WEB_CONCURRENCY=1
+          TIME_ZONE=UTC
+          REPORT_SYNTHETIC_DATA_NOTICE=true
+          LAB_NAME=Synthetic Image Check Laboratory
+          LAB_OWNER_EMAIL=owner@example.invalid
+          LAB_OWNER_FIRST_NAME=Test
+          LAB_OWNER_LAST_NAME=Owner
+          ENV
+      - name: Run the hosted pre-deploy command twice
+        env:
+          COMMIT: ${{ steps.source.outputs.commit }}
+        # Hosted installations run this command before each deploy: migrate, then create the lab
+        # and its owner only when no lab exists. The second run checks that a redeploy is a no-op.
+        run: |
+          predeploy="python manage.py shell -c 'import os, secrets; from django.core.management import call_command; call_command(\"migrate\", interactive=False); from core.models import Lab; from accounts.setup import setup_lab; Lab.objects.exists() or setup_lab(lab_name=os.environ[\"LAB_NAME\"], username=\"owner\", email=os.environ[\"LAB_OWNER_EMAIL\"], password=secrets.token_urlsafe(48), first_name=os.environ.get(\"LAB_OWNER_FIRST_NAME\", \"\"), last_name=os.environ.get(\"LAB_OWNER_LAST_NAME\", \"\"))'"
+          for _ in 1 2; do
+            docker run --rm --network host --env-file "$RUNNER_TEMP/image-check.env" "$IMAGE:sha-$COMMIT" sh -c "$predeploy"
+          done
+          docker run --rm --network host --env-file "$RUNNER_TEMP/image-check.env" "$IMAGE:sha-$COMMIT" \
+            python manage.py shell -c 'from core.models import Lab; from accounts.models import User; assert Lab.objects.count() == 1; assert list(User.objects.values_list("username", flat=True)) == ["owner"]'
+      - name: Start the image's own command on $PORT and check readiness
+        env:
+          COMMIT: ${{ steps.source.outputs.commit }}
+        run: |
+          docker run --detach --name image-check --network host --env-file "$RUNNER_TEMP/image-check.env" "$IMAGE:sha-$COMMIT"
+          ready() {
+            curl --fail --silent --show-error -H 'Host: image-check.onrender.com' -H 'X-Forwarded-Proto: https' \
+              http://127.0.0.1:10000/ready/
+          }
+          for _ in $(seq 1 30); do
+            if ready > /dev/null 2>&1; then break; fi
+            sleep 2
+          done
+          test "$(ready | jq -r .status)" = ready
+      - name: Logs and cleanup
+        if: always()
+        run: |
+          docker logs image-check || true
+          docker rm -f image-check || true
+          rm -f "$RUNNER_TEMP/image-check.env"
+      - name: Push the checked image
+        id: push
+        env:
+          COMMIT: ${{ steps.source.outputs.commit }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+        run: |
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USER" --password-stdin
+          docker push "$IMAGE:sha-$COMMIT"
+          if [ "$REF_TYPE" = tag ]; then
+            docker tag "$IMAGE:sha-$COMMIT" "$IMAGE:$REF_NAME"
+            docker push "$IMAGE:$REF_NAME"
+          fi
+          pinned="$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE:sha-$COMMIT" | grep -m1 "^$IMAGE@sha256:")"
+          if ! [[ "$pinned" =~ ^ghcr\.io/openbga/environmental-lims@sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::Unexpected image digest '$pinned'"
+            exit 1
+          fi
+          echo "image=$pinned" >> "$GITHUB_OUTPUT"
+      - name: Confirm the registry serves the digest for linux/amd64
+        env:
+          PINNED: ${{ steps.push.outputs.image }}
+        run: |
+          docker buildx imagetools inspect --format '{{json .Image}}' "$PINNED" |
+            jq -e '.os == "linux" and .architecture == "amd64"' > /dev/null
+      - name: Write the pinned image to the job summary
+        env:
+          PINNED: ${{ steps.push.outputs.image }}
+          COMMIT: ${{ steps.source.outputs.commit }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          {
+            echo "## Published image"
+            echo
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Image | \`$PINNED\` |"
+            echo "| Source commit | \`$COMMIT\` |"
+            echo "| Ref | \`$REF_NAME\` |"
+            echo "| Platform | \`linux/amd64\` |"
+            echo
+            echo "Pin deployments to the digest, not a tag. A tag can be moved; the digest cannot."
+          } >> "$GITHUB_STEP_SUMMARY"

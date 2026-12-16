@@ -57,6 +57,11 @@
     "You can hand over part of an accepted shipment. Check [[Carrier dispatches]] to see which bottles have already left with a carrier."
   ],
   "sections": [
+    {"title": "Offline transfers", "items": [
+      {"label": "Prepare transfer", "description": "Before leaving coverage, both samplers open this action on their own registered browsers. Prepare for offline use, record your part in Field work and send from Field device. Use the connected actions only for a handover you both record online."},
+      {"label": "Unpaired / Confirmed", "description": "A saved transfer pairs only with a saved entry naming the same sender, receiver and complete bottle list on this version. Either may arrive first. Compare unpaired entries with both samplers. They leave the last confirmed receiver unchanged."},
+      {"label": "Device time / Recorded by laboratory", "description": "The device time includes the UTC offset at save. Each side also has the time the laboratory received the entry. The times can differ. Check both accounts of bottle condition and seals."}
+    ]},
     {"title": "Field labels", "items": [
       {"label": "Containers", "description": "For a submitted collection with preprinted labels, compare the FLD codes under each container with the physical bottles and the paper custody sheet. Intake checks the same codes."},
       {"label": "Returned collection", "description": "Use the sample link to check the fixed label assignments before editing. Removing a sample does not make its codes available for another collection."}
@@ -71,7 +76,7 @@
       {"label": "Accepted version / Bottles in transfer", "description": "Check the codes that changed hands together against the accepted version."},
       {"label": "Relinquished by / Received by", "description": "Each sampler records their own action. For each, check the name, registered field device, time recorded by the laboratory, condition and any observed seals."},
       {"label": "Awaiting confirmation / Confirmed / Withdrawn", "description": "An unconfirmed handover leaves the last confirmed receiver unchanged. A confirmation adds the recipient’s observations. A withdrawal keeps the sender’s original entry and shows who withdrew it, when, from which browser and why."},
-      {"label": "Confirm receiving bottles / Withdraw transfer", "description": "Only the named receiving sampler can confirm, on a separate registered browser while all the bottles remain available. Until confirmation the sender can withdraw with a reason. A confirmed transfer leaves the bottles available for the next handover."}
+      {"label": "Confirm receiving bottles / Withdraw transfer", "description": "For connected transfers, only the named receiving sampler can confirm on a separate registered browser while all the bottles remain available. Until confirmation the sender can withdraw with a reason. A confirmed transfer leaves the bottles available for the next handover."}
     ]},
     {"title": "Pickup request", "items": [
       {"label": "Shipment pickup", "description": "Open on your registered field browser while connected. After submitting the shipment, keep a typed pickup number or match a request for your client. You can check that ticket again after acceptance."},
@@ -456,6 +461,14 @@
     "core/lab_ops.py",
     "commercial/tests/test_pickup_views.py",
     "commercial/tests/test_pickups.py",
-    "e2e/test_pickups.py"
+    "e2e/test_pickups.py",
+    "commercial/sampler_transfer_views.py",
+    "commercial/field_device_forms.py",
+    "commercial/templates/commercial/portal/prepare_transfer.html",
+    "static/js/field-sampler-transfers.js",
+    "static/js/field-offline.js",
+    "static/js/field-carrier-handovers.js",
+    "commercial/tests/test_offline_transfers.py",
+    "e2e/test_offline_sampler_transfers.py"
   ]
 }

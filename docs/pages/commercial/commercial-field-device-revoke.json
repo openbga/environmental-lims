@@ -14,7 +14,7 @@
     ]}
   ],
   "good_to_know": [
-    "Once this browser learns of revocation, it deletes locally saved collections and handovers for this registration. The laboratory can recover only the entries it has received.",
+    "Once this browser learns of revocation, it deletes locally saved collections, sampler transfers and handovers for this registration. The laboratory can recover only the entries it has received.",
     "Revocation applies to the selected registration. Other browsers or people using the same tablet can have their own registrations.",
     "If two people submit a revocation, the first recorded decision supplies the actor, time and reason. Check the record for the outcome."
   ],

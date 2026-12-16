@@ -5,6 +5,7 @@ impact: high
 title: Print field labels, record codes offline and match bottles at receipt
 area: Submissions
 link: commercial:field-label-list
+pr: 267
 ---
 From Client submissions, open Field label sheets to issue up to 200 numbered barcodes for a client. Print one per bottle. The register records who issued the sheet and when. Check with the field crew before reprinting unused labels because a collection can still be on a device without a connection.
 

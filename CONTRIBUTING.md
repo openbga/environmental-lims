@@ -74,6 +74,26 @@ Follow [Local development](README.md#local-development) in the README. You need 
 
 ## Verify your change
 
+Use the commands below on the affected tests and browser journeys while developing.
+Report the revision, commands and results in the pull request. Give shared contracts,
+authorization, migrations and release decisions full coverage. Reuse passing results
+until their inputs change.
+
+For CI-only edits, the quick job checks workflow YAML and the diff without installing
+the application or running its tests. Release candidates still receive full verification.
+
+The `quick` job checks formatting, Django configuration, migration drift and the changelog.
+It runs focused tests for documentation, presentation and supported changes with matching
+tests. Drafts run a small baseline. Marking a PR ready re-evaluates the entire diff.
+Unknown paths and shared infrastructure trigger full verification on ready PRs. Wait for
+all selected jobs on the reviewed revision, including the changelog policy. Review can
+start while they run.
+
+PRs to `main` run the complete suites before promotion. A weekly run tests the integrated
+branch. Use manual dispatch for a coordinated integration candidate or investigation.
+Pushes to `develop` and `main` run the container smoke test. Investigate a failed
+integration before promoting another release.
+
 Use the local development environment (`DEBUG=true` and your local `DATABASE_URL`).
 
 ```sh
@@ -122,7 +142,7 @@ installation command. On Apple Silicon run the last command as
 
 ### Continuous integration
 
-Every pull request rehearses an upgrade on a disposable PostgreSQL database. CI installs
+Full verification rehearses an upgrade on a disposable PostgreSQL database. CI installs
 `main` with its own locked dependencies and seeds a synthetic working week and an invoice draft.
 CI captures evidence on that installation, streams a PostgreSQL custom-format backup into
 a second, empty database and checks the restored copy with the baseline application.
@@ -149,7 +169,7 @@ synthetic attachments, one each for equipment, staff training, the opening of a
 nonconformance and a subsequent note on that nonconformance. It compares
 their records and verifies staff downloads and client access restrictions at both stages.
 A pull request into `main`
-uses its base commit, and a push to `main` uses the previous tip. The
+uses its base commit. Other full runs use the current tip of `main`. The
 application job publishes upgrade notes in the workflow run summary after preservation and
 download checks pass. On the disposable restored copy, the rehearsal also attempts to update
 and delete an audit event, a custody event, an issued report version, a
@@ -173,7 +193,8 @@ with their saved inventory. Local tests for the archive use PostgreSQL 17
 The other CI checks include the browser journeys and a container smoke test that
 builds the Docker image, migrates a disposable PostgreSQL database, renders a PDF, runs the
 acceptance scripts inside the image and starts Gunicorn for health, readiness, sign-in and static
-checks. These checks never publish or deploy.
+checks. These checks never publish or deploy. Publishing the container image to the GitHub
+container registry is a separate workflow, run on a `v*` release tag or by hand.
 A separate workflow publishes the static presentation in `website/about` to GitHub Pages when it
 changes on `main`.
 

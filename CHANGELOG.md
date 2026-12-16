@@ -58,7 +58,7 @@ The same list is shown in the application under What's new.
 
   > The optional connection is off by default. Use a separate pickup-only grant with `LAB_OPS_PICKUP_TOKEN`, the existing HTTPS origins and an optional `LAB_OPS_PICKUP_FORM_PATH`. The API omits ticket category. Limit each connection to its own categories for both reads and links. Identical pickup and supply tokens disable both integrations. Keep connections disabled on restored test copies. See the Lab Ops pickups section in the operations guide.
 
-- **Added:** Print field labels, record codes offline and match bottles at receipt (2026-12-15, Submissions)
+- **Added:** Print field labels, record codes offline and match bottles at receipt (2026-12-15, Submissions, [#267](https://github.com/openbga/environmental-lims/pull/267))
 
   From Client submissions, open Field label sheets to issue up to 200 numbered barcodes for a client. Print one per bottle. The register records who issued the sheet and when. Check with the field crew before reprinting unused labels because a collection can still be on a device without a connection.
 
@@ -67,6 +67,14 @@ The same list is shown in the application under What's new.
   Technical notes:
 
   > Migration `commercial.0021_field_label_sheets` creates two tables with history triggers for issued numbers and their assignments. Keep both during rollback. Stop application traffic before reversing the migration. Reversal refuses once a sheet exists. Older code cannot identify these field labels. Pause edits to affected shipments, including returned samples, until compatible code is running. The recovery summary adds `field_label_sheets` and `field_label_claims`. It accepts complete earlier summaries and identifies the missing groups. Reopen Field work and prepare projects again. Saving field labels updates local storage in place. Use a compatible version to send saved entries and retain browser data on rollback.
+
+- **Added:** Record a bottle transfer on two devices without a connection (2026-12-15, Submissions, [#264](https://github.com/openbga/environmental-lims/pull/264))
+
+  Both samplers can prepare an accepted shipment, then save their own observations in Field work while offline. Either can send first from Field device. Check both names, bottle lists, device times and laboratory times on the shipment. Until the entries agree on who transferred which bottles, they stay unpaired.
+
+  Technical notes:
+
+  > Reopen Field work online after the upgrade. Prepare on each registered browser before leaving coverage. The browser stores other sampler names and bottle choices for the offline period. Unsent entries stay in separate browser storage. Keep this version available to recover entries during a rollback. Earlier releases cannot display the new actions. No database migration is needed.
 
 - **Added:** Record bottle transfers between two field samplers (2026-12-15, Submissions, [#262](https://github.com/openbga/environmental-lims/pull/262))
 
@@ -295,6 +303,14 @@ The same list is shown in the application under What's new.
   > The PDF renders on request. Each sheet supports up to 1 MiB of frozen declaration data and 3,000 test and container entries combined. Shipment instructions and field notes share a limit of 64 KiB and 2,000 line breaks. A download that exceeds these limits or the 10 MiB PDF limit returns a message to arrange a paper copy with the laboratory.
 
 ### Medium impact
+
+- **Added:** Published container image for each release (2026-12-15)
+
+  Each release now publishes a ready-to-run container image, so a laboratory can install a specific release without building it.
+
+  Technical notes:
+
+  > The `Publish image` workflow builds the `Dockerfile` for `linux/amd64` on a `v*` tag or a manual run and pushes it to `ghcr.io/openbga/environmental-lims` as `:sha-<commit>` (and `:<tag>` for a tag), with `org.opencontainers.image.source` and `org.opencontainers.image.revision` labels. It first migrates a disposable database, creates a lab with `setup_lab` and checks `/ready/`. The job summary gives the `@sha256:` digest and the source commit; pin deployments to the digest. See "Published container image" in `docs/operations.md`.
 
 - **Added:** See equipment awaiting your calibration acceptance on the Review dashboard (2026-12-14, Dashboard, [#219](https://github.com/openbga/environmental-lims/pull/219))
 

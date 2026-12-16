@@ -718,9 +718,9 @@ need exact limits.
 
 ## Local field collections
 
-Registered field browsers allow local saves of sample collections, carrier dispatches and direct
-handovers to intake for `FIELD_OFFLINE_CAPTURE_DAYS` days after sign-in (default 7).
-This period also limits reopening prepared carrier dispatch and direct handover forms
+Registered field browsers allow local saves of sample collections, transfers between
+samplers, carrier dispatches and direct handovers to intake for `FIELD_OFFLINE_CAPTURE_DAYS` days after sign-in (default 7).
+This period also limits reopening prepared transfer, carrier dispatch and direct handover forms
 after the tab closes. Set it to 0 to disable new local saves. An existing
 session from before the upgrade needs a fresh sign-in for this feature. Expiry preserves
 saved entries. A revoked registration clears its saved entries when the browser learns
@@ -735,6 +735,15 @@ to get the photo controls. The first local photo save upgrades that collection s
 Close and reopen older tabs to use the updated app. This keeps earlier tabs from sending
 only the text and deleting the photo. On a rollback, use the photo-capable app to send any
 remaining entries. Never clear browser storage to resolve a version mismatch.
+
+A browser prepared for a sampler transfer can hold names of other samplers for that client,
+sample identifiers and labelled bottle choices. Each saved entry holds the two parties,
+codes, device time and offset, condition and observed seals. There is no transfer photo.
+Use the same browser and account after signing in again. Acknowledge delivery of both
+entries and check the match on the shipment before retiring a device. Before rollback,
+keep transfer-capable code available to send remaining entries and serve custody downloads.
+Earlier versions omit these observations from the shipment history and may refuse the latest
+custody copy if its event list no longer matches. Keep the saved copies and their event lists intact.
 
 After deploying field labels, prepare the projects again to add the label fields to
 the offline form. The first save with FLD codes upgrades the new-collection store
@@ -937,6 +946,30 @@ Limit: Gunicorn's access log and the development server's own request line (both
 are off, and Gunicorn's error log stays on for worker-level problems. Messages that application code logs itself are not rewritten, so
 do not log submitted values. Credentials, `DATABASE_URL`, `SECRET_KEY` and SMTP passwords belong only
 in environment settings or the provider's secret store.
+
+## Published container image
+
+The `Publish image` workflow (`.github/workflows/publish-image.yml`) builds the `Dockerfile` for
+`linux/amd64` when a `v*` tag is pushed, or when a maintainer runs it by hand from the Actions
+tab. Before pushing, it runs the image against a disposable PostgreSQL database: it migrates and
+creates a synthetic lab and owner with `accounts.setup.setup_lab` (twice, to show a redeploy
+changes nothing), then starts the image's own command on `$PORT` and expects `/ready/` to
+return `{"status": "ready"}`. It then pushes `ghcr.io/openbga/environmental-lims:sha-<commit>`
+and, for a tag, `:<tag>`. The labels `org.opencontainers.image.source` and
+`org.opencontainers.image.revision` name the repository and the 40-character source commit.
+
+Pin a deployment to the `ghcr.io/openbga/environmental-lims@sha256:…` digest and the source
+commit in the run's job summary. Tags can be moved; a digest always names the same image.
+
+One-time step for an organization owner: GitHub creates a new package as private, and the
+workflow token cannot change that. After the first successful run, open the package from the
+organization's **Packages** tab, choose **Package settings**, then **Change visibility** under
+"Danger Zone", and select **Public**. A public package cannot be made private again. If public
+packages are disabled under the organization's **Settings → Packages**, allow them first. A
+platform that pulls without registry credentials, such as a Render image-backed service, needs
+the package to be public. Source: [GitHub, configuring a package's access control and
+visibility](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility),
+checked 2026-12-15.
 
 ## Public demonstration
 

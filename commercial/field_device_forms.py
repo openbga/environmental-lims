@@ -280,6 +280,39 @@ class SamplerTransferForm(BottleSelectionForm, BottleConditionForm):
             )
 
 
+class OfflineTransferForm(BottleSelectionForm, BottleConditionForm):
+    """Both roles use the same blank form. Each saves only their own observation."""
+
+    field_order = ("side", "other_id", "bottle_codes")
+    side = forms.ChoiceField(
+        label="Your part in the transfer",
+        choices=(
+            ("", "Choose an action"),
+            ("sender", "I handed over bottles"),
+            ("receiver", "I received bottles"),
+        ),
+    )
+    other_id = forms.ChoiceField(
+        label="Other sampler",
+        help_text="Choose the sampler who handed you the bottles or took them from you.",
+    )
+
+    def __init__(self, *args, actor, **kwargs):
+        super().__init__(*args, **kwargs)
+        choices = [
+            (user.pk, sampler_transfers.name(user)) for user in sampler_transfers.partners(actor)
+        ]
+        self.has_partners = bool(choices)
+        self.fields["other_id"].choices = [("", "Choose a sampler"), *choices]
+        bottles = self.fields["bottle_codes"]
+        bottles.label = "Bottles transferred"
+        if isinstance(bottles, forms.MultipleChoiceField):
+            bottles.help_text = (
+                "Match each label to the sample and container. "
+                "Select only the bottles that changed hands."
+            )
+
+
 class WithdrawTransferForm(StyledForm, forms.Form):
     reason = forms.CharField(
         label="Reason for withdrawal",
