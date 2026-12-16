@@ -298,6 +298,13 @@
           "description": "If a result changed after the single-result form was opened, saving is refused and the input is kept. Reload to inspect the current revision before entering a correction."
         }
       ]
+    },
+    {
+      "title": "Project reporting limits",
+      "paragraphs": [
+        "The Reporting limit column shows the advisory beside each submitted result. It leaves the technical review decision and readiness checks as they are.",
+        "The comparison uses the current project requirement for the result’s analyte and matrix. A matching limit is compared as a decimal, and only a higher applied limit gets an advisory flag. A different unit or soil reporting basis, or a missing soil basis, is listed as not compared. A result with no requirement for its analyte and matrix has no flag."
+      ]
     }
   ],
   "sources": [
@@ -331,6 +338,9 @@
     "analytical/tests/test_calibration_views.py",
     "analytical/solids_sources.py",
     "analytical/templates/analytical/_basis.html",
-    "analytical/tests/test_solids_sources.py"
+    "analytical/tests/test_solids_sources.py",
+    "receipt/reporting_limits.py",
+    "templates/receipt/_reporting_limit_notes.html",
+    "reporting/tests/test_project_reporting_limits.py"
   ]
 }

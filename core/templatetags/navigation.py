@@ -125,7 +125,14 @@ STAFF_NAV = (
         "Projects",
         "receipt:project-list",
         "folder2",
-        ("receipt:project-create", "receipt:project-edit"),
+        (
+            "receipt:project-create",
+            "receipt:project-edit",
+            "receipt:project-requirements",
+            "receipt:project-requirement-add",
+            "receipt:project-requirement-edit",
+            "receipt:project-requirement-end",
+        ),
     ),
     NavItem(
         "kits",

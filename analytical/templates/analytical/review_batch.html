@@ -111,7 +111,7 @@ services; this page only presents them.{% endcomment %}
           <td>{% if rev.prepared_aliquot_id %}<a class="vr-id" href="{% url 'analytical:prep-detail' rev.prepared_aliquot.batch_id %}">{{ rev.prepared_aliquot.batch.number }}</a><div class="small">Aliquot <span class="vr-id">{{ rev.prepared_aliquot.label }}</span></div>{% else %}<span class="vr-muted">Not linked</span>{% endif %}</td>
           <td class="text-end">{% include "analytical/_revision_value.html" %}{% if rev.source == "calculated" %}<div class="small"><a href="{% url 'analytical:result-detail' rev.result_id %}#worksheet-{{ rev.number }}">Worksheet<span class="visually-hidden"> of {{ rev.result.requested_test.sample.lab_id }} {{ rev.analyte_name }}</span></a></div>{% endif %}</td>
           <td>{{ rev.unit }}{% if rev.matrix == "soil" %}<div>{% include "analytical/_basis.html" %}</div>{% endif %}</td>
-          <td class="text-end">{{ rev.reporting_limit_applied|plain_decimal }}</td>
+          <td class="text-end">{{ rev.reporting_limit_applied|plain_decimal }}{% include "receipt/_reporting_limit_notes.html" with notes=item.limit_notes only %}</td>
           <td>{% for q in rev.qualifiers %}<span class="vr-id" title="{{ q.description }}">{{ q.code }}</span>{% if not forloop.last %}, {% endif %}{% endfor %}</td>
           <td>{% include "analytical/_holding.html" with status=rev.holding_status %}</td>
           <td>{{ rev.entered_by.get_full_name|default:rev.entered_by.get_username }}{% if rev.submitted_by_id != rev.entered_by_id %}<div class="vr-muted small">submitted by {{ rev.submitted_by.get_full_name|default:rev.submitted_by.get_username }}</div>{% endif %}</td>

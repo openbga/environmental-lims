@@ -1,0 +1,57 @@
+{
+  "id": "receipt-project-requirement-end",
+  "routes": [
+    "receipt:project-requirement-end"
+  ],
+  "title": "End requirement",
+  "purpose": "End an active project reporting limit requirement and record the reason.",
+  "summary": "Stop using this reporting limit requirement for new comparisons. Its history stays available.",
+  "tasks": [
+    {
+      "title": "End the displayed requirement",
+      "steps": [
+        "Check the analyte, matrix, limit, unit and any soil reporting basis.",
+        "Enter the [[Reason]] and select [[End requirement]]."
+      ]
+    },
+    {
+      "title": "Keep it active",
+      "steps": [
+        "Select [[Cancel]] to return without changing the requirement."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "Project managers and administrators can end a requirement.",
+    "The change and author appear in the project history with the reason.",
+    "If another person changed the requirement, reload to check the current values."
+  ],
+  "sections": [
+    {
+      "title": "Fields and actions",
+      "items": [
+        {
+          "label": "Reason",
+          "description": "Required. Explain why the project no longer uses this requirement."
+        },
+        {
+          "label": "End requirement",
+          "description": "End the displayed requirement and return to the project. Future comparisons use the remaining active requirements."
+        },
+        {
+          "label": "Cancel",
+          "description": "Return to the project requirements without saving."
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "receipt/urls.py",
+    "receipt/reporting_limit_views.py",
+    "receipt/reporting_limits.py",
+    "receipt/models.py",
+    "receipt/tests/test_project_reporting_limits.py",
+    "accounts/roles.py",
+    "templates/receipt/reporting_limit_form.html"
+  ]
+}

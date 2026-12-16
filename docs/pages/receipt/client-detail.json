@@ -63,7 +63,7 @@
         },
         {
           "label": "Add project / project name",
-          "description": "Project managers and administrators create a project prefilled with this client or open an existing project’s edit form."
+          "description": "Project managers and administrators can create a project prefilled with this client. Staff can open a project by name to see its reporting limit requirements and history."
         },
         {
           "label": "All chains of custody",
@@ -164,6 +164,7 @@
     "receipt/views.py",
     "receipt/models.py",
     "receipt/forms.py",
+    "receipt/reporting_limit_views.py",
     "receipt/services.py",
     "accounts/roles.py",
     "receipt/client_views.py",

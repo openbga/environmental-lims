@@ -25,6 +25,7 @@ from core.grids import GridRequest, active_filters
 from core.models import AuditEvent
 from core.months import Month
 from core.widgets import SuggestInput
+from receipt.reporting_limits import active_requirements, result_notes
 
 from . import (
     bod,
@@ -1279,6 +1280,7 @@ def result_detail(request, pk):
     )
     revisions = list(
         result.revisions.select_related(
+            "definition",
             "entered_by",
             "submitted_by",
             "reviewed_by",
@@ -1317,6 +1319,8 @@ def result_detail(request, pk):
         )
     }
     recoveries = selectors.recorded_verification_recoveries(revisions)
+    project = result.requested_test.sample.order.project
+    requirements = active_requirements([project.pk]) if revisions else {}
     uses = {}
     for use in (
         ResultRevision.objects.filter(solids_source__in=revisions)
@@ -1326,6 +1330,7 @@ def result_detail(request, pk):
         uses.setdefault(use.solids_source_id, []).append(use)
     for revision in revisions:
         revision.solids_uses_shown = uses.get(revision.pk, [])
+        revision.limit_notes = result_notes(requirements, project.pk, revision)
         revision.tone = status_tone(revision.status)
         verification = (revision.calibration_evidence or {}).get("verification")
         revision.calibration_check_at = (
@@ -1524,7 +1529,7 @@ def review_batch(request, pk):
             "entered_by",
             "submitted_by",
             "definition__analyte",
-            "result__requested_test__sample",
+            "result__requested_test__sample__order",
             "result__requested_test__definition__method",
             "result__requested_test__definition__analyte",
             "solids_source__result",
@@ -1533,6 +1538,9 @@ def review_batch(request, pk):
         .order_by("result__requested_test__sample__lab_id", "analyte_name")
     )
     preservation = summaries_for_tests([r.result.requested_test for r in revisions])
+    requirements = active_requirements(
+        {rev.result.requested_test.sample.order.project_id for rev in revisions}
+    )
     for revision in revisions:
         own = request.user.pk in {
             revision.entered_by_id,
@@ -1546,6 +1554,9 @@ def review_batch(request, pk):
         items.append(
             {
                 "revision": revision,
+                "limit_notes": result_notes(
+                    requirements, revision.result.requested_test.sample.order.project_id, revision
+                ),
                 "own": own,
                 "row_reasons": row_reasons,
                 "qc_count": len(issues),

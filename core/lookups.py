@@ -98,6 +98,14 @@ EQUIPMENT_SEARCH = ("asset_id", "name", "manufacturer", "model", "serial_number"
 
 register(
     Lookup(
+        "analytes",
+        staff(lambda request: model("catalog.Analyte").objects.all()),
+        ("name", "cas_number"),
+        ("name", "pk"),
+    )
+)
+register(
+    Lookup(
         "clients",
         staff(lambda request: model("receipt.Client").objects.all()),
         CLIENT_SEARCH,

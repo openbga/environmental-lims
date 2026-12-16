@@ -2,8 +2,7 @@
 {% load ui %}
 {% comment %}
 Projects. Context (receipt.lists.list_response): page_obj (Project), filter_form (ProjectFilter), q,
-sort, per_page, active_filters and the toolbar context. A project has no page of its own: its name
-links to the edit form for project managers and is plain text for everyone else.
+sort, per_page, active_filters and the toolbar context. Project names open the project's reporting limit requirements.
 {% endcomment %}
 {% block page_actions %}{% if can_manage_clients %}<a class="btn btn-primary" href="{% url 'receipt:project-create' %}">{% icon name="plus-lg" %}New project</a>{% endif %}{% endblock %}
 {% block content %}
@@ -29,7 +28,7 @@ links to the edit form for project managers and is plain text for everyone else.
       <tbody>
         {% for project in page_obj %}
         <tr>
-          <th scope="row">{% if can_manage_clients %}<a class="vr-row-link" href="{% url 'receipt:project-edit' project.pk %}">{{ project.name }}</a>{% else %}{{ project.name }}{% endif %}</th>
+          <th scope="row"><a class="vr-row-link" href="{% url 'receipt:project-requirements' project.pk %}">{{ project.name }}</a></th>
           <td class="vr-id">{{ project.number|default:"—" }}</td>
           <td>{{ project.client }}</td>
           <td>{{ project.get_regulatory_program_display|default:"—" }}</td>

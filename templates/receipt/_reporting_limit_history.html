@@ -1,0 +1,4 @@
+{% load catalog_extras %}
+{% with value=event.after %}
+  {{ value.analyte_name }} · {{ value.matrix_label }}{% if value.basis %} · {{ value.basis_label }}{% endif %} · {{ value.limit|plain_decimal }} {{ value.unit }} · {{ value.source }}
+{% endwith %}

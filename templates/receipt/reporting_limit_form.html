@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% load ui catalog_extras %}
+{% block breadcrumbs %}{% breadcrumbs crumbs=crumbs %}{% endblock %}
+{% block content %}
+{% form_page form=form cancel_url=cancel_url submit_label=submit_label destructive=end %}
+  {% if end %}<p>{{ requirement.analyte }} · {{ requirement.get_matrix_display }} · {{ requirement.limit|plain_decimal }} {{ requirement.unit }}{% if requirement.basis %} · {{ requirement.get_basis_display }}{% endif %}. Ending this requirement keeps its history.</p>{% endif %}
+  <fieldset class="vr-form-section">
+    {% for field in form.visible_fields %}{{ field.as_field_group }}{% endfor %}
+    {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+  </fieldset>
+{% endform_page %}
+{% endblock %}

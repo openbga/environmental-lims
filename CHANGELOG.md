@@ -14,6 +14,14 @@ The same list is shown in the application under What's new.
 
   Clients can open Invoices to find their issued bills, check due dates and download the original PDFs. Voided invoices stay in the list with their status and original file.
 
+- **Added:** Flag results above a project’s required reporting limit (2026-12-16, Projects)
+
+  Project managers can record reporting limit requirements and keep a history of changes. Staff see advisory comparisons on results, in technical review and in draft release readiness.
+
+  Technical notes:
+
+  > Migration `receipt.0018_project_reporting_limit` adds the project reporting limit table. Existing results and issued report versions require no data migration.
+
 - **Added:** Invite client contacts to the portal (2026-12-16, Clients)
 
   Administrators can invite someone from the client record. The emailed link lets the person set a password once within seven days. The client record shows who invited them and lets administrators send a new link or deactivate access.
