@@ -3,9 +3,13 @@ record is indistinguishable from a missing one (404). Staff accounts are refused
 
 from django.contrib import messages
 from django.core.exceptions import ValidationError
+from django.db.models import DecimalField, F
+from django.db.models.fields.json import KeyTextTransform
+from django.db.models.functions import Cast
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.views.decorators.http import require_POST
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_POST, require_safe
 
 from core.record_ids import record_id
 from receipt.kit_models import kit_number
@@ -24,6 +28,7 @@ from . import (
 from .forms import (
     AcceptForm,
     DeclineForm,
+    FilterForm,
     PortalQuoteFilter,
     PortalSubmissionFilter,
     StartFromKitForm,
@@ -33,6 +38,7 @@ from .forms import (
     SubmissionSampleForm,
     apply_errors,
 )
+from .invoice_views import stored_invoice_pdf
 from .labels import (
     field_codes,
     ordered_containers,
@@ -43,7 +49,12 @@ from .labels import (
 from .lists import grid_response
 from .models import Quote, Submission, SubmissionSnapshot
 from .permissions import client_required
-from .selectors import load_dispatch_photo_metadata, quotes_with_latest, submissions_with_counts
+from .selectors import (
+    issued_invoice_documents,
+    load_dispatch_photo_metadata,
+    quotes_with_latest,
+    submissions_with_counts,
+)
 
 CLIENT_QUOTE_STATUSES = (
     Quote.Status.ISSUED,
@@ -203,6 +214,56 @@ def quote_accept(request, pk):
 @client_required
 def quote_decline(request, pk):
     return _decide(request, pk, DeclineForm, quotes.decline_quote, "Quote declined.")
+
+
+# ------------------------------------------------------------------ invoices
+
+
+def _client_invoices(user):
+    return issued_invoice_documents().filter(draft__order__project__client_id=user.client_id)
+
+
+@client_required
+@require_safe
+@never_cache
+def invoice_list(request):
+    invoices = _client_invoices(request.user).values(
+        "number",
+        "draft_id",
+        status=F("draft__status"),
+        order_reference=KeyTextTransform("order_reference", "snapshot"),
+        issue_date=KeyTextTransform("issued_date", "snapshot"),
+        due_date=KeyTextTransform("due_date", "snapshot"),
+        total=Cast(
+            KeyTextTransform("total", "snapshot"), DecimalField(max_digits=14, decimal_places=2)
+        ),
+    )
+    return grid_response(
+        request,
+        queryset=invoices,
+        columns={
+            "number": "number",
+            "order": "order_reference",
+            "issue_date": "issue_date",
+            "due_date": "due_date",
+            "total": "total",
+            "status": "status",
+        },
+        default_sort="-issue_date",
+        form_class=FilterForm,
+        search_fields=("number", "order_reference"),
+        template="commercial/portal/invoice_list.html",
+        title="Invoices",
+    )
+
+
+@client_required
+@require_safe
+def invoice_pdf(request, pk):
+    invoice = get_object_or_404(
+        _client_invoices(request.user).only("number", "pdf", "sha256"), draft_id=pk
+    )
+    return stored_invoice_pdf(invoice)
 
 
 # ------------------------------------------------------------------ submissions

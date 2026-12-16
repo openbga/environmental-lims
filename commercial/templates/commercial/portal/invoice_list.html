@@ -1,0 +1,33 @@
+{% extends "layouts/portal.html" %}
+{% load commercial_extras ui %}
+{% block content %}
+{% panel title="Invoices" heading_id="invoices-heading" table=True hidden_title=True %}
+  {% grid_toolbar label="Filter invoices" placeholder="Invoice number or chain of custody" grid="portal.invoices" invalid=filter_form.errors chips=active_filters sort=sort %}
+  {% list_results items=page_obj noun="invoices" filtered=filtered invalid=filter_form.errors clear_url=request.path error_body="Enter up to 200 characters in Search." no_results_title="No invoices match these filters" no_results_body="Clear the filters to see all of your invoices." empty_title="No invoices yet" empty_body="Invoices from the laboratory appear here once issued." %}
+  <div class="vr-table-wrap">
+    <table class="table table-hover vr-table" data-vr-grid="portal.invoices" data-vr-grid-version="1" aria-labelledby="invoices-heading">
+      <thead><tr>
+        {% sort_header label="Invoice" asc="number" desc="-number" first="desc" col="number" locked=True %}
+        {% sort_header label="Chain of custody" asc="order" desc="-order" col="order" %}
+        {% sort_header label="Issue date" asc="issue_date" desc="-issue_date" first="desc" col="issue_date" %}
+        {% sort_header label="Due date" asc="due_date" desc="-due_date" col="due_date" %}
+        {% sort_header label="Total (USD)" asc="total" desc="-total" first="desc" col="total" class="text-end" %}
+        {% sort_header label="Status" asc="status" desc="-status" col="status" %}
+      </tr></thead>
+      <tbody>
+        {% for invoice in page_obj %}
+        <tr>
+          <th scope="row"><a class="vr-row-link vr-id" href="{% url 'client_commercial:invoice-pdf' invoice.draft_id %}" aria-label="Download invoice {{ invoice.number }} PDF">{{ invoice.number }}</a></th>
+          <td>{{ invoice.order_reference }}</td>
+          <td class="vr-nowrap"><time datetime="{{ invoice.issue_date }}">{{ invoice.issue_date }}</time></td>
+          <td class="vr-nowrap">{% if invoice.due_date %}<time datetime="{{ invoice.due_date }}">{{ invoice.due_date }}</time>{% else %}—{% endif %}</td>
+          <td class="text-end vr-nowrap">{{ invoice.total|usd }}</td>
+          <td>{% if invoice.status == "voided" %}Voided{% else %}Issued{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endlist_results %}
+{% endpanel %}
+{% endblock %}

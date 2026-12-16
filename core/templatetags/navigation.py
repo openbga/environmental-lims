@@ -434,6 +434,7 @@ PORTAL_NAV = (
         "",
         ("client_commercial:quote-detail",),
     ),
+    NavItem("portal-invoices", "Invoices", "client_commercial:invoice-list"),
     NavItem(
         "portal-submissions",
         "Submissions",

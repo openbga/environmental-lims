@@ -83,6 +83,7 @@ NON_PAGE_ROUTES = {
     "analytical:batch-run-list-template-example",
     "analytical:mdl-close",
     "reporting:report-release",
+    "client_commercial:invoice-pdf",
     "client_commercial:quote-accept",
     "client_commercial:quote-decline",
     "client_commercial:submission-submit",

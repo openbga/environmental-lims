@@ -6,9 +6,13 @@ What was added or changed in OpenBGA Environmental LIMS, newest first. Changes a
 grouped by the calendar month they were merged in and ranked from high to low impact.
 The same list is shown in the application under What's new.
 
-## December 2026 (2026-12-01 to 2026-12-15)
+## December 2026 (2026-12-01 to 2026-12-16)
 
 ### High impact
+
+- **Added:** Download issued invoices in the client portal (2026-12-16, Invoices)
+
+  Clients can open Invoices to find their issued bills, check due dates and download the original PDFs. Voided invoices stay in the list with their status and original file.
 
 - **Security:** Always lock shared accounts added to an announced demonstration (2026-12-15, [#257](https://github.com/openbga/environmental-lims/pull/257))
 
