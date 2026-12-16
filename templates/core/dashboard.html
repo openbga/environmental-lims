@@ -12,9 +12,9 @@ queues, table, recent, error}; a queue is {label, count, url, oldest_at, tone, s
 parts}, each count the count of the linked list. A section that could not be calculated has
 `error` and nothing else, so the rest of the page renders. Queues with count 0 still show, so an
 empty queue reads as "nothing waiting" rather than missing; a label links to its list only while
-its count is above zero. `table` is a table ({kind: holding, orders or performance, title, url, link_label, empty_title,
-empty_body, rows}: the nearest holding deadlines, the most urgent orders, or a figure for two periods
-with its change); `recent` the newest
+its count is above zero. `table` is a table ({kind: holding, orders, performance or storage_temperatures, title, url, link_label,
+empty_title, empty_body, rows}: nearest holding deadlines, most urgent orders, performance in two periods
+with its change, or the first monitored storage units by asset ID); `recent` the newest
 received samples (Receipt); `links` plain links on a line ([{label, url}]). scope_links is the
 My projects / All projects switch of a scoped page (core.dashboards.scope_links).
 {% endcomment %}
@@ -78,6 +78,20 @@ My projects / All projects switch of a scoped page (core.dashboards.scope_links)
             <td class="vr-nowrap">{% if row.due_at %}<time datetime="{{ row.due_at|date:'c' }}" title="{{ row.due_at|date:'Y-m-d H:i T' }}">{{ row.due_at|date:"Y-m-d H:i" }}</time>{% else %}<span class="vr-muted">Not set</span>{% endif %}</td>
             <td class="text-end">{{ row.outstanding }}</td>
             <td class="vr-nowrap">{% if row.state %}{% status label=row.state tone=row.tone plain=True %}{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        {% elif section.table.kind == "storage_temperatures" %}
+        <thead>
+          <tr><th scope="col">Asset ID</th><th scope="col">Name</th><th scope="col">Last reading</th><th scope="col">Reading status</th></tr>
+        </thead>
+        <tbody>
+          {% for row in section.table.rows %}
+          <tr>
+            <th scope="row"><a class="vr-row-link vr-id" href="{% url 'laboratory:equipment-detail' row.pk %}">{{ row.asset_id }}</a></th>
+            <td>{{ row.name }}</td>
+            <td class="vr-nowrap">{% if row.last_temperature_at %}<time datetime="{{ row.last_temperature_at|date:'c' }}" title="{{ row.last_temperature_at|date:'Y-m-d H:i:s T' }}">{{ row.last_temperature_at|date:"Y-m-d H:i" }}</time>{% else %}<span class="vr-muted">No readings</span>{% endif %}</td>
+            <td>{% if row.last_temperature_outside %}{% status label="Out of range" tone="warning" plain=True %}{% elif row.last_temperature_at %}In range{% else %}&ndash;{% endif %}</td>
           </tr>
           {% endfor %}
         </tbody>

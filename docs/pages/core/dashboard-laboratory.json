@@ -9,7 +9,7 @@
   },
   "title": "Laboratory",
   "purpose": "See where work is piling up, what will miss its delivery target or holding time, which quality records and certificates need attention and how last month's deliveries went.",
-  "summary": "Work in house by stage, tests past or at their delivery target, holding times at risk, samples on hold, overdue quality records, laboratory certificates and last month's on-time delivery.",
+  "summary": "Work in house by stage, tests past or at their delivery target, holding times at risk, samples on hold, overdue quality records, storage temperatures, laboratory certificates and last month's on-time delivery.",
   "tasks": [
     {
       "title": "See where work is piling up",
@@ -26,10 +26,11 @@
       ]
     },
     {
-      "title": "Find overdue records and certificates",
+      "title": "Find quality records that need attention",
       "steps": [
         "Under [[Quality records]], select a figure to open its list: nonconformances, equipment, MDL studies or staff training.",
-        "Select [[Laboratory certificates expired or ending within 60 days]] to open the laboratory profile at those certificates."
+        "Select [[Laboratory certificates expired or ending within 60 days]] to open the laboratory profile at those certificates.",
+        "Select [[Storage units with a reading out of range]] to see the units counted, or read [[Storage temperatures]] for a quick view of the latest readings."
       ]
     },
     {
@@ -149,15 +150,35 @@
         {
           "label": "Lab overview: lots and standards",
           "description": "A link, not a figure. Standards and reagents expired but still on hand no longer have a figure on this page; Lab overview counts lots, so open it for expired lots, nonconformances, equipment and training."
+        },
+        {
+          "label": "Laboratory certificates expired or ending within 60 days",
+          "description": "Certificates recorded in the laboratory profile whose valid-until date has passed or falls within the next 60 days. Opens the laboratory profile filtered to those certificates (Show all certificates returns to the full list). A note counts expired certificates marked for printing, which are left off new reports. With no certificates recorded, the figure says “No certificates are recorded in the laboratory profile.”, so a 0 there is not read as all current."
+        },
+        {
+          "label": "Storage units with a reading out of range",
+          "description": "Counts units that have a temperature range and whose latest reading is out of range. Retired units are excluded. Oldest is the earliest of those latest readings. Select the figure to open Equipment with the Storage temperature filter set to Out of range."
         }
       ]
     },
     {
-      "title": "Certificates",
+      "title": "Storage temperatures",
       "items": [
         {
-          "label": "Laboratory certificates expired or ending within 60 days",
-          "description": "Certificates recorded in the laboratory profile whose valid-until date has passed or falls within the next 60 days. Opens the laboratory profile filtered to those certificates (Show all certificates returns to the full list). A note counts expired certificates marked for printing, which are left off new reports. With no certificates recorded, the figure says “No certificates are recorded in the laboratory profile.”, so a 0 there is not read as all current."
+          "label": "Asset ID and Name",
+          "description": "Shows the first five monitored assets by Asset ID. Select an ID to open the equipment record and its reading history."
+        },
+        {
+          "label": "Last reading",
+          "description": "Date and time of the latest observation in the laboratory time zone. No readings means the unit has a range but nobody has recorded a reading. Use the laboratory’s procedure to decide when to take another reading."
+        },
+        {
+          "label": "Reading status",
+          "description": "In range or Out of range based on the effective reading and the inclusive range saved with it. A correction replaces the earlier observation for this display, and the equipment record keeps both."
+        },
+        {
+          "label": "All monitored storage units",
+          "description": "Opens Equipment with Storage temperature set to Monitoring and sorted by Asset ID. This lists every non-retired unit with a temperature range and shows its last reading."
         }
       ]
     },
@@ -204,6 +225,7 @@
     "core/lab_profile.py",
     "core/months.py",
     "laboratory/selectors.py",
-    "analytical/selectors.py"
+    "analytical/selectors.py",
+    "laboratory/storage_temperatures.py"
   ]
 }

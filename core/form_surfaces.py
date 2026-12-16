@@ -110,6 +110,8 @@ FORM_SURFACES = {
     "laboratory:equipment-create": "lg",
     "laboratory:equipment-edit": "lg",
     "laboratory:equipment-status": "lg",
+    "laboratory:storage-reading-create": "lg",
+    "laboratory:storage-reading-correct": "lg",
     "laboratory:equipment-use-checks": "lg",
     "laboratory:event-accept": "lg",
     "laboratory:failure-review-decide": "lg",

@@ -1,0 +1,73 @@
+{
+  "id": "laboratory-storage-reading-create",
+  "routes": [
+    "laboratory:storage-reading-create"
+  ],
+  "title": "Record temperature",
+  "purpose": "Record an observed sample-storage temperature.",
+  "summary": "Record an observed sample-storage temperature. Custodians and analysts can save it.",
+  "tasks": [
+    {
+      "title": "Enter the observation",
+      "steps": [
+        "Enter [[Read at]] and [[Temperature]].",
+        "Choose a [[Register thermometer]] or fill in [[Thermometer not in the register]]."
+      ]
+    },
+    {
+      "title": "Save the observation",
+      "steps": [
+        "Select [[Record temperature]] to return to the equipment record."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "A reading on either bound is within range.",
+    "The lab sets the range on the equipment record.",
+    "Readings stay in the equipment record and corrections add a new entry."
+  ],
+  "sections": [
+    {
+      "title": "Fields",
+      "items": [
+        {
+          "label": "Read at",
+          "description": "Required observation date and time in the lab's time zone. Future times are refused."
+        },
+        {
+          "label": "Temperature",
+          "description": "Required reading in °C. Enter the value as observed, including any trailing zeros. Values must fit the stored precision of three decimal places."
+        },
+        {
+          "label": "Register thermometer",
+          "description": "Search in-service thermometers by asset ID, name, manufacturer, model or serial number. The correction comes from the accepted passing calibration that counts. When the correction keeps its original thermometer, it keeps the original calibration evidence."
+        },
+        {
+          "label": "Thermometer not in the register",
+          "description": "Enter the name if you did not choose a register thermometer. Maximum 160 characters. The value is assessed as read."
+        }
+      ]
+    },
+    {
+      "title": "Actions and access",
+      "items": [
+        {
+          "label": "Record temperature",
+          "description": "Save the observation and return to the equipment record. Custodians and analysts, including admins with their operational roles, can save on assets that are not retired."
+        },
+        {
+          "label": "Cancel",
+          "description": "Return to storage temperatures on the equipment record."
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "laboratory/equipment_views.py",
+    "laboratory/forms.py",
+    "laboratory/models.py",
+    "laboratory/storage_temperatures.py",
+    "laboratory/urls.py",
+    "laboratory/tests/test_storage_temperatures.py"
+  ]
+}

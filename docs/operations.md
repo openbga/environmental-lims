@@ -27,8 +27,8 @@ secrets from it. Keep the same key when recovering unless you intend those effec
 
 **Immutability protection, exactly.** Row triggers named `*_immutable` on the history tables
 (among them audit and custody events, result revisions, issued reports, invoices and files,
-stored custody sheets, EDD exports, subcontract and external results, MDL records and uploaded
-laboratory logos; `verify_history_triggers` inventories all of them) raise an error on
+stored custody sheets, EDD exports, subcontract and external results, MDL records, storage
+temperature readings and uploaded laboratory logos; `verify_history_triggers` inventories all of them) raise an error on
 `UPDATE` or `DELETE`. Three of them reject only an `UPDATE`: one that changes an analytical
 batch's identity columns, a QC measurement's analytical batch, or the test, phase, QC type or
 measure of a QC limit that has versions adopted from a control chart. A fourth, on those adopted
@@ -196,8 +196,9 @@ If an older backup contains only some of the inventories, run the individual com
 the references available. For example, `verify_backup_records --compare PATH/source-records.json`
 names groups whose count or greatest identifier changed. Matching these figures can still
 miss edits to individual rows. Compare a complete summary from one version. The comparison
-identifies any groups added later as not recorded. For example, backups before
-`commercial.0021` lack `field_label_sheets` and `field_label_claims`.
+identifies any groups added later as not recorded. Backups before `commercial.0021` lack
+`field_label_sheets` and `field_label_claims`. Backups before `laboratory.0005` lack
+`storage_temperature_readings`. That group includes original readings and their corrections.
 
 For a separately managed backup with writes paused, save the JSON with
 `python manage.py verify_backup_records > source-records.json` on the source. For older backups, compare any

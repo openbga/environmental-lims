@@ -15,6 +15,7 @@
       <thead><tr>
         {% sort_header label="Asset ID" asc="asset" desc="-asset" col="asset" locked=True %}
         {% sort_header label="Name" asc="name" desc="-name" col="name" %}
+        <th scope="col" data-vr-col="last_temperature">Last temperature reading</th>
         {% sort_header label="Type" asc="type" desc="-type" col="type" hidden=True %}
         <th scope="col" data-vr-col="model" data-vr-col-label="Model / serial" data-vr-col-hidden>Model / serial</th>
         {% sort_header label="Location" asc="location" desc="-location" col="location" %}
@@ -27,6 +28,7 @@
         <tr>
           <th scope="row"><a class="vr-row-link vr-id" href="{% url 'laboratory:equipment-detail' eq.pk %}">{{ eq.asset_id }}</a></th>
           <td>{{ eq.name }}</td>
+          <td class="vr-nowrap">{% if eq.storage_temperature_min != None and eq.status != "retired" %}{% if eq.last_temperature_at %}<time datetime="{{ eq.last_temperature_at|date:'c' }}" title="{{ eq.last_temperature_at|date:'Y-m-d H:i:s T' }}">{{ eq.last_temperature_at|date:"Y-m-d H:i" }}</time>{% if eq.last_temperature_outside %}<div>{% status label="Out of range" tone="warning" plain=True %}</div>{% endif %}{% else %}<span class="vr-muted">No readings</span>{% endif %}{% else %}<span class="vr-muted">&ndash;</span>{% endif %}</td>
           <td>{{ eq.equipment_type|default:"—" }}</td>
           <td>{{ eq.model|default:"—" }}{% if eq.serial_number %} <span class="vr-muted small">S/N {{ eq.serial_number }}</span>{% endif %}</td>
           <td>{{ eq.location }}</td>

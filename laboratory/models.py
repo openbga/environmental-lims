@@ -250,9 +250,29 @@ class Equipment(models.Model):
     created_by = _actor()
     created_at = models.DateTimeField(auto_now_add=True)
 
+    storage_temperature_min = models.DecimalField(
+        max_digits=7, decimal_places=3, null=True, blank=True
+    )
+    storage_temperature_max = models.DecimalField(
+        max_digits=7, decimal_places=3, null=True, blank=True
+    )
+
     class Meta:
         ordering = ["asset_id"]
         verbose_name_plural = "equipment"
+        constraints = [
+            models.CheckConstraint(
+                condition=(
+                    Q(storage_temperature_min__isnull=True, storage_temperature_max__isnull=True)
+                    | Q(
+                        storage_temperature_min__isnull=False,
+                        storage_temperature_max__isnull=False,
+                        storage_temperature_min__lte=F("storage_temperature_max"),
+                    )
+                ),
+                name="lab_storage_temperature_range",
+            )
+        ]
 
     def __str__(self):
         return f"{self.asset_id} {self.name}"
@@ -330,6 +350,55 @@ class EquipmentEvent(EvidenceMixin):
             models.CheckConstraint(
                 condition=Q(corrects__isnull=True) | ~Q(correction_reason=""),
                 name="lab_equipment_correction_reason",
+            ),
+        ]
+
+
+class StorageTemperatureReading(models.Model):
+    equipment = models.ForeignKey(
+        Equipment, on_delete=models.PROTECT, related_name="storage_readings"
+    )
+    observed_at = models.DateTimeField()
+    reading_text = models.CharField(max_length=32)
+    thermometer_name = models.CharField(max_length=160)
+    thermometer = models.ForeignKey(
+        Equipment, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    calibration = models.ForeignKey(
+        EquipmentEvent, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    evaluated_temperature = models.DecimalField(max_digits=8, decimal_places=3)
+    minimum = models.DecimalField(max_digits=7, decimal_places=3)
+    maximum = models.DecimalField(max_digits=7, decimal_places=3)
+    outside_range = models.GeneratedField(
+        expression=models.Case(
+            models.When(
+                Q(evaluated_temperature__lt=F("minimum"))
+                | Q(evaluated_temperature__gt=F("maximum")),
+                then=True,
+            ),
+            default=False,
+        ),
+        output_field=models.BooleanField(),
+        db_persist=True,
+    )
+    recorded_by = _actor()
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    corrects = models.OneToOneField(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="corrected_by"
+    )
+    reason = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-observed_at", "-pk"]
+        indexes = [models.Index(fields=["equipment", "-observed_at", "-id"])]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(minimum__lte=F("maximum")), name="lab_reading_range"
+            ),
+            models.CheckConstraint(
+                condition=Q(corrects__isnull=True) | ~Q(reason=""),
+                name="lab_reading_correction_reason",
             ),
         ]
 

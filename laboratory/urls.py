@@ -31,6 +31,16 @@ urlpatterns = [
     path("equipment/<int:pk>/", equipment_views.equipment_detail, name="equipment-detail"),
     path("equipment/<int:pk>/edit/", equipment_views.equipment_edit, name="equipment-edit"),
     path("equipment/<int:pk>/status/", equipment_views.equipment_status, name="equipment-status"),
+    path(
+        "equipment/<int:pk>/storage-temperatures/new/",
+        equipment_views.storage_reading_edit,
+        name="storage-reading-create",
+    ),
+    path(
+        "equipment/<int:pk>/storage-temperatures/<int:reading_pk>/correct/",
+        equipment_views.storage_reading_edit,
+        name="storage-reading-correct",
+    ),
     path("equipment/<int:pk>/events/new/", equipment_views.event_edit, name="event-create"),
     path(
         "equipment/<int:pk>/events/<int:event_pk>/correct/",

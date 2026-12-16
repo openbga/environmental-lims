@@ -163,8 +163,10 @@ STAGE_LABELS = [label for key, label in STAGES if key not in ("open", "all", "re
 LAB_RECORDS = {
     "Nonconformances overdue",
     "Equipment calibration or maintenance overdue",
+    "Storage units with a reading out of range",
     "MDL studies past 13 months",
     "Staff training records expired or expiring within 30 days",
+    "Laboratory certificates expired or ending within 60 days",
 }
 LAST_MONTH = f"Orders delivered on time in {last_complete().label}"
 LABORATORY = {
@@ -175,7 +177,6 @@ LABORATORY = {
     *HOLDING,
     "Samples on hold at receipt",
     *LAB_RECORDS,
-    "Laboratory certificates expired or ending within 60 days",
     LAST_MONTH,
     f"{LAST_MONTH}: delivered late",
     f"{LAST_MONTH}: delivered with no target",
@@ -492,7 +493,7 @@ def test_nothing_waiting_is_said_only_when_every_queue_section_calculated(
     assert b"Nothing is waiting for you right now." in response.content
     figures_match_lists(client, response, PAGE_FIGURES["laboratory"])
 
-    monkeypatch.setattr(dashboard_figures, "equipment_overdue", broken)
+    monkeypatch.setattr(dashboard_figures, "_equipment_dashboard_rows", broken)
     response = client.get(page)
     assert response.context["queues_clear"] is False
     assert b"Nothing is waiting for you right now." not in response.content
@@ -3322,6 +3323,85 @@ def test_the_laboratory_page_figures_equal_their_lists_with_work_in_every_sectio
         for section in response.context["sections"]
         if section["key"] != "assigned"
     )
+
+
+def test_storage_temperature_figure_matches_equipment_list_and_shows_latest_reading(
+    client, staff, figures_match_lists
+):
+    from laboratory.models import Equipment
+    from laboratory.storage_temperatures import record_reading
+
+    admin = staff("storage-dashboard-admin", "admin")
+    analyst = staff("storage-dashboard-analyst", "analyst")
+    now = timezone.now()
+
+    def unit(asset_id, **fields):
+        return Equipment.objects.create(
+            asset_id=asset_id,
+            name="Synthetic refrigerator",
+            location="Sample storage",
+            created_by=admin,
+            **(
+                {"storage_temperature_min": Decimal("0"), "storage_temperature_max": Decimal("6")}
+                | fields
+            ),
+        )
+
+    def reading(asset, value, *, days_ago=1, **fields):
+        return record_reading(
+            actor=analyst,
+            equipment_id=asset.pk,
+            reading_text=value,
+            thermometer_name="Synthetic thermometer",
+            observed_at=now - timedelta(days=days_ago),
+            **fields,
+        )
+
+    hot = unit("SYN-FRIDGE-01")
+    latest = reading(hot, "7.1")
+    reading(hot, "4.0", days_ago=2)  # Later entry of an older observation.
+    corrected = unit("SYN-FRIDGE-02")
+    replaced = reading(corrected, "8.2")
+    reading(corrected, "6.0", corrects_id=replaced.pk, reason="Transcription corrected")
+    retired = unit("SYN-FRIDGE-03")
+    reading(retired, "7.7")
+    Equipment.objects.filter(pk=retired.pk).update(status=Equipment.Status.RETIRED)
+    unit("SYN-FRIDGE-04", storage_temperature_min=None, storage_temperature_max=None)
+    for index in range(5, 8):
+        unit(f"SYN-FRIDGE-{index:02}")
+    outside_preview = unit("SYN-FRIDGE-08")
+    older = reading(outside_preview, "8.0", days_ago=3)
+
+    client.force_login(admin)
+    response = client.get(page_url("laboratory"))
+    figures_match_lists(client, response, PAGE_FIGURES["laboratory"])
+    issue = queue(response, "Storage units with a reading out of range")
+    assert issue["count"] == 2
+    assert issue["oldest_at"] == older.observed_at
+    alert_list = client.get(issue["url"])
+    assert [asset.pk for asset in alert_list.context["page_obj"]] == [hot.pk, outside_preview.pk]
+    assert b"Last temperature reading" in alert_list.content
+    assert b"Out of range" in alert_list.content
+
+    records = next(
+        section for section in response.context["sections"] if section["key"] == "records"
+    )
+    table = records["table"]
+    monitoring = client.get(table["url"])
+    assert len(table["rows"]) == 5
+    assert monitoring.context["page_obj"].paginator.count == 6
+    assert [asset["last_temperature_outside"] for asset in table["rows"][:2]] == [True, False]
+    assert table["rows"][0]["last_temperature_at"] == latest.observed_at
+    assert b"No readings" in response.content
+    assert b"All monitored storage units" in response.content
+
+    equipment_list = reverse("laboratory:equipment-list")
+    malformed = client.get(equipment_list, {"temperature_state": "invalid"})
+    assert "temperature_state" in malformed.context["filter_form"].errors
+    assert not malformed.context["page_obj"]
+    client.force_login(analyst)
+    assert client.get(page_url("laboratory")).status_code == 403
+    assert client.get(issue["url"]).status_code == 200
 
 
 def test_each_stage_leaves_out_rejected_samples_and_the_stage_figures_sum_to_outstanding_work(

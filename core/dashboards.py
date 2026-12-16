@@ -370,9 +370,13 @@ PAGES = (
                 "bench",
                 _lines("holding_at_risk", "samples_on_hold"),
             ),
-            Section("records", "Quality records", "risk", "lab", _section_of("laboratory_records")),
             Section(
-                "certificates", "Certificates", "risk", "lab", _lines("certificates_attention")
+                "records",
+                "Quality records",
+                "risk",
+                "lab",
+                _section_of("laboratory_records"),
+                table=True,
             ),
             Section(
                 "performance",

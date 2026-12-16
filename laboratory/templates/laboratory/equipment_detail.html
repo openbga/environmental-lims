@@ -11,6 +11,7 @@
 {% due_state equipment.calibration_due as cal %}{% due_state equipment.maintenance_due as mnt %}
 {% if equipment.status == "out_of_service" %}{% notice tone="hold" label="Out of service" %}Record why and when it returns to service in the history below.{% endnotice %}{% endif %}
 {% if cal.kind == "overdue" or mnt.kind == "overdue" %}{% if equipment.status != "retired" %}{% notice tone="danger" label="Overdue" %}{% if cal.kind == "overdue" %}Calibration was due {{ equipment.calibration_due|date:"Y-m-d" }}. {% endif %}{% if mnt.kind == "overdue" %}Maintenance was due {{ equipment.maintenance_due|date:"Y-m-d" }}.{% endif %}{% endnotice %}{% endif %}{% endif %}
+{% if equipment.storage_temperature_min != None and equipment.status != "retired" and equipment.last_temperature_outside %}{% notice tone="warning" label="Storage temperature out of range" %}The latest reading was taken {{ equipment.last_temperature_at|date:"Y-m-d H:i:s" }}. <a href="#storage-temperatures">See temperature readings</a>{% endnotice %}{% endif %}
 {% if return_blockers %}{% notice tone="warning" label="Cannot return to service yet" %}<ul class="mb-0 ps-3">{% for blocker in return_blockers %}<li>{{ blocker }}</li>{% endfor %}</ul>{% endnotice %}{% endif %}
 {% for review, state, undecided in reviews %}{% if state == "open" %}{% notice tone="danger" label="Failure review open" %}The calibration performed on {{ review.failed_event.performed_on|date:"Y-m-d" }} failed. {{ undecided }} batch{{ undecided|pluralize:",es" }} still need{{ undecided|pluralize:"s," }} a decision. <a href="{% url 'laboratory:failure-review' review.pk %}">Review the batches</a>{% endnotice %}{% endif %}{% endfor %}
 {% panel title="Due dates" heading_id="eq-due" class="mb-3" %}
@@ -28,6 +29,7 @@
     {% fact label="Notes" wide=True value=equipment.notes|linebreaksbr %}
   </dl>
 {% endpanel %}
+{% if show_storage_temperatures %}{% include "laboratory/_storage_temperatures.html" %}{% endif %}
 {% panel title="Calibration and maintenance" heading_id="events-heading" table=True flush=True class="mb-3" %}
   {% fill count %}{{ events|length }}{% if events|length >= 200 %}, newest 200 shown{% endif %}, newest first; earlier records are kept{% endfill %}
   {% list_results items=events empty_title="No calibration or maintenance recorded" empty_body="Record the first event and the date the lab wants it repeated." %}

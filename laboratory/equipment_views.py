@@ -4,6 +4,7 @@ from datetime import date
 
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import Paginator
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -11,8 +12,9 @@ from django.views.decorators.http import require_http_methods
 
 from accounts.roles import has_role
 from core.due import due_state
+from core.grids import PageSizeForm
 
-from . import calibration
+from . import calibration, storage_temperatures
 from . import equipment as service
 from .forms import (
     AcceptCalibrationForm,
@@ -22,6 +24,7 @@ from .forms import (
     EquipmentForm,
     ReviewDecisionForm,
     StatusForm,
+    StorageReadingForm,
     UseCheckSettingForm,
     apply_errors,
 )
@@ -39,6 +42,7 @@ from .permissions import (
     EQUIPMENT_ROLES,
     SETTING_ROLES,
     STAFF_ROLES,
+    STORAGE_READING_ROLES,
     staff_role_required,
 )
 from .selectors import equipment_due, equipment_with_due, history
@@ -74,11 +78,15 @@ def equipment_list(request):
             queryset = equipment_due(
                 queryset, cleaned["due"], today, cleaned.get("days") or 30, request.user
             )
+        if temperature_state := cleaned.get("temperature_state"):
+            queryset = storage_temperatures.storage_units(queryset)
+            if temperature_state == "outside":
+                queryset = queryset.filter(last_temperature_outside=True)
         return queryset
 
     return grid_response(
         request,
-        queryset=equipment_with_due(),
+        queryset=storage_temperatures.with_latest_reading(equipment_with_due()),
         columns=COLUMNS,
         default_sort="asset",
         form_class=EquipmentFilter,
@@ -93,7 +101,7 @@ def equipment_list(request):
         refine=refine,
         template="laboratory/equipment_list.html",
         inline=("status", "due", "days"),
-        more=("equipment_type", "location"),
+        more=("equipment_type", "location", "temperature_state"),
         title="Equipment",
         extra={
             "today": today,
@@ -126,7 +134,17 @@ def most_urgent_event(equipment):
 
 @staff_role_required(*STAFF_ROLES)
 def equipment_detail(request, pk):
-    equipment = get_object_or_404(equipment_with_due(), pk=pk)
+    equipment = get_object_or_404(
+        storage_temperatures.with_latest_reading(equipment_with_due()), pk=pk
+    )
+    storage_readings = None
+    if equipment.storage_temperature_min is not None or equipment.last_temperature_at is not None:
+        sizes = PageSizeForm(request.GET)
+        size = sizes.cleaned_data.get("per_page") if sizes.is_valid() else None
+        readings = equipment.storage_readings.select_related(
+            "calibration", "recorded_by", "corrects", "corrected_by"
+        )
+        storage_readings = Paginator(readings, size or 25).get_page(request.GET.get("reading_page"))
     events = list(
         equipment.events.select_related(
             "performed_by", "recorded_by", "corrects", "corrected_by", "acceptance"
@@ -139,6 +157,9 @@ def equipment_detail(request, pk):
         {
             "page_title": equipment.asset_id,
             "equipment": equipment,
+            "storage_readings": storage_readings,
+            "show_storage_temperatures": storage_readings is not None,
+            "can_record_storage": has_role(request.user, *STORAGE_READING_ROLES),
             "acceptable_ids": set(
                 calibration.acceptable_by(request.user)
                 .filter(equipment=equipment)
@@ -267,6 +288,56 @@ def equipment_status(request, pk):
                 else []
             ),
         ],
+        status=422 if request.method == "POST" and form.errors else 200,
+    )
+
+
+@staff_role_required(*STORAGE_READING_ROLES)
+@require_http_methods(["GET", "POST"])
+def storage_reading_edit(request, pk, reading_pk=None):
+    equipment = get_object_or_404(Equipment, pk=pk)
+    corrects = get_object_or_404(equipment.storage_readings, pk=reading_pk) if reading_pk else None
+    detail = _detail_url(equipment)
+    if request.method == "GET":
+        if equipment.status == Equipment.Status.RETIRED or (
+            corrects is None and equipment.storage_temperature_min is None
+        ):
+            messages.error(
+                request, "A new reading needs a range and equipment that is not retired."
+            )
+            return redirect(detail)
+        if corrects and hasattr(corrects, "corrected_by"):
+            messages.error(
+                request, "This reading was already corrected. Open the latest correction."
+            )
+            return redirect(detail)
+    form = StorageReadingForm(request.POST if request.method == "POST" else None, corrects=corrects)
+    if request.method == "POST" and form.is_valid():
+        try:
+            storage_temperatures.record_reading(
+                actor=request.user,
+                equipment_id=equipment.pk,
+                corrects_id=corrects.pk if corrects else None,
+                **form.cleaned_data,
+            )
+        except ValidationError as exc:
+            apply_errors(form, exc)
+        else:
+            messages.success(
+                request, "Correction recorded." if corrects else "Temperature recorded."
+            )
+            return redirect(detail)
+    title = "Correct temperature reading" if corrects else "Record temperature"
+    return form_page(
+        request,
+        form,
+        title=title,
+        cancel_url=f"{detail}#storage-temperatures",
+        submit=title,
+        crumbs=_crumbs((equipment.asset_id, detail), (title, None)),
+        notes=["The original stays in the history with its range and thermometer evidence."]
+        if corrects
+        else (),
         status=422 if request.method == "POST" and form.errors else 200,
     )
 

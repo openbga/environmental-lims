@@ -5,7 +5,7 @@
   ],
   "title": "Equipment",
   "purpose": "Find registered assets and their current status and calibration or maintenance attention.",
-  "summary": "Find a registered asset and see its status and whether calibration or maintenance is overdue or due soon.",
+  "summary": "Find a registered asset and see its status and whether calibration or maintenance is overdue or due soon. Find monitored storage units and see the last reading.",
   "tasks": [
     {
       "title": "Find an asset",
@@ -19,6 +19,13 @@
       "steps": [
         "Set [[Due]] to Overdue or Due soon.",
         "For Due soon, optionally choose a window in [[Due within]], then select [[Apply]]."
+      ]
+    },
+    {
+      "title": "Find storage units and their last reading",
+      "steps": [
+        "Open [[More filters]] and set [[Storage temperature]] to Monitoring or Out of range, then select [[Apply]].",
+        "Read [[Last temperature reading]] or open the Asset ID to see the reading history."
       ]
     },
     {
@@ -92,6 +99,10 @@
         {
           "label": "Location",
           "description": "Under More filters; optional case-insensitive text within location, maximum 160 characters."
+        },
+        {
+          "label": "Storage temperature",
+          "description": "Under More filters. Monitoring selects non-retired assets with a temperature range, including those without a reading. Out of range narrows that list to assets whose latest effective reading is outside the inclusive range recorded with it."
         }
       ]
     },
@@ -129,6 +140,10 @@
         {
           "label": "Maintenance due",
           "description": "Latest uncorrected maintenance due date and highlight. Retired assets show a dash. A failed maintenance outcome can be found using Due even though this column does not show a failure marker."
+        },
+        {
+          "label": "Last temperature reading",
+          "description": "For a non-retired asset with a range, the latest effective observation’s date and time in the laboratory time zone and an Out of range flag when applicable. No readings means the asset has a range but has no reading. A dash marks an unmonitored or retired asset. This column cannot sort."
         }
       ]
     },
@@ -186,6 +201,8 @@
     "templates/includes/grid_columns_dialog.html",
     "static/js/grid.js",
     "laboratory/tests/test_equipment_history.py",
-    "laboratory/calibration.py"
+    "laboratory/calibration.py",
+    "laboratory/storage_temperatures.py",
+    "tests/test_dashboard.py"
   ]
 }

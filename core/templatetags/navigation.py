@@ -331,6 +331,8 @@ STAFF_NAV = (
             "laboratory:equipment-create",
             "laboratory:equipment-detail",
             "laboratory:equipment-edit",
+            "laboratory:storage-reading-create",
+            "laboratory:storage-reading-correct",
             "laboratory:equipment-status",
             "laboratory:equipment-use-checks",
             "laboratory:event-accept",

@@ -36,6 +36,8 @@ EQUIPMENT_FIELDS = [
     "location",
     "status",
     "notes",
+    "storage_temperature_min",
+    "storage_temperature_max",
 ]
 EVENT_FIELDS = [
     "equipment",

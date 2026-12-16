@@ -16,7 +16,7 @@ from django.utils import timezone
 from accounts.models import User
 from catalog.models import Method
 from core.models import Lab
-from laboratory import calibration, equipment, inventory, training
+from laboratory import calibration, equipment, inventory, storage_temperatures, training
 from laboratory import nonconformance as nc
 from laboratory.models import Material
 
@@ -165,6 +165,23 @@ class Command(BaseCommand):
             calibration.accept_calibration(
                 actor=lead, equipment_id=thermometer.pk, event_id=event.pk
             )
+
+        cooler = equipment.save_equipment(
+            actor=lead,
+            asset_id="DEMO-COOLER-01",
+            name="Walk-in cooler 1",
+            equipment_type="Refrigerator",
+            location="Sample storage",
+            storage_temperature_min=Decimal("0"),
+            storage_temperature_max=Decimal("6"),
+        )
+        storage_temperatures.record_reading(
+            actor=analyst,
+            equipment_id=cooler.pk,
+            observed_at=timezone.now() - timedelta(hours=1),
+            reading_text="7.1",
+            thermometer_name="Synthetic storage thermometer",
+        )
 
         method = Method.objects.filter(is_active=True).first()
         if method:

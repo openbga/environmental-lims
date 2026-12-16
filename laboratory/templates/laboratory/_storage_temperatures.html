@@ -1,0 +1,44 @@
+{% load catalog_extras ui %}
+{% panel title="Storage temperatures" id="storage-temperatures" table=True flush=True class="mb-3" %}
+  {% fill actions %}
+    {% if can_record_storage and equipment.status != "retired" and equipment.storage_temperature_min != None %}
+      <a class="btn btn-sm btn-outline-secondary" href="{% url 'laboratory:storage-reading-create' equipment.pk %}">Record temperature</a>
+    {% endif %}
+  {% endfill %}
+  {% panel_section %}
+    <dl class="vr-facts">
+      {% fact label="Acceptable range" %}{% if equipment.storage_temperature_min != None %}{{ equipment.storage_temperature_min|plain_decimal }} to {{ equipment.storage_temperature_max|plain_decimal }} °C{% else %}<span class="vr-muted">No range set</span>{% endif %}{% endfact %}
+      {% fact label="Last read" %}{{ equipment.last_temperature_at|date:"Y-m-d H:i:s"|default:"No readings" }}{% endfact %}
+    </dl>
+  {% endpanel_section %}
+  {% list_results items=storage_readings page_parameter="reading_page" noun="readings" empty_title="No storage temperatures recorded" empty_body="Record the first reading with the time and thermometer used." %}
+    <div class="vr-table-wrap">
+      <table class="table vr-table" aria-label="Storage temperature readings">
+        <thead><tr><th scope="col">Read at</th><th scope="col">Reading (°C)</th><th scope="col">Thermometer</th><th scope="col">Corrected (°C)</th><th scope="col">Range (°C)</th><th scope="col">Assessment</th><th scope="col">Recorded by</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+        <tbody>
+          {% for reading in storage_readings %}
+            <tr id="storage-reading-{{ reading.pk }}">
+              <th scope="row" class="vr-nowrap">{{ reading.observed_at|date:"Y-m-d H:i:s" }}</th>
+              <td>{{ reading.reading_text }}</td>
+              <td>{{ reading.thermometer_name }}{% if reading.calibration %}<div class="vr-muted small">Calibration of {{ reading.calibration.performed_on|date:"Y-m-d" }}</div>{% endif %}</td>
+              <td>{% if reading.calibration %}{{ reading.evaluated_temperature|plain_decimal }} <span class="vr-muted">({{ reading.calibration.temperature_correction|signed_decimal }})</span>{% else %}<span class="vr-muted">None applied</span>{% endif %}</td>
+              <td class="vr-nowrap">{{ reading.minimum|plain_decimal }} to {{ reading.maximum|plain_decimal }}</td>
+              <td>
+                {% if reading.outside_range %}{% status label="Out of range" tone="warning" plain=True %}{% else %}{% status label="In range" tone="success" plain=True %}{% endif %}
+                {% if reading.corrected_by %}<div class="vr-muted small">Corrected by reading {{ reading.corrected_by.pk }}</div>{% endif %}
+                {% if reading.corrects %}<div class="vr-muted small">Correction of reading {{ reading.corrects.pk }}. {{ reading.reason }}</div>{% endif %}
+                <div class="vr-muted small">Reading {{ reading.pk }}</div>
+              </td>
+              <td>{{ reading.recorded_by.get_full_name|default:reading.recorded_by.get_username }}<div class="vr-muted small vr-nowrap">{{ reading.recorded_at|date:"Y-m-d H:i:s" }}</div></td>
+              <td class="text-end">
+                {% if can_record_storage and not reading.corrected_by and equipment.status != "retired" %}
+                  <a class="btn btn-sm btn-outline-secondary" href="{% url 'laboratory:storage-reading-correct' equipment.pk reading.pk %}">Correct<span class="visually-hidden"> reading {{ reading.pk }}</span></a>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% endlist_results %}
+{% endpanel %}
