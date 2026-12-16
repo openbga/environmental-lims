@@ -33,7 +33,13 @@ from .forms import (
     SubmissionSampleForm,
     apply_errors,
 )
-from .labels import planned_bottle_groups, sample_bottle_facts, sample_kit_number
+from .labels import (
+    field_codes,
+    ordered_containers,
+    planned_bottle_groups,
+    sample_bottle_facts,
+    sample_kit_number,
+)
 from .lists import grid_response
 from .models import Quote, Submission, SubmissionSnapshot
 from .permissions import client_required
@@ -457,7 +463,7 @@ def _sample_initial(source):
     form_initial["tests"] = [t.pk for t in source.tests.all()]
     rows = [
         {"description": c.description, "preservation": c.preservation, "quantity": c.quantity}
-        for c in source.containers.all()
+        for c in ordered_containers(source)
     ]
     return form_initial, rows
 
@@ -485,16 +491,16 @@ def sample_edit(request, pk, sample_pk=None):
         initial["client_sample_id"] = ""
     initial["expected_revision"] = submission.revision
     form = SubmissionSampleForm(request.POST or None, instance=sample, initial=initial)
-    # Bottles from a packed kit keep the containers and codes the kit gave them.
-    kit_containers = None
-    if sample is not None and sample.kit_bottles.exists():
-        kit_containers = [
+    assigned = field_codes(submission.pk) if sample else {}
+    bound_containers = None
+    if sample is not None and (sample.pk in assigned or sample.kit_bottles.exists()):
+        bound_containers = [
             {"container": container, "codes": [code for _, code in codes]}
-            for container, codes in planned_bottle_groups(sample)
+            for container, codes in planned_bottle_groups(sample, assigned=assigned)
         ]
     containers = (
         None
-        if kit_containers is not None
+        if bound_containers is not None
         else SubmissionContainerFormSet(
             request.POST or None, initial=None if request.POST else rows, prefix="containers"
         )
@@ -533,9 +539,9 @@ def sample_edit(request, pk, sample_pk=None):
             "sample": sample,
             "form": form,
             "container_formset": containers,
-            "kit_containers": kit_containers,
-            "kit_number": sample_kit_number(sample) if kit_containers else "",
-            "kit_bottle": sample_bottle_facts(sample) if kit_containers else None,
+            "bound_containers": bound_containers,
+            "kit_number": sample_kit_number(sample) if bound_containers else "",
+            "kit_bottle": sample_bottle_facts(sample) if bound_containers else None,
         },
     )
 

@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block breadcrumbs %}{% url 'commercial:field-label-list' as list_url %}{% breadcrumbs section="Field label sheets" section_url=list_url current=sheet.number %}{% endblock %}
+{% block page_meta %}{% page_meta %}
+  <li>{{ sheet.client.name }}</li>
+  <li>{{ remaining }} of {{ sheet.quantity }} unused</li>
+  <li>Issued by {{ sheet.issued_by.username }} on <time datetime="{{ sheet.issued_at|date:'c' }}">{{ sheet.issued_at|date:"Y-m-d H:i T" }}</time></li>
+{% endpage_meta %}{% endblock %}
+{% block page_actions %}
+  {% if remaining %}
+    <a class="btn btn-primary" href="{% url 'commercial:field-label-pdf' sheet.pk %}">{% icon name="printer" %}Print unused labels</a>
+  {% endif %}
+{% endblock %}
+{% block content %}
+{% if remaining %}
+  {% notice tone="warning" label="Use each number once" %}A label can still appear unused while a sampler is offline. Check with the crew before reprinting and discard duplicate copies.{% endnotice %}
+{% else %}
+  {% notice tone="neutral" label="All labels assigned" %}Every bottle number on this sheet belongs to a collection.{% endnotice %}
+{% endif %}
+{% panel title="Bottle numbers" heading_id="bottle-numbers" table=True %}
+  <div class="vr-table-wrap">
+    <table class="table vr-table" aria-labelledby="bottle-numbers">
+      <thead><tr><th scope="col">Bottle code</th><th scope="col">Original submission</th><th scope="col">Client sample</th></tr></thead>
+      <tbody>
+      {% for code, collection in bottles %}
+        <tr>
+          <th scope="row">{{ code }}</th>
+          {% if collection %}
+            <td><a href="{% url 'commercial:submission-detail' collection.object_id %}">{{ collection.after.submission_number }}</a></td>
+            <td>{{ collection.after.client_sample_id }}</td>
+          {% else %}
+            <td>Unused</td><td>—</td>
+          {% endif %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+{% endpanel %}
+{% endblock %}

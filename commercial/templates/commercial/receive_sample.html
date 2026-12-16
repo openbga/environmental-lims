@@ -39,13 +39,15 @@ field_collection (the accepted version's field collection event with its `sample
 {% if bottle_plan %}
 <section aria-labelledby="accepted-bottle-plan" data-receipt-bottle-plan>
   <h2 class="h5" id="accepted-bottle-plan">Accepted bottle plan</h2>
-  {% if bottle_plan.new_collection %}
+  {% if bottle_plan.field_labels %}
+  <p>These bottles carry preprinted field labels. Compare each FLD code, container type and preservative with the declaration. The field labels have no draft revision.</p>
+  {% elif bottle_plan.new_collection %}
   <p data-receipt-new-collection>This sample was sent from a field device as a new collection. The sampler labelled its bottles by hand, so no planned label was printed for them before collection. These codes apply only to a bottle that carries a printed planned label; leave the code blank for a hand-labelled bottle.</p>
   {% else %}
   {% if bottle_plan.draft_revision is not None %}<p><strong>Draft revision {{ bottle_plan.draft_revision|unlocalize }}</strong></p>{% endif %}
   <p>Compare the code and revision printed on the label with this plan. If the printed revision is missing or differs, check the physical bottle and custody paperwork before linking it.</p>
   {% endif %}
-  <p>For each bottle you can match, type the complete code or use a keyboard scanner. Where available, select Scan with camera on the container row. Clear the code before scanning again.{% if not bottle_plan.new_collection %} If you cannot match a bottle, leave the code blank and record a discrepancy.{% endif %}</p>
+  <p>For each bottle you can match, type the complete code or use a keyboard scanner. Where available, select Scan with camera on the container row. Clear the code before scanning again.{% if not bottle_plan.new_collection or bottle_plan.field_labels %} If you cannot match a bottle, leave the code blank and record a discrepancy.{% endif %}</p>
   <div class="vr-table-wrap">
     <table class="table vr-table">
       <caption class="visually-hidden">Container types and preservatives by planned bottle code</caption>

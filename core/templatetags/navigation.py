@@ -96,6 +96,9 @@ STAFF_NAV = (
         (
             "commercial:submission-detail",
             "commercial:submission-receive",
+            "commercial:field-label-list",
+            "commercial:field-label-create",
+            "commercial:field-label-detail",
             "commercial:submission-pickup",
             "commercial:field-device-list",
             "commercial:field-device-detail",

@@ -29,6 +29,11 @@
     "Use the device’s screen lock and encryption. Saved entries are readable by anyone who can open this browser profile."
   ],
   "sections": [
+    {"title": "Send a labelled collection", "items": [
+      {"label": "Field labels", "description": "Prepare the project again if an older form has no field label option. In the collection, record the FLD codes in bottle order. View saved details and Print saved copy show them with their containers."},
+      {"label": "Not sent", "description": "If a label is unavailable, keep the collection and photo. Check the physical bottle with intake. In Field work offline, open the saved sample, fix the code and save again. Reconnect to send."},
+      {"label": "Lost confirmation", "description": "Send the unchanged collection again. The original codes stay assigned. Changing a code after a successful delivery creates a conflict for intake to compare."}
+    ]},
     {"title": "Who can use this page", "items": [
       {"label": "Access", "description": "Your signed-in client account and this browser need an active field registration. Without one, the page returns you to Field device. Staff accounts cannot use it."},
       {"label": "Projects listed", "description": "Your client’s active projects, the same ones the portal offers for a new submission. A project the laboratory makes inactive, or a client that is no longer active, disappears from the list. Another client’s projects never appear."}
@@ -60,5 +65,5 @@
       {"label": "Planned samples / Field device", "description": "Open the samples planned on your client’s draft shipments, or return to your browser registration."}
     ]}
   ],
-  "sources": ["commercial/collection_photos.py", "commercial/field_new_collection_views.py", "commercial/field_new_collections.py", "commercial/field_urls.py", "commercial/templates/commercial/portal/field_new_collections.html", "commercial/templates/commercial/portal/_field_saved_new_collections.html", "static/js/field-new-collections.js", "static/js/field-offline.js", "commercial/field_collection_access.py", "commercial/tests/test_field_new_collections.py", "e2e/test_field_new_collection.py", "commercial/lists.py", "commercial/field_device_forms.py", "commercial/tests/test_field_new_collection_send.py", "e2e/test_field_new_collection_send.py", "static/js/field-collection-photo.js", "e2e/test_offline_collection_photo.py"]
+  "sources": ["commercial/collection_photos.py", "commercial/field_new_collection_views.py", "commercial/field_new_collections.py", "commercial/field_urls.py", "commercial/templates/commercial/portal/field_new_collections.html", "commercial/templates/commercial/portal/_field_saved_new_collections.html", "static/js/field-new-collections.js", "static/js/field-offline.js", "commercial/field_collection_access.py", "commercial/tests/test_field_new_collections.py", "e2e/test_field_new_collection.py", "commercial/lists.py", "commercial/field_device_forms.py", "commercial/tests/test_field_new_collection_send.py", "e2e/test_field_new_collection_send.py", "static/js/field-collection-photo.js", "e2e/test_offline_collection_photo.py", "commercial/templates/commercial/portal/field_new_collection.html", "static/js/field-collections.js", "static/js/bottle-camera.js", "commercial/field_labels.py", "commercial/tests/test_field_label_delivery.py", "e2e/test_field_label_delivery.py"]
 }

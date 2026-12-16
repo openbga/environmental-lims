@@ -62,6 +62,10 @@
       {"label": "Unpaired / Confirmed", "description": "A saved transfer pairs only with a saved entry naming the same sender, receiver and complete bottle list on this version. Either may arrive first. Compare unpaired entries with both samplers. They leave the last confirmed receiver unchanged."},
       {"label": "Device time / Recorded by laboratory", "description": "The device time includes the UTC offset at save. Each side also has the time the laboratory received the entry. The times can differ. Check both accounts of bottle condition and seals."}
     ]},
+    {"title": "Preprinted field labels", "items": [
+      {"label": "FLD codes", "description": "Compare each field label with the type and preservative in the accepted container group. Labels issued before the trip have no draft revision. Use the complete code for that physical bottle."},
+      {"label": "Planned bottle code / Scan with camera", "description": "Type or scan the field code on the matching container row. Clear a wrong entry before scanning again. A code must belong to this sample and cannot be linked twice. Record any discrepancy."}
+    ]},
     {"title": "Transfers between samplers", "items": [
       {"label": "Transfers between samplers", "description": "These records cover transfers involving at least one bottle of this sample. A handover can include bottles from other samples. Check the codes, both observations and any later handover against the delivery."},
       {"label": "Accepted version / Bottles in transfer", "description": "Check the codes that changed hands together against the accepted version."},
@@ -281,7 +285,7 @@
       "items": [
         {
           "label": "Accepted bottle plan",
-          "description": "For samples with planned codes in the accepted declaration, compare the draft revision and the codes for each declared container group with the labels and paperwork. A group that came from a packed kit says so and lists the kit's bottle codes (KIT-…); they are matched exactly like any planned code. Older declarations have no recorded codes to match. For a sample a client sampler sent from a field device as a new collection, the plan says so and shows no draft revision: the sampler labelled those bottles by hand and no planned label was printed for them. Its codes apply only to a bottle that carries a printed planned label; leave the code blank for a hand-labelled bottle."
+          "description": "For samples with planned codes in the accepted declaration, compare the draft revision and the codes for each declared container group with the labels and paperwork. A group that came from a packed kit says so and lists the kit's bottle codes (KIT-…); they are matched exactly like any planned code. Older declarations have no recorded codes to match. Preprinted field labels have FLD codes and no draft revision. For a new collection with handwritten labels, leave the planned code blank unless the bottle carries a matching printed code."
         },
         {
           "label": "Container type",
@@ -365,7 +369,6 @@
     "commercial/tests/test_field_new_collection_send.py",
     "commercial/field_readings.py",
     "commercial/templates/commercial/_field_data_facts.html",
-    "commercial/templates/commercial/receive_sample.html",
     "commercial/urls.py",
     "commercial/views.py",
     "commercial/models.py",
@@ -380,7 +383,6 @@
     "receipt/models.py",
     "receipt/services.py",
     "receipt/widgets.py",
-    "commercial/templates/commercial/receive_sample.html",
     "templates/receipt/order_sample_form.html",
     "templates/receipt/_sample_fields.html",
     "commercial/templates/commercial/_handover_times.html",
@@ -420,6 +422,11 @@
     "laboratory/calibration.py",
     "tests/test_thermometer_correction.py",
     "commercial/tests/test_thermometer_receipt.py",
+    "commercial/labels.py",
+    "commercial/field_labels.py",
+    "commercial/field_new_collections.py",
+    "commercial/tests/test_field_label_delivery.py",
+    "e2e/test_field_label_delivery.py",
     "commercial/sampler_transfers.py",
     "commercial/templates/commercial/_sampler_transfers.html",
     "commercial/templates/commercial/_transfer_observation.html",

@@ -108,7 +108,17 @@ Clients can edit draft and returned submissions.
           <td class="vr-nowrap">{% if s.declared.collected_at %}{% with d=s.declared %}{% if d.collection_started_at %}{% firstof d.collection_started_at.display d.collection_started_at.iso d.collection_started_at %} →<br>{% endif %}{% firstof d.collected_at.display d.collected_at.iso d.collected_at %}{% if d.collection_time_zone %}<div class="vr-muted small">{{ d.collection_time_zone }}</div>{% endif %}{% endwith %}{% elif s.collected_at %}<time datetime="{{ s.collected_at|date:'c' }}">{{ s.collected_at|date:"Y-m-d H:i T" }}</time>{% else %}{% status label="Not collected yet" tone="neutral" plain=True %}{% if s.planned_collection_on %}<div class="vr-muted small">Planned {{ s.planned_collection_on|date:"Y-m-d" }}</div>{% endif %}{% endif %}</td>
           <td>{{ s.collection_location }}<div class="vr-muted small">{{ s.collector_name }}</div></td>
           <td class="text-end">{{ s.tests.all|length }}</td>
-          <td class="text-end">{{ s.container_total }}</td>
+          <td class="text-end">{{ s.container_total }}
+            {% if s.declared.field_labels %}
+              <ul class="list-unstyled small text-start mb-0">
+                {% for group in s.declared.containers %}
+                  <li>{{ group.quantity }} × {{ group.description }}{% if group.preservation %} · {{ group.preservation }}{% endif %}
+                    <div class="vr-id text-wrap text-break">{{ group.bottle_codes|join:", " }}</div>
+                  </li>
+                {% endfor %}
+              </ul>
+            {% endif %}
+          </td>
           <td>{% if s.sample_id %}Received as <span class="vr-id">{{ s.sample.lab_id }}</span>{% elif submission.status == "accepted" %}Expected{% else %}—{% endif %}</td>
           {% if editable %}<td class="text-end vr-nowrap"><button class="btn btn-sm btn-outline-danger" type="button" data-bs-toggle="modal" data-bs-target="#remove-sample-{{ s.pk }}">Remove<span class="visually-hidden"> {{ s.client_sample_id }}</span></button></td>{% endif %}
         </tr>

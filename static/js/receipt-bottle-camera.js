@@ -43,6 +43,7 @@
         camera.stop();
         row.append(root);
         camera.start(button, field, {
+          fieldLabels: Array.from(codes).some((code) => code.startsWith("FLD-")),
           canRead: () => canRead(field),
           check(code) {
             if (!codes.has(code)) return "This code is not in this sample’s accepted bottle plan.";
@@ -55,7 +56,9 @@
             field.value = code;
             field.dispatchEvent(new Event("input", { bubbles: true }));
             field.focus();
-            camera.announce("Planned bottle code entered. Check the printed revision and bottle details before receiving.");
+            camera.announce(code.startsWith("FLD-") ?
+              "Field label entered. Check the container and preservative before receiving." :
+              "Planned bottle code entered. Check the printed revision and bottle details before receiving.");
           },
         });
       });

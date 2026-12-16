@@ -88,6 +88,7 @@ NON_PAGE_ROUTES = {
     "client_commercial:submission-submit",
     "client_commercial:submission-discard",
     "client_commercial:sample-delete",
+    "commercial:field-label-pdf",
     "commercial:submission-labels",
     "commercial:field-custody-record",
     "commercial:field-custody-copy",

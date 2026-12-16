@@ -72,6 +72,28 @@ only. Preparation stores the [data-field-new-collection] element for Field work 
       </fieldset>
       {% endwith %}
       {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+      <fieldset class="vr-form-section" data-field-labels hidden>
+        <legend>Field labels</legend>
+        {{ form.use_field_labels.as_field_group }}
+        <div data-field-label-editor hidden>
+          <p class="form-text" data-field-label-hint role="status"></p>
+          <div class="row g-3" data-field-label-list></div>
+          {% include "includes/bottle_camera.html" with preview_id="field-label-preview" only %}
+          <template data-field-label-template>
+            <div class="col-md-6">
+              <div class="vr-field">
+                <label class="form-label"></label>
+                <div class="form-text mb-1" data-label-bottle></div>
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                  {{ form.field_label_template }}
+                  <button class="btn btn-outline-secondary btn-sm" type="button" data-scan-field-label
+                          aria-controls="field-label-preview" aria-expanded="false" hidden>Scan with camera</button>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+      </fieldset>
       {% include "commercial/portal/_field_collection_photo.html" with photo_form=photo_form only %}
       {% fill actions %}
         <button type="button" class="btn btn-outline-danger order-first me-auto" data-field-discard hidden>Discard saved collection</button>

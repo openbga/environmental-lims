@@ -85,6 +85,7 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
     }
 
     start.addEventListener("click", () => camera.start(start, bottles, {
+      fieldLabels: Array.from(available).some((code) => code.startsWith("FLD-")),
       canRead: () => form.isConnected && !form.closest("[inert]") && !bottles.matches(":disabled"),
       manualEntry: multiline ? undefined : "Choose the bottles from the list.",
       check(code) {

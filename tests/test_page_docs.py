@@ -52,6 +52,7 @@ NON_PAGE_ROUTES = {
     "commercial:quote-issue": "POST action on quote detail",
     "commercial:quote-revise": "POST action on quote detail",
     "commercial:quote-withdraw": "POST action on quote detail",
+    "commercial:field-label-pdf": "PDF of unused bottle numbers from the field label sheet",
     "commercial:submission-labels": "PDF labels from submission detail",
     "commercial:dispatch-photo-download": "Original photo from the accepted submission history",
     "commercial:collection-photo-download": "Sampler’s collection photo from history and receive",

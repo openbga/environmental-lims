@@ -10,7 +10,7 @@
     <h1>{{ title }}</h1>
     <p class="coc-reference">Chain of custody reference <strong>{{ coc_reference }}</strong></p>
     {% if actions %}
-      {% if new_collection %}<p>Bottle codes assigned at submission identify the container groups here. Check any handwritten labels against the sample and container details.</p>{% endif %}
+      {% if hand_labelled %}<p>Bottle codes assigned at submission identify the container groups here. Check any handwritten labels against the sample and container details.</p>{% endif %}
       <p>Accepted declaration and {{ actions|length }} signed-in action{{ actions|pluralize }} through {% with last=actions|last %}{{ last.recorded }}{% endwith %}</p>
     {% else %}
       <p>Record actual collection and transfers by hand as they occur. Laboratory receipt is recorded separately.</p>
@@ -106,8 +106,8 @@
             <ul class="containers">
               {% for container in sample.containers %}
                 <li>{{ container.quantity }} × {{ container|container_display }} · {{ container.preservation|default:"Preservative not stated" }}
-                  {% if container.bottle_codes and not new_collection or container.bottle_codes and actions %}
-                    · {% if new_collection %}Assigned at submission{% else %}Planned bottle codes{% endif %}: {% for code in container.bottle_codes %}<span class="bottle-code">{{ code }}</span>{% if not forloop.last %}, {% endif %}{% endfor %}
+                  {% if container.bottle_codes and not hand_labelled or container.bottle_codes and actions %}
+                    · {% if sample.field_labels %}Field labels{% elif hand_labelled %}Assigned at submission{% else %}Planned bottle codes{% endif %}: {% for code in container.bottle_codes %}<span class="bottle-code">{{ code }}</span>{% if not forloop.last %}, {% endif %}{% endfor %}
                   {% endif %}
                 </li>
               {% endfor %}

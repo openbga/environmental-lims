@@ -103,9 +103,9 @@
   const forms = new WeakMap();
   const preparations = new WeakMap();
   const zoneFormats = new Map();
-  // Older tabs post only the text fields and delete the whole row on success.
-  // Only raise the version when saving the first photo, retaining every store,
-  // index, observation and revocation marker. Earlier tabs then fail to reopen.
+  // An older tab cannot send a photo or field labels but deletes the whole row on
+  // success. Raise the version on the first save that needs each feature. Keep every
+  // store, index, observation and revocation marker. Older tabs then fail to reopen.
   let plannedVersion = 2;
   let newVersion = 1;
   let connection;
@@ -219,8 +219,8 @@
         operation(tx.objectStore("collections"), tx.objectStore("revoked"), (value) => { result = value; });
       };
     }).catch((error) => {
-      if (error?.name === "VersionError" && version === 1) {
-        newVersion = 2;
+      if (error?.name === "VersionError" && version < 3) {
+        newVersion = Math.max(newVersion, version + 1);
         return newCollectionTransaction(mode, operation);
       }
       throw error;
@@ -235,7 +235,7 @@
   }
 
   // The registration tombstone in the collection database also guards a separate store.
-  async function accessNewCollections(scope, mode, operation, withPhoto = false) {
+  async function accessNewCollections(scope, mode, operation, minimumVersion = 1) {
     const revokedEarlier = await transaction("readonly", (_drafts, revoked, done) => {
       const guard = revoked.get(scope);
       guard.onsuccess = () => done(Boolean(guard.result));
@@ -244,7 +244,7 @@
       await purgeNewCollections(scope).catch(() => {});
       return REVOKED;
     }
-    if (withPhoto) newVersion = 2;
+    newVersion = Math.max(newVersion, minimumVersion);
     return newCollectionTransaction(mode, (collections, revoked, done) => {
       const guard = revoked.get(scope);
       guard.onsuccess = () => {

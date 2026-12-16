@@ -411,6 +411,7 @@ _NEW_COLLECTION_ROWS = [
     ("collection_location", "Collection location"),
     ("tests", "Intended tests"),
     ("containers", "Containers"),
+    ("field_labels", "Field label codes in bottle order"),
 ]
 
 
@@ -482,6 +483,8 @@ def _new_collection_comparisons(events):
         value = side.get(key)
         if key == "tests" and value is not None:
             return "; ".join(sorted(tests.get(pk, str(pk)) for pk in value))
+        if key == "field_labels" and value:
+            return ", ".join(value)
         if key == "containers" and value is not None:
             return "; ".join(
                 f"{row['quantity']} × {row['description']} · "
@@ -945,7 +948,7 @@ def submission_receive(request, pk, sample_pk):
 
 @staff_role_required(*INTAKE_ROLES)
 def submission_labels(request, pk):
-    """PDF of PLANNED bottle labels. Read-only: nothing is received or recorded by printing."""
+    """Copies of declared bottle labels. Printing does not receive a sample or record custody."""
     from receipt.labels import render_label_pdf
 
     submission = _staff_submission(pk)

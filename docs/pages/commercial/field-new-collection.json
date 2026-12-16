@@ -24,6 +24,13 @@
     "After the laboratory confirms the send, open the new submission and select [[Add collection photo]] to attach photos of the sampling point, sample or bottle label."
   ],
   "sections": [
+    {"title": "Field labels", "items": [
+      {"label": "Use preprinted field labels", "description": "Turn this on if every bottle has an unused FLD label issued for your client. Leave it off for handwritten labels. A kit number or a planned label belongs to a different workflow."},
+      {"label": "Bottle field code", "description": "Enter one full code per bottle in container order. Check the type and preservative beside the field. Type the code or use a keyboard scanner. Each code can be used once."},
+      {"label": "Scan with camera", "description": "In Field work offline, select this beside an empty code and allow camera access. Show one barcode. Cancel scan to enter the code yourself. Frames stay on the device."},
+      {"label": "Code without a bottle", "description": "If you remove a type or reduce the quantity, restore the bottle or clear its code. To switch to handwritten labels, clear every code before turning the option off."},
+      {"label": "Save on this device / Print saved copy", "description": "The local copy and printout keep the codes with the containers. The laboratory checks ownership and availability when you send the collection. Reopen it to correct a refusal."}
+    ]},
     {"title": "Project", "items": [
       {"label": "Project / Project number / Site or facility", "description": "The project this sample belongs to. Only your client’s active projects can be opened."},
       {"label": "Choices prepared", "description": "When the laboratory supplied the project, test and container choices on this form, in the laboratory’s time zone. Offline, the form keeps the choices from that time."}
@@ -63,5 +70,5 @@
       {"label": "Expired or unverified access", "description": "When the offline period ends or the sign-in changes, saving stops and the form says why. Copy any unsaved entries. Saved entries remain for review on Field device while connected."}
     ]}
   ],
-  "sources": ["e2e/test_field_new_collection_send.py", "commercial/collection_photos.py", "commercial/field_new_collection_views.py", "commercial/field_device_forms.py", "commercial/forms.py", "commercial/templates/commercial/portal/field_new_collection.html", "commercial/templates/commercial/portal/_container_row.html", "static/js/field-new-collections.js", "static/js/field-collections.js", "static/js/test-picker.js", "receipt/vocabulary.py", "receipt/models.py", "commercial/tests/test_field_new_collections.py", "e2e/test_field_new_collection.py", "commercial/field_new_collections.py", "static/js/field-collection-photo.js", "e2e/test_offline_collection_photo.py", "commercial/templates/commercial/portal/_field_collection_photo.html", "static/js/field-handover-photo.js"]
+  "sources": ["commercial/collection_photos.py", "commercial/field_new_collection_views.py", "commercial/field_device_forms.py", "commercial/forms.py", "commercial/templates/commercial/portal/field_new_collection.html", "commercial/templates/commercial/portal/_container_row.html", "static/js/field-new-collections.js", "static/js/field-collections.js", "static/js/test-picker.js", "receipt/vocabulary.py", "receipt/models.py", "commercial/tests/test_field_new_collections.py", "e2e/test_field_new_collection.py", "commercial/field_new_collections.py", "static/js/field-collection-photo.js", "e2e/test_offline_collection_photo.py", "commercial/templates/commercial/portal/_field_collection_photo.html", "static/js/field-handover-photo.js", "static/js/bottle-camera.js", "commercial/field_labels.py", "commercial/tests/test_field_label_delivery.py", "e2e/test_field_label_delivery.py", "e2e/test_field_new_collection_send.py"]
 }

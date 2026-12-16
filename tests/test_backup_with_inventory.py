@@ -561,7 +561,7 @@ def test_a_backup_with_packed_kits_restores_into_an_empty_database_and_verifies(
                     assert cursor.fetchone()[0] == sorted(b.code for b in kit.bottles.all())
                 stdout = StringIO()
                 call_command("verify_paired_restore", "--inventory-dir", str(output), stdout=stdout)
-                assert "All eighteen recovery record groups match" in stdout.getvalue()
+                assert "All twenty recovery record groups match" in stdout.getvalue()
                 assert "History trigger inventory matches." in stdout.getvalue()
                 # The restored database still seals the kit and refuses an unsealed commit.
                 with pytest.raises(Exception, match="before it is sealed"):
@@ -653,7 +653,7 @@ def test_a_backup_with_calibration_reviews_restores_and_keeps_its_guards(
                         assert cursor.fetchone() == (expected,), table
                 stdout = StringIO()
                 call_command("verify_paired_restore", "--inventory-dir", str(output), stdout=stdout)
-                assert "All eighteen recovery record groups match" in stdout.getvalue()
+                assert "All twenty recovery record groups match" in stdout.getvalue()
                 assert "History trigger inventory matches." in stdout.getvalue()
                 with pytest.raises(Exception, match="Legacy acceptances were created"):
                     with transaction.atomic(), connection.cursor() as cursor:

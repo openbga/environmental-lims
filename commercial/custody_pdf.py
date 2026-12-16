@@ -94,6 +94,7 @@ def _render_document(data, *, version=None, submitted_at=None, revision=None, ac
             for sample in data["samples"]
         ]
         draft = revision is not None
+        new_collection = sent_as_new_collection(data)
         coc_reference = data.get("coc_reference", "")
         title = "Draft field worksheet" if draft else "Paper chain of custody"
         html = render_to_string(
@@ -108,8 +109,8 @@ def _render_document(data, *, version=None, submitted_at=None, revision=None, ac
                 else None,
                 "draft": draft,
                 "revision": revision,
-                # Planned codes and revisions were never printed on hand-labelled bottles.
-                "new_collection": sent_as_new_collection(data),
+                "new_collection": new_collection,
+                "hand_labelled": new_collection and not any(s.get("field_labels") for s in samples),
                 "title": "Field custody record" if actions else title,
                 "actions": actions,
                 "transfers": range(1, 3),

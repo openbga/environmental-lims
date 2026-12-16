@@ -195,8 +195,9 @@ the archive has been restored.
 If an older backup contains only some of the inventories, run the individual comparisons for
 the references available. For example, `verify_backup_records --compare PATH/source-records.json`
 names groups whose count or greatest identifier changed. Matching these figures can still
-miss edits to individual rows. A summary saved by an earlier version lacks the equipment groups
-(`equipment_events`, `batch_equipment_checks`); the comparison reports them as not recorded.
+miss edits to individual rows. Compare a complete summary from one version. The comparison
+identifies any groups added later as not recorded. For example, backups before
+`commercial.0021` lack `field_label_sheets` and `field_label_claims`.
 
 For a separately managed backup with writes paused, save the JSON with
 `python manage.py verify_backup_records > source-records.json` on the source. For older backups, compare any
@@ -489,6 +490,14 @@ print generated `PLN-` codes instead of its kit's codes, and its kit would read 
 print labels or hand over bottles from such drafts on older code. To release a kit, delete the
 draft started from it (before it is submitted); once a record is submitted the kit stays linked.
 
+Field label sheets add `commercial.0021_field_label_sheets`. Keep both tables and their
+history triggers during a code rollback. Reversal refuses once a sheet exists. Older code
+cannot recognize assigned field labels and may generate different numbers for those bottles.
+Pause edits to affected shipments (including returned samples), label printing, field
+submissions, handovers and receipt until compatible code is back in service. An older
+worker could replace a returned sample’s container groups without preserving the label
+assignments. Preserve unsent collections on each device.
+
 Run calibration evidence adds `analytical.0013`: an immutable calibration table and nullable
 result-provenance fields. Keep these objects during a code rollback; reversing refuses once a
 calibration record exists. Older code can run with this additive schema but cannot display the
@@ -735,6 +744,13 @@ entries and check the match on the shipment before retiring a device. Before rol
 keep transfer-capable code available to send remaining entries and serve custody downloads.
 Earlier versions omit these observations from the shipment history and may refuse the latest
 custody copy if its event list no longer matches. Keep the saved copies and their event lists intact.
+
+After deploying field labels, prepare the projects again to add the label fields to
+the offline form. The first save with FLD codes upgrades the new-collection store
+to version 3, preserving earlier entries and registrations. Close older tabs and
+use this version or later to send the saved entries. An older tab cannot read the
+upgraded store and must not send only the observations without their bottle codes.
+Before reprinting any unused labels, check for sheets in the field and unsent entries.
 
 `FIELD_CLOCK_CONFIRMATION_MINUTES` sets the device clock difference that requires a
 collection time check at receipt. It accepts whole minutes from zero upward and defaults to 5.

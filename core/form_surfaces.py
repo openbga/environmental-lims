@@ -133,6 +133,7 @@ FORM_SURFACES = {
     "commercial:submission-pickup": "lg",
     "field:pickup": "lg",
     "commercial:field-device-revoke": "lg",
+    "commercial:field-label-create": "lg",
     "field:collect-sample": "lg",
     "field:sampler-transfer": "lg",
     "field:confirm-transfer": "lg",

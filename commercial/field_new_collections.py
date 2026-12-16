@@ -16,7 +16,7 @@ from core.audit import record_event
 from core.models import AuditEvent
 from receipt.models import Project, Sample
 
-from . import field_devices, submissions
+from . import field_devices, field_labels, submissions
 from .models import FieldCollectionDelivery, Submission
 
 NEW_COLLECTION_CONFLICT = "submission.new_collection_delivery_conflict"
@@ -43,6 +43,12 @@ def _utc(value):
     return value.astimezone(UTC).isoformat() if value is not None else None
 
 
+def _field_codes(entry):
+    return field_labels.collection_codes(
+        entry.get("field_labels"), sum(row["quantity"] for row in entry["containers"])
+    )
+
+
 def entry_content(project_id, entry):
     """What a delivery says, in one comparable shape. Times are UTC instants."""
     content = {
@@ -67,6 +73,8 @@ def entry_content(project_id, entry):
             for row in entry["containers"]
         ],
     }
+    if codes := _field_codes(entry):
+        content["field_labels"] = codes
     if photo := entry.get("photo"):
         content["delivery_photo"] = {"kind": photo.kind, "sha256": photo.sha256}
     return content
@@ -82,7 +90,7 @@ def declared_content(snapshot):
     """The content a version sent whole from the field declared, in `entry_content`'s shape."""
     data = snapshot.data
     [sample] = data["samples"]
-    return {
+    content = {
         "project_id": data["project"]["id"],
         "client_sample_id": sample["client_sample_id"],
         "sample_type": sample["sample_type"],
@@ -104,6 +112,11 @@ def declared_content(snapshot):
             for row in sample["containers"]
         ],
     }
+    if sample.get("field_labels"):
+        content["field_labels"] = [
+            code for row in sample["containers"] for code in row["bottle_codes"]
+        ]
+    return content
 
 
 def delivery_identifier(value):
@@ -186,6 +199,7 @@ def send_new_collection(
 
     project = Project.objects.get(pk=project_id, client_id=actor.client_id)
     entry = read_entry(retry=False)
+    codes = _field_codes(entry)
     submission = submissions.create_submission(
         actor=actor, token=None, project=project, coc_from_number=True
     )
@@ -219,6 +233,13 @@ def send_new_collection(
         delivery_clock=delivery_clock,
         photo=entry.get("photo"),
     )
+    if codes:
+        delivery = FieldCollectionDelivery.objects.select_related("event").get(
+            device=device, delivery_id=delivery_id
+        )
+        field_labels._assign_codes(
+            client_id=submission.client_id, collection=delivery.event, codes=codes
+        )
     submission = Submission.objects.select_for_update().get(pk=submission.pk)
     submissions._submit_locked_submission(
         actor=actor,
