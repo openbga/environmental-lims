@@ -99,10 +99,10 @@ Every change that users, deployers or integrators can observe adds an entry file
 change with nothing observable says so in the pull request. How: the
 [`changelog`](.agents/skills/changelog/SKILL.md) skill.
 
+## Pull requests
 
-## Pull request timing
-
-Run the affected tests and browser journeys locally. Record commands, results and the
-revision in the PR. Combine related edits before pushing. Review in parallel with CI and
-check its final result on the reviewed revision. Reserve manual full runs for an integrated
-candidate or investigation. Follow the scope and release rules in `CONTRIBUTING.md`.
+Branch from `develop` and open the PR against it. Run affected tests locally and
+report the tested revision, commands and results. For workflow-only edits, lint
+the workflows and verify the triggers locally. GitHub scans for secrets on
+`develop`. Reserve full GitHub verification for promotions to `main` or an
+explicit manual run. See [Contributing](CONTRIBUTING.md).

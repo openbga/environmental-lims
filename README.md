@@ -1,6 +1,6 @@
 # OpenBGA Environmental LIMS: free, open-source LIMS for environmental laboratories
 
-[![checks](https://github.com/openbga/environmental-lims/actions/workflows/checks.yml/badge.svg)](https://github.com/openbga/environmental-lims/actions/workflows/checks.yml)
+[![secret scan](https://github.com/openbga/environmental-lims/actions/workflows/secrets.yml/badge.svg)](https://github.com/openbga/environmental-lims/actions/workflows/secrets.yml)
 
 OpenBGA Environmental LIMS is an environmental laboratory LIMS for one commercial water, wastewater and soil
 lab per deployment, and an open-source project of BGASoft Inc. Built with Django, PostgreSQL and
