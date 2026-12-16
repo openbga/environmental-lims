@@ -36,13 +36,7 @@ def _actions(snapshot):
     # Claims and their resolutions share a reference even if the recorded times coincide.
     statuses = {}
     for row in sampler_transfers.transfers(snapshot.submission, snapshot.pk, events=events):
-        statuses[str(row.offer.pk)] = (
-            "Confirmed"
-            if row.receipt
-            else "Withdrawn"
-            if row.withdrawal
-            else "Awaiting confirmation"
-        )
+        statuses[str(row.first.pk)] = row.status
     direct_ids = {
         str(event.pk) for event in events if event.action == direct_handover.DIRECT_HANDOVER_ACTION
     }

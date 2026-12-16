@@ -276,7 +276,9 @@ study, and draft, released and amended reports, with the quotes, submissions, in
 equipment and training records. `demo_client` has a portal shipment the laboratory has partly
 received, for its receipt copy. To try a field transfer, register separate browsers for
 `demo_client` and `demo_sampler` and use an accepted shipment with collected, coded bottles
-awaiting receipt. A portal account for a second client, `demo_sewer_client`
+awaiting receipt. For an offline transfer each sampler selects **Prepare transfer** before
+leaving coverage, saves their own entry, then sends it from **Field device**. Compare the
+two entries and device times on the shipment. A portal account for a second client, `demo_sewer_client`
 (Example County Sewer District), uses the same password; each client is refused the other's
 records. It takes about 20 seconds and adds nothing when run again.
 For a public demonstration, `seed_demo --announce-accounts` also posts an announcement on the

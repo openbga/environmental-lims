@@ -56,6 +56,10 @@
     "If the client resubmitted after you opened the page, your decision is refused. Reload and review the latest version."
   ],
   "sections": [
+    {"title": "Offline transfers", "items": [
+      {"label": "Unpaired / Confirmed", "description": "A saved transfer pairs only with a saved entry naming the same sender, receiver and complete bottle list on this version. Either may arrive first. Compare unpaired entries with both samplers. They leave the last confirmed receiver unchanged."},
+      {"label": "Device time / Recorded by laboratory", "description": "The device time includes the UTC offset at save. Each side also has the time the laboratory received the entry. The times can differ. Check both accounts of bottle condition and seals."}
+    ]},
     {"title": "Field custody record", "items": [
       {"label": "Download field custody record", "description": "Available after a signed-in handover on an accepted version. Download the declaration and the sampler transfers, carrier dispatches, direct handovers and intake confirmations recorded so far. Each new action can produce a later copy."},
       {"label": "Recorded handovers", "description": "Check the bottle codes, condition, seals and registered browser for each action. Read the laboratory recording time separately from any device time. A transfer awaiting confirmation or withdrawn does not establish that the other sampler received the bottles."},
@@ -414,6 +418,8 @@
     "core/lab_ops.py",
     "commercial/tests/test_pickup_views.py",
     "commercial/tests/test_pickups.py",
-    "e2e/test_pickups.py"
+    "e2e/test_pickups.py",
+    "commercial/tests/test_offline_transfers.py",
+    "e2e/test_offline_sampler_transfers.py"
   ]
 }

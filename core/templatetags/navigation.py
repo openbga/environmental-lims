@@ -452,6 +452,7 @@ PORTAL_NAV = (
             "field:review-shipment",
             "field:collect-sample",
             "field:sampler-transfer",
+            "field:prepare-transfer",
             "field:confirm-transfer",
             "field:withdraw-transfer",
             "field:pickup",

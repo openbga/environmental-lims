@@ -50,6 +50,16 @@ urlpatterns = [
         name="sampler-transfer",
     ),
     path(
+        "shipments/<int:submission_id>/versions/<int:snapshot_number>/transfers/prepare/",
+        sampler_transfer_views.prepare,
+        name="prepare-transfer",
+    ),
+    path(
+        "shipments/<int:submission_id>/versions/<int:snapshot_number>/transfers/deliver/",
+        sampler_transfer_views.deliver,
+        name="deliver-transfer",
+    ),
+    path(
         "shipments/<int:submission_id>/versions/<int:snapshot_number>/transfers/<uuid:transfer_id>/confirm/",
         sampler_transfer_views.record,
         {"operation": "confirm"},

@@ -11,6 +11,7 @@ from core.models import AuditEvent
 from receipt.models import Order
 
 from . import field_devices, field_dispatch
+from .field_collection_access import scope_error
 from .models import FieldDevice, Submission, SubmissionSnapshot
 from .permissions import require_client_user
 from .selectors import history
@@ -18,7 +19,12 @@ from .selectors import history
 RELINQUISHED = "submission.sampler_relinquished"
 RECEIVED = "submission.sampler_received"
 WITHDRAWN = "submission.sampler_transfer_withdrawn"
+OFFLINE_OFFER = "submission.sampler_offline_offer"
+OFFLINE_RECEIPT = "submission.sampler_offline_receipt"
+OFFLINE_ACTIONS = (OFFLINE_OFFER, OFFLINE_RECEIPT)
 TITLES = {
+    OFFLINE_OFFER: "Sampler recorded handing over bottles offline",
+    OFFLINE_RECEIPT: "Sampler recorded receiving bottles offline",
     RELINQUISHED: "Bottles handed to another sampler",
     RECEIVED: "Sampler confirmed receiving bottles",
     WITHDRAWN: "Sampler withdrew a transfer",
@@ -43,13 +49,35 @@ def partners(actor):
 class Transfer:
     """The first observation and any subsequent decision, never an edited event."""
 
-    offer: AuditEvent
-    receipt: AuditEvent | None = None
+    first: AuditEvent
+    confirmation: AuditEvent | None = None
     withdrawal: AuditEvent | None = None
 
     @property
+    def offline(self):
+        return self.first.action in OFFLINE_ACTIONS
+
+    @property
+    def offer(self):
+        return self.confirmation if self.first.action == OFFLINE_RECEIPT else self.first
+
+    @property
+    def receipt(self):
+        return self.first if self.first.action == OFFLINE_RECEIPT else self.confirmation
+
+    @property
     def pending(self):
-        return self.receipt is None and self.withdrawal is None
+        return self.confirmation is None and self.withdrawal is None
+
+    @property
+    def status(self):
+        if self.confirmation:
+            return "Confirmed"
+        if self.withdrawal:
+            return "Withdrawn"
+        if self.offline:
+            return "Unpaired · Awaiting receiver" if self.offer else "Unpaired · Awaiting sender"
+        return "Awaiting confirmation"
 
 
 def transfers(submission, snapshot_id, *, events=None, codes=None):
@@ -65,17 +93,17 @@ def transfers(submission, snapshot_id, *, events=None, codes=None):
             continue
         if selected is not None and selected.isdisjoint(data["bottle_codes"]):
             continue
-        if event.action == RELINQUISHED:
+        if "transfer_id" not in data:
             entries[str(event.pk)] = Transfer(event)
         else:
             decisions.append(event)
     # Resolve by the immutable reference even when server timestamps happen to tie.
     for event in decisions:
         row = entries[event.after["transfer_id"]]
-        if event.action == RECEIVED:
-            row.receipt = event
-        else:
+        if event.action == WITHDRAWN:
             row.withdrawal = event
+        else:
+            row.confirmation = event
     return list(entries.values())
 
 
@@ -83,21 +111,23 @@ def last_receivers(rows, codes):
     """Show the last confirmed account per bottle. Never constrain the next handover."""
     latest = {}
     for transfer in rows:
-        if transfer.receipt:
+        if transfer.confirmation:
+            # Either sampler might have delivered the second observation.
+            when = transfer.confirmation.occurred_at
             for code in transfer.receipt.after["bottle_codes"]:
                 previous = latest.get(code)
-                if not previous or transfer.receipt.occurred_at > previous.occurred_at:
-                    latest[code] = transfer.receipt
+                if not previous or when > previous[0]:
+                    latest[code] = (when, transfer.receipt.after["receiver_name"])
     grouped = {}
     for code in codes:
         if code in latest:
-            label = latest[code].after["receiver_name"]
+            _, label = latest[code]
             grouped.setdefault(label, []).append(code)
     # Template lookups prefer mapping keys, and "items" is a valid account name.
     return list(grouped.items())
 
 
-def _participants(actor, other_id, browser_id):
+def _locked_participants(actor, other_id, browser_id):
     # Acquire both account locks in the same order even for simultaneous opposite transfers.
     require_client_user(actor)
     if actor.pk == other_id:
@@ -110,10 +140,15 @@ def _participants(actor, other_id, browser_id):
     }
     if actor.pk not in accounts:
         raise PermissionDenied
-    if other_id not in accounts:
-        raise ValidationError("Choose another active sampler from your client account.")
     current = accounts[actor.pk]
-    return current, accounts[other_id], field_devices._lock_active_device(current, browser_id)
+    return current, accounts.get(other_id), field_devices._lock_active_device(current, browser_id)
+
+
+def _participants(actor, other_id, browser_id):
+    actor, other, device = _locked_participants(actor, other_id, browser_id)
+    if other is None:
+        raise ValidationError("Choose another active sampler from your client account.")
+    return actor, other, device
 
 
 def _shipment(actor, submission_id, snapshot_number):
@@ -194,6 +229,8 @@ def relinquish(
     selected = field_dispatch._selected_codes(bottle_codes)
     codes = _available(shipment, snapshot, selected)
     for transfer in transfers(shipment, snapshot.pk):
+        if transfer.offline:
+            continue
         offer = transfer.offer.after
         if (
             transfer.pending
@@ -223,7 +260,7 @@ def relinquish(
 
 def _pending(shipment, snapshot, transfer_id):
     for transfer in transfers(shipment, snapshot.pk):
-        if str(transfer.offer.pk) == str(transfer_id):
+        if not transfer.offline and str(transfer.offer.pk) == str(transfer_id):
             if not transfer.pending:
                 raise ValidationError("This transfer was already confirmed or withdrawn.")
             return transfer.offer
@@ -240,6 +277,15 @@ def _reference(offer):
     }
 
 
+def _separate_browser(first, device):
+    if FieldDevice.objects.filter(
+        pk=first.after["field_device_id"], browser_id=device.browser_id
+    ).exists():
+        raise ValidationError(
+            "Confirm from your own registered browser, separate from the other sampler’s."
+        )
+
+
 @transaction.atomic
 def confirm(
     *, actor, browser_id, submission_id, snapshot_number, transfer_id, condition, seal_numbers=""
@@ -253,12 +299,7 @@ def confirm(
     actor, _, device = _participants(actor, offer.actor_id, browser_id)
     shipment, snapshot = _shipment(actor, submission_id, snapshot_number)
     offer = _pending(shipment, snapshot, transfer_id)
-    if FieldDevice.objects.filter(
-        pk=offer.after["field_device_id"], browser_id=device.browser_id
-    ).exists():
-        raise ValidationError(
-            "Confirm from your own registered browser, separate from the sender’s."
-        )
+    _separate_browser(offer, device)
     _available(shipment, snapshot, set(offer.after["bottle_codes"]))
     return _record(
         actor,
@@ -288,3 +329,107 @@ def withdraw(*, actor, browser_id, submission_id, snapshot_number, transfer_id, 
         "reason", "a reason for withdrawal", reason, max_length=500
     )
     return _record(actor, device, shipment, snapshot, WITHDRAWN, _reference(offer), reason=reason)
+
+
+@transaction.atomic
+def deliver(
+    *,
+    actor,
+    browser_id,
+    scope,
+    submission_id,
+    snapshot_number,
+    delivery_id,
+    side,
+    other_id,
+    bottle_codes,
+    condition,
+    seal_numbers,
+    handed_over_at,
+    offset_minutes,
+):
+    """Append only this sampler's account. The second observation links to the first."""
+    if side not in ("sender", "receiver"):
+        raise ValidationError("Choose whether you handed over or received the bottles.")
+    if not (
+        isinstance(other_id, str)
+        and 1 <= len(other_id) <= 19
+        and other_id.isascii()
+        and other_id.isdecimal()
+        and not other_id.startswith("0")
+        and int(other_id) < 2**63
+    ):
+        raise ValidationError("Choose another sampler from your client account.")
+    other_id = int(other_id)
+    actor, other, device = _locked_participants(actor, other_id, browser_id)
+    if scope_error(device, scope):
+        raise PermissionDenied
+    shipment, snapshot = _shipment(actor, submission_id, snapshot_number)
+    selected = field_dispatch._selected_codes(bottle_codes)
+    _, timing = field_dispatch._handover_observations(delivery_id, handed_over_at, offset_minutes)
+    action = OFFLINE_OFFER if side == "sender" else OFFLINE_RECEIPT
+    sender, receiver = (actor.pk, other_id) if side == "sender" else (other_id, actor.pk)
+    details = {
+        "sender_id": sender,
+        "receiver_id": receiver,
+        **_observations(condition, seal_numbers),
+        **timing,
+    }
+    # The locked device serializes retries even across shipments. An exact retry can
+    # acknowledge an earlier delivery after intake or a change to the other account.
+    existing = AuditEvent.objects.filter(
+        object_type=Submission._meta.label_lower,
+        action__in=OFFLINE_ACTIONS,
+        actor=actor,
+        after__field_device_id=device.pk,
+        after__delivery_id=timing["delivery_id"],
+    ).first()
+    if existing:
+        if (
+            existing.action != action
+            or existing.object_id != str(shipment.pk)
+            or existing.after["snapshot_id"] != str(snapshot.pk)
+            or set(existing.after["bottle_codes"]) != selected
+            or any(existing.after[key] != value for key, value in details.items())
+        ):
+            raise field_dispatch.DispatchConflict(
+                "This delivery identifier was already used for different transfer details."
+            )
+        return existing
+    if other is None:
+        raise ValidationError("Choose another active sampler from your client account.")
+
+    codes = _available(shipment, snapshot, selected)
+    # Only pair two independent saved entries. The connected form explicitly names
+    # the offer being confirmed. Neither a timestamp nor a subset identifies a pair.
+    for row in transfers(shipment, snapshot.pk):
+        if not row.offline or not row.pending:
+            continue
+        first = row.first
+        if (
+            first.after["sender_id"] != sender
+            or first.after["receiver_id"] != receiver
+            or set(first.after["bottle_codes"]) != selected
+        ):
+            continue
+        if first.action == action:
+            raise field_dispatch.DispatchConflict(
+                "You already sent this side of the transfer. Check the shipment with intake."
+            )
+        _separate_browser(first, device)
+        details["transfer_id"] = str(first.pk)
+        break
+
+    return _record(
+        actor,
+        device,
+        shipment,
+        snapshot,
+        action,
+        {
+            **details,
+            "sender_name": name(actor if side == "sender" else other),
+            "receiver_name": name(other if side == "sender" else actor),
+            "bottle_codes": codes,
+        },
+    )
