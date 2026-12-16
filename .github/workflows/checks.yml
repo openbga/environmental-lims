@@ -1,15 +1,102 @@
 name: checks
+
+# Test the PR merge result with a read-only token, including for forks.
 on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft, edited]
   push:
     branches: [main, develop]
-  pull_request:
+  schedule:
+    - cron: '37 5 * * 3'
+  workflow_dispatch:
+
 permissions:
   contents: read
+
+# Supersede work on the same PR or demo branch. Keep candidate runs independent.
 concurrency:
-  group: checks-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: checks-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/develop') }}
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
+  quick:
+    if: github.event_name == 'pull_request' && github.base_ref != 'main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      scope: ${{ steps.select.outputs.scope }}
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: roots
+          POSTGRES_PASSWORD: roots
+          POSTGRES_DB: roots
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U roots" --health-interval 5s --health-retries 10
+    env:
+      DEBUG: "true"
+      DATABASE_URL: postgresql://roots:roots@127.0.0.1:5432/roots
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Identify workflow-only PRs
+        id: workflow
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          # Only CI files and their supporting docs may take this path.
+          if git diff --quiet --no-renames HEAD^1 HEAD -- . \
+            ':(exclude).github/workflows/**' ':(exclude).github/PULL_REQUEST_TEMPLATE.md' \
+            ':(exclude).agents/skills/**' ':(exclude)AGENTS.md' ':(exclude)CONTRIBUTING.md' \
+            ':(exclude)docs/operations.md' ':(exclude)scripts/select_pr_tests.py' \
+            ':(exclude)tests/test_ci_selection.py'; then
+            git diff --check HEAD^1 HEAD
+            ruby -ryaml -e 'ARGV.each { |file| YAML.parse_file(file) }' .github/workflows/*.yml
+            echo "only=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.workflow.outputs.only != 'true'
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: "0.13.7"
+      - if: steps.workflow.outputs.only != 'true'
+        run: uv sync --locked
+      - if: steps.workflow.outputs.only != 'true'
+        run: uv run ruff check . && uv run ruff format --check .
+      - if: steps.workflow.outputs.only != 'true'
+        run: uv run python manage.py check
+      - if: steps.workflow.outputs.only != 'true'
+        run: uv run python manage.py makemigrations --check --dry-run
+      - if: steps.workflow.outputs.only != 'true'
+        run: uv run python manage.py changelog --check
+      - if: steps.workflow.outputs.only != 'true'
+        run: uv run python manage.py collectstatic --noinput
+      - name: Run selected tests or request full integration
+        id: select
+        env:
+          DRAFT: ${{ github.event.pull_request.draft }}
+          WORKFLOW_ONLY: ${{ steps.workflow.outputs.only }}
+        run: |
+          if [[ "$WORKFLOW_ONLY" == true ]]; then
+            echo "scope=focused" >> "$GITHUB_OUTPUT"
+          else
+            uv run python scripts/select_pr_tests.py
+          fi
+
+  # A failing quick check must also fail the existing required application context.
+  # Only a successful explicit focused selection can omit the parallel full suites.
   application:
+    name: ${{ github.event_name == 'push' && 'push-application' || 'application' }}
+    needs: quick
+    if: >-
+      always() && github.event_name != 'push' &&
+      (needs.quick.result != 'success' || needs.quick.outputs.scope != 'focused')
     # Allow time for the populated upgrade and its report after the PDF-heavy test suite, which
     # alone takes about 40 minutes.
     timeout-minutes: 75
@@ -28,6 +115,11 @@ jobs:
       REQUIRE_WEASYPRINT: "1"
       DATABASE_URL: postgresql://roots:roots@127.0.0.1:5432/roots
     steps:
+      - name: Require a valid selection on development PRs
+        if: >-
+          github.event_name == 'pull_request' && github.base_ref != 'main' &&
+          (needs.quick.result != 'success' || needs.quick.outputs.scope != 'full')
+        run: exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -54,8 +146,8 @@ jobs:
       - name: Check out the installation to upgrade
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # For promotion PRs and pushes to main, use main as it stood before promotion.
-          ref: ${{ (github.ref == 'refs/heads/main' && github.event.before) || (github.base_ref == 'main' && github.event.pull_request.base.sha) || 'refs/heads/main' }}
+          # Rehearse promotion from the exact base of the release PR.
+          ref: ${{ (github.base_ref == 'main' && github.event.pull_request.base.sha) || 'refs/heads/main' }}
           path: .upgrade-baseline
           persist-credentials: false
       - name: Create the synthetic baseline and empty restore databases
@@ -142,6 +234,11 @@ jobs:
           if-no-files-found: error
 
   browser:
+    name: ${{ github.event_name == 'push' && 'push-browser' || 'browser' }}
+    needs: quick
+    if: >-
+      !cancelled() && github.event_name != 'push' &&
+      (github.event_name != 'pull_request' || github.base_ref == 'main' || needs.quick.outputs.scope == 'full')
     runs-on: ubuntu-latest
     # The journeys take 35 to 40 minutes on one worker.
     timeout-minutes: 70
@@ -178,6 +275,11 @@ jobs:
         run: uv run --group e2e pytest -c e2e/pytest.ini e2e
 
   container-smoke:
+    name: ${{ github.event_name == 'push' && 'push-container-smoke' || 'container-smoke' }}
+    needs: quick
+    if: >-
+      !cancelled() && (github.event_name != 'pull_request' || github.base_ref == 'main' ||
+      needs.quick.outputs.scope == 'full')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -227,7 +329,7 @@ jobs:
       - name: Start production server and check HTTP endpoints
         run: |
           docker run --detach --name roots-smoke --network host --env-file "$RUNNER_TEMP/roots-smoke.env" environmental-lims:ci
-          for attempt in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             if curl --fail --silent -H 'X-Forwarded-Proto: https' http://127.0.0.1:8000/ready/; then break; fi
             sleep 2
           done

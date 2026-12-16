@@ -98,3 +98,11 @@ Every change that users, deployers or integrators can observe adds an entry file
 `changelog.d/` in the same change and regenerates `CHANGELOG.md` (never edited by hand); a
 change with nothing observable says so in the pull request. How: the
 [`changelog`](.agents/skills/changelog/SKILL.md) skill.
+
+
+## Pull request timing
+
+Run the affected tests and browser journeys locally. Record commands, results and the
+revision in the PR. Combine related edits before pushing. Review in parallel with CI and
+check its final result on the reviewed revision. Reserve manual full runs for an integrated
+candidate or investigation. Follow the scope and release rules in `CONTRIBUTING.md`.
