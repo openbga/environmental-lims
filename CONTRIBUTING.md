@@ -67,7 +67,7 @@ Follow [Local development](README.md#local-development) in the README. You need 
   `uv run python manage.py changelog`. Never edit `CHANGELOG.md` by hand. The
   [`changelog` skill](.agents/skills/changelog/SKILL.md) describes the format, how to rate impact
   and how to word the entry. A pull request with nothing observable (refactoring, tests, CI,
-  documentation) says so; a maintainer then adds the `no-changelog` label.
+  documentation) says so in the description.
 - Migrations must stay backward compatible with the previous release. Never edit a migration
   that has already been merged.
 - Match the existing style. Ruff formats and lints the code; there is no separate style guide.
@@ -79,20 +79,13 @@ Report the revision, commands and results in the pull request. Give shared contr
 authorization, migrations and release decisions full coverage. Reuse passing results
 until their inputs change.
 
-For CI-only edits, the quick job checks workflow YAML and the diff without installing
-the application or running its tests. Release candidates still receive full verification.
+Run application checks locally. For workflow-only changes, run `actionlint` and
+check the affected triggers instead of starting the application. Review the diff
+and verify the changelog locally before opening a PR.
 
-The `quick` job checks formatting, Django configuration, migration drift and the changelog.
-It runs focused tests for documentation, presentation and supported changes with matching
-tests. Drafts run a small baseline. Marking a PR ready re-evaluates the entire diff.
-Unknown paths and shared infrastructure trigger full verification on ready PRs. Wait for
-all selected jobs on the reviewed revision, including the changelog policy. Review can
-start while they run.
-
-PRs to `main` run the complete suites before promotion. A weekly run tests the integrated
-branch. Use manual dispatch for a coordinated integration candidate or investigation.
-Pushes to `develop` and `main` run the container smoke test. Investigate a failed
-integration before promoting another release.
+GitHub scans incoming commits for secrets on PRs and pushes to `develop` and `main`.
+Open a new promotion PR to `main`. When ready, it runs application, browser and container checks on
+the proposed merge. Use manual dispatch only for a specific candidate or investigation.
 
 Use the local development environment (`DEBUG=true` and your local `DATABASE_URL`).
 

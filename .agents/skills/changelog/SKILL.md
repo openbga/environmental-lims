@@ -22,9 +22,8 @@ conflict. `CHANGELOG.md` is generated and never edited by hand. The parser and t
 | Migration, new setting or environment variable, management command, dependency, Docker or Render change, upgrade step | Yes, with `## Technical notes` |
 | Refactor, tests, CI, agent instructions, internal docs, presentation website (`website/`), roadmap | No |
 
-A pull request with nothing observable carries the `no-changelog` label and says so in its
-description. One coherent change is usually one entry; a large pull request that delivers
-separate capabilities may add one entry for each.
+A pull request with nothing observable says so in its description. Use one entry per
+observable change.
 
 ## The file
 
@@ -89,9 +88,8 @@ uv run python manage.py changelog          # writes CHANGELOG.md from changelog.
 uv run python manage.py changelog --check  # fails when an entry is invalid or CHANGELOG.md is stale
 ```
 
-Commit the entry and the regenerated `CHANGELOG.md` together. CI runs the check in the
-`application` job, and the `changelog` workflow fails a pull request that changes application
-source without adding a file under `changelog.d/`, unless it carries the `no-changelog` label.
+Commit the entry and the regenerated `CHANGELOG.md` together. Run the check locally before opening
+a pull request. The release application job repeats it.
 `tests/test_changelog.py` covers parsing, ordering and the page.
 
 ## A branch that edited CHANGELOG.md by hand

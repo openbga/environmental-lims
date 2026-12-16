@@ -1018,10 +1018,8 @@ service together for every release, or the job refuses to run until they match.
 
 The public demonstration instead shows the current `develop` branch. Its web service and reset job
 both track `develop` with Render's **After CI Checks Pass** auto-deploy (`checksPass`), set on the
-two services (2026-11-12) rather than in the files. Render waits for the `checks` workflow, which
-cancels runs superseded by a newer push, so several pushes in a row end in one deploy of the last
-commit and a commit that fails its checks is not deployed. Keep branch and trigger equal on both
-services. Syncing the demonstration's Blueprint from `render.yaml` would turn the web service's
+two services (2026-11-12) rather than in the files. Render waits for the secret scan on the integrated commit.
+Keep branch and trigger equal on both services. Syncing the demonstration's Blueprint from `render.yaml` would turn the web service's
 auto-deploy off again; its automatic sync is off. A deploy migrates but does not reseed: changed
 seed data appears at the next reset.
 
