@@ -33,6 +33,7 @@ from . import (
     field_devices,
     field_dispatch,
     field_readings,
+    sampler_transfers,
     submissions,
 )
 from .field_collection_access import (
@@ -54,6 +55,7 @@ from .field_device_forms import (
     FieldPlannedSampleFilter,
     FieldPreparedBottleLookupForm,
     FieldSampleCollectionForm,
+    SavedCollectionPhotoForm,
 )
 from .forms import SubmissionActionForm, apply_errors
 from .labels import container_display, planned_bottle_groups, sample_bottle_facts
@@ -432,6 +434,9 @@ def carrier_dispatch(request, submission_id, snapshot_number):
             "device": device,
             "form": form,
             "field_dispatch_max_bytes": _MAX_DISPATCH_BODY_BYTES,
+            "last_receivers": sampler_transfers.last_receivers(
+                sampler_transfers.transfers(shipment, snapshot.pk), form.available_codes()
+            ),
             **access,
         },
     )
@@ -763,8 +768,14 @@ def collect_sample(request, submission_id, sample_id):
     if request.method == "POST" and form.is_valid():
         values = {key: value for key, value in form.cleaned_data.items() if key != "field_scope"}
         try:
+            photo = SavedCollectionPhotoForm.read(post, request.FILES)
+            if photo and not saved_send:
+                raise ValidationError(
+                    "Save on this device before sending a collection with a photo."
+                )
             outcome = field_devices.deliver_collection(
                 actor=request.user,
+                photo=photo,
                 browser_id=device.browser_id,
                 submission_id=submission_id,
                 sample_id=sample_id,
@@ -814,7 +825,11 @@ def collect_sample(request, submission_id, sample_id):
                         messages.warning(request, warning["text"])
             return response
     if saved_send:
-        return HttpResponse(status=422, headers={STATE_HEADER: "collection-invalid"})
+        return JsonResponse(
+            {"problems": [str(message) for errors in form.errors.values() for message in errors]},
+            status=422,
+            headers={STATE_HEADER: "collection-invalid"},
+        )
     if sample is None:
         messages.error(
             request, "This sample was removed from the shipment. Check the original submission."
@@ -825,6 +840,7 @@ def collect_sample(request, submission_id, sample_id):
         "commercial/portal/field_collect_sample.html",
         {
             "page_title": "Record collection",
+            "photo_form": SavedCollectionPhotoForm(),
             "sample": sample,
             "form": form,
             "plan": plan,

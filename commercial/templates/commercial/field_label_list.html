@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block breadcrumbs %}{% url 'commercial:submission-list' as list_url %}{% breadcrumbs section="Client submissions" section_url=list_url current="Field label sheets" %}{% endblock %}
+{% block page_actions %}<a class="btn btn-primary" href="{% url 'commercial:field-label-create' %}">Issue field labels</a>{% endblock %}
+{% block content %}
+{% panel title="Field label sheets" heading_id="field-labels-heading" table=True hidden_title=True %}
+  {% grid_toolbar label="Filter field label sheets" placeholder="Sheet, bottle code, client or issuer" grid="commercial.field-labels" invalid=filter_form.errors chips=active_filters sort=sort %}
+  {% list_results items=page_obj noun="sheets" filtered=filtered invalid=filter_form.errors clear_url=request.path error_body="Correct the highlighted filter above." no_results_title="No sheets match these filters" no_results_body="Check the sheet or bottle code, or clear the filters." empty_title="No field labels issued" empty_body="Issue labels for a client before a trip. The sampler can use them on new collections." %}
+  <div class="vr-table-wrap">
+    <table class="table table-hover vr-table" data-vr-grid="commercial.field-labels" data-vr-grid-version="1" aria-labelledby="field-labels-heading">
+      <thead><tr>
+        {% sort_header label="Sheet" asc="sheet" desc="-sheet" col="sheet" locked=True %}
+        {% sort_header label="Client" asc="client" desc="-client" col="client" %}
+        {% sort_header label="Labels" asc="quantity" desc="-quantity" col="quantity" priority="low" %}
+        {% sort_header label="Unused" asc="unused" desc="-unused" col="unused" %}
+        {% sort_header label="Issued by" asc="owner" desc="-owner" col="owner" priority="low" %}
+        {% sort_header label="Issued" asc="issued" desc="-issued" first="desc" col="issued" priority="low" %}
+      </tr></thead>
+      <tbody>
+        {% for sheet in page_obj %}
+        <tr>
+          <th scope="row"><a class="vr-row-link" href="{% url 'commercial:field-label-detail' sheet.pk %}">{{ sheet.number }}</a></th>
+          <td>{{ sheet.client.name }}</td>
+          <td>{{ sheet.quantity }}</td>
+          <td>{{ sheet.remaining }}</td>
+          <td>{{ sheet.issued_by.username }}</td>
+          <td class="vr-nowrap"><time datetime="{{ sheet.issued_at|date:'c' }}">{{ sheet.issued_at|date:"Y-m-d H:i" }}</time></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endlist_results %}
+{% endpanel %}
+{% endblock %}

@@ -14,19 +14,25 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.roles import has_role
+from catalog.models import TestDefinition
 from core.project_scope import apply_manager
 from core.security_headers import BOTTLE_CAMERA_POLICY
+from receipt.models import Project, Sample
 
 from . import (
+    collection_photos,
     direct_handover,
     field_collection_clock,
     field_dispatch,
     field_readings,
+    pickups,
     pricing,
     quotes,
+    sampler_transfers,
     submissions,
 )
 from .field_devices import COLLECTION_DELIVERY_CONFLICT
+from .field_new_collections import NEW_COLLECTION_CONFLICT
 from .forms import (
     ExpectedContainerFormSet,
     ExpectedSampleReceiptForm,
@@ -46,8 +52,16 @@ from .forms import (
 )
 from .labels import planned_labels
 from .lists import grid_response
-from .models import PriceList, Quote, Submission, SubmissionSample, SubmissionSnapshot
+from .models import (
+    CollectionPhoto,
+    PriceList,
+    Quote,
+    Submission,
+    SubmissionSample,
+    SubmissionSnapshot,
+)
 from .permissions import INTAKE_ROLES, PRICING_ROLES, QUOTE_ROLES, staff_role_required
+from .pricing import test_label
 from .selectors import (
     expected_shipments,
     history,
@@ -348,6 +362,7 @@ def submission_list(request):
             qs = qs.filter(status=cleaned["status"])
         if cleaned.get("inactive") == "yes":
             qs = submissions.on_inactive_account(qs)
+        qs = pickups.filter_links(qs, cleaned.get("pickup_link"))
         return expected_shipments(qs, cleaned.get("arrival", ""), timezone.localdate())
 
     return grid_response(
@@ -381,7 +396,132 @@ def _staff_submission(pk):
     )
 
 
+_NEW_COLLECTION_ROWS = [
+    ("submission_number", "Submission"),
+    ("project", "Project"),
+    ("client_sample_id", "Client sample ID"),
+    ("sample_type", "Field designation"),
+    ("matrix", "Matrix"),
+    ("source_type", "Sample source"),
+    ("collection_type", "Collection type"),
+    ("time_zone", "Collection time zone"),
+    ("collection_started_at", "Collection started at (UTC)"),
+    ("collected_at", "Collected at (UTC)"),
+    ("collector_name", "Collector"),
+    ("collection_location", "Collection location"),
+    ("tests", "Intended tests"),
+    ("containers", "Containers"),
+    ("field_labels", "Field label codes in bottle order"),
+]
+
+
+_UTC_KEYS = {"collection_started_at", "collected_at", "captured_at"}
+
+
+def _utc_text(value):
+    """A recorded instant as `2025-01-15 14:45 UTC`; text that is not an instant stays as is."""
+    if not isinstance(value, str):
+        return value
+    try:
+        instant = datetime.fromisoformat(value)
+    except ValueError:
+        return value
+    if timezone.is_naive(instant):
+        return value
+    wall = instant.astimezone(UTC).replace(tzinfo=None)
+    if wall.microsecond:
+        timespec = "microseconds" if wall.microsecond % 1000 else "milliseconds"
+    else:
+        timespec = "seconds" if wall.second else "minutes"
+    return f"{wall.isoformat(' ', timespec=timespec)} UTC"
+
+
+def _delivery_photo_rows(original, attempted):
+    """Compare only what travelled with the delivery, excluding later attachments."""
+    previous = original.get("delivery_photo") or {}
+    current = attempted.get("delivery_photo") or {}
+    if previous.get("kind") != current.get("kind"):
+        labels = dict(CollectionPhoto.Kind.choices)
+        yield "Photo subject", labels.get(previous.get("kind")), labels.get(current.get("kind"))
+    if previous.get("sha256") != current.get("sha256"):
+        yield "Photo SHA-256", previous.get("sha256"), current.get("sha256")
+
+
+def _new_collection_comparisons(events):
+    """A refused resend of a new field collection beside the version first recorded."""
+    conflicts = [event for event in events if event.action == NEW_COLLECTION_CONFLICT]
+    if not conflicts:
+        return
+    test_ids = {
+        test_id
+        for event in conflicts
+        for side in (event.before, event.after)
+        for test_id in side.get("tests") or []
+    }
+    tests = {
+        test.pk: test_label(test)
+        for test in TestDefinition.objects.select_related("method", "analyte").filter(
+            pk__in=test_ids
+        )
+    }
+    project_ids = {
+        side.get("project_id") for event in conflicts for side in (event.before, event.after)
+    }
+    projects = dict(Project.objects.filter(pk__in=project_ids - {None}).values_list("pk", "name"))
+    choices = {
+        "sample_type": dict(Sample.SampleType.choices),
+        "matrix": dict(Sample.Matrix.choices),
+        "source_type": dict(Sample.Source.choices),
+        "collection_type": {"grab": "Grab", "composite": "Composite"},
+    }
+
+    def shown(side, key):
+        if not side:
+            return None
+        if key == "project":
+            return projects.get(side.get("project_id"), side.get("project_id"))
+        value = side.get(key)
+        if key == "tests" and value is not None:
+            return "; ".join(sorted(tests.get(pk, str(pk)) for pk in value))
+        if key == "field_labels" and value:
+            return ", ".join(value)
+        if key == "containers" and value is not None:
+            return "; ".join(
+                f"{row['quantity']} × {row['description']} · "
+                f"{row['preservation'] or 'Preservative not stated'}"
+                for row in value
+            )
+        if key in choices and value:
+            return choices[key].get(value, value)
+        if key in _UTC_KEYS:
+            return _utc_text(value) or None
+        return value or None
+
+    for event in conflicts:
+        original = event.before if "client_sample_id" in event.before else {}
+        # Without an original new-collection version, the identifier was first used for a
+        # planned collection: there is nothing of the same kind to compare.
+        event.original_visible = bool(original)
+        if not original:
+            event.original_note = (
+                "This identifier was first used for a planned collection on this submission, "
+                "not for a version sent as a new collection, so there is no original to compare."
+            )
+        context = {"submission_number", "client_sample_id"}
+        event.delivery_rows = [
+            (
+                label,
+                shown(original, key) if key != "submission_number" else event.before.get(key),
+                shown(event.after, key) if key != "submission_number" else event.after.get(key),
+            )
+            for key, label in _NEW_COLLECTION_ROWS
+            if key in context or shown(original, key) != shown(event.after, key)
+        ]
+        event.delivery_rows.extend(_delivery_photo_rows(original, event.after))
+
+
 def _field_delivery_comparisons(events, submission):
+    _new_collection_comparisons(events)
     conflicts = [event for event in events if event.action == COLLECTION_DELIVERY_CONFLICT]
     # A device can reuse an identifier across shipments. A conflict on a sent shipment
     # must not publish collection details belonging to another, still-private draft.
@@ -402,6 +542,11 @@ def _field_delivery_comparisons(events, submission):
         ("collector_name", "Collector"),
         ("collection_location", "Collection location"),
     ]
+
+    def shown(side, key):
+        value = side.get(key)
+        return _utc_text(value) if key in _UTC_KEYS else value
+
     for event in conflicts:
         event.original_visible = int(event.before["submission_id"]) in visible
         original = event.before if event.original_visible else {}
@@ -411,16 +556,17 @@ def _field_delivery_comparisons(events, submission):
             if event.after.get("collection_started_at") or original.get("collection_started_at"):
                 context.add("collection_started_at")
         event.delivery_rows = [
-            (label, original.get(key), event.after.get(key))
+            (label, *(shown(side, key) for side in (original, event.after)))
             for key, label in fields
             if key in context
             or (key != "time_zone" and not event.original_visible)
             or original.get(key) != event.after.get(key)
         ]
+        event.delivery_rows.extend(_delivery_photo_rows(original, event.after))
         original_position = original.get("device_position") or {}
         attempted_position = event.after.get("device_position") or {}
         event.delivery_rows.extend(
-            (label, original_position.get(key), attempted_position.get(key))
+            (label, shown(original_position, key), shown(attempted_position, key))
             for key, label in (
                 ("latitude", "Device latitude (°)"),
                 ("longitude", "Device longitude (°)"),
@@ -544,7 +690,18 @@ def submission_detail(request, pk):
     events = list(history(submission))
     _field_delivery_comparisons(events, submission)
     for event in events:
-        if event.action == "submission.sample_collected":
+        event.pickup_title = pickups.TITLES.get(event.action, "")
+    collection_photos.load_photo_metadata(
+        [event for event in events if event.action == collection_photos.COLLECTION_ACTION]
+    )
+    for event in events:
+        if event.action in sampler_transfers.TITLES:
+            event.transfer_title = sampler_transfers.TITLES[event.action]
+            event.detail = (
+                f"{event.after['sender_name']} → {event.after['receiver_name']} · "
+                f"{event.after['field_device_name']} · {', '.join(event.after['bottle_codes'])}"
+            )
+        elif event.action == "submission.sample_collected":
             event.device_position = event.after.get("device_position")
             event.field_data = _event_field_data(event.after)
             event.delivery_clock = _field_delivery_clock(event.after.get("delivery_clock"))
@@ -553,6 +710,9 @@ def submission_detail(request, pk):
             )
             if zone := event.after.get("time_zone"):
                 event.detail = f"{event.after['client_sample_id']} · Collection time zone · {zone}"
+        elif event.action == collection_photos.PHOTO_ADDED_ACTION:
+            kind = CollectionPhoto.Kind(event.after["kind"]).label
+            event.detail = f"{event.after['client_sample_id']} · {kind}"
         elif event.action == "submission.kit_started":
             event.detail = f"Started from kit {event.after['kit']}"
         elif event.action == "submission.submitted" and event.after.get("field_device_name"):
@@ -571,9 +731,11 @@ def submission_detail(request, pk):
                 event.after.get("collection_time_confirmation")
             )
             event.planned_bottle_links = event.after.get("planned_bottle_links")
+    transfers = []
     dispatches = []
     direct_handovers = []
     if snap.outcome == SubmissionSnapshot.Outcome.ACCEPTED:
+        transfers = sampler_transfers.transfers(submission, snap.pk, events=events)
         dispatches = [
             event
             for event in reversed(events)
@@ -586,6 +748,7 @@ def submission_detail(request, pk):
             if event.after["snapshot_id"] == str(snap.pk)
         ]
         load_dispatch_photo_metadata([*dispatches, *direct_handovers])
+    pickup = pickups.details(submission, events=events, staff=True) if is_latest else None
     return render(
         request,
         "commercial/submission_detail.html",
@@ -600,6 +763,10 @@ def submission_detail(request, pk):
             "awaiting": awaiting,
             "expected": expected,
             "camera_samples": camera_samples,
+            "transfers": transfers,
+            "pickup": pickup,
+            "pickup_available": is_latest
+            and (pickups.editable(submission) or pickups.pending(pickup)),
             "dispatches": dispatches,
             "direct_handovers": direct_handovers,
             "history": events,
@@ -697,14 +864,18 @@ def submission_receive(request, pk, sample_pk):
     handover = field_dispatch.receipt_handover(submission, declaration)
     direct = direct_handover.for_sample(submission, declaration["snapshot_id"], expected.pk)
     independently_received = direct and direct_handover.has_independent_receipt(submission, direct)
+    pickup = pickups.details(submission, staff=True)
     if direct and not independently_received:
         initial["relinquished_by"] = direct.after["sampler_name"]
     elif handover and handover["carrier"]:
         initial["relinquished_by"] = handover["carrier"]
+    elif not direct and not handover and pickup and pickup["courier"]:
+        initial["relinquished_by"] = pickup["courier"]
     confirmation = declaration["collection_time_confirmation"]
     post = request.POST if request.method == "POST" else None
     form = ExpectedSampleReceiptForm(
         post,
+        request.FILES if post is not None else None,
         initial={**initial, "expected_revision": order.revision},
         clock_confirmation_required=confirmation is not None,
         direct_handover=None if independently_received else direct,
@@ -737,6 +908,14 @@ def submission_receive(request, pk, sample_pk):
                 return redirect("commercial:submission-detail", pk=pk)
     if direct:
         load_dispatch_photo_metadata([direct])
+    field_collection = collection_photos.accepted_collection(
+        submission, declaration["snapshot_id"], expected.pk
+    )
+    transfers = (
+        sampler_transfers.transfers(submission, declaration["snapshot_id"], codes=codes)
+        if codes
+        else []
+    )
     response = render(
         request,
         "commercial/receive_sample.html",
@@ -747,11 +926,15 @@ def submission_receive(request, pk, sample_pk):
             "container_formset": containers,
             "submission": submission,
             "expected": expected,
+            "pickup": pickup,
             "receipt_handover": handover,
+            "transfers": transfers,
+            "last_receivers": sampler_transfers.last_receivers(transfers, codes),
             "direct_handover": direct,
             "independently_received": independently_received,
             "declared_seal_numbers": declaration["declared_seal_numbers"],
             "field_data": declaration["field_data"],
+            "field_collection": field_collection,
             "bottle_plan": declaration if codes else None,
             "collection_time_confirmation": _receipt_clock_confirmation(confirmation),
             "now": timezone.now(),
@@ -765,7 +948,7 @@ def submission_receive(request, pk, sample_pk):
 
 @staff_role_required(*INTAKE_ROLES)
 def submission_labels(request, pk):
-    """PDF of PLANNED bottle labels. Read-only: nothing is received or recorded by printing."""
+    """Copies of declared bottle labels. Printing does not receive a sample or record custody."""
     from receipt.labels import render_label_pdf
 
     submission = _staff_submission(pk)

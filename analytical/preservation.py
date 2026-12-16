@@ -20,13 +20,22 @@ def _finite_decimal(value):
     return isinstance(value, Decimal) and value.is_finite()
 
 
-def screen_temperature(*, mode, reading=None, observed_unit="", unit="°C", lower=None, upper=None):
+def screen_temperature(
+    *, mode, reading=None, observed_unit="", unit="°C", lower=None, upper=None, corrected=False
+):
     """Return a finding, never a laboratory acceptance decision.
 
     None mode means there is no applicable rule. Configured bounds are inclusive. No unit
     conversion, rounding, string parsing or float coercion occurs. Invalid/incomplete inputs
-    remain unevaluated rather than producing a numerical pass.
+    remain unevaluated rather than producing a numerical pass. `corrected` says the reading is
+    the thermometer-corrected temperature; the wording of an uncorrected finding never changes,
+    so assessments recorded on it stay current.
     """
+    what = (
+        "corrected cooler receipt temperature (reading plus thermometer correction)"
+        if corrected
+        else "recorded cooler receipt temperature"
+    )
 
     def finding(status, detail):
         return {"status": status, "label": LABELS[status], "detail": detail}
@@ -60,10 +69,10 @@ def screen_temperature(*, mode, reading=None, observed_unit="", unit="°C", lowe
     if (lower is not None and reading < lower) or (upper is not None and reading > upper):
         return finding(
             "outside",
-            "The unrounded recorded cooler receipt temperature is outside the configured bounds.",
+            f"The unrounded {what} is outside the configured bounds.",
         )
     return finding(
         "within",
-        "The unrounded recorded cooler receipt temperature is within the configured bounds. "
+        f"The unrounded {what} is within the configured bounds. "
         "Container temperature and preservation history are not established by this screen.",
     )

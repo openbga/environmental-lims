@@ -39,6 +39,10 @@
     "If the submission changed after you opened the form, saving is refused but your typing is kept. Reload and review."
   ],
   "sections": [
+    {"title": "Containers with field labels", "items": [
+      {"label": "Container order / Preservative / Codes", "description": "On a returned collection with preprinted FLD labels, check the displayed codes against each bottle. Its containers, quantities and preservatives stay fixed when you edit the sample."},
+      {"label": "Label assignment", "description": "If you delete the sample on the submission page, its codes stay assigned to the original collection. Ask intake for new labels before using other bottles."}
+    ]},
     {
       "title": "Access",
       "paragraphs": [
@@ -211,6 +215,12 @@
     "static/js/app.js",
     "receipt/vocabulary.py",
     "core/widgets.py",
-    "templates/django/forms/widgets/list_or_other.html"
+    "templates/django/forms/widgets/list_or_other.html",
+    "commercial/labels.py",
+    "commercial/templates/commercial/_dispatch_codes.html",
+    "commercial/field_labels.py",
+    "commercial/field_new_collections.py",
+    "commercial/tests/test_field_label_delivery.py",
+    "e2e/test_field_label_delivery.py"
   ]
 }

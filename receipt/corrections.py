@@ -1,5 +1,6 @@
 """Bounded receipt corrections; frozen analytical inputs and issued records stay intact."""
 
+from collections import defaultdict
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
@@ -12,9 +13,11 @@ from accounts.roles import RECEIPT_ROLES, require_role
 from analytical.models import QCSample, Result
 from analytical.preparation import preparation_dependencies
 from core.audit import record_event, snapshot
+from core.models import AuditEvent
 from reporting.models import ReportVersion
 
 from .models import Order, RequestedTest, Sample, SampleStorage, Subcontract
+from .temperature import DERIVED_FIELDS, apply_thermometer, correction_state
 from .widgets import test_option_data
 
 SECTIONS = {
@@ -30,6 +33,7 @@ SECTIONS = {
     "observations": (
         "cooler_temperature",
         "cooler_temperature_original",
+        "temperature_equipment",
         "temperature_instrument",
         "coolant",
         "seal_condition",
@@ -140,8 +144,15 @@ def correct_sample(*, actor, sample_id, expected_revision, section, reason, **ch
     sample = _lock_sample(sample_id, expected_revision)
     if blocker := correction_blocker(sample, section):
         raise ValidationError(blocker)
-    before = {key: value for key, value in snapshot(sample).items() if key in SECTIONS[section]}
+    # The correction a thermometer applied is set from the thermometer, never typed, and kept in
+    # the history beside the reading it applied to.
+    recorded = [*SECTIONS[section], *(DERIVED_FIELDS if section == "observations" else ())]
+    before = _recorded_state(sample, recorded, section)
     before["revision"] = sample.revision
+    previous = {
+        "temperature_equipment": sample.temperature_equipment_id,
+        "temperature_instrument": sample.temperature_instrument,
+    }
     for name, value in changes.items():
         if section == "identity":
             if not isinstance(value, str) or (name not in OPTIONAL_IDENTITY and not value.strip()):
@@ -169,12 +180,13 @@ def correct_sample(*, actor, sample_id, expected_revision, section, reason, **ch
             )
     if section == "observations":
         _check_observations(sample)
+        apply_thermometer(sample, previous=previous)
     sample.full_clean()
-    after = {key: value for key, value in snapshot(sample).items() if key in SECTIONS[section]}
+    after = _recorded_state(sample, recorded, section)
     if all(before[key] == value for key, value in after.items()):
         raise ValidationError("Change at least one receipt detail before saving a correction.")
     sample.revision += 1
-    sample.save(update_fields=[*SECTIONS[section], "revision"])
+    sample.save(update_fields=[*recorded, "revision"])
     after["revision"] = sample.revision
     record_event(
         actor=actor,
@@ -185,6 +197,13 @@ def correct_sample(*, actor, sample_id, expected_revision, section, reason, **ch
         reason=reason,
     )
     return sample
+
+
+def _recorded_state(sample, fields, section):
+    state = {key: value for key, value in snapshot(sample).items() if key in fields}
+    if section == "observations":
+        state.update(correction_state(sample))
+    return state
 
 
 def _check_observations(sample):
@@ -415,3 +434,97 @@ def order_reference_blocker(order):
             "receipt remain available; this path cannot change released records."
         )
     return ""
+
+
+# What a client's receipt copy shows of the receipt observations and the disposition, with the
+# label it shows each under, in this order. An explicit allow-list: the discrepancy description,
+# the disposition note, the thermometer, sample remarks, who recorded or corrected anything and
+# why stay in the laboratory. Container conditions are read with the containers.
+CLIENT_RECEIPT_FIELDS = {
+    "disposition": "Disposition",
+    "seal_condition": "Custody seal",
+    "preservation_check": "Preservation check",
+    "cooler_temperature": "Cooler temperature (°C, as read)",
+    "coolant": "Coolant on arrival",
+}
+CLIENT_RECEIPT_ACTIONS = ("sample.observations_corrected", "sample.disposition_changed")
+_TEMPERATURE_KEYS = ("cooler_temperature_original", "cooler_temperature")
+
+
+def _client_value(field, values):
+    """One allowed receipt fact as a client reads it, from a sample or from an event snapshot."""
+    get = values.get if isinstance(values, dict) else lambda name: getattr(values, name, None)
+    if field == "cooler_temperature":
+        # The reading as the receiver read it; older records may only hold the decimal.
+        value = next((get(key) for key in _TEMPERATURE_KEYS if get(key) not in (None, "")), "")
+        return str(value).strip()
+    value = get(field) or ""
+    if field in ("coolant", "disposition"):
+        return dict(Sample._meta.get_field(field).choices).get(value, value)
+    return str(value).strip()
+
+
+def _client_change(field, before, after):
+    keys = _TEMPERATURE_KEYS if field == "cooler_temperature" else (field,)
+    if not any(key in before for key in keys) or not any(key in after for key in keys):
+        return None
+    old, new = _client_value(field, before), _client_value(field, after)
+    return None if old == new else (old, new)
+
+
+def client_receipt_record(samples):
+    """The receipt facts a client may read for their own received samples, keyed by sample pk.
+
+    Each entry has `facts`: [{"field", "label", "value", "at_receipt"}] with the current value and,
+    when it was corrected later, the value recorded at receipt (else None); and `corrections`:
+    [{"at", "changes": [(label, before, after)]}], oldest first. Only CLIENT_RECEIPT_FIELDS are
+    read, from the sample and from its observation corrections and disposition changes; the
+    events' actors, reasons and other fields are never loaded. The caller checks ownership."""
+    samples = list(samples)
+    events = (
+        AuditEvent.objects.filter(
+            object_type=Sample._meta.label_lower,
+            object_id__in=[str(sample.pk) for sample in samples],
+            action__in=CLIENT_RECEIPT_ACTIONS,
+        )
+        .order_by("occurred_at", "id")
+        .values_list("object_id", "occurred_at", "before", "after")
+    )
+    history = defaultdict(list)
+    for object_id, occurred_at, before, after in events:
+        changes = [
+            (field, change)
+            for field in CLIENT_RECEIPT_FIELDS
+            if (change := _client_change(field, before or {}, after or {})) is not None
+        ]
+        if changes:
+            history[object_id].append({"at": occurred_at, "changes": changes})
+    record = {}
+    for sample in samples:
+        corrections = history.get(str(sample.pk), [])
+        at_receipt = {}
+        for correction in corrections:
+            for field, (old, _) in correction["changes"]:
+                at_receipt.setdefault(field, old)
+        record[sample.pk] = {
+            "facts": [
+                {
+                    "field": field,
+                    "label": label,
+                    "value": _client_value(field, sample),
+                    "at_receipt": at_receipt.get(field),
+                }
+                for field, label in CLIENT_RECEIPT_FIELDS.items()
+            ],
+            "corrections": [
+                {
+                    "at": correction["at"],
+                    "changes": [
+                        (CLIENT_RECEIPT_FIELDS[field], old, new)
+                        for field, (old, new) in correction["changes"]
+                    ],
+                }
+                for correction in corrections
+            ],
+        }
+    return record

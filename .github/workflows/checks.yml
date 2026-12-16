@@ -1,15 +1,28 @@
 name: checks
+
+# Test the release merge candidate. Development checks run locally.
 on:
-  push:
-    branches: [main, develop]
   pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_dispatch:
+
 permissions:
   contents: read
+
 concurrency:
-  group: checks-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
 jobs:
+  # A skipped draft must not satisfy the release ruleset.
   application:
+    name: ${{ github.event.pull_request.draft && 'draft-application' || 'application' }}
+    if: github.event.pull_request.draft != true
     # Allow time for the populated upgrade and its report after the PDF-heavy test suite, which
     # alone takes about 40 minutes.
     timeout-minutes: 75
@@ -54,8 +67,8 @@ jobs:
       - name: Check out the installation to upgrade
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # For promotion PRs and pushes to main, use main as it stood before promotion.
-          ref: ${{ (github.ref == 'refs/heads/main' && github.event.before) || (github.base_ref == 'main' && github.event.pull_request.base.sha) || 'refs/heads/main' }}
+          # Rehearse promotion from the exact base of the release PR.
+          ref: ${{ (github.base_ref == 'main' && github.event.pull_request.base.sha) || 'refs/heads/main' }}
           path: .upgrade-baseline
           persist-credentials: false
       - name: Create the synthetic baseline and empty restore databases
@@ -142,6 +155,8 @@ jobs:
           if-no-files-found: error
 
   browser:
+    name: ${{ github.event.pull_request.draft && 'draft-browser' || 'browser' }}
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     # The journeys take 35 to 40 minutes on one worker.
     timeout-minutes: 70
@@ -178,6 +193,8 @@ jobs:
         run: uv run --group e2e pytest -c e2e/pytest.ini e2e
 
   container-smoke:
+    name: ${{ github.event.pull_request.draft && 'draft-container-smoke' || 'container-smoke' }}
+    if: github.event.pull_request.draft != true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -227,7 +244,7 @@ jobs:
       - name: Start production server and check HTTP endpoints
         run: |
           docker run --detach --name roots-smoke --network host --env-file "$RUNNER_TEMP/roots-smoke.env" environmental-lims:ci
-          for attempt in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             if curl --fail --silent -H 'X-Forwarded-Proto: https' http://127.0.0.1:8000/ready/; then break; fi
             sleep 2
           done

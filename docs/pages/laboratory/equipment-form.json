@@ -27,7 +27,7 @@
   "good_to_know": [
     "Asset IDs are unique, ignoring upper and lower case.",
     "Status is changed separately, with [[Change status]] on the asset.",
-    "An In service asset whose type contains the word thermometer is suggested in the Thermometer field when samples are received. The suggestion is free text and does not link the asset."
+    "An In service asset whose type contains the word thermometer is offered in Thermometer from the register at receipt, where its accepted calibration's correction is applied."
   ],
   "sections": [
     {
@@ -139,6 +139,7 @@
     "tests/test_form_dialog.py",
     "core/widgets.py",
     "receipt/forms.py",
-    "receipt/tests/test_master_data.py"
+    "receipt/tests/test_master_data.py",
+    "receipt/temperature.py"
   ]
 }

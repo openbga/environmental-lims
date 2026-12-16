@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% load catalog_extras ui %}
+{% comment %}Every version of one QC limit: its bounds, when it is or was in force, and for a version adopted
+from a control chart who adopted it, when, why and the points behind it. Any staff member reads it.
+Context: limit (the unchanged row), unit, versions (analytical.limit_versions.history, newest
+first), in_force, adopted, chart_url, chart_title, phase_query, history (audit events, oldest first).{% endcomment %}
+{% block breadcrumbs %}{% url 'analytical:chart-list' as list_url %}{% if chart_url %}{% breadcrumbs section="QC control charts" section_url=list_url|add:phase_query record=chart_title record_url=chart_url %}{% else %}{% breadcrumbs section="QC control charts" section_url=list_url|add:phase_query %}{% endif %}{% endblock %}
+{% block page_meta %}{% page_meta %}
+  <li>{{ limit.definition.analyte }} · {{ limit.get_qc_type_display }} · {{ limit.get_measure_display }}</li>
+  <li>{{ limit.definition.method }}</li><li>{% matrix_tag matrix=limit.definition.matrix size="lg" %}</li>
+  <li>{% if limit.phase == "preparation" %}Preparation QC{% else %}Analytical QC{% endif %}</li>
+{% endpage_meta %}{% endblock %}
+{% block page_actions %}
+{% if chart_url %}<a class="btn btn-outline-secondary" href="{{ chart_url }}">Control chart</a>{% endif %}
+{% if can_configure %}<a class="btn btn-outline-secondary" href="{% url 'analytical:config-edit' 'qc-limit' limit.pk %}">Edit QC limit</a>{% endif %}
+{% endblock %}
+{% block page_intro %}<p class="vr-page-intro">A QC measurement is judged against the version in force at its analysis start.</p>{% endblock %}
+{% block content %}
+{% panel title="Versions" heading_id="versions-heading" count="newest first" table=True flush=True class="mb-3" %}
+  <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="versions-heading">
+    <thead><tr><th scope="col">Version</th><th scope="col">Limits ({{ unit }})</th><th scope="col">In force</th><th scope="col">Adopted</th><th scope="col">Reason</th><th scope="col" class="text-end">Points</th></tr></thead>
+    <tbody>{% for v in versions %}
+      <tr>
+        <th scope="row" class="vr-nowrap">{% if v.row %}<a href="#version-{{ v.version.number }}">Version {{ v.version.number }}</a>{% else %}Version {{ v.version.number }}{% endif %}</th>
+        <td class="vr-nowrap">{% include "analytical/_limit_range.html" with lower=v.version.lower upper=v.version.upper unit="" %}{% if not v.version.is_active %} {% status label="Switched off" tone="neutral" plain=True %}{% endif %}</td>
+        <td>
+          {% if v.state == "in_force" %}{% status label="In force" tone="success" plain=True %}{% elif v.state == "waiting" %}{% status label="Waiting" tone="warning" plain=True %}{% elif v.state == "never" %}{% status label="Never in force" tone="neutral" plain=True %}{% else %}{% status label="Superseded" tone="neutral" plain=True %}{% endif %}
+          <div class="small">{% if v.version.effective_at %}From <time datetime="{{ v.version.effective_at|date:'c' }}">{{ v.version.effective_at|date:"Y-m-d H:i T" }}</time>{% else %}From the start{% endif %}{% if v.state == "never" %}; version {{ v.replaced_by }} replaced it before it took effect{% elif v.until %} until <time datetime="{{ v.until|date:'c' }}">{{ v.until|date:"Y-m-d H:i T" }}</time> (version {{ v.replaced_by }}){% endif %}</div>
+        </td>
+        {% if v.row %}
+        <td>{{ v.row.adopted_by.get_full_name|default:v.row.adopted_by.get_username }}<div class="small vr-nowrap"><time datetime="{{ v.row.adopted_at|date:'c' }}">{{ v.row.adopted_at|date:"Y-m-d H:i T" }}</time></div></td>
+        <td>{{ v.row.reason }}</td>
+        <td class="text-end">{{ v.points|length }}</td>
+        {% else %}
+        <td colspan="3" class="vr-muted">Set on the QC configuration form or by the setup import; changes are in the history below.</td>
+        {% endif %}
+      </tr>{% endfor %}</tbody>
+  </table></div>
+  {% panel_section %}<p class="vr-form-note">The limits shown are each version's current bounds. The QC configuration form and the setup import change the version in force; a version that is no longer in force cannot be changed. The history below lists every change.</p>{% endpanel_section %}
+{% endpanel %}
+{% for v in adopted %}
+{% panel title="Version "|add:v.number_text|add:": points behind it" heading_id="version-"|add:v.number_text|add:"-heading" id="version-"|add:v.number_text count=v.points_text table=True flush=True collapsible=True open=forloop.first class="mb-3" %}
+  {% panel_section %}<dl class="vr-facts">
+    {% fact label="Adopted limits" %}{% include "analytical/_limit_range.html" with lower=v.basis.adopted.lower upper=v.basis.adopted.upper unit=v.basis.unit %}{% endfact %}
+    {% fact label="Limits in force at adoption" %}{% include "analytical/_limit_range.html" with lower=v.basis.in_force.lower upper=v.basis.in_force.upper unit=v.basis.unit %} (version {{ v.basis.in_force.version }}){% endfact %}
+  </dl>{% endpanel_section %}
+  {% include "analytical/_limit_figures.html" with rows=v.comparison unit=v.basis.unit limit_heading="Limits in force at adoption" heading_id="version-"|add:v.number_text|add:"-heading" %}
+  <div class="vr-table-wrap"><table class="table vr-table" aria-labelledby="version-{{ v.version.number }}-heading">
+    <thead><tr><th scope="col">Analysed</th><th scope="col">QC sample</th><th scope="col">Batch</th><th scope="col">Observed</th><th scope="col" class="text-end">Value ({{ v.basis.unit }})</th><th scope="col">Suspect</th></tr></thead>
+    <tbody>{% for p in v.points %}
+      <tr><th scope="row" class="vr-nowrap"><time datetime="{{ p.when|date:'c' }}" title="{{ p.when|date:'Y-m-d H:i T' }}">{{ p.when|date:"Y-m-d H:i" }}</time></th><td class="vr-id">{{ p.qc_sample }}</td><td>{{ p.batch }}</td><td class="vr-id">{{ p.observed_text }}</td><td class="text-end">{{ p.value|plain_decimal }}</td><td>{% if p.suspect %}{% status label="Suspect" tone="warning" plain=True %}{% endif %}</td></tr>{% endfor %}</tbody>
+  </table></div>
+{% endpanel %}
+{% endfor %}
+{% history_panel events=history %}{% endhistory_panel %}
+{% endblock %}

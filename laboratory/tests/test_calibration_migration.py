@@ -43,16 +43,22 @@ def latest():
     return MigrationExecutor(connection).loader.graph.leaf_nodes()
 
 
-def event(people, asset, outcome, kind="calibration", performed_on=None, **extra):
-    return EquipmentEvent.objects.create(
-        equipment=asset,
+def event(people, asset, outcome, kind="calibration", performed_on=None, corrects=None, **extra):
+    """Insert an event while the database is at the schema before 0003, through the model as it
+    was then: the current model has columns added later (0004's temperature correction). Returns
+    a current model instance holding only its key, to read after migrating forward."""
+    state = MigrationExecutor(connection).loader.project_state(BEFORE_ACCEPTANCE)
+    row = state.apps.get_model("laboratory", "EquipmentEvent").objects.create(
+        equipment_id=asset.pk,
         kind=kind,
         performed_on=performed_on or today(),
-        performed_by=people["analyst"],
+        performed_by_id=people["analyst"].pk,
         outcome=outcome,
-        recorded_by=people["analyst2"],
+        recorded_by_id=people["analyst2"].pk,
+        corrects_id=corrects.pk if corrects else None,
         **extra,
     )
+    return EquipmentEvent(pk=row.pk)
 
 
 def test_calibrations_recorded_before_acceptance_count_as_accepted_with_an_audit_entry(
@@ -86,6 +92,8 @@ def test_calibrations_recorded_before_acceptance_count_as_accepted_with_an_audit
     # reversing would drop the legacy acceptances and date them again on reapply: refused
     with pytest.raises(RuntimeError, match="counted as accepted when acceptance was introduced"):
         MigrationExecutor(connection).migrate(BEFORE_ACCEPTANCE)
+    # Later migrations (laboratory.0004, receipt.0017) were reversed before the refusal.
+    MigrationExecutor(connection).migrate(latest())
     assert CalibrationAcceptance.objects.count() == 3
     assert AuditEvent.objects.filter(action=LEGACY).count() == 3
     assert trigger_count() == len(TRIGGERS)
@@ -106,6 +114,8 @@ def test_a_refused_reversal_keeps_acceptances_reviews_and_triggers(people, asset
         MigrationExecutor(connection).migrate(latest())
     with pytest.raises(RuntimeError, match="Reversing analytical.0017 would discard"):
         MigrationExecutor(connection).migrate(target)
+    # Later migrations (laboratory.0004, receipt.0017) were reversed before the refusal.
+    MigrationExecutor(connection).migrate(latest())
     assert trigger_count() == len(TRIGGERS)
     assert "laboratory_failurereview" in connection.introspection.table_names()
     assert CalibrationAcceptance.objects.count() == (1 if history != "review" else 0)

@@ -4,12 +4,14 @@ from uuid import UUID
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.utils.html import format_html
-from django.views.decorators.http import require_POST
+from django.utils.http import content_disposition_header
+from django.views.decorators.http import require_POST, require_safe
 
 from accounts.roles import RECEIPT_ROLES, has_role, require_role, require_staff
 from analytical.preservation_services import preservation_history
@@ -17,6 +19,7 @@ from commercial.models import InvoiceDraft
 from core.models import AuditEvent
 from core.record_ids import record_id
 
+from . import photos
 from .correction_views import correction_events, order_reference_events
 from .defaults import sample_defaults
 from .filters import ClientFilter, OrderFilter, ProjectFilter, SampleFilter
@@ -42,7 +45,7 @@ from .lists import (
     SAMPLE_COLUMNS,
     list_response,
 )
-from .models import Client, Order, Project, Sample
+from .models import Client, Order, Project, ReceiptPhoto, Sample
 from .order_scope import order_rows, refine_orders
 from .scheduling import RescheduleForm, schedule_response
 from .services import (
@@ -132,7 +135,11 @@ def sample_list(request):
 @login_required
 def sample_create(request):
     require_role(request.user, *RECEIPT_ROLES)
-    form = ReceiptForm(request.POST or None, initial={"project": request.GET.get("project")})
+    form = ReceiptForm(
+        request.POST or None,
+        request.FILES or None,
+        initial={"project": request.GET.get("project")},
+    )
     form.fields["project"].widget.attrs.update(
         {
             "hx-get": reverse("receipt:sample-create"),
@@ -166,9 +173,55 @@ def sample_create(request):
     )
 
 
-def _sample_history(custody, dispositions, corrections, assessments):
-    """One chronological history (oldest first) of everything recorded about a sample."""
+def _photo_history(user, sample, receipt_photo):
+    """History entries for the laboratory's receipt photo and the sampler's handover photos,
+    each labelled with who attached it and at which step."""
+    from commercial.permissions import INTAKE_ROLES
+
     items = []
+    if receipt_photo is not None:
+        items.append(
+            {
+                "at": receipt_photo.attached_at,
+                "title": "Laboratory receipt photo attached",
+                "actor": receipt_photo.attached_by,
+                "by": "Attached at receipt by",
+                "detail": (
+                    f"{receipt_photo.format_label}, {photos.size_text(receipt_photo.size)}, "
+                    f"SHA-256 {receipt_photo.sha256}. Kept with the original receipt inspection."
+                ),
+                "extra": "receipt/_history_photo_link.html",
+                "photo_url": reverse("receipt:sample-receipt-photo", args=[sample.pk]),
+                "photo_label": f"laboratory receipt photo of {sample.lab_id}",
+            }
+        )
+    may_download = has_role(user, *INTAKE_ROLES)
+    for photo, handover, step, submission_id in photos.sampler_photos(sample):
+        sampler = handover.after.get("sampler_name") or handover.actor.get_full_name()
+        items.append(
+            {
+                "at": photo.uploaded_at,
+                "title": f"Sampler’s {step} photo: {photo.get_kind_display().lower()}",
+                "actor": handover.actor,
+                "by": "Uploaded by the client account",
+                "detail": (
+                    f"Taken by the sampler {sampler} at the {step}. "
+                    "Kept with the handover on the client’s submission."
+                ),
+                "extra": "receipt/_history_photo_link.html" if may_download else None,
+                "photo_url": reverse(
+                    "commercial:dispatch-photo-download",
+                    args=[submission_id, handover.pk, photo.pk],
+                ),
+                "photo_label": f"sampler’s {photo.get_kind_display().lower()} photo",
+            }
+        )
+    return items
+
+
+def _sample_history(custody, dispositions, corrections, assessments, photo_items=()):
+    """One chronological history (oldest first) of everything recorded about a sample."""
+    items = list(photo_items)
     for event in custody:
         if event.from_location:
             move = f"from {event.from_location} to {event.to_location}"
@@ -232,9 +285,9 @@ def _sample_history(custody, dispositions, corrections, assessments):
 def sample_detail(request, pk):
     require_staff(request.user)
     sample = get_object_or_404(
-        Sample.objects.select_related("order__project__client", "received_by").prefetch_related(
-            "containers"
-        ),
+        Sample.objects.select_related(
+            "order__project__client", "received_by", "temperature_calibration"
+        ).prefetch_related("containers"),
         pk=pk,
     )
     test_work = requested_test_work(sample)
@@ -252,6 +305,7 @@ def sample_detail(request, pk):
             ),
             None,
         )
+    receipt_photo = ReceiptPhoto.objects.filter(sample=sample).select_related("attached_by").first()
     form = TransferForm(request.POST or None, initial={"expected_revision": sample.revision})
     if request.method == "POST":
         require_role(request.user, *RECEIPT_ROLES)
@@ -288,7 +342,31 @@ def sample_detail(request, pk):
                 ).select_related("actor"),
                 correction_events(sample),
                 history,
+                _photo_history(request.user, sample, receipt_photo),
             ),
+            "receipt_photo": receipt_photo,
+        },
+    )
+
+
+@require_safe
+@login_required
+def sample_receipt_photo(request, pk):
+    """The original bytes of a sample's receipt photo, for staff who can open the sample."""
+    require_staff(request.user)
+    stored = (
+        ReceiptPhoto.objects if request.method == "HEAD" else ReceiptPhoto.objects.with_content()
+    )
+    photo = get_object_or_404(stored.select_related("sample"), sample_id=pk)
+    filename = f"receipt-photo-{photo.sample.lab_id}.{photo.extension}"
+    return HttpResponse(
+        b"" if request.method == "HEAD" else bytes(photo.content),
+        content_type=photo.content_type,
+        headers={
+            "Content-Disposition": content_disposition_header(True, filename),
+            "Content-Length": str(photo.size),
+            "Cache-Control": "private, no-store",
+            "X-Content-Type-Options": "nosniff",
         },
     )
 
@@ -579,7 +657,7 @@ def order_add_sample(request, pk):
     source = _defaults_source(request, order)
     defaults = sample_defaults(source) if source else None
     initial = {"expected_revision": order.revision, **(defaults["initial"] if defaults else {})}
-    form = OrderSampleForm(request.POST or None, initial=initial)
+    form = OrderSampleForm(request.POST or None, request.FILES or None, initial=initial)
     containers = ContainerFormSet(
         request.POST or None,
         initial=None if request.POST or not defaults else defaults["containers"],

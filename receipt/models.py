@@ -387,6 +387,31 @@ class Sample(models.Model):
     cooler_temperature_original = models.CharField(max_length=80, blank=True)
     cooler_temperature_unit = models.CharField(max_length=8, default="°C", editable=False)
     temperature_instrument = models.CharField(max_length=160, blank=True)
+    # A thermometer chosen from the equipment register, and the correction its counted calibration
+    # applied (`receipt.temperature`). Empty for a thermometer typed by name and for receipts
+    # recorded before corrections existed; the reading above is always kept as read.
+    temperature_equipment = models.ForeignKey(
+        "laboratory.Equipment",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        verbose_name="Thermometer from the register",
+    )
+    temperature_calibration = models.ForeignKey(
+        "laboratory.EquipmentEvent",
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="+",
+        editable=False,
+    )
+    temperature_correction = models.DecimalField(
+        max_digits=6, decimal_places=3, null=True, blank=True, editable=False
+    )
+    corrected_temperature = models.DecimalField(
+        max_digits=8, decimal_places=3, null=True, blank=True, editable=False
+    )
     coolant = models.CharField(
         "Coolant on arrival", max_length=12, blank=True, db_default="", choices=Coolant.choices
     )
@@ -409,6 +434,24 @@ class Sample(models.Model):
                 condition=models.Q(collection_started_at__isnull=True)
                 | models.Q(collection_started_at__lte=models.F("collected_at")),
                 name="collection_order",
+            ),
+            # All or none: a calibration comes with its thermometer, correction and corrected
+            # value. Each is tested for NULL explicitly, as a comparison with NULL would pass.
+            models.CheckConstraint(
+                condition=models.Q(
+                    temperature_calibration__isnull=True,
+                    temperature_correction__isnull=True,
+                    corrected_temperature__isnull=True,
+                )
+                | models.Q(
+                    temperature_equipment__isnull=False,
+                    temperature_calibration__isnull=False,
+                    temperature_correction__isnull=False,
+                    corrected_temperature__isnull=False,
+                    corrected_temperature=models.F("cooler_temperature")
+                    + models.F("temperature_correction"),
+                ),
+                name="receipt_temperature_correction",
             ),
         ]
 
@@ -474,6 +517,60 @@ class CustodyEvent(models.Model):
 
     class Meta:
         ordering = ["occurred_at", "recorded_at", "id"]
+
+
+MAX_RECEIPT_PHOTO_BYTES = 10 * 1024 * 1024
+
+
+class ReceiptPhotoManager(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().defer("content")
+
+    def with_content(self):
+        return super().get_queryset()
+
+
+class ReceiptPhoto(models.Model):
+    """The one original photo a custodian attached to a sample's laboratory receipt.
+
+    It belongs to the receipt custody event (the original inspection), so a later correction of
+    the receipt observations never changes or replaces it. A database trigger refuses updates and
+    deletes."""
+
+    sample = models.OneToOneField(Sample, on_delete=models.PROTECT, related_name="receipt_photo")
+    custody_event = models.OneToOneField(
+        CustodyEvent, on_delete=models.PROTECT, related_name="receipt_photo"
+    )
+    attached_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    attached_at = models.DateTimeField(auto_now_add=True)
+    content = models.BinaryField()
+    content_type = models.CharField(max_length=16)
+    size = models.PositiveIntegerField()
+    sha256 = models.CharField(max_length=64)
+
+    objects = ReceiptPhotoManager()
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(size__gt=0, size__lte=MAX_RECEIPT_PHOTO_BYTES),
+                name="receipt_photo_size",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(content_type__in=("image/jpeg", "image/png")),
+                name="receipt_photo_type",
+            ),
+        ]
+
+    @property
+    def extension(self):
+        return "jpg" if self.content_type == "image/jpeg" else "png"
+
+    @property
+    def format_label(self):
+        return "JPEG" if self.content_type == "image/jpeg" else "PNG"
 
 
 from .kit_models import Kit, KitBottle, KitLine, KitTemplate, KitTemplateLine  # noqa: E402, F401

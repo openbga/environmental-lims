@@ -23,6 +23,7 @@
         <dl class="vr-facts">
           {% fact %}{% fill label %}{% if rev.sheet %}Result as calculated{% else %}Result as supplied{% endif %}{% endfill %}{% include "analytical/_revision_value.html" %} {{ rev.unit }}{% endfact %}
           {% if rev.matrix == "soil" %}{% fact label="Weight basis / supplied solids" %}{% include "analytical/_basis.html" %}{% endfact %}{% endif %}
+          {% if rev.solids_uses_shown %}{% fact label="Used as percent solids by" wide=True %}{% for use in rev.solids_uses_shown %}<a href="{% url 'analytical:result-detail' use.result_id %}#revision-{{ use.number }}">{{ use.analyte_name }}, revision {{ use.number }}</a> <span class="vr-muted small">{{ use.get_status_display }}</span>{% if not forloop.last %}; {% endif %}{% endfor %}<div class="vr-muted small">A correction of this result does not change them; their pages show that their source was corrected.</div>{% endfact %}{% endif %}
           {% fact label="Reporting limit applied" %}{{ rev.reporting_limit_applied|plain_decimal }} {{ rev.unit }}{% if rev.method_reporting_limit %} <span class="vr-muted small">method limit {{ rev.method_reporting_limit|plain_decimal }}</span>{% endif %}{% endfact %}
           {% fact label="Dilution factor" value=rev.dilution_factor|plain_decimal %}
           {% fact label="Qualifiers" wide=True %}{% for q in rev.qualifiers %}<span class="vr-id">{{ q.code }}</span> {{ q.description }}{% if not forloop.last %}; {% endif %}{% empty %}none{% endfor %}{% endfact %}

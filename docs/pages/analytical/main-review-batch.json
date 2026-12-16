@@ -26,7 +26,8 @@
       "title": "Check how a calculated result was worked",
       "steps": [
         "Find the result marked calculated and select its [[Worksheet]] link.",
-        "Read the readings, the rounding and [[Worked again now]] on the result page."
+        "Read the readings, the rounding and [[Worked again now]] on the result page.",
+        "For a dry-weight result, select the Percent solids result link under its unit to see the weighings behind its percent solids."
       ]
     },
     {
@@ -101,11 +102,11 @@
         },
         {
           "label": "Evaluation",
-          "description": "Current Pass, Fail or Not evaluated under active limits."
+          "description": "Current Pass, Fail or Not evaluated under the limit version in force at the measurement's analysis start."
         },
         {
           "label": "Detail",
-          "description": "Value/recovery/RPD calculation and limits explanation."
+          "description": "Value/recovery/RPD calculation and limits explanation, then the limits it was judged against and their version number. A measure that cannot be computed says why and still names the limits and version in force at its analysis start."
         },
         {
           "label": "Frequency not met",
@@ -142,7 +143,7 @@
         },
         {
           "label": "Unit",
-          "description": "Frozen unit and soil basis/solids information where applicable."
+          "description": "Frozen unit and soil basis/solids information where applicable. A percent solids taken from the sample's percent solids result links to that revision and its weighings. Source corrected means that result has a later revision: the result under review keeps the value it was worked with. Approval is not held by the flag; return the result if it should be worked again with the new value."
         },
         {
           "label": "Reporting limit",
@@ -327,6 +328,9 @@
     "analytical/calibration_views.py",
     "analytical/templates/analytical/calibration_detail.html",
     "analytical/tests/test_calibration.py",
-    "analytical/tests/test_calibration_views.py"
+    "analytical/tests/test_calibration_views.py",
+    "analytical/solids_sources.py",
+    "analytical/templates/analytical/_basis.html",
+    "analytical/tests/test_solids_sources.py"
   ]
 }

@@ -52,7 +52,7 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
     });
   }
 
-  function changeEntry(entry, active, operation, direct) {
+  function changeEntry(entry, active, operation, kind) {
     return field.accessHandovers(entry.scope, "readwrite", (handovers, done) => {
       const request = handovers.get(key(entry));
       request.onsuccess = () => {
@@ -61,7 +61,7 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
           done(request.result);
         }
       };
-    }, direct);
+    }, kind);
   }
 
   function bottleLines(value) {
@@ -85,6 +85,7 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
     }
 
     start.addEventListener("click", () => camera.start(start, bottles, {
+      fieldLabels: Array.from(available).some((code) => code.startsWith("FLD-")),
       canRead: () => form.isConnected && !form.closest("[inert]") && !bottles.matches(":disabled"),
       manualEntry: multiline ? undefined : "Choose the bottles from the list.",
       check(code) {
@@ -517,11 +518,15 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
   function recovery(root) {
     const { scope } = root.dataset;
     const direct = root.hasAttribute("data-direct-handover-recovery");
-    const kind = direct ? "direct" : "carrier";
-    const changeKey = direct ? field.directChangeKey : CHANGE_KEY;
-    const empty = direct ? "No direct handovers are saved on this device." : EMPTY;
-    const reconnect = direct ? "Reconnect to check saved direct handovers." : RECONNECT;
-    const checking = `Checking saved ${kind} handovers…`;
+    const transfer = root.hasAttribute("data-transfer-recovery");
+    const kind = transfer ? "transfer" : direct ? "direct" : "carrier";
+    const changeKey = transfer ? field.transferChangeKey : direct ? field.directChangeKey : CHANGE_KEY;
+    const label = transfer ? "transfers" : `${kind} handovers`;
+    const empty = transfer ? "No transfers are saved on this device." :
+      direct ? "No direct handovers are saved on this device." : EMPTY;
+    const reconnect = transfer ? "Reconnect to check saved transfers." :
+      direct ? "Reconnect to check saved direct handovers." : RECONNECT;
+    const checking = `Checking saved ${label}…`;
     const csrf = root.querySelector("[name=csrfmiddlewaretoken]").value;
     const status = root.querySelector("[data-field-handover-recovery-status]");
     const list = root.querySelector("[data-field-handover-list]");
@@ -569,7 +574,7 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
       const result = await field.accessHandovers(scope, "readonly", (handovers, done) => {
         const request = query(handovers.index("scope"));
         request.onsuccess = () => done(request.result);
-      }, direct).catch(() => null);
+      }, kind).catch(() => null);
       if (result === field.REVOKED) {
         deny(field.REVOKED);
         return;
@@ -614,7 +619,7 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
           if (focusDelivery === entry.delivery_id) deliveryNotice = notice;
         }
         if (photo !== false) {
-          const send = window.vrUi.button("Send handover", "secondary", true);
+          const send = window.vrUi.button(transfer ? "Send transfer" : "Send handover", "secondary", true);
           send.dataset.handoverAction = "send";
           send.addEventListener("click", () => change(entry, true));
           item.append(send);
@@ -637,10 +642,11 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
           });
           item.append(print);
         }
-        const discard = window.vrUi.button("Discard saved handover", "destructive", true);
+        const discard = window.vrUi.button(transfer ? "Discard saved transfer" : "Discard saved handover", "destructive", true);
         discard.dataset.handoverAction = "discard";
-        field.confirmDiscard(discard, () => change(entry, false), "handover",
-          photo === null ? DISCARD_PROMPT : PHOTO_DISCARD_PROMPT);
+        field.confirmDiscard(discard, () => change(entry, false), transfer ? "transfer" : "handover",
+          transfer ? "Discard this transfer from this browser? A transfer already sent may still be recorded." :
+            photo === null ? DISCARD_PROMPT : PHOTO_DISCARD_PROMPT);
         item.append(discard);
         list.append(item);
         if (focusedId === entry.delivery_id && focusTarget) {
@@ -700,7 +706,7 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
         connected = true;
         await load();
       } catch {
-        if (active()) hide(`Could not check saved ${kind} handovers. Check your connection and reload this page.`);
+        if (active()) hide(`Could not check saved ${label}. Check your connection and reload this page.`);
       } finally {
         clearTimeout(timeout);
         setBusy(false);
@@ -708,8 +714,11 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
       }
     }
 
+    const unconfirmed = transfer ?
+      "Delivery is unconfirmed. The saved transfer is still on this device. Select Send transfer to retry." : UNCONFIRMED;
+
     async function send(entry, photo, signal) {
-      const url = handoverUrl(root.dataset.deliveryUrl, entry, direct, true);
+      const url = handoverUrl(root.dataset.deliveryUrl, entry, direct, true, transfer);
       if (!url) return "Could not open the handover delivery address. The saved handover is still on this device.";
       try {
         const headers = { "X-CSRFToken": csrf, [field.SCOPE_HEADER]: scope };
@@ -742,12 +751,12 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
           return true;
         }
         if (response.status >= 400 && response.status < 500 && typeof result?.error === "string" && result.error) {
-          return result.error + " The saved handover is still on this device.";
+          return result.error + (transfer ? " The saved transfer is still on this device." : " The saved handover is still on this device.");
         }
       } catch {
         // The server may have committed the handover before the response was lost.
       }
-      return UNCONFIRMED;
+      return unconfirmed;
     }
 
     async function change(entry, sending) {
@@ -757,24 +766,24 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
       const operationActive = () => active() && !action.signal.aborted;
       setBusy(true);
       outcome = "";
-      status.textContent = sending ? "Sending handover…" : "Discarding handover…";
+      status.textContent = (sending ? "Sending " : "Discarding ") + (transfer ? "transfer…" : "handover…");
       try {
         let attempt;
         const current = await changeEntry(entry, operationActive, (store, row) => {
           if (sending) {
             attempt = (row.sendAttempt || 0) + 1;
-            store.put({ ...row, sendAttempt: attempt, sendStartedAt: Date.now(), deliveryStatus: UNCONFIRMED });
+            store.put({ ...row, sendAttempt: attempt, sendStartedAt: Date.now(), deliveryStatus: unconfirmed });
           } else {
             store.delete(key(row));
           }
-        }, direct);
+        }, kind);
         if (current === field.REVOKED) {
           deny(field.REVOKED);
           return;
         }
         if (current && operationActive()) {
           if (!sending) {
-            outcome = "Saved handover discarded from this device.";
+            outcome = transfer ? "Saved transfer discarded from this device." : "Saved handover discarded from this device.";
             field.notifyHandovers(scope, changeKey);
           } else {
             const photo = photos.storedPhoto(current, photoKinds, photoMaxBytes);
@@ -795,7 +804,7 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
                   delete row.sendStartedAt;
                   store.put({ ...row, deliveryStatus: result });
                 }
-              }, direct);
+              }, kind);
               if (changed === field.REVOKED) {
                 deny(field.REVOKED);
                 return;
@@ -803,7 +812,8 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
               if (changed) {
                 if (result === true) {
                   const name = direct ? "Direct handover" : "Carrier dispatch";
-                  outcome = photo ? `${name} and photo recorded.` : `${name} recorded.`;
+                  outcome = transfer ? "Your entry was recorded. Check the shipment for the other sampler’s entry." :
+                    photo ? `${name} and photo recorded.` : `${name} recorded.`;
                 }
                 field.notifyHandovers(scope, changeKey);
               }

@@ -6,6 +6,7 @@
   // Match the complete printed code accepted by FieldPlannedSampleFilter: a planned label of a
   // client submission, or one bottle of a packed kit (receipt.kits.bottle_code).
   const BOTTLE_BARCODE = /^(?:PLN-[1-9][0-9]{0,18}-[1-9][0-9]{0,18}-(?:0[1-9]|[1-9][0-9]{1,18})|KIT-[0-9]{6,18}-[0-9]{3})$/;
+  const FIELD_BARCODE = /^FLD-[0-9]{6,19}-[0-9]{3}$/;
   const CAMERA_FALLBACK = "Type the bottle code or use a keyboard scanner.";
   let bundledDetector;
 
@@ -160,7 +161,7 @@
             const code = typeof raw === "string" ? raw.trim().toUpperCase() : "";
             if (reads.length > 1 || (reads.length === 1 && unresolved)) {
               announce("Show one bottle barcode at a time.");
-            } else if (BOTTLE_BARCODE.test(code)) {
+            } else if (BOTTLE_BARCODE.test(code) || (scan.fieldLabels && FIELD_BARCODE.test(code))) {
               const rejection = scan.check?.(code);
               if (rejection) {
                 announce(rejection);
@@ -170,7 +171,8 @@
                 return;
               }
             } else if (reads.length) {
-              announce("This barcode does not contain a full planned bottle code. Check the bottle label.");
+              announce(scan.fieldLabels ? "Check the bottle label and scan its complete barcode." :
+                "This barcode does not contain a full planned bottle code. Check the bottle label.");
             }
           }
         }
@@ -180,11 +182,11 @@
       }
     }
 
-    async function start(button, field, { canRead, check, fill, manualEntry = CAMERA_FALLBACK }) {
+    async function start(button, field, { canRead, check, fill, fieldLabels = false, manualEntry = CAMERA_FALLBACK }) {
       const detector = nativeDetector || fallback;
       if (!detector || lifetime.signal.aborted || button.disabled || !canRead() || document.hidden) return;
       stop();
-      const scan = { detector, button, field, canRead, check, fill, manualEntry, events: new AbortController() };
+      const scan = { detector, button, field, canRead, check, fill, fieldLabels, manualEntry, events: new AbortController() };
       const scanOptions = { signal: scan.events.signal };
       session = scan;
       field.addEventListener("input", () => stop(), scanOptions);

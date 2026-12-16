@@ -2,7 +2,8 @@
 {% load catalog_extras ui %}
 {% comment %}QC configuration: seven reference tables on one overview. A table's identifier opens its edit form
 for administrators and is plain text for everyone else (the rules have no page of their own).
-Context: filter_form (method), the seven lists, limits (a Page), can_configure, filtered.{% endcomment %}
+Context: filter_form (method), the seven lists, limits (a Page; each row carries the version in force
+now, analytical.limit_versions.show), can_configure, filtered.{% endcomment %}
 {% block page_intro %}<p class="vr-page-intro">Holding-time rules, QC frequencies and limits are the laboratory's own policy, not regulatory defaults; changes need a reason and are audited.</p>{% endblock %}
 {% block content %}
 {% panel title="Filter configuration by method" heading_id="config-filter-heading" table=True hidden_title=True class="mb-3" %}
@@ -102,14 +103,16 @@ Context: filter_form (method), the seven lists, limits (a Page), can_configure, 
 {% if can_configure %}{% url 'analytical:config-new' 'qc-limit' as add_url %}{% endif %}
 {% panel title="QC limits" heading_id="limits-heading" count=limits.paginator.count table=True flush=True class="mb-3" %}
   {% fill actions %}{% if can_configure %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'analytical:config-new' 'qc-limit' %}">{% icon name="plus-lg" %}Add QC limit</a>{% endif %}{% grid_columns_button grid="analytical.config_limits" %}{% endfill %}
+  {% panel_section %}<p>Each row is the version in force now. Saving a change here changes that version, and every current QC measurement it covers is judged against it again. Limits adopted from a <a href="{% url 'analytical:chart-list' %}">QC control chart</a> start a new version with an effective time instead.</p>{% endpanel_section %}
   {% list_results items=limits noun="limits" filtered=filtered invalid=filter_form.errors clear_url=request.path no_results_title="No QC limits for these filters" no_results_body="Clear the method filter to see all of them." empty_title="No QC limits" empty_body="QC measurements are recorded as not evaluated and hold approval." action_url=add_url action_label="Add QC limit" %}
-  <div class="vr-table-wrap"><table class="table table-hover vr-table" data-vr-grid="analytical.config_limits" data-vr-grid-version="1" aria-labelledby="limits-heading">
-    <thead><tr><th scope="col" data-vr-col="test" data-vr-col-locked>Test</th><th scope="col" data-vr-col="qc_type">QC type</th><th scope="col" data-vr-col="measure">Measure</th><th scope="col" class="text-end" data-vr-col="lower">Lower</th><th scope="col" class="text-end" data-vr-col="upper">Upper</th><th scope="col" data-vr-col="active">Active</th></tr></thead>
+  <div class="vr-table-wrap"><table class="table table-hover vr-table" data-vr-grid="analytical.config_limits" data-vr-grid-version="2" aria-labelledby="limits-heading">
+    <thead><tr><th scope="col" data-vr-col="test" data-vr-col-locked>Test</th><th scope="col" data-vr-col="qc_type">QC type</th><th scope="col" data-vr-col="measure">Measure</th><th scope="col" class="text-end" data-vr-col="lower">Lower</th><th scope="col" class="text-end" data-vr-col="upper">Upper</th><th scope="col" data-vr-col="version">Version in force</th><th scope="col" data-vr-col="active">Active</th></tr></thead>
     <tbody>
     {% for l in limits %}<tr>
       <th scope="row">{% if can_configure %}<a class="vr-row-link" href="{% url 'analytical:config-edit' 'qc-limit' l.pk %}">{{ l.definition }}<span class="visually-hidden">, {{ l.get_qc_type_display }} {{ l.get_measure_display }} limit</span></a>{% else %}{{ l.definition }}{% endif %}<div class="vr-muted small">{{ l.get_phase_display }}</div></th>
       <td>{{ l.get_qc_type_display }}</td><td>{{ l.get_measure_display }}</td>
       <td class="text-end">{{ l.lower|plain_decimal }}</td><td class="text-end">{{ l.upper|plain_decimal }}</td>
+      <td><a href="{% url 'analytical:qc-limit-history' l.pk %}">Version {{ l.shown_version.number }}<span class="visually-hidden"> of the {{ l.definition }} {{ l.get_qc_type_display }} {{ l.get_measure_display }} limit: history</span></a>{% for version in l.waiting %}<div class="vr-muted small">Version {{ version.number }} from <time datetime="{{ version.effective_at|date:'c' }}">{{ version.effective_at|date:"Y-m-d H:i" }}</time></div>{% endfor %}</td>
       <td>{% include "analytical/_active_status.html" with active=l.is_active %}</td>
     </tr>{% endfor %}
     </tbody></table></div>

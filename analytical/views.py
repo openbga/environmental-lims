@@ -26,7 +26,18 @@ from core.models import AuditEvent
 from core.months import Month
 from core.widgets import SuggestInput
 
-from . import bod, calculations, calibration, holding, importing, selectors, services, worksheets
+from . import (
+    bod,
+    calculations,
+    calibration,
+    holding,
+    importing,
+    limit_versions,
+    selectors,
+    services,
+    solids_sources,
+    worksheets,
+)
 from . import forms as f
 from .calibration_forms import evidence_choices
 from .models import (
@@ -882,6 +893,7 @@ def batch_entry(request, pk):
         formset = f.RowFormSet(request.POST)
         _entry_aliquot_choices(formset, by_id)
         _entry_calculations(formset, by_id)
+        _entry_solids(formset, by_id)
         if formset.is_valid() and defaults.is_valid():
             saved, failures = _save_entry_rows(request, formset, defaults, by_id)
             if not failures and saved:
@@ -911,6 +923,7 @@ def batch_entry(request, pk):
         formset = f.RowFormSet(initial=initial)
         _entry_aliquot_choices(formset, by_id)
         _entry_calculations(formset, by_id)
+        _entry_solids(formset, by_id)
     qualifiers = Qualifier.objects.filter(is_active=True)
     qualifier_codes = [(q.code, q.description) for q in qualifiers]
     rows = []
@@ -933,6 +946,7 @@ def batch_entry(request, pk):
                 "analysis_started_at": "Analysis start",
                 "reason": "Reason",
                 "result_basis": "Result basis",
+                "solids_source": "Percent solids result",
                 "percent_solids": "Percent solids",
                 "solids_reference": "Solids source reference",
                 "report_nd": "Report as ND",
@@ -991,6 +1005,25 @@ def _entry_calculations(formset, by_id):
             form.use_calculation(calculation, definition, small=True)
 
 
+def _entry_solids(formset, by_id):
+    """Offer each soil row its sample's approved percent solids results. The service checks a
+    chosen one again when the row is saved."""
+    soil = {
+        r.requested_test.sample_id
+        for r in by_id.values()
+        if r.requested_test.sample.matrix == "soil"
+    }
+    offered = solids_sources.offered(soil) if soil else {}
+    for form in formset:
+        result = by_id.get(f.parse_id(form["result_id"].value()))
+        if result is not None and result.requested_test.sample_id in soil:
+            form.offer_solids(
+                solids_sources.offered_to(result, offered),
+                sample_id=result.requested_test.sample_id,
+                small=True,
+            )
+
+
 def _entry_aliquot_choices(formset, by_id):
     choices = aliquot_choices([r.requested_test_id for r in by_id.values()])
     required_definitions = set(
@@ -1022,6 +1055,19 @@ def _save_entry_rows(request, formset, defaults, by_id):
                     if not form.is_blank() and form.cleaned_data.get("prepared_aliquot_id")
                 },
             )
+            # Rows and the percent solids results they cite, in primary-key order as release
+            # locks results: a cited result cannot be corrected before this save commits.
+            services.lock_results(
+                [
+                    pk
+                    for form in formset
+                    if not form.is_blank() and form.cleaned_data.get("result_id") in by_id
+                    for pk in (
+                        form.cleaned_data["result_id"],
+                        solids_sources.source_result_id(form.cleaned_data.get("solids_source")),
+                    )
+                ]
+            )
         except ValidationError as exc:
             defaults.add_error(None, exc)
             return 0, 1
@@ -1046,6 +1092,7 @@ def _save_entry_rows(request, formset, defaults, by_id):
                     result_basis=data.get("result_basis", ""),
                     percent_solids=data.get("percent_solids"),
                     solids_reference=data.get("solids_reference", ""),
+                    solids_source_id=data.get("solids_source"),
                     reason=data.get("reason", ""),
                     prepared_aliquot_id=data.get("prepared_aliquot_id"),
                     readings=form.readings(),
@@ -1238,6 +1285,8 @@ def result_detail(request, pk):
             "batch",
             "calibration",
             "calibration_verification",
+            "solids_source__result",
+            "solids_source__batch",
         ).order_by("-number")
     )
     latest = revisions[0] if revisions else None
@@ -1247,8 +1296,14 @@ def result_detail(request, pk):
         result.requested_test_id
     ]
     if result.requested_test.sample.matrix != "soil":
-        for name in ("result_basis", "percent_solids", "solids_reference"):
+        for name in ("result_basis", "solids_source", "percent_solids", "solids_reference"):
             del form.fields[name]
+    else:
+        sample_id = result.requested_test.sample_id
+        form.offer_solids(
+            solids_sources.offered_to(result, solids_sources.offered([sample_id])),
+            sample_id=sample_id,
+        )
     definition = result.requested_test.definition
     calculation = _calculation_for(worksheets.active_rules([definition.pk]).get(definition.pk))
     if definition.reporting_limit is not None:
@@ -1262,7 +1317,15 @@ def result_detail(request, pk):
         )
     }
     recoveries = selectors.recorded_verification_recoveries(revisions)
+    uses = {}
+    for use in (
+        ResultRevision.objects.filter(solids_source__in=revisions)
+        .select_related("result__requested_test__sample")
+        .order_by("pk")
+    ):
+        uses.setdefault(use.solids_source_id, []).append(use)
     for revision in revisions:
+        revision.solids_uses_shown = uses.get(revision.pk, [])
         revision.tone = status_tone(revision.status)
         verification = (revision.calibration_evidence or {}).get("verification")
         revision.calibration_check_at = (
@@ -1298,6 +1361,7 @@ def result_detail(request, pk):
                     result_basis=data.get("result_basis", ""),
                     percent_solids=data.get("percent_solids"),
                     solids_reference=data.get("solids_reference", ""),
+                    solids_source_id=data.get("solids_source"),
                     comments=data["comments"],
                     reason=data["reason"],
                     prepared_aliquot_id=data.get("prepared_aliquot_id"),
@@ -1463,6 +1527,8 @@ def review_batch(request, pk):
             "result__requested_test__sample",
             "result__requested_test__definition__method",
             "result__requested_test__definition__analyte",
+            "solids_source__result",
+            "solids_source__batch",
         )
         .order_by("result__requested_test__sample__lab_id", "analyte_name")
     )
@@ -1607,7 +1673,9 @@ def qc_config(request):
     _staff(request)
     form = f.ConfigFilterForm(request.GET or None)
     method = _cleaned(form).get("method")
-    limits = QCLimit.objects.select_related("definition__method", "definition__analyte")
+    limits = QCLimit.objects.select_related(
+        "definition__method", "definition__analyte"
+    ).prefetch_related("versions")
     rules_qs = HoldingTimeRule.objects.select_related("method", "analyte")
     reqs = QCRequirement.objects.select_related("method")
     preservation = PreservationRule.objects.select_related(
@@ -1644,6 +1712,10 @@ def qc_config(request):
             holding.duration_label(rule.warning_window) if rule.warning_window else ""
         )
 
+    limit_page = _paginate(_grid(request), limits)
+    now = timezone.now()
+    for limit in limit_page:  # each row reads as the version in force now
+        limit_versions.show(limit, now, limit.versions.all())
     ctx = _filter_context(request, form)
     return _render(
         request,
@@ -1657,7 +1729,7 @@ def qc_config(request):
             "preparation_requirements": preparations,
             "calculation_rules": calculation_rules,
             "requirements": reqs,
-            "limits": _paginate(_grid(request), limits),
+            "limits": limit_page,
             "qualifiers": Qualifier.objects.all(),
         },
     )
@@ -1671,6 +1743,9 @@ def config_edit(request, kind, pk=None):
     model, form_class, title = f.CONFIG_KINDS[kind]
     services.require_role(request.user, *services.CONFIG_ROLES)
     instance = get_object_or_404(model, pk=pk) if pk else None
+    if isinstance(instance, QCLimit):
+        # The form shows and changes the version in force now (analytical.limit_versions).
+        limit_versions.show(instance)
     form = form_class(request.POST or None, instance=instance)
     protect_form(form, instance)
     if request.method == "POST" and form.is_valid():
@@ -1713,5 +1788,6 @@ def config_edit(request, kind, pk=None):
             "history": history,
             "config_note": "Changes are audited with before and after values. These values are "
             "lab policy; the demonstration seed is not a validated set.",
+            "limit": instance if isinstance(instance, QCLimit) else None,
         },
     )

@@ -1,8 +1,8 @@
 # OpenBGA Environmental LIMS: free, open-source LIMS for environmental laboratories
 
-[![checks](https://github.com/openbga/environmental-lims/actions/workflows/checks.yml/badge.svg)](https://github.com/openbga/environmental-lims/actions/workflows/checks.yml)
+[![secret scan](https://github.com/openbga/environmental-lims/actions/workflows/secrets.yml/badge.svg)](https://github.com/openbga/environmental-lims/actions/workflows/secrets.yml)
 
-OpenBGA Environmental LIMS is an environmental laboratory LIMS for one commercial US water, wastewater and soil
+OpenBGA Environmental LIMS is an environmental laboratory LIMS for one commercial water, wastewater and soil
 lab per deployment, and an open-source project of BGASoft Inc. Built with Django, PostgreSQL and
 Bootstrap/HTMX. AGPL-3.0-only. Source: <https://github.com/openbga/environmental-lims>.
 
@@ -69,6 +69,9 @@ records; it does not certify compliance or accreditation.
   Clients and intake staff can download a paper custody sheet for the submitted version they select.
   The first download saves a copy for that version. Clients and intake staff get the same PDF
   on later downloads, even after the software is upgraded.
+  Once an accepted shipment has a handover, both roles can download a separate field
+  custody record with the declaration and signed-in actions. Earlier copies stay available
+  when another sampler or the laboratory confirms receipt.
   The sheet includes any shipment seal numbers the client declared for that version. Intake staff see
   the accepted numbers beside the seal condition they record when the shipment arrives.
   Samplers can take the sheet into the field to record collection details and sign container handovers.
@@ -241,7 +244,9 @@ docker compose --profile app exec -e DEMO_PASSWORD web python manage.py seed_dem
 ```
 
 Open <http://127.0.0.1:8000> and sign in as `demo_custodian`, `demo_project_manager`,
-`demo_analyst`, `demo_reviewer`, `demo_approver`, `demo_admin` or `demo_client` with that password.
+`demo_analyst`, `demo_reviewer`, `demo_approver`, `demo_admin`, `demo_client` or, with `--full`,
+`demo_sampler` (same client as `demo_client`) or `demo_sewer_client` (a second client) with that
+password.
 Stop it with `docker compose --profile app down`; add `--volumes` to delete the trial database.
 
 ## Local development
@@ -265,10 +270,17 @@ Open <http://127.0.0.1:8000>. Seed accounts are `demo_custodian`, `demo_project_
 `demo_analyst`, `demo_reviewer`, `demo_approver`, `demo_admin`, and `demo_client`, using the supplied
 password. The seed is explicit and idempotent: it never resets existing passwords or deletes
 records. It refuses an existing non-demo lab. No seed/reset runs during normal deployment.
-Add `--full` for a synthetic working week: two clients, about 50 samples from receipt to report,
+Add `--full` for a synthetic working week: three clients, about 50 samples from receipt to report,
 a batch awaiting review, a QC failure that needs a disposition, control-chart history, an MDL
 study, and draft, released and amended reports, with the quotes, submissions, inventory,
-equipment and training records. It takes about 20 seconds and adds nothing when run again.
+equipment and training records. `demo_client` has a portal shipment the laboratory has partly
+received, for its receipt copy. To try a field transfer, register separate browsers for
+`demo_client` and `demo_sampler` and use an accepted shipment with collected, coded bottles
+awaiting receipt. For an offline transfer each sampler selects **Prepare transfer** before
+leaving coverage, saves their own entry, then sends it from **Field device**. Compare the
+two entries and device times on the shipment. A portal account for a second client, `demo_sewer_client`
+(Example County Sewer District), uses the same password; each client is refused the other's
+records. It takes about 20 seconds and adds nothing when run again.
 For a public demonstration, `seed_demo --announce-accounts` also posts an announcement on the
 sign-in page that lists the demo accounts and `DEMO_PASSWORD`, where anyone can read them. It
 leaves out `demo_admin`, which manages announcements and accounts, and refuses to run while
@@ -277,6 +289,8 @@ characters) before the first seed. The listed accounts become shared demonstrati
 whoever signs in cannot change their password, email addresses or two-factor settings. A
 database that is emptied and seeded again gets the same announcement back; on an existing
 database the seed leaves an announcement an administrator changed or withdrew as it is.
+On an announced demonstration, a later `seed_demo --full` also locks the credentials of
+additional demo accounts that share `DEMO_PASSWORD`, even without `--announce-accounts`.
 `reset_demo` erases a demonstration database and seeds it again on a schedule; see
 [Public demonstration](docs/operations.md#public-demonstration). It is never part of a
 laboratory's deployment.

@@ -14,7 +14,9 @@ from core.lookups import RemoteSelect
 from core.widgets import ListOrOtherField
 from receipt.forms import StyledForm
 from receipt.models import Sample
+from receipt.temperature import signed_number
 
+from .equipment import CORRECTION_LIMIT, CORRECTION_MESSAGE
 from .evidence import EvidenceFileField
 from .models import (
     MATRICES,
@@ -604,6 +606,36 @@ class CloseReviewForm(GroupedForm, StyledForm, forms.Form):
     expected_decisions = forms.CharField(widget=forms.HiddenInput)  # the decisions as seen
 
 
+class TemperatureCorrectionField(forms.Field):
+    """A thermometer correction in °C, kept exactly as typed: digits with an optional sign and
+    decimal point, at most three decimal places. Anything that would need rounding is refused."""
+
+    widget = forms.NumberInput(attrs={"unit": "°C", "inputmode": "decimal"})
+    _NUMBER = re.compile(r"[+-]?(\d+(\.\d*)?|\.\d+)")
+
+    def __init__(self, **kwargs):
+        kwargs.setdefault("required", False)
+        super().__init__(**kwargs)
+
+    def to_python(self, value):
+        text = str(value).strip() if value is not None else ""
+        if not text:
+            return None
+        if len(text) > 20:
+            raise forms.ValidationError(CORRECTION_MESSAGE)
+        if not self._NUMBER.fullmatch(text):
+            raise forms.ValidationError(CORRECTION_MESSAGE)
+        number = Decimal(text)
+        if number != number.quantize(Decimal("0.001")) or abs(number) >= CORRECTION_LIMIT:
+            raise forms.ValidationError(CORRECTION_MESSAGE)
+        return number
+
+    def prepare_value(self, value):
+        if isinstance(value, Decimal):
+            return signed_number(value)
+        return value
+
+
 class EquipmentEventForm(GroupedForm, StyledForm, forms.Form):
     kind = forms.ChoiceField(choices=EquipmentEvent.Kind.choices)
     performed_on = forms.DateField(widget=DATE)
@@ -612,6 +644,11 @@ class EquipmentEventForm(GroupedForm, StyledForm, forms.Form):
         max_length=160, required=False, label="Performed by (outside provider)"
     )
     outcome = forms.ChoiceField(choices=EquipmentEvent.Outcome.choices)
+    temperature_correction = TemperatureCorrectionField(
+        label="Thermometer correction",
+        help_text="Optional. Added to each reading taken with this thermometer once the "
+        "calibration is accepted, for example -0.2 or 0.4. It is stored as typed, never rounded.",
+    )
     reference = forms.CharField(
         max_length=160,
         required=False,
@@ -635,12 +672,22 @@ class EquipmentEventForm(GroupedForm, StyledForm, forms.Form):
         help_text="Why the earlier record is being corrected. Kept in the history.",
     )
     groups = (
-        ("Event", ["kind", "performed_on", "performed_by", "performed_by_external", "outcome"]),
+        (
+            "Event",
+            [
+                "kind",
+                "performed_on",
+                "performed_by",
+                "performed_by_external",
+                "outcome",
+                "temperature_correction",
+            ],
+        ),
         ("Record", ["reference", "description", "next_due_on", "evidence"]),
         ("Correction", ["correction_reason"]),
     )
 
-    def __init__(self, *args, corrects=None, kind=None, **kwargs):
+    def __init__(self, *args, corrects=None, kind=None, equipment=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.corrects = corrects
         if corrects:
@@ -650,16 +697,25 @@ class EquipmentEventForm(GroupedForm, StyledForm, forms.Form):
                 performed_by=corrects.performed_by_id,
                 performed_by_external=corrects.performed_by_external,
                 outcome=corrects.outcome,
+                temperature_correction=corrects.temperature_correction,
                 reference=corrects.reference,
                 description=corrects.description,
                 next_due_on=corrects.next_due_on,
             )
             self.fields["kind"].disabled = True
+            kind = corrects.kind
         else:
             del self.fields["correction_reason"]
             if kind in EquipmentEvent.Kind.values:
                 self.initial["kind"] = kind
             self.initial.setdefault("performed_on", timezone.localdate())
+        # Only a thermometer's calibration carries a correction; the service refuses it otherwise.
+        if (
+            equipment is None
+            or not equipment.is_thermometer
+            or kind == EquipmentEvent.Kind.MAINTENANCE
+        ):
+            del self.fields["temperature_correction"]
 
     def clean(self):
         data = super().clean()

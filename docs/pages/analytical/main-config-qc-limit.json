@@ -8,7 +8,7 @@
     "kind": "qc-limit"
   },
   "title": "QC limit",
-  "purpose": "Add or edit inclusive acceptance bounds for one test definition, QC phase, QC type and measured/calculated quantity.",
+  "purpose": "Add a QC limit, or change the version in force of one: inclusive acceptance bounds for one test definition, QC phase, QC type and measured/calculated quantity.",
   "summary": "Add or edit the acceptance bounds for one test, QC phase, QC type and measure. Only administrators can save; other staff read these values on QC configuration.",
   "tasks": [
     {
@@ -36,14 +36,16 @@
   "good_to_know": [
     "Bounds are inclusive. Measured value uses the result unit; recovery and RPD use percent.",
     "A matrix spike duplicate needs both a recovery limit and an RPD limit.",
-    "A method blank reported as ND passes only against an upper bound.",
-    "Changing a limit re-evaluates current QC and can create or lift a hold. Approved results keep the evidence they relied on."
+    "Saving changes the version in force now. Every current QC measurement it covers is judged again, which can create or lift a hold on approved results.",
+    "Limits adopted from a control chart are a new version instead: earlier QC keeps its limits. Earlier versions cannot be changed here.",
+    "A method blank reported as ND passes only against an upper bound."
   ],
   "sections": [
     {
       "title": "Create, edit and access",
       "paragraphs": [
-        "Only administrators can open and save this form; other staff read these values on the QC configuration page, where the rows are not links for them. Add creates a new configuration record; Edit prepopulates the existing record and requires a Reason for change. Unknown configuration kinds are unavailable. These are lab policy values, and synthetic seed data is not a validated set."
+        "Only administrators can open and save this form; other staff read these values on the QC configuration page, where the rows are not links for them. Add creates a new configuration record; Edit prepopulates the existing record and requires a Reason for change. Unknown configuration kinds are unavailable. These are lab policy values, and synthetic seed data is not a validated set.",
+        "A limit has versions. Version 1 is the limit as added here or by the setup import, in force from the start. An administrator can adopt later versions from the QC control chart, each with an effective time. Edit always shows and changes the version in force now. When the limit has adopted versions, a notice names the version being changed, since when it is in force, and links to the limit history; another names any version waiting for a future effective time. While a version waits, this form keeps changing the version in force until then, and the waiting version takes effect as adopted."
       ]
     },
     {
@@ -51,27 +53,27 @@
       "items": [
         {
           "label": "Definition",
-          "description": "Required exact method/version, analyte and matrix. Choices include catalog definitions ordered by method, analyte and matrix; this is not a limit for every analyte in a method."
+          "description": "Required exact method/version, analyte and matrix. Choices include catalog definitions ordered by method, analyte and matrix; this is not a limit for every analyte in a method. Fixed once the limit has versions adopted from its control chart."
         },
         {
           "label": "Phase",
-          "description": "Required Analysis (initial Add default) or Preparation. Keeps analytical QC limits separate from independent preparation QC limits."
+          "description": "Required Analysis (initial Add default) or Preparation. Keeps analytical QC limits separate from independent preparation QC limits. Fixed once the limit has versions adopted from its control chart."
         },
         {
           "label": "Qc type",
-          "description": "Required Method blank, Laboratory control sample, Matrix spike, Matrix spike duplicate, Laboratory duplicate or Calibration verification."
+          "description": "Required Method blank, Laboratory control sample, Matrix spike, Matrix spike duplicate, Laboratory duplicate or Calibration verification. Fixed once the limit has versions adopted from its control chart."
         },
         {
           "label": "Measure",
-          "description": "Required Measured value, Percent recovery or Relative percent difference. Choose the quantity this QC type actually evaluates."
+          "description": "Required Measured value, Percent recovery or Relative percent difference. Choose the quantity this QC type actually evaluates. Fixed once the limit has versions adopted from its control chart."
         },
         {
           "label": "Lower",
-          "description": "Optional inclusive lower bound. Uses result unit for Measured value and percent for recovery/RPD. Decimal field supports up to 10 decimal places and 24 total digits."
+          "description": "Optional inclusive lower bound of the version in force. Uses result unit for Measured value and percent for recovery/RPD. Decimal field supports up to 10 decimal places and 24 total digits."
         },
         {
           "label": "Upper",
-          "description": "Optional inclusive upper bound in the same quantity/unit. At least one bound must be supplied; lower cannot exceed upper."
+          "description": "Optional inclusive upper bound of the version in force, in the same quantity/unit. At least one bound must be supplied; lower cannot exceed upper."
         },
         {
           "label": "Basis",
@@ -79,7 +81,7 @@
         },
         {
           "label": "Is active",
-          "description": "Initially checked. Current QC evaluation uses only active limits; deactivating does not create an assumed pass."
+          "description": "Initially checked. Switches the version in force on or off. QC covered by a switched-off version is Not evaluated; deactivating does not create an assumed pass and does not change earlier versions."
         }
       ]
     },
@@ -87,7 +89,7 @@
       "title": "Applicability and current evaluation",
       "paragraphs": [
         "Only one limit row can exist for a definition, phase, QC type and measure, including inactive rows. An unrelated measure does not replace a required applicable measure. All applicable quantities need active bounds; missing ones produce Not evaluated and hold approval.",
-        "Current measurements are reevaluated under current limits. Changing a limit can restore or create a hold and invalidate the context of a prior accepted disposition. Approved result QC evidence and issued report snapshots remain historical records rather than being rewritten."
+        "A QC measurement is judged against the version in force at its recorded analysis start. Saving this form changes the version in force now, and every current QC measurement that version covers, on open and closed batches, is judged against the saved limits again. That can restore or create a hold and invalidate the context of a prior accepted disposition: a failure it finds holds release of approved results until a reviewer records a corrective action or the QC is corrected. Until a version is adopted from the control chart, version 1 covers all QC, so a correction reaches all of it. After an adoption, QC analyzed before the adopted version's effective time keeps the earlier version, which can no longer be changed. Approved result QC evidence and issued report snapshots remain historical records rather than being rewritten."
       ],
       "items": [
         {
@@ -133,7 +135,7 @@
         },
         {
           "label": "Save changes",
-          "description": "For an edit, validate fields and uniqueness, recheck that the record still matches the version opened, and save with its audit event. The Add form’s named submit button creates instead. Success returns to QC configuration."
+          "description": "For an edit, validate fields and uniqueness, recheck that the limit and its version in force still match what was opened, and save the change to the version in force with its audit event, which names the version once the limit has several. The Add form’s named submit button creates instead. Success returns to QC configuration."
         },
         {
           "label": "Cancel",
@@ -141,7 +143,7 @@
         },
         {
           "label": "History",
-          "description": "Existing records show their latest 20 audit events, displayed oldest to newest, with action, actor, time and reason. No history section appears before any events exist."
+          "description": "Existing records show their latest 20 audit events, displayed oldest to newest, with action, actor, time and reason, including adoptions from the control chart. No history section appears before any events exist. The limit history page lists every version."
         }
       ]
     }
@@ -159,6 +161,9 @@
     "analytical/qc.py",
     "analytical/tests/test_pure.py",
     "analytical/tests/test_integrity.py",
-    "analytical/tests/test_views.py"
+    "analytical/tests/test_views.py",
+    "analytical/limit_versions.py",
+    "analytical/templates/analytical/_limit_version_note.html",
+    "analytical/tests/test_limit_versions.py"
   ]
 }

@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
@@ -28,6 +30,7 @@ from .corrections import (
     order_reference_blocker,
 )
 from .models import Order, Sample
+from .temperature import plain_number, signed_number
 
 # section -> (form class, page title, nav label)
 SECTIONS = {
@@ -51,11 +54,33 @@ CORRECTION_ACTIONS = [
 ]
 
 
+TEMPERATURE_FACTS = (
+    "cooler_temperature_original",
+    "temperature_instrument",
+    "temperature_correction",
+    "temperature_correction_source",
+    "corrected_temperature",
+)
+
+
+def _history_change(label, field, before, after, context=False):
+    """A history row; `context` marks a fact shown beside a change that did not itself change, so
+    the history item reads it "(unchanged)" (`includes/history_item.html`)."""
+    change = (label, _history_value(field, before), _history_value(field, after))
+    return (*change, True) if context else change
+
+
 def _history_value(field, value):
     if field in ("collected_at", "collection_started_at") and value:
         parsed = parse_datetime(value)
         if parsed is not None and timezone.is_aware(parsed):
             return timezone.localtime(parsed).strftime("%Y-%m-%d %H:%M:%S %Z")
+    if field == "temperature_correction":
+        return signed_number(Decimal(value)) if value is not None else "None applied"
+    if field == "corrected_temperature":
+        return plain_number(Decimal(value)) if value is not None else "Not corrected"
+    if field == "temperature_correction_source":
+        return value or "—"
     if field in ("collection_type", "sample_type", "source_type", "coolant"):
         return dict(Sample._meta.get_field(field).choices).get(value, value)
     return value
@@ -84,20 +109,36 @@ def correction_events(sample):
         "collected_at": "Collection / composite end",
         "cooler_temperature_original": "Cooler temperature (°C, as read)",
         "temperature_instrument": "Thermometer",
+        "temperature_correction": "Thermometer correction (°C)",
+        "temperature_correction_source": "Correction from",
+        "corrected_temperature": "Corrected temperature (°C)",
         "coolant": "Coolant on arrival",
         "seal_condition": "Custody seal",
         "preservation_check": "Preservation check",
         "discrepancy": "Discrepancy",
     }
     for event in events:
+        # A changed temperature fact shows the reading, thermometer and correction together, so
+        # the history keeps the original ones beside the new values even where one stayed.
+        changed = {field for field in labels if event.before.get(field) != event.after.get(field)}
+        shown = set(changed)
+        if changed & set(TEMPERATURE_FACTS) and "temperature_correction" in event.before:
+            shown |= {
+                field
+                for field in TEMPERATURE_FACTS
+                if event.before.get(field) not in (None, "")
+                or event.after.get(field) not in (None, "")
+            }
         event.changes = [
-            (
+            _history_change(
                 label,
-                _history_value(field, event.before.get(field)),
-                _history_value(field, event.after.get(field)),
+                field,
+                event.before.get(field),
+                event.after.get(field),
+                context=field not in changed,
             )
             for field, label in labels.items()
-            if event.before.get(field) != event.after.get(field)
+            if field in shown
         ]
         if event.action in ("sample.tests_changed", "sample.matrix_corrected"):
             if event.before.get("matrix") != event.after.get("matrix"):

@@ -1,0 +1,37 @@
+{
+  "id": "commercial-field-label-list",
+  "routes": ["commercial:field-label-list"],
+  "title": "Field label sheets",
+  "purpose": "Find the bottle numbers issued to a client before a trip, or start a new sheet.",
+  "summary": "Check which field labels the laboratory has assigned to collections. Open a sheet to print the remaining numbers or check a bottle against the original submission.",
+  "tasks": [
+    {"title": "Find the sheet for a bottle", "steps": [
+      "Enter the full printed code in [[Search]] and select [[Apply]].",
+      "Open the [[Sheet]] and find the code in Bottle numbers."
+    ]},
+    {"title": "Prepare for a trip", "steps": [
+      "Search for the client and set [[Availability]] to Unused labels left.",
+      "Check with the crew before reprinting, or select [[Issue field labels]] to make a new sheet."
+    ]}
+  ],
+  "good_to_know": [
+    "A label can be in use offline before its assignment reaches the laboratory.",
+    "Only new collections use these sheets. A prepared sample or packed kit already has its own codes.",
+    "An assigned code stays with its original collection even after a return."
+  ],
+  "sections": [
+    {"title": "Access and search", "items": [
+      {"label": "Client submissions / Issue field labels", "description": "Custodians, project managers and laboratory administrators can open this register across clients. Return to Client submissions or issue a new sheet for an active client."},
+      {"label": "Search / Availability / Apply", "description": "Enter a full sheet or bottle code, or part of a client name, account code or issuer’s username. Combine the search with All sheets, Unused labels left or All assigned. Apply checks the whole register."},
+      {"label": "Clear all / active filters", "description": "Remove one filter to keep the others. Clear all returns to the full register. Correct invalid filters before continuing. An empty register has no issued sheets. An empty search has no matches."}
+    ]},
+    {"title": "Read the results", "items": [
+      {"label": "Sheet / Client", "description": "Select the sheet number to see each label for that client."},
+      {"label": "Labels / Unused", "description": "Labels counts all numbers issued on the sheet. Unused counts those without a collection on file at the laboratory."},
+      {"label": "Issued by / Issued", "description": "The staff username and time of issue. Newest sheets appear first."},
+      {"label": "Column headings / Columns", "description": "Select a heading to sort. On small screens Labels, Issued by and Issued start hidden. Where available, use Columns to hide, show or move optional columns."},
+      {"label": "Rows per page / page controls", "description": "Choose 25, 50 or 100 rows. Move between pages of matching sheets and check the total in the footer."}
+    ]}
+  ],
+  "sources": ["commercial/urls.py", "commercial/field_label_views.py", "commercial/field_labels.py", "commercial/models.py", "commercial/permissions.py", "accounts/roles.py", "commercial/templates/commercial/field_label_list.html", "commercial/tests/test_field_labels.py", "commercial/lists.py", "core/grids.py"]
+}

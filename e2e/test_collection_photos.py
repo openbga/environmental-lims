@@ -1,0 +1,176 @@
+"""A registered sampler attaches photos to a recorded field collection (#240)."""
+
+import re
+from datetime import timedelta
+from hashlib import sha256
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+from conftest import Lab
+from django.core.management import call_command
+from django.urls import reverse
+from django.utils import timezone
+from helpers import field, pick, sign_in, sign_out
+from playwright.sync_api import Page, expect
+from test_dispatch_photos import photo_file
+from test_field_dispatch import _register_browser
+from test_field_new_collection import SAMPLE_ID, water_test
+from test_field_new_collection_send import save_offline, saved_panel, send_button
+from test_prepared_field_samples import open_field_connected
+
+from accounts.models import User
+from commercial import collection_photos, field_devices, submissions
+from commercial.models import CollectionPhoto, FieldDevice, Submission
+
+pytestmark = pytest.mark.django_db(transaction=True)
+ADD_PHOTO = "Add collection photo"
+DOWNLOAD = re.compile(r"^Download sampling point photo\b", re.IGNORECASE)
+
+
+@pytest.fixture
+def planned_sample(demo: Lab):
+    call_command("seed_commercial_demo", verbosity=0)
+    submission = Submission.objects.get(coc_reference="TC-COC-2026-0303")
+    return submission.samples.get(client_sample_id="TC-OF001-PLAN")
+
+
+def record(sample, device):
+    submission = sample.submission
+    submission.refresh_from_db()
+    field_devices.record_collection(
+        actor=device.owner,
+        browser_id=device.browser_id,
+        submission_id=submission.pk,
+        sample_id=sample.pk,
+        expected_revision=submission.revision,
+        collected_at=timezone.now().replace(second=0, microsecond=0) - timedelta(hours=1),
+        collector_name="Synthetic sampler",
+        collection_location="Synthetic outfall port",
+        delivery_id=uuid4(),
+        time_zone="America/New_York",
+    )
+    return collection_photos.collection_events(submission).get(after__sample_id=sample.pk)
+
+
+def attach(page, row, image):
+    row.get_by_role("link", name=re.compile(f"^{ADD_PHOTO}")).click()
+    dialog = page.get_by_role("dialog", name=ADD_PHOTO, exact=True)
+    pick(field(dialog, "Photo shows"), "sampling_point")
+    field(dialog, "Photo file").set_input_files(image)
+    dialog.get_by_role("button", name=ADD_PHOTO, exact=True).click()
+    return dialog
+
+
+def capture(request, page, locator, name):
+    """Opt-in screenshots (--screenshots-dir) at 1280 px light and 390 px dark."""
+    if output := request.config.getoption("--screenshots-dir"):
+        for width, scheme in ((1280, "light"), (390, "dark")):
+            page.set_viewport_size({"width": width, "height": 900})
+            page.emulate_media(color_scheme=scheme)
+            locator.screenshot(path=Path(output) / f"collection-photo-{name}-{width}-{scheme}.png")
+        page.set_viewport_size({"width": 1280, "height": 900})
+        page.emulate_media(color_scheme="light")
+
+
+def download(page, scope):
+    with page.expect_download() as downloaded:
+        scope.get_by_role("link", name=DOWNLOAD).first.click()
+    return Path(downloaded.value.path()).read_bytes()
+
+
+@pytest.mark.browser_context_args(service_workers="block")
+def test_sampler_attaches_and_intake_downloads_collection_photos(
+    page: Page, demo: Lab, planned_sample, request
+):
+    sample = planned_sample
+    submission = sample.submission
+    image = photo_file("synthetic-sampling-point.jpg", "JPEG", "slategray")
+    digest = sha256(image["buffer"]).hexdigest()
+    _register_browser(page, demo.password, "Synthetic collection photo tablet")
+    device = FieldDevice.objects.get(name="Synthetic collection photo tablet")
+    event = record(sample, device)
+    detail = reverse("client_commercial:submission-detail", args=[submission.pk])
+
+    page.goto(detail)
+    panel = page.get_by_role("region", name="Field collections")
+    row = panel.locator("[data-field-collection]").filter(has_text=sample.client_sample_id)
+    expect(row).to_contain_text("Collection photos (0)")
+    dialog = attach(page, row, image)
+    expect(dialog).to_be_hidden()
+    expect(page.get_by_text("Collection photo recorded.", exact=True)).to_be_visible()
+    expect(row).to_contain_text("Collection photos (1)")
+    expect(row).to_contain_text("reached the laboratory")
+    capture(request, page, row, "panel")
+    assert download(page, row) == image["buffer"]
+
+    # The same file and type confirms the photo; refused files say why and add nothing.
+    attach(page, row, image)
+    expect(page.get_by_text("This collection photo was already recorded.")).to_be_visible()
+    for refused, message in (
+        (photo_file("too-many-pixels.png", "PNG", "navy", (4_001, 4_001)), "16 million pixels"),
+        (
+            {"name": "notes.png", "mimeType": "image/png", "buffer": b"synthetic text"},
+            "still JPEG or PNG",
+        ),
+    ):
+        dialog = attach(page, row, refused)
+        expect(dialog.get_by_text(message, exact=False)).to_be_visible()
+        # The re-rendered form can be sent again with another file.
+        expect(dialog.get_by_role("button", name=ADD_PHOTO, exact=True)).to_be_enabled()
+        capture(request, page, dialog, "refused")
+        page.goto(detail)
+    expect(row).to_contain_text("Collection photos (1)")
+    assert CollectionPhoto.objects.filter(collection=event).count() == 1
+
+    submitted = submissions.submit_submission(
+        actor=device.owner,
+        submission_id=submission.pk,
+        expected_revision=Submission.objects.get(pk=submission.pk).revision,
+    )
+    sign_out(page, "^demo_client")
+    sign_in(page, "demo_custodian", demo.password)
+    page.goto(reverse("commercial:submission-detail", args=[submission.pk]))
+    history = page.get_by_role("region", name="History")
+    expect(history.get_by_text("Sampler’s collection photos (1)")).to_be_visible()
+    expect(history.get_by_text("Collection photo added")).to_be_visible()
+    assert sha256(download(page, history)).hexdigest() == digest
+
+    submissions.accept_submission(
+        actor=User.objects.get(username="demo_custodian"),
+        submission_id=submitted.pk,
+        snapshot_number=submitted.snapshots.latest("number").number,
+    )
+    page.goto(reverse("commercial:submission-receive", args=[submission.pk, sample.pk]))
+    sampler = page.get_by_role("region", name="Sampler’s field data")
+    expect(sampler.get_by_text("Sampler’s collection photos (1)")).to_be_visible()
+    assert download(page, sampler) == image["buffer"]
+
+
+def test_a_new_collection_sent_from_the_field_takes_photos(page: Page, demo: Lab):
+    launch = save_offline(page, demo, water_test())
+    device = open_field_connected(launch)
+    panel = saved_panel(device)
+    send_button(panel).click()
+    sent = panel.locator("[data-field-new-sent-list]")
+    sent.get_by_role("link", name=re.compile(r"^Open SUB-")).click()
+
+    image = photo_file("synthetic-new-collection-label.png", "PNG", "darkgreen")
+    row = device.get_by_role("region", name="Field collections").locator("[data-field-collection]")
+    row = row.filter(has_text=SAMPLE_ID)
+    expect(row).to_contain_text("Collection photos (0)")
+    row.get_by_role("link", name=re.compile(f"^{ADD_PHOTO}")).click()
+    dialog = device.get_by_role("dialog", name=ADD_PHOTO, exact=True)
+    pick(field(dialog, "Photo shows"), "label")
+    field(dialog, "Photo file").set_input_files(image)
+    dialog.get_by_role("button", name=ADD_PHOTO, exact=True).click()
+    expect(device.get_by_text("Collection photo recorded.", exact=True)).to_be_visible()
+    expect(row).to_contain_text("Collection photos (1)")
+    with device.expect_download() as downloaded:
+        row.get_by_role("link", name=re.compile(r"^Download bottle label photo")).click()
+    assert Path(downloaded.value.path()).read_bytes() == image["buffer"]
+
+    submission = Submission.objects.get(samples__client_sample_id=SAMPLE_ID)
+    photo = CollectionPhoto.objects.get()
+    assert photo.collection.object_id == str(submission.pk)
+    assert submission.snapshots.get().data["field_submission"]["delivery_id"]

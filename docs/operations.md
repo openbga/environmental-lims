@@ -8,10 +8,11 @@ shell or secret manager, never in Git, tickets or logs.
 ## What is protected
 
 All state is in PostgreSQL: results and revisions, custody and audit events, issued report PDFs
-and snapshots, stored custody sheet PDFs, handover photos, subcontract source PDFs, EDD exports and confirmed
+and snapshots, stored custody sheet PDFs, handover and field collection photos, subcontract source PDFs, EDD exports and confirmed
 result import uploads. Allow up to 1 MiB of source data per confirmed file import when sizing
 the database and its backups, including separate imports of worksheets from one file. Each
-carrier dispatch or direct handover to intake can hold up to six original photos of up to 10 MiB each.
+carrier dispatch or direct handover to intake, and each field collection, can hold up to six original
+photos of up to 10 MiB each.
 There is no file storage to back up separately. The container filesystem is disposable.
 
 Treat every dump as sensitive. It holds lab records and account data, including each user's
@@ -28,8 +29,11 @@ secrets from it. Keep the same key when recovering unless you intend those effec
 (among them audit and custody events, result revisions, issued reports, invoices and files,
 stored custody sheets, EDD exports, subcontract and external results, MDL records and uploaded
 laboratory logos; `verify_history_triggers` inventories all of them) raise an error on
-`UPDATE` or `DELETE`. Two of them reject only an `UPDATE`: one that changes an analytical
-batch's identity columns, or a QC measurement's analytical batch. They do not block `INSERT`, so `pg_restore` works. They do not block
+`UPDATE` or `DELETE`. Three of them reject only an `UPDATE`: one that changes an analytical
+batch's identity columns, a QC measurement's analytical batch, or the test, phase, QC type or
+measure of a QC limit that has versions adopted from a control chart. A fourth, on those adopted
+versions, rejects a `DELETE` and any `UPDATE` other than to the bounds and the active switch, which
+the QC limit form and the setup import correct while the version is in force. They do not block `INSERT`, so `pg_restore` works. They do not block
 `TRUNCATE`, `DROP TABLE` or schema changes, and the table owner or a superuser can disable them
 (`ALTER TABLE ... DISABLE TRIGGER`, `session_replication_role`). Runtime and migration use
 the same database role today. Do not repair history in place; restore into a new database
@@ -191,8 +195,9 @@ the archive has been restored.
 If an older backup contains only some of the inventories, run the individual comparisons for
 the references available. For example, `verify_backup_records --compare PATH/source-records.json`
 names groups whose count or greatest identifier changed. Matching these figures can still
-miss edits to individual rows. A summary saved by an earlier version lacks the equipment groups
-(`equipment_events`, `batch_equipment_checks`); the comparison reports them as not recorded.
+miss edits to individual rows. Compare a complete summary from one version. The comparison
+identifies any groups added later as not recorded. For example, backups before
+`commercial.0021` lack `field_label_sheets` and `field_label_claims`.
 
 For a separately managed backup with writes paused, save the JSON with
 `python manage.py verify_backup_records > source-records.json` on the source. For older backups, compare any
@@ -241,7 +246,8 @@ union all select 'issued_invoices', count(*), max(id)::text from commercial_issu
    records and nonconformance events. Each issued report version and each issued or voided
    invoice must have its file. Custody sheet checks validate stored PDFs against their
    recorded SHA-256. A submission version gets a stored PDF on its first successful download.
-   The `Handover photos` category checks each stored photo’s byte length and SHA-256.
+   The `Handover photos` and `Collection photos` (sampler) and `Receipt photos` (laboratory
+   receipt) categories check each stored photo’s byte length and SHA-256.
    Compare against the file inventory saved with the backup to detect a missing sheet or photo.
    For each original and amended report, the command also recalculates the checksum of the
    frozen report content used for result downloads. It compares that checksum with the one
@@ -332,6 +338,16 @@ union all select 'issued_invoices', count(*), max(id)::text from commercial_issu
    new custody sheet trigger. Likewise, backups made before migration
    `commercial.0016_dispatch_photo` use their source release for comparison. After migration,
    new inventories include the handover photo category and its immutable-row trigger.
+   Backups made before migration `receipt.0016_receipt_photo` likewise use their source
+   release for comparison. After migration, new inventories include the `Receipt photos`
+   category and its immutable-row trigger, `receipt_photo_immutable`. Backups made before
+   migration `commercial.0019_collection_photo` likewise use their source release. After
+   migration, new inventories include the `Collection photos` category and its immutable-row
+   trigger, `collection_photo_immutable`. Backups before `commercial.0020_field_custody_file`
+   also need their source release for comparison. After migration, expect an empty
+   `Field custody PDFs` category and the `field_custody_file_immutable` trigger before new
+   downloads. Keep the table during rollback. Older code cannot serve these saved records.
+   Reversal refuses after the first download.
 
    To save the comparison for a recovery script, run:
 
@@ -474,12 +490,29 @@ print generated `PLN-` codes instead of its kit's codes, and its kit would read 
 print labels or hand over bottles from such drafts on older code. To release a kit, delete the
 draft started from it (before it is submitted); once a record is submitted the kit stays linked.
 
+Field label sheets add `commercial.0021_field_label_sheets`. Keep both tables and their
+history triggers during a code rollback. Reversal refuses once a sheet exists. Older code
+cannot recognize assigned field labels and may generate different numbers for those bottles.
+Pause edits to affected shipments (including returned samples), label printing, field
+submissions, handovers and receipt until compatible code is back in service. An older
+worker could replace a returned sample’s container groups without preserving the label
+assignments. Preserve unsent collections on each device.
+
 Run calibration evidence adds `analytical.0013`: an immutable calibration table and nullable
 result-provenance fields. Keep these objects during a code rollback; reversing refuses once a
 calibration record exists. Older code can run with this additive schema but cannot display the
 new evidence or enforce its selected-check and contributor gates. Do not review or release
 calibration-linked work on older code. Restore a compatible release to inspect and use it.
 Normal deployment does not reseed the demonstration.
+
+QC limit versions add `analytical.0019`: a table of the limits adopted from control charts, with
+the triggers described above. It changes no existing row, so QC evaluations, release holds and
+recorded dispositions are the same after the upgrade. Keep the table during a code rollback;
+reversing the migration refuses once a version has been adopted. Older code can run with this
+additive schema but does not read the table: it would judge every QC measurement against the
+limit as first configured (version 1), which can change evaluations and release holds for QC
+analyzed under an adopted version. Do not review, approve or release on older code after limits
+have been adopted from a chart. Restore a compatible release instead.
 
 Keep the additive `commercial.0014_field_collection_delivery` table during code rollback. It
 links each retry identifier from a registered field browser to its original audit event.
@@ -505,6 +538,15 @@ Keep the `commercial.0015_custody_sheet_file` table during code rollback. The mi
 refuses reversal once it contains a stored custody sheet. Earlier releases generate custody
 sheets from the frozen submission on each download. To retrieve the saved PDF, use a
 release that reads the stored bytes.
+
+Keep the thermometer columns from `laboratory.0004` and `receipt.0017` on code
+rollback. Reversal refuses to discard a calibration correction or a receipt’s register
+thermometer. Earlier code screens the reading as read. For example, against an upper
+limit of 8 °C it would treat a reading of 7.8 °C corrected to 8.2 °C as within range.
+The recorded decision may then appear out of date. Do not use that code to change
+a reading with a correction. The database refuses a new reading without its matching
+corrected value and the request can fail with a server error. Return to a compatible
+release before correcting observations or reviewing preservation.
 
 If rolling back to a release without local field collection, ask samplers to send their
 saved entries first when possible. Outstanding entries live in the sampler’s browser
@@ -676,22 +718,97 @@ need exact limits.
 
 ## Local field collections
 
-Registered field browsers allow local saves of sample collections, carrier dispatches and direct
-handovers to intake for `FIELD_OFFLINE_CAPTURE_DAYS` days after sign-in (default 7).
-This period also limits reopening prepared carrier dispatch and direct handover forms
+Registered field browsers allow local saves of sample collections, transfers between
+samplers, carrier dispatches and direct handovers to intake for `FIELD_OFFLINE_CAPTURE_DAYS` days after sign-in (default 7).
+This period also limits reopening prepared transfer, carrier dispatch and direct handover forms
 after the tab closes. Set it to 0 to disable new local saves. An existing
 session from before the upgrade needs a fresh sign-in for this feature. Expiry preserves
 saved entries. A revoked registration clears its saved entries when the browser learns
 of the revocation. Protect field devices with disk encryption and a screen lock. Database
-backups cover only the entries the laboratory has received. A saved carrier dispatch or direct
-handover to intake can hold one original photo on the device, up to 10 MiB. Samplers send the saved handover and its
-photo together from Field device after reconnecting.
+backups cover only the entries the laboratory has received. A saved collection, carrier dispatch or direct
+handover to intake can hold one original photo on the device, up to 10 MiB. This includes
+any embedded location or camera details. Allow for multipart uploads of that size plus
+the other fields. Samplers send the entry and its photo together after reconnecting. A
+refused or unconfirmed send can leave both on a lost device until it learns of revocation.
+Before leaving coverage after an upgrade, reopen Field work online and prepare forms again
+to get the photo controls. The first local photo save upgrades that collection store in place.
+Close and reopen older tabs to use the updated app. This keeps earlier tabs from sending
+only the text and deleting the photo. On a rollback, use the photo-capable app to send any
+remaining entries. Never clear browser storage to resolve a version mismatch.
+
+A browser prepared for a sampler transfer can hold names of other samplers for that client,
+sample identifiers and labelled bottle choices. Each saved entry holds the two parties,
+codes, device time and offset, condition and observed seals. There is no transfer photo.
+Use the same browser and account after signing in again. Acknowledge delivery of both
+entries and check the match on the shipment before retiring a device. Before rollback,
+keep transfer-capable code available to send remaining entries and serve custody downloads.
+Earlier versions omit these observations from the shipment history and may refuse the latest
+custody copy if its event list no longer matches. Keep the saved copies and their event lists intact.
+
+After deploying field labels, prepare the projects again to add the label fields to
+the offline form. The first save with FLD codes upgrades the new-collection store
+to version 3, preserving earlier entries and registrations. Close older tabs and
+use this version or later to send the saved entries. An older tab cannot read the
+upgraded store and must not send only the observations without their bottle codes.
+Before reprinting any unused labels, check for sheets in the field and unsent entries.
 
 `FIELD_CLOCK_CONFIRMATION_MINUTES` sets the device clock difference that requires a
 collection time check at receipt. It accepts whole minutes from zero upward and defaults to 5.
 Set it to 0 to require confirmation whenever the entire measured range is ahead of or behind
 the laboratory server. A change applies to subsequent receipts. Each confirmation keeps the
 limit in effect at the time.
+
+## Lab Ops supply orders
+
+Packing works without a connection. To offer **Check supply order**, set `LAB_OPS_URL`
+to the HTTPS origin of the Lab Ops installation and `PUBLIC_BASE_URL` to this installation's
+HTTPS origin. Use origins without a path, query or credentials. The Render hostname supplies
+the latter by default. Keep `LAB_OPS_SUPPLY_TOKEN` in the deployment's secret store.
+
+Use a dedicated [Lab Ops inbound connection](https://github.com/openbga/lab-ops/blob/aa6cd066f1eeaca2868533b42a16e47b024f8e11/docs/inbound-api.md#supply-orders-and-pickups)
+with `orders` and `links`, only the intended clients and sites, and **supply-order categories
+only** in both the ticket and order grants. This separation matters because the order response
+has no ticket type. Opt in to `shipped-on` and `tracking` for those details. Set this LIMS's
+HTTPS origin as the external system's base address. The client account codes must match
+exactly. The LIMS sends the number and account code for lookup. For the link it sends the
+ticket, kit number, reference type and scheme, and the staff kit URL. Access at that URL still
+requires staff sign-in.
+
+First try a synthetic order. Check the order, confirm packing, and open the kit from Lab Ops.
+If Lab Ops does not confirm the link, the kit still exists. Find it under **Bottle kits**
+with **More filters** and **Order link** set to **Link pending**. Check the connection, original client and account
+code, addresses and grants before using **Retry kit link**. Keep the same connection when
+rotating its token so it recognizes a repeated request. A changed address or client code
+prevents retry. Removing the token turns matching off. A typed order number still works.
+After a restore to a test installation leave the connection off.
+
+## Lab Ops pickups
+
+**Shipment pickup** works with a typed reference by default. To enable ticket checks,
+use the same two HTTPS origins as for [supply orders](#lab-ops-supply-orders) and set
+`LAB_OPS_PICKUP_TOKEN` in the deployment's secret store. No supply token is required.
+Use a **separate pickup-only connection** with `orders` and `links`. Limit both the ticket
+and order grants to pickup categories, the intended clients and the intended sites.
+An identical token in both settings disables both connections. The order response omits
+ticket category, so the grants must keep the projections separate. Opt in to `ready-at`,
+`container-count`, `courier` and `picked-up-at` as needed. Only staff see the courier.
+Optionally set `LAB_OPS_PICKUP_FORM_PATH` to the actual portal form path on the same Lab Ops
+origin, such as `/portal/requests/pickup/`. Use letters, digits, underscores, hyphens and
+slashes, with one leading slash. The link appears on an empty final page of requests.
+
+Test with a synthetic shipment and open pickup for the same account code. Check the site,
+ready time and container count, confirm the match and follow the link as intake staff.
+The request identifies the submission by its laboratory number, reference type and scheme
+and sends its staff URL with the ticket number. Check the suggested courier at receipt.
+Lab Ops times have no offset. They remain local times as entered.
+
+Under **Client submissions**, filter **Pickup link** to **Link pending** and open
+**Shipment pickup**. Check the original account code, origins, scopes and connection before
+using **Retry custody link**. A retry uses the original content and idempotency key.
+A return or cancellation leaves intake staff able to finish that pending link without
+reopening the submission. Keep the same connection on token rotation. **Check pickup again** refreshes the stored
+details even after the ticket closes. There is no background synchronization. Remove
+the pickup token to stop calls and keep it unset on restored test copies.
 
 ## Client email notices
 
@@ -830,6 +947,30 @@ are off, and Gunicorn's error log stays on for worker-level problems. Messages t
 do not log submitted values. Credentials, `DATABASE_URL`, `SECRET_KEY` and SMTP passwords belong only
 in environment settings or the provider's secret store.
 
+## Published container image
+
+The `Publish image` workflow (`.github/workflows/publish-image.yml`) builds the `Dockerfile` for
+`linux/amd64` when a `v*` tag is pushed, or when a maintainer runs it by hand from the Actions
+tab. Before pushing, it runs the image against a disposable PostgreSQL database: it migrates and
+creates a synthetic lab and owner with `accounts.setup.setup_lab` (twice, to show a redeploy
+changes nothing), then starts the image's own command on `$PORT` and expects `/ready/` to
+return `{"status": "ready"}`. It then pushes `ghcr.io/openbga/environmental-lims:sha-<commit>`
+and, for a tag, `:<tag>`. The labels `org.opencontainers.image.source` and
+`org.opencontainers.image.revision` name the repository and the 40-character source commit.
+
+Pin a deployment to the `ghcr.io/openbga/environmental-lims@sha256:…` digest and the source
+commit in the run's job summary. Tags can be moved; a digest always names the same image.
+
+One-time step for an organization owner: GitHub creates a new package as private, and the
+workflow token cannot change that. After the first successful run, open the package from the
+organization's **Packages** tab, choose **Package settings**, then **Change visibility** under
+"Danger Zone", and select **Public**. A public package cannot be made private again. If public
+packages are disabled under the organization's **Settings → Packages**, allow them first. A
+platform that pulls without registry credentials, such as a Render image-backed service, needs
+the package to be public. Source: [GitHub, configuring a package's access control and
+visibility](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility),
+checked 2026-12-15.
+
 ## Public demonstration
 
 A public demonstration lets anyone sign in with shared accounts, so it must return to a known
@@ -877,10 +1018,8 @@ service together for every release, or the job refuses to run until they match.
 
 The public demonstration instead shows the current `develop` branch. Its web service and reset job
 both track `develop` with Render's **After CI Checks Pass** auto-deploy (`checksPass`), set on the
-two services (2026-11-12) rather than in the files. Render waits for the `checks` workflow, which
-cancels runs superseded by a newer push, so several pushes in a row end in one deploy of the last
-commit and a commit that fails its checks is not deployed. Keep branch and trigger equal on both
-services. Syncing the demonstration's Blueprint from `render.yaml` would turn the web service's
+two services (2026-11-12) rather than in the files. Render waits for the secret scan on the integrated commit.
+Keep branch and trigger equal on both services. Syncing the demonstration's Blueprint from `render.yaml` would turn the web service's
 auto-deploy off again; its automatic sync is off. A deploy migrates but does not reseed: changed
 seed data appears at the next reset.
 

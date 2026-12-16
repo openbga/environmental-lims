@@ -26,7 +26,8 @@
     "Once the sample is on an issued report, observations can no longer be corrected here.",
     "Approved results may depend on these values. The page warns you, and affected screening or review must be repeated.",
     "An earlier Hold or Reject can keep blocking work until it is reassessed.",
-    "The original reading and earlier values stay in the history."
+    "The original reading and earlier values stay in the history.",
+    "A receipt photo stays with the original inspection. A correction never changes or replaces it."
   ],
   "sections": [
     {
@@ -59,15 +60,21 @@
     },
     {
       "title": "Fields",
-      "paragraphs": [],
+      "paragraphs": [
+        "The correction history shows, for a temperature change, the reading as read, the thermometer, the thermometer correction, the calibration it came from and the corrected temperature before and after, marking those that stayed as unchanged. The correction is never typed here; it comes from the chosen thermometer."
+      ],
       "items": [
         {
           "label": "Cooler temperature, as read",
-          "description": "Required finite exact decimal, up to three places in a seven-digit field. Entered text is retained alongside the numeric value and must represent the same value; no universal acceptance threshold is imposed here. Entered in °C (the field's unit)."
+          "description": "Required finite exact decimal, up to three places in a seven-digit field. Entered text is retained alongside the numeric value and must represent the same value; no universal acceptance threshold is imposed here. It starts with the recorded text. Leave it unchanged when correcting another observation. Retyping 7.8 as 7.80 records the extra decimal place in history and on the client’s receipt copy. Posting the stored three-place value for the same number keeps the original text. Entered in °C (the field's unit)."
         },
         {
-          "label": "Thermometer",
-          "description": "Optional, up to 160 characters. Free text with suggestions: in-service thermometers from the equipment register, then instruments typed on earlier receipts."
+          "label": "Thermometer from the register",
+          "description": "Optional list of In service register thermometers (and the one already on this receipt, even if it has since left service), with Not in the register first. Keeping the thermometer keeps the correction already on the receipt, and the corrected temperature follows a corrected reading. Choosing another register thermometer takes the correction of the calibration that counts for it now (an accepted passing calibration with a correction). Choosing Not in the register removes the correction."
+        },
+        {
+          "label": "Thermometer not in the register",
+          "description": "Optional, up to 160 characters, only for a thermometer that is not in the register. Free text with suggestions from names typed on earlier receipts. No correction is applied. Leave it blank when you choose a register thermometer; a different name beside a register thermometer is refused with an error on this field and your other entries are kept."
         },
         {
           "label": "Coolant on arrival",
@@ -134,7 +141,12 @@
     "analytical/preservation_services.py",
     "receipt/vocabulary.py",
     "receipt/tests/test_master_data.py",
-    "core/widgets.py"
+    "core/widgets.py",
+    "tests/test_receipt_photos.py",
+    "receipt/temperature.py",
+    "laboratory/calibration.py",
+    "tests/test_thermometer_correction.py",
+    "templates/includes/history_item.html"
   ],
   "match": {
     "section": "observations"

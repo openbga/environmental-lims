@@ -9,19 +9,31 @@ from django import forms
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from catalog.models import TestDefinition
 from receipt.forms import StyledForm
 from receipt.labels import MAX_LABELS
+from receipt.models import Sample
+from receipt.widgets import RequestedTestsField
 
 from . import (
+    collection_photos,
     dispatch_photos,
     field_collection_clock,
     field_devices,
     field_dispatch,
     field_position,
     field_readings,
+    sampler_transfers,
 )
-from .forms import DATETIME, FilterForm, SubmissionActionForm
-from .models import DispatchPhoto, FieldDevice, SubmissionSample
+from .forms import (
+    DATETIME,
+    FilterForm,
+    SubmissionActionForm,
+    SubmissionContainerFormSet,
+    SubmissionSampleForm,
+)
+from .models import CollectionPhoto, DispatchPhoto, FieldDevice, SubmissionSample
+from .pricing import test_label
 
 PHOTO_KINDS = [("", "Choose a type"), *DispatchPhoto.Kind.choices]
 PHOTO_FILE_ATTRS = {
@@ -96,7 +108,54 @@ class DispatchPhotoForm(StyledForm, forms.Form):
     )
 
 
-class HandoverForm(StyledForm, forms.Form):
+class CollectionPhotoForm(DispatchPhotoForm):
+    kind = forms.ChoiceField(
+        label="Photo shows",
+        choices=[("", "Choose what the photo shows"), *CollectionPhoto.Kind.choices],
+    )
+
+
+class SavedCollectionPhotoForm(StyledForm, forms.Form):
+    """Optional on the device. Once selected, all three parts travel together."""
+
+    photo_kind = forms.ChoiceField(
+        required=False,
+        label="Photo shows",
+        choices=[("", "Choose what the photo shows"), *CollectionPhoto.Kind.choices],
+    )
+    photo_file = forms.FileField(
+        required=False,
+        label="Photo file",
+        widget=forms.FileInput(
+            attrs={**PHOTO_FILE_ATTRS, "data-photo-max-pixels": dispatch_photos.MAX_PHOTO_PIXELS}
+        ),
+        help_text=PHOTO_FILE_HELP,
+    )
+
+    @staticmethod
+    def read(data, files):
+        if not files and not any(
+            value
+            for key in ("photo_kind", "photo_file", "photo_sha256")
+            for value in data.getlist(key)
+        ):
+            return None
+        if (
+            set(files) != {"photo_file"}
+            or "photo_file" in data
+            or len(files.getlist("photo_file")) != 1
+            or len(data.getlist("photo_kind")) != 1
+            or len(data.getlist("photo_sha256")) != 1
+        ):
+            raise forms.ValidationError(
+                "Send one saved photo with its type and checksum, or clear the photo before saving."
+            )
+        return collection_photos.prepare_photo(
+            kind=data["photo_kind"], uploaded=files["photo_file"], sha256=data["photo_sha256"]
+        )
+
+
+class BottleConditionForm(StyledForm, forms.Form):
     condition = forms.CharField(label="Bottle condition", max_length=160)
     seal_numbers = forms.CharField(
         label="Observed seal numbers",
@@ -105,6 +164,8 @@ class HandoverForm(StyledForm, forms.Form):
         widget=forms.Textarea(attrs={"rows": 2}),
     )
 
+
+class HandoverForm(BottleConditionForm):
     photo_kind = forms.ChoiceField(required=False, label="Photo type", choices=PHOTO_KINDS)
     photo_file = forms.FileField(
         required=False,
@@ -128,9 +189,7 @@ class HandoverForm(StyledForm, forms.Form):
         return data
 
 
-class CarrierDispatchForm(HandoverForm):
-    field_order = ("bottle_codes", "carrier", "tracking")
-
+class BottleSelectionForm(StyledForm, forms.Form):
     bottle_codes = forms.MultipleChoiceField(
         label="Bottles handed over",
         help_text=(
@@ -139,8 +198,6 @@ class CarrierDispatchForm(HandoverForm):
         ),
         error_messages={"invalid_choice": "Bottle %(value)s is unavailable for this dispatch."},
     )
-    carrier = forms.CharField(max_length=160)
-    tracking = forms.CharField(label="Tracking number", max_length=160)
 
     def __init__(self, *args, shipment, snapshot, **kwargs):
         super().__init__(*args, **kwargs)
@@ -172,6 +229,11 @@ class CarrierDispatchForm(HandoverForm):
             self.fields["bottle_codes"].choices = choices
             self.has_choices = bool(choices)
 
+    def available_codes(self):
+        if self.bottle_count > MAX_LABELS:
+            return [code for _, _, codes in self.bottle_groups for code in codes]
+        return [code for code, _ in self.fields["bottle_codes"].choices]
+
     def clean_bottle_codes(self):
         value = self.cleaned_data["bottle_codes"]
         if isinstance(value, str):
@@ -182,6 +244,82 @@ class CarrierDispatchForm(HandoverForm):
                 )
             return codes
         return value
+
+
+class CarrierDispatchForm(BottleSelectionForm, HandoverForm):
+    field_order = ("bottle_codes", "carrier", "tracking")
+    carrier = forms.CharField(max_length=160)
+    tracking = forms.CharField(label="Tracking number", max_length=160)
+
+
+class SamplerTransferForm(BottleSelectionForm, BottleConditionForm):
+    field_order = ("receiver_id", "bottle_codes")
+    receiver_id = forms.TypedChoiceField(
+        label="Receiving sampler",
+        coerce=int,
+        help_text="Choose the sampler taking the bottles. They confirm on their own browser.",
+        error_messages={
+            "invalid_choice": "Choose another active sampler from your client account."
+        },
+    )
+
+    def __init__(self, *args, actor, **kwargs):
+        super().__init__(*args, **kwargs)
+        choices = [
+            (user.pk, sampler_transfers.name(user)) for user in sampler_transfers.partners(actor)
+        ]
+        self.has_partners = bool(choices)
+        self.fields["receiver_id"].choices = [("", "Choose a sampler"), *choices]
+        bottles = self.fields["bottle_codes"]
+        if isinstance(bottles, forms.MultipleChoiceField):
+            bottles.help_text = (
+                "Match each bottle label to the sample and container before selecting it."
+            )
+            bottles.error_messages["invalid_choice"] = (
+                "Bottle %(value)s is unavailable for transfer."
+            )
+
+
+class OfflineTransferForm(BottleSelectionForm, BottleConditionForm):
+    """Both roles use the same blank form. Each saves only their own observation."""
+
+    field_order = ("side", "other_id", "bottle_codes")
+    side = forms.ChoiceField(
+        label="Your part in the transfer",
+        choices=(
+            ("", "Choose an action"),
+            ("sender", "I handed over bottles"),
+            ("receiver", "I received bottles"),
+        ),
+    )
+    other_id = forms.ChoiceField(
+        label="Other sampler",
+        help_text="Choose the sampler who handed you the bottles or took them from you.",
+    )
+
+    def __init__(self, *args, actor, **kwargs):
+        super().__init__(*args, **kwargs)
+        choices = [
+            (user.pk, sampler_transfers.name(user)) for user in sampler_transfers.partners(actor)
+        ]
+        self.has_partners = bool(choices)
+        self.fields["other_id"].choices = [("", "Choose a sampler"), *choices]
+        bottles = self.fields["bottle_codes"]
+        bottles.label = "Bottles transferred"
+        if isinstance(bottles, forms.MultipleChoiceField):
+            bottles.help_text = (
+                "Match each label to the sample and container. "
+                "Select only the bottles that changed hands."
+            )
+
+
+class WithdrawTransferForm(StyledForm, forms.Form):
+    reason = forms.CharField(
+        label="Reason for withdrawal",
+        max_length=500,
+        widget=forms.Textarea(attrs={"rows": 3}),
+        help_text="Explain why you are withdrawing the transfer. Both records stay on file.",
+    )
 
 
 class FieldDeviceRevocationForm(StyledForm, forms.Form):
@@ -228,6 +366,34 @@ def _occurrence_label(position, instant, zone):
     if offset[5:]:
         offset_parts.append(offset[5:])
     return f"{position} occurrence ({local.tzname()}, UTC{':'.join(offset_parts)})"
+
+
+def collection_time_zone_choices(default_zone):
+    """The laboratory zone first, then named locations and UTC, as the field forms offer them."""
+    lab_zone = timezone.get_default_timezone()
+    zones = field_devices.collection_time_zones()
+    locations = {name for name in zones if "/" in name and not name.startswith("Etc/")}
+    if default_zone in zones:
+        locations.add(default_zone)
+    other_locations = sorted((locations | {"UTC"}) - {lab_zone.key})
+    return [
+        ("", "Choose a time zone"),
+        *(
+            (zone, zone.replace("_", " ").replace("/", " / "))
+            for zone in [lab_zone.key, *other_locations]
+        ),
+    ]
+
+
+def occurrence_template():
+    """The shared radio field markup used when the browser detects a repeated time."""
+    template = forms.Form()
+    template.fields["occurrence"] = forms.ChoiceField(
+        choices=[("first", "First occurrence"), ("second", "Second occurrence")],
+        widget=forms.RadioSelect,
+        help_text="This local time occurs twice. Select the actual occurrence.",
+    )
+    return template["occurrence"]
 
 
 def field_readings_unit_names():
@@ -380,7 +546,6 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm, FieldDataField
         self.sample = sample
         self.original = original
         lab_zone = timezone.get_default_timezone()
-        zones = field_devices.collection_time_zones()
         default_zone = (
             field_devices.historical_zone_key(original.get("time_zone"))
             if original
@@ -418,17 +583,7 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm, FieldDataField
             # A form opened before deployment can still correct an invalid entry and resubmit.
             del self.fields["delivery_id"]
         zone_field = self.fields["time_zone"]
-        locations = {name for name in zones if "/" in name and not name.startswith("Etc/")}
-        if default_zone in zones:
-            locations.add(default_zone)
-        other_locations = sorted((locations | {"UTC"}) - {lab_zone.key})
-        zone_field.choices = [
-            ("", "Choose a time zone"),
-            *(
-                (zone, zone.replace("_", " ").replace("/", " / "))
-                for zone in [lab_zone.key, *other_locations]
-            ),
-        ]
+        zone_field.choices = collection_time_zone_choices(default_zone)
         zone_name = self.add_prefix("time_zone")
         # Already-open forms have no selector. Retain their earlier default for a delivery retry.
         self._legacy_zone = self.is_bound and zone_name not in self.data
@@ -462,14 +617,7 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm, FieldDataField
 
     @property
     def occurrence_template(self):
-        """The shared radio field markup used when the browser detects a repeated time."""
-        template = forms.Form()
-        template.fields["occurrence"] = forms.ChoiceField(
-            choices=[("first", "First occurrence"), ("second", "Second occurrence")],
-            widget=forms.RadioSelect,
-            help_text="This local time occurs twice. Select the actual occurrence.",
-        )
-        return template["occurrence"]
+        return occurrence_template()
 
     def _add_occurrence_fields(self):
         for name, label in self._occurrence_labels.items():
@@ -646,3 +794,214 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm, FieldDataField
         except forms.ValidationError as exc:
             for name, messages in exc.message_dict.items():
                 self.add_error(name if name in self.fields else None, messages)
+
+
+class FieldNewCollectionForm(StyledForm, forms.Form):
+    """An unplanned sample started on a registered browser, possibly without a connection.
+
+    Unbound, it renders the project, test and container choices the portal offers for a new
+    sample; the browser keeps the entries. Bound to a sent entry, it checks them as the portal
+    checks a declared sample. A retry of a recorded delivery (`retry=True`) is read for
+    comparison only, so a test retired since the first delivery still reads as the same entry.
+    """
+
+    delivery_id = forms.UUIDField(widget=forms.HiddenInput(attrs={"data-vr-new-uuid": ""}))
+    use_field_labels = forms.BooleanField(
+        required=False,
+        label="Use preprinted field labels",
+        help_text=(
+            "Use an unused FLD label from your laboratory for every bottle. "
+            "Leave this off for handwritten labels."
+        ),
+    )
+    client_sample_id = forms.CharField(
+        label="Your sample ID",
+        max_length=SubmissionSample._meta.get_field("client_sample_id").max_length,
+        help_text="The ID you write on the bottle labels.",
+    )
+    sample_type = forms.ChoiceField(
+        label="Field designation",
+        choices=SubmissionSample._meta.get_field("sample_type").choices,
+        initial=SubmissionSample._meta.get_field("sample_type").default,
+        help_text="Mark field blanks, trip blanks and field duplicates.",
+    )
+    collection_type = forms.ChoiceField(
+        label="Collection type",
+        choices=SubmissionSample._meta.get_field("collection_type").choices,
+        initial=SubmissionSample._meta.get_field("collection_type").default,
+    )
+    matrix = forms.ChoiceField(
+        choices=[("", "Choose a matrix"), *SubmissionSample._meta.get_field("matrix").choices]
+    )
+    source_type = forms.ChoiceField(
+        required=False,
+        label="Sample source",
+        choices=[("", "Not stated"), *Sample.source_choices()],
+        help_text="What was sampled. It must belong to the matrix.",
+    )
+    time_zone = forms.ChoiceField(
+        label="Collection time zone",
+        help_text="Choose the time zone where you collected the sample. Search by city or region.",
+        error_messages={"invalid_choice": "Choose a time zone from the list."},
+    )
+    collection_started_at = CollectionLocalTimeField(
+        required=False,
+        label="Collection started at",
+        widget=DATETIME,
+        help_text="Composite samples only.",
+    )
+    collected_at = CollectionLocalTimeField(
+        label="Collected at",
+        widget=DATETIME,
+        help_text="For a composite, enter when collection ended.",
+    )
+    collector_name = forms.CharField(
+        label="Collector",
+        max_length=SubmissionSample._meta.get_field("collector_name").max_length,
+    )
+    collection_location = forms.CharField(
+        max_length=SubmissionSample._meta.get_field("collection_location").max_length,
+        help_text="Name the place, for example Outfall 001 sampling port.",
+    )
+    tests = RequestedTestsField(
+        label="Intended tests",
+        queryset=TestDefinition.objects.none(),
+        help_text="Choose tests for the sample matrix. The laboratory confirms them at receipt.",
+        error_messages={
+            "invalid_choice": "A chosen test is no longer offered by the laboratory.",
+            "invalid_pk_value": "A chosen test is no longer offered by the laboratory.",
+        },
+    )
+
+    def __init__(self, *args, retry=False, **kwargs):
+        super().__init__(*args, **kwargs)
+        # The portal's own sample form decides which tests a client can request.
+        offered = SubmissionSampleForm.base_fields["tests"].queryset.all()
+        self.fields["tests"].queryset = (
+            TestDefinition.objects.select_related("method", "analyte") if retry else offered
+        )
+        self.retry = retry
+        lab_zone = timezone.get_default_timezone().key
+        self.fields["time_zone"].choices = collection_time_zone_choices(lab_zone)
+        self.fields["time_zone"].initial = lab_zone
+        for name in ("collection_started_at", "collected_at"):
+            self.fields[name].widget.attrs["data-vr-time-zone-field"] = self.add_prefix("time_zone")
+        self.containers = SubmissionContainerFormSet(
+            self.data if self.is_bound else None, prefix="containers"
+        )
+
+    @property
+    def occurrence_template(self):
+        return occurrence_template()
+
+    @property
+    def field_label_template(self):
+        """One blank input per bottle. Delivery reads all values in bottle order."""
+        template = forms.Form()
+        template.fields["field_labels"] = forms.CharField(
+            required=False,
+            widget=forms.TextInput(
+                attrs={
+                    "class": "form-control",
+                    "autocomplete": "off",
+                    "autocapitalize": "characters",
+                    "spellcheck": "false",
+                    "placeholder": "FLD-000001-001",
+                }
+            ),
+        )
+        return template["field_labels"]
+
+    def is_valid(self):
+        containers_valid = self.containers.is_valid()
+        return super().is_valid() and containers_valid
+
+    def _instant(self, name, wall_time, zone):
+        """The instant a site wall time names, with the occurrence the sampler chose."""
+        occurrences = {
+            f"{zone.key} {instant.isoformat()}": instant
+            for instant in _local_occurrences(wall_time, zone)
+        }
+        chosen = self.data.get(self.add_prefix(f"{name}_occurrence")) or ""
+        if not occurrences:
+            self.add_error(
+                name, "The clock change skipped this local time. Enter the actual collection time."
+            )
+        elif len(occurrences) == 1 and chosen and chosen not in occurrences:
+            self.add_error(
+                name,
+                "The selected occurrence no longer matches this local time. "
+                "Review the date, time and time zone.",
+            )
+        elif len(occurrences) == 1:
+            return next(iter(occurrences.values()))
+        elif chosen in occurrences:
+            return occurrences[chosen]
+        else:
+            self.add_error(
+                name,
+                f"This local time occurs twice in {zone.key}. Choose the actual occurrence.",
+            )
+        return None
+
+    def clean(self):
+        data = super().clean()
+        if self.containers.is_bound and not self.containers.is_valid():
+            problems = [
+                message
+                for row in self.containers.errors
+                for messages in row.values()
+                for message in messages
+            ]
+            problems += list(self.containers.non_form_errors())
+            self.add_error(None, f"Containers: {' '.join(dict.fromkeys(problems))}")
+        zone_key = data.get("time_zone")
+        zone = ZoneInfo(zone_key) if zone_key else None
+        composite = data.get("collection_type") == "composite"
+        if not composite:
+            data["collection_started_at"] = None
+        for name in ("collection_started_at", "collected_at"):
+            if zone is not None and data.get(name) is not None:
+                data[name] = self._instant(name, data[name], zone)
+            elif data.get(name) is not None:
+                data[name] = None
+        start, end = data.get("collection_started_at"), data.get("collected_at")
+        if composite and "collection_started_at" not in self.errors and start is None and zone:
+            self.add_error(
+                "collection_started_at", "Composite samples need a collection start time."
+            )
+        if end is not None and end > timezone.now():
+            self.add_error("collected_at", "Collection time cannot be in the future.")
+        if start is not None and end is not None and start > end:
+            self.add_error("collection_started_at", "Start must not be after the end time.")
+        matrix = data.get("matrix")
+        if matrix and not Sample.source_matches(matrix, data.get("source_type", "")):
+            self.add_error(
+                "source_type", f"This source does not belong to {Sample.Matrix(matrix).label}."
+            )
+        if matrix and data.get("tests"):
+            wrong = [test for test in data["tests"] if test.matrix != matrix]
+            if wrong:
+                labels = "; ".join(test_label(test) for test in wrong)
+                self.add_error(
+                    "tests", f"These tests do not match {Sample.Matrix(matrix).label}: {labels}."
+                )
+        return data
+
+    def entry(self):
+        """The cleaned entry as the services take it: the sample, its times and containers."""
+        data = self.cleaned_data
+        return {
+            "client_sample_id": data["client_sample_id"],
+            "sample_type": data["sample_type"],
+            "collection_type": data["collection_type"],
+            "matrix": data["matrix"],
+            "source_type": data["source_type"],
+            "time_zone": data["time_zone"],
+            "collection_started_at": data["collection_started_at"],
+            "collected_at": data["collected_at"],
+            "collector_name": data["collector_name"],
+            "collection_location": data["collection_location"],
+            "tests": list(data["tests"]),
+            "containers": self.containers.rows(),
+        }

@@ -1,0 +1,28 @@
+{% load ui %}
+{% comment %}
+Field collections recorded on this shipment from registered field browsers, with their photos.
+Parameters: collections (collection_photos.collection_rows), submission_id, sampler_id (the signed-in
+account: only the sampler who recorded a collection is offered Add collection photo; the server also
+requires the registration that recorded it).
+{% endcomment %}
+{% panel title="Field collections" heading_id="field-collections-heading" count=collections|length flush=True class="mb-3" %}
+  {% for event in collections %}
+    {% panel_section rule=forloop.counter0 %}
+      <div data-field-collection="{{ event.pk }}">
+        <div class="d-flex align-items-start justify-content-between flex-wrap gap-2">
+          <h3 class="h5 vr-id text-break">{{ event.after.client_sample_id }}</h3>
+          {% if event.actor_id == sampler_id %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'field:add-collection-photo' submission_id event.pk %}">Add collection photo<span class="visually-hidden"> for {{ event.after.client_sample_id }}</span></a>{% endif %}
+        </div>
+        <dl class="vr-facts">
+          {% fact label="Collected" %}{% if event.collected %}<time datetime="{{ event.collected.iso }}">{{ event.collected.display }}</time>{% else %}Not recorded{% endif %}{% endfact %}
+          {% fact label="Recorded by" %}{% firstof event.actor.get_full_name event.actor.get_username %}{% endfact %}
+          {% fact label="Field device" value=event.device_name empty="Not recorded" %}
+          {% fact wide=True %}
+            {% fill label %}Collection photos ({{ event.sampler_photos|length }}){% endfill %}
+            {% include "commercial/_collection_photo_links.html" with event=event submission_id=submission_id download_view="client_commercial:collection-photo-download" only %}
+          {% endfact %}
+        </dl>
+      </div>
+    {% endpanel_section %}
+  {% endfor %}
+{% endpanel %}

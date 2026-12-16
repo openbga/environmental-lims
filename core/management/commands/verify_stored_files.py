@@ -43,7 +43,14 @@ from django.db.models.functions import (
 from psycopg import Error as PsycopgError
 
 from analytical.models import Batch, ImportSourceFile
-from commercial.models import CustodySheetFile, DispatchPhoto, InvoiceDraft, IssuedInvoice
+from commercial.models import (
+    CollectionPhoto,
+    CustodySheetFile,
+    DispatchPhoto,
+    FieldCustodyFile,
+    InvoiceDraft,
+    IssuedInvoice,
+)
 from core.management.commands._stored_file_manifest import (
     inventory_differences,
     load_manifest_categories,
@@ -62,7 +69,7 @@ from laboratory.models import (
     TrainingRecord,
 )
 from laboratory.nonconformance import STEP_FIELDS
-from receipt.models import Subcontract, SubcontractResult
+from receipt.models import ReceiptPhoto, Subcontract, SubcontractResult
 from reporting.content import fingerprint
 from reporting.models import EddExport, ReportVersion
 
@@ -1069,7 +1076,10 @@ class Command(BaseCommand):
             ("Report PDFs", _check_reports()),
             ("Issued invoice PDFs", _check_invoices()),
             ("Custody sheet PDFs", _check_files(CustodySheetFile, "content", "sha256")),
+            ("Field custody PDFs", _check_files(FieldCustodyFile, "content", "sha256")),
             ("Handover photos", _check_files(DispatchPhoto, "content", "sha256", "size")),
+            ("Collection photos", _check_files(CollectionPhoto, "content", "sha256", "size")),
+            ("Receipt photos", _check_files(ReceiptPhoto, "content", "sha256", "size")),
             ("Subcontract source PDFs", _check_subcontract_sources()),
             ("EDD export ZIPs", _check_edd_exports()),
             ("Laboratory logos", _check_files(LabLogo, "image", "sha256", "size")),

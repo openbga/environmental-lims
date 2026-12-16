@@ -132,6 +132,40 @@ class Command(BaseCommand):
                 # One calibration accepted, one left awaiting acceptance, so both states show.
                 calibration.accept_calibration(actor=lead, equipment_id=asset.pk, event_id=event.pk)
 
+        # Synthetic receipt thermometers. DEMO-TH-01's accepted calibration carries no correction,
+        # so a receipt with it applies none until a calibration with a correction is accepted;
+        # DEMO-TH-02's accepted calibration carries +0.06 °C.
+        for asset_id, name, kind_text, correction, ago in [
+            ("DEMO-TH-01", "Synthetic receipt thermometer", "thermometer", None, 90),
+            ("DEMO-TH-02", "Synthetic IR thermometer", "IR thermometer", Decimal("0.06"), 30),
+        ]:
+            thermometer = equipment.save_equipment(
+                actor=lead,
+                asset_id=asset_id,
+                name=name,
+                equipment_type=kind_text,
+                manufacturer="Demo Instruments",
+                model="DT-1",
+                serial_number=f"SYN-{asset_id[-5:]}",
+                location="Sample receiving",
+                notes="Synthetic demonstration thermometer.",
+            )
+            event = equipment.record_equipment_event(
+                actor=analyst,
+                equipment_id=thermometer.pk,
+                kind="calibration",
+                performed_on=day(-ago),
+                performed_by=analyst,
+                outcome="acceptable",
+                reference=f"DEMO-CAL-{asset_id[-2:]}",
+                description="Synthetic comparison against a reference thermometer.",
+                next_due_on=day(365 - ago),
+                temperature_correction=correction,
+            )
+            calibration.accept_calibration(
+                actor=lead, equipment_id=thermometer.pk, event_id=event.pk
+            )
+
         method = Method.objects.filter(is_active=True).first()
         if method:
             for exp, title in [(day(25), "Initial DOC (demo)"), (day(-15), "Ongoing DOC (demo)")]:

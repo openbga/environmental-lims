@@ -20,6 +20,57 @@ MISSING_CLIENT = "Client not recorded"
 MAX_DISPATCH_PHOTO_BYTES = 10 * 1024 * 1024
 
 
+class FieldLabelSheet(models.Model):
+    """A batch of single-use bottle numbers issued before any sample exists."""
+
+    request_id = models.UUIDField(unique=True, editable=False)
+    client = models.ForeignKey(Client, on_delete=models.PROTECT)
+    quantity = models.PositiveSmallIntegerField()
+    issued_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    issued_at = models.DateTimeField(auto_now_add=True)
+
+    @property
+    def number(self):
+        return f"FLD-{self.pk:06d}"
+
+    def bottle_code(self, sequence):
+        if not 1 <= sequence <= self.quantity:
+            raise ValueError("Bottle number is outside the issued range.")
+        return f"{self.number}-{sequence:03d}"
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(quantity__range=(1, 200)), name="field_label_sheet_quantity"
+            )
+        ]
+
+
+class FieldLabelClaim(models.Model):
+    """A permanent association with the original collection, even after a return or edit."""
+
+    sheet = models.ForeignKey(FieldLabelSheet, on_delete=models.PROTECT, related_name="claims")
+    sequence = models.PositiveSmallIntegerField()
+    collection = models.ForeignKey(
+        "core.AuditEvent", on_delete=models.PROTECT, related_name="field_labels"
+    )
+    position = models.PositiveSmallIntegerField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["sheet", "sequence"], name="field_label_used_once"),
+            models.UniqueConstraint(
+                fields=["collection", "position"], name="field_label_bottle_once"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(sequence__range=(1, 200)), name="field_label_sequence"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(position__range=(1, 20)), name="field_label_position"
+            ),
+        ]
+
+
 class FieldDevice(models.Model):
     """A browser registration tied to the account and client at enrollment."""
 
@@ -105,6 +156,46 @@ class DispatchPhoto(models.Model):
             models.CheckConstraint(
                 condition=models.Q(size__gt=0, size__lte=MAX_DISPATCH_PHOTO_BYTES),
                 name="dispatch_photo_size",
+            ),
+        ]
+
+
+class CollectionPhoto(models.Model):
+    """Original photo sent with a field collection or attached by its sampler afterwards.
+
+    `uploaded_at` is when the photo reached the laboratory, separate from the collection time.
+    """
+
+    class Kind(models.TextChoices):
+        SAMPLING_POINT = "sampling_point", "Sampling point"
+        SAMPLE = "sample", "Sample"
+        LABEL = "label", "Bottle label"
+
+    collection = models.ForeignKey(
+        "core.AuditEvent", on_delete=models.PROTECT, related_name="collection_photos"
+    )
+    device = models.ForeignKey(FieldDevice, on_delete=models.PROTECT)
+    kind = models.CharField(max_length=16, choices=Kind)
+    content = models.BinaryField()
+    content_type = models.CharField(max_length=16)
+    size = models.PositiveIntegerField()
+    sha256 = models.CharField(max_length=64)
+    uploaded_at = models.DateTimeField(auto_now_add=True)
+
+    objects = DispatchPhotoManager()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["collection", "sha256"], name="collection_photo_unique"
+            ),
+            models.CheckConstraint(
+                condition=models.Q(size__gt=0, size__lte=MAX_DISPATCH_PHOTO_BYTES),
+                name="collection_photo_size",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(content_type__in=("image/jpeg", "image/png")),
+                name="collection_photo_type",
             ),
         ]
 
@@ -675,6 +766,35 @@ class SubmissionSnapshot(models.Model):
         ordering = ["submission_id", "number"]
         constraints = [
             models.UniqueConstraint(fields=["submission", "number"], name="submission_snapshot_no")
+        ]
+
+    @property
+    def field_copies(self):
+        return self.field_custody_files.only("pk", "snapshot_id", "created_at", "action_count")
+
+
+class FieldCustodyFile(models.Model):
+    """An accepted declaration with the client-visible handovers recorded at download."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    snapshot = models.ForeignKey(
+        SubmissionSnapshot, on_delete=models.PROTECT, related_name="field_custody_files"
+    )
+    action_count = models.PositiveIntegerField()
+    event_ids = models.JSONField()
+    content = models.BinaryField()
+    sha256 = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-action_count"]
+        constraints = [
+            models.CheckConstraint(
+                condition=models.Q(action_count__gte=1), name="field_record_actions"
+            ),
+            models.UniqueConstraint(
+                fields=["snapshot", "action_count"], name="field_record_version"
+            ),
         ]
 
 

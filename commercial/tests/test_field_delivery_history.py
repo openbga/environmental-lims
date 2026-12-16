@@ -80,16 +80,17 @@ def test_staff_compares_a_refused_retry_after_submission(client, lab, zone_only)
         "Collection time zone",
         "America/New_York",
         "America/Detroit",
-        "2025-01-06T15:00:00+00:00",
+        # Readable UTC instants, not raw ISO text.
+        "2025-01-06 15:00 UTC",
     ):
         assert value in history
     if zone_only:
-        assert history.count("2025-01-06T15:00:00+00:00") == 2
+        assert history.count("2025-01-06 15:00 UTC") == 2
         assert "South port" not in history
     else:
-        assert "2025-01-06T16:00:00+00:00" in history
+        assert "2025-01-06 16:00 UTC" in history
         assert "South port" in history and "North &lt;port&gt;" in history
-    assert "Draft revision when opened" not in history
+    assert "Draft revision when opened" not in history and "+00:00" not in history
 
     client.force_login(lab["analyst"])
     assert client.get(staff_url).status_code == 403

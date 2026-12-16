@@ -1,0 +1,36 @@
+{
+  "id": "commercial-field-label-detail",
+  "routes": ["commercial:field-label-detail"],
+  "title": "Field label sheet",
+  "purpose": "Print labels for a client’s new collections and check which bottles have reached the register.",
+  "summary": "Check a sheet’s owner and unused count. Print the remaining labels or open the submission that first used a bottle number.",
+  "tasks": [
+    {"title": "Print before a trip", "steps": [
+      "Confirm the client and unused count. Ask the crew whether any copies are already in use.",
+      "Select [[Print unused labels]]. Print the PDF at actual size on 4 × 2 inch stock."
+    ]},
+    {"title": "Trace a bottle", "steps": [
+      "Match the full [[Bottle code]] to the label in hand.",
+      "Check [[Client sample]] and follow the [[Original submission]] link to review the declaration."
+    ]}
+  ],
+  "good_to_know": [
+    "A sampler working offline can have a number on a bottle before the laboratory receives the collection.",
+    "Discard duplicate copies before sharing the labels. A second collection cannot reuse a number.",
+    "A returned submission keeps its original associations. Refresh the page to see new assignments."
+  ],
+  "sections": [
+    {"title": "Issued sheet", "items": [
+      {"label": "Field label sheets", "description": "Custodians, project managers and laboratory administrators can return to the register to find another sheet or issue more labels."},
+      {"label": "Sheet number / Client", "description": "The heading identifies the sheet. Only samplers for the named client can assign its numbers when sending new collections."},
+      {"label": "Unused / Issued by", "description": "The count shows the numbers still without a collection on file and the total issued. The username and time identify who issued the sheet and when."},
+      {"label": "Print unused labels", "description": "Open a PDF with one barcode and readable code per unused number. Check the client before handing out labels. Reprinting gives another copy of the same number. This action disappears when all labels are assigned."}
+    ]},
+    {"title": "Bottle numbers", "items": [
+      {"label": "Bottle code", "description": "Each line identifies one number in printing order. Use each number on a single physical bottle."},
+      {"label": "Original submission", "description": "Unused means no collection has claimed this number at the laboratory. Once assigned, the submission number links to its record."},
+      {"label": "Client sample", "description": "The client’s sample identifier at collection. A dash marks an unused number."}
+    ]}
+  ],
+  "sources": ["commercial/urls.py", "commercial/field_label_views.py", "commercial/field_labels.py", "commercial/models.py", "commercial/permissions.py", "accounts/roles.py", "commercial/templates/commercial/field_label_detail.html", "commercial/tests/test_field_labels.py", "receipt/labels.py", "receipt/templates/receipt/pdf/labels.html"]
+}

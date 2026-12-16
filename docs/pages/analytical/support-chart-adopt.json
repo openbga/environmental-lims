@@ -1,0 +1,160 @@
+{
+  "id": "analytical-support-chart-adopt",
+  "routes": [
+    "analytical:chart-adopt"
+  ],
+  "title": "Adopt limits",
+  "purpose": "Select control chart points, read their statistics beside the limits in force, and save adopted QC limits as a new version with a reason and an effective time.",
+  "summary": "Choose points of a control chart, compare their mean and mean ± 3 standard deviations with the limits in force, and save the limits you adopt as a new version. Only administrators can use this page.",
+  "tasks": [
+    {
+      "title": "Adopt limits from recent points",
+      "steps": [
+        "Tick [[Use]] for the points to include. The newest 20 are ticked when the page opens.",
+        "Tick [[Suspect]] for any point you consider suspect, then select [[Calculate]].",
+        "Read the figures beside the limits in force. Enter [[Lower limit]], [[Upper limit]] and a [[Reason]].",
+        "Select the Adopt limits button, which names the new version number."
+      ]
+    },
+    {
+      "title": "Make the new limits start later",
+      "steps": [
+        "Enter a future [[Effective time]] in lab local time. Leave it blank to take effect when you save."
+      ]
+    },
+    {
+      "title": "Correct a wrong bound before adopting",
+      "steps": [
+        "Open the [[QC limit form]] link in the notice at the top and correct the limits in force there.",
+        "Return to this page and adopt. An earlier version cannot be corrected once a new one is in force."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "QC analyzed before the effective time keeps the limits, evaluation and disposition it had. Adopting creates no hold on approved results.",
+    "The limits you adopt are your laboratory's choice. They may differ from the calculation, and they are not checked against the method's limits.",
+    "Fewer than 20 points is shown with a notice, not refused. At least 2 points are needed.",
+    "Saving is refused if the limits in force changed after the page opened, or if you ticked other points without selecting Calculate. Nothing is saved; review and adopt again.",
+    "The effective time cannot be earlier than the moment you save."
+  ],
+  "sections": [
+    {
+      "title": "Access",
+      "paragraphs": [
+        "Only administrators can open this page or save from it, the same role that edits QC limits. Reviewers, analysts and other staff can read the chart and the limit history but are refused here, also by direct request; client portal accounts are refused. The page is reached from Adopt limits on a QC control chart and keeps that chart's test, QC type, measure and phase.",
+        "Adoption needs a limit in force for the chart's test, phase, QC type and measure. Without one, or when it is switched off, the page shows No limit in force and no form, and links to QC configuration, where the method's limits are set first."
+      ]
+    },
+    {
+      "title": "Notices",
+      "items": [
+        {
+          "label": "Before you adopt",
+          "description": "An earlier version cannot be corrected once a new one is in force. A wrong bound of the limits in force is corrected on the QC limit form first; until the first adoption that correction reaches all earlier QC, and afterwards the QC the corrected version covers."
+        },
+        {
+          "label": "Waiting",
+          "description": "A version adopted earlier that has not taken effect yet, with its limits and effective time. A version adopted now replaces it from the new version's own effective time: if the new one starts at or before the waiting one, the waiting version never takes effect and the history says so."
+        },
+        {
+          "label": "Fewer than 20 points",
+          "description": "Shown when fewer than 20 points are selected. The figures are still calculated and limits can be adopted. The notice repeats common practice (the method's limits until there are at least 20 results), which this application does not enforce."
+        }
+      ]
+    },
+    {
+      "title": "Calculation beside the limits in force",
+      "paragraphs": [
+        "A table of the selected points' figures in the chart's unit: Points (the count), Mean, Sample standard deviation (n minus 1 divisor), and the lower and upper values at the mean minus and plus 3 standard deviations. All selected points and Without suspect points are separate columns; the second is filled only when a point is marked as suspect. The last column shows the lower and upper limit in force and its version number. Figures are calculated from the exact stored values and shown to six decimal places. A standard deviation needs two points.",
+        "No statistical test removes or flags a point. A point is suspect only because an administrator marks it, and marking changes only the second column."
+      ]
+    },
+    {
+      "title": "Points",
+      "paragraphs": [
+        "The newest 100 points of the chart, newest first, with exact values. Older points stay on the chart only, and the page says how many. The count above the table follows the ticked boxes."
+      ],
+      "items": [
+        {
+          "label": "Use",
+          "description": "Ticked points are the selection. The header checkbox ticks or clears every listed point. The newest 20 are ticked when the page opens."
+        },
+        {
+          "label": "Suspect",
+          "description": "Marks a selected point as suspect. A suspect mark on a point that is not selected is ignored."
+        },
+        {
+          "label": "Analysed",
+          "description": "Analysis-start time of the QC measurement in laboratory local time."
+        },
+        {
+          "label": "QC sample / Batch / Observed",
+          "description": "The QC sample label, its batch number and the result text as it was entered."
+        },
+        {
+          "label": "Value",
+          "description": "The plotted value: the observed number, computed percent recovery or computed RPD, exact."
+        },
+        {
+          "label": "Judged against",
+          "description": "Pass, Fail or Not evaluated against the limit version in force at the point's analysis start, with that version's number."
+        },
+        {
+          "label": "Calculate",
+          "description": "Shows the figures of the ticked points and keeps what you typed below. Nothing is saved and nothing typed is validated yet."
+        }
+      ]
+    },
+    {
+      "title": "Limits to adopt",
+      "items": [
+        {
+          "label": "Lower limit",
+          "description": "Optional inclusive lower bound in the chart's unit, an exact decimal with up to 10 decimal places. Give a lower limit, an upper limit or both; the lower cannot exceed the upper. It may differ from the calculated value."
+        },
+        {
+          "label": "Upper limit",
+          "description": "Optional inclusive upper bound in the same unit."
+        },
+        {
+          "label": "Effective time",
+          "description": "Optional, lab local time. Blank means the version takes effect at the moment it is saved. A time earlier than that moment is refused with an inline error. QC analyzed from the effective time on is judged against the new version, including QC entered later."
+        },
+        {
+          "label": "Reason",
+          "description": "Required. Recorded with the version and in the limit's history."
+        },
+        {
+          "label": "Adopt limits as version N",
+          "description": "Saves the adopted limits as the next version, with who adopted it, when, the reason, the effective time, the limits in force at that moment, every selected point with its exact value and suspect mark, and the figures shown. Then opens the limit history."
+        },
+        {
+          "label": "Cancel",
+          "description": "Returns to the chart without saving."
+        }
+      ]
+    },
+    {
+      "title": "Rules and refusals",
+      "paragraphs": [
+        "A QC measurement is judged against the version in force at its recorded analysis start. A version adopted here changes nothing for QC analyzed before its effective time: evaluations, recorded dispositions and the release of approved results stay as they were, even when the QC is entered after the adoption with an earlier analysis start. Issued reports and approved results are not changed.",
+        "Errors are shown beside the field, and the ticked points and typed values are kept. Saving is refused, with nothing saved, when the reason is missing, the effective time is earlier than the adoption, no bound is given or the lower exceeds the upper, fewer than 2 points are selected, a selected point's QC measurement was corrected meanwhile, the ticked points differ from those the figures were calculated for, or the limits in force changed after the page showed them. In the last two cases the page shows the current figures and limits to review before adopting again.",
+        "Adopted versions are not edited or deleted here. The QC limit form and the setup import change the version in force; a version that is no longer in force cannot be changed."
+      ]
+    }
+  ],
+  "sources": [
+    "analytical/urls.py",
+    "analytical/mdl_views.py",
+    "analytical/limit_versions.py",
+    "analytical/charts.py",
+    "analytical/forms.py",
+    "analytical/qc.py",
+    "analytical/models.py",
+    "analytical/templates/analytical/chart_adopt.html",
+    "analytical/templates/analytical/_limit_figures.html",
+    "analytical/tests/test_limit_versions.py",
+    "core/form_surfaces.py",
+    "core/templatetags/navigation.py"
+  ]
+}

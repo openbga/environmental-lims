@@ -32,7 +32,11 @@ Packed kits. Context (receipt.lists.list_response): page_obj (Kit, annotated bot
           <td>{{ kit.project.client }}</td>
           <td>{{ kit.project.name }}</td>
           <td>{{ kit.template_name }}</td>
-          <td class="vr-id">{{ kit.order_reference|default:"—" }}</td>
+          <td>
+            <span class="vr-id">{{ kit.order_reference|default:"—" }}</span>
+            {% if kit.order_link == "pending" %}<div>{% status label="Link pending" tone="warning" plain=True %}</div>
+            {% elif kit.order_link == "linked" %}<div class="vr-muted small">Link confirmed</div>{% endif %}
+          </td>
           <td class="text-end">{{ kit.bottle_count }}</td>
           <td class="vr-nowrap"><time datetime="{{ kit.packed_at|date:'c' }}" title="{{ kit.packed_at|date:'Y-m-d H:i T' }}">{{ kit.packed_at|date:"Y-m-d H:i" }}</time></td>
           <td>{{ kit.packed_by.get_full_name|default:kit.packed_by.get_username }}</td>

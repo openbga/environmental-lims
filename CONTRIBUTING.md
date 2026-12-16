@@ -1,6 +1,6 @@
 # Contributing to OpenBGA Environmental LIMS
 
-Thank you for your interest. OpenBGA Environmental LIMS is a LIMS for commercial US water, wastewater and
+Thank you for your interest. OpenBGA Environmental LIMS is a LIMS for commercial water, wastewater and
 soil laboratories. Bug reports, fixes, documentation and focused improvements are welcome and
 are reviewed on a best-effort basis.
 
@@ -67,12 +67,25 @@ Follow [Local development](README.md#local-development) in the README. You need 
   `uv run python manage.py changelog`. Never edit `CHANGELOG.md` by hand. The
   [`changelog` skill](.agents/skills/changelog/SKILL.md) describes the format, how to rate impact
   and how to word the entry. A pull request with nothing observable (refactoring, tests, CI,
-  documentation) says so; a maintainer then adds the `no-changelog` label.
+  documentation) says so in the description.
 - Migrations must stay backward compatible with the previous release. Never edit a migration
   that has already been merged.
 - Match the existing style. Ruff formats and lints the code; there is no separate style guide.
 
 ## Verify your change
+
+Use the commands below on the affected tests and browser journeys while developing.
+Report the revision, commands and results in the pull request. Give shared contracts,
+authorization, migrations and release decisions full coverage. Reuse passing results
+until their inputs change.
+
+Run application checks locally. For workflow-only changes, run `actionlint` and
+check the affected triggers instead of starting the application. Review the diff
+and verify the changelog locally before opening a PR.
+
+GitHub scans incoming commits for secrets on PRs and pushes to `develop` and `main`.
+Open a new promotion PR to `main`. When ready, it runs application, browser and container checks on
+the proposed merge. Use manual dispatch only for a specific candidate or investigation.
 
 Use the local development environment (`DEBUG=true` and your local `DATABASE_URL`).
 
@@ -122,7 +135,7 @@ installation command. On Apple Silicon run the last command as
 
 ### Continuous integration
 
-Every pull request rehearses an upgrade on a disposable PostgreSQL database. CI installs
+Full verification rehearses an upgrade on a disposable PostgreSQL database. CI installs
 `main` with its own locked dependencies and seeds a synthetic working week and an invoice draft.
 CI captures evidence on that installation, streams a PostgreSQL custom-format backup into
 a second, empty database and checks the restored copy with the baseline application.
@@ -149,7 +162,7 @@ synthetic attachments, one each for equipment, staff training, the opening of a
 nonconformance and a subsequent note on that nonconformance. It compares
 their records and verifies staff downloads and client access restrictions at both stages.
 A pull request into `main`
-uses its base commit, and a push to `main` uses the previous tip. The
+uses its base commit. Other full runs use the current tip of `main`. The
 application job publishes upgrade notes in the workflow run summary after preservation and
 download checks pass. On the disposable restored copy, the rehearsal also attempts to update
 and delete an audit event, a custody event, an issued report version, a
@@ -173,7 +186,8 @@ with their saved inventory. Local tests for the archive use PostgreSQL 17
 The other CI checks include the browser journeys and a container smoke test that
 builds the Docker image, migrates a disposable PostgreSQL database, renders a PDF, runs the
 acceptance scripts inside the image and starts Gunicorn for health, readiness, sign-in and static
-checks. These checks never publish or deploy.
+checks. These checks never publish or deploy. Publishing the container image to the GitHub
+container registry is a separate workflow, run on a `v*` release tag or by hand.
 A separate workflow publishes the static presentation in `website/about` to GitHub Pages when it
 changes on `main`.
 

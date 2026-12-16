@@ -248,8 +248,67 @@ class QCLimit(models.Model):
         if self.lower is not None and self.upper is not None and self.lower > self.upper:
             raise ValidationError("The lower limit cannot exceed the upper limit.")
 
+    def save(self, *args, **kwargs):
+        # Not a gate: analytical.limit_versions.shown() returns a copy carrying the bounds of an
+        # adopted version for forms and lists. Saving that copy would write them over version 1.
+        if getattr(self, "shown_version", None) is not None and self.shown_version.pk:
+            raise RuntimeError("Save QC limits through analytical.services.save_config.")
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return f"{self.get_qc_type_display()} {self.get_measure_display()} · {self.definition}"
+
+
+class QCLimitVersion(models.Model):
+    """Limits adopted from a control chart for one QCLimit, in force from `effective_at`.
+
+    The QCLimit row itself is version 1, in force from the start; adopted versions are numbered
+    from 2. A QC measurement is judged against the highest-numbered version whose effective time
+    is at or before its analysis start (analytical.qc.LimitTimeline). The adoption record (who,
+    when, why, effective time and the chart points behind it) never changes; only the bounds
+    and the active switch can, and only while the version is the one in force
+    (analytical.limit_versions)."""
+
+    limit = models.ForeignKey(QCLimit, on_delete=models.PROTECT, related_name="versions")
+    number = models.PositiveSmallIntegerField()
+    lower = models.DecimalField(max_digits=24, decimal_places=DECIMAL_PLACES, null=True, blank=True)
+    upper = models.DecimalField(max_digits=24, decimal_places=DECIMAL_PLACES, null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+    effective_at = models.DateTimeField()
+    adopted_at = models.DateTimeField()
+    adopted_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="+"
+    )
+    reason = models.TextField()
+    # What the administrator adopted from: the bounds as adopted, the version in force then, the
+    # selected points with their exact values and suspect marks, and the statistics shown.
+    basis = models.JSONField()
+
+    class Meta:
+        ordering = ["limit_id", "number"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["limit", "number"], name="analytical_qc_limit_version_unique"
+            ),
+            models.CheckConstraint(
+                condition=Q(number__gte=2), name="analytical_qc_limit_version_number"
+            ),
+            models.CheckConstraint(
+                condition=Q(lower__isnull=False) | Q(upper__isnull=False),
+                name="analytical_qc_limit_version_has_bound",
+            ),
+            models.CheckConstraint(
+                condition=Q(lower__isnull=True) | Q(upper__isnull=True) | Q(lower__lte=F("upper")),
+                name="analytical_qc_limit_version_order",
+            ),
+            models.CheckConstraint(
+                condition=Q(effective_at__gte=F("adopted_at")),
+                name="analytical_qc_limit_version_not_backdated",
+            ),
+        ]
+
+    def __str__(self):
+        return f"Version {self.number} · {self.limit}"
 
 
 # ---------------------------------------------------------------------- batches
@@ -740,6 +799,11 @@ class ResultRevision(models.Model):
     )
     percent_solids = models.DecimalField(null=True, blank=True, **VALUE_FIELD)
     solids_reference = models.CharField(max_length=240, blank=True, default="")
+    # The approved percent solids result revision the analyst chose for percent_solids, when
+    # the value came from a result recorded here rather than being typed (solids_sources.py).
+    solids_source = models.ForeignKey(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="solids_uses"
+    )
     dilution_factor = models.DecimalField(max_digits=14, decimal_places=4)
     qualifiers = models.JSONField(
         default=list, help_text="Snapshot: [{code, description, holding_time}]."
@@ -787,6 +851,13 @@ class ResultRevision(models.Model):
             "solids_reference": self.solids_reference,
         }
 
+    @property
+    def solids_source_corrected(self):
+        """Whether the percent solids result this revision cites has a later revision. The
+        value this revision was worked with stays as saved; the flag is read, never stored."""
+        source = self.solids_source
+        return source is not None and source.result.latest_number != source.number
+
     class Meta:
         ordering = ["result_id", "number"]
         constraints = [
@@ -807,6 +878,10 @@ class ResultRevision(models.Model):
                 condition=Q(percent_solids__isnull=True, solids_reference="")
                 | (Q(percent_solids__isnull=False) & ~Q(solids_reference="")),
                 name="analytical_solids_reference_pair",
+            ),
+            models.CheckConstraint(
+                condition=Q(solids_source__isnull=True) | Q(percent_solids__isnull=False),
+                name="analytical_solids_source_value",
             ),
             models.CheckConstraint(
                 condition=Q(matrix="soil")

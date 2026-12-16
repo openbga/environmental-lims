@@ -15,6 +15,7 @@ from accounts.roles import require_role
 from catalog.models import Method
 from core.audit import record_event, snapshot
 from receipt.models import Container, RequestedTest, Sample
+from receipt.temperature import screened_temperature
 
 from .models import PreservationDecision, PreservationRule
 from .preservation import screen_temperature
@@ -52,8 +53,22 @@ def _observations(sample):
     # Coolant joins the evidence only when recorded: assessments of samples received before
     # the field existed keep their fingerprint, and correcting it later makes them out of date.
     coolant = {"coolant": sample.get_coolant_display()} if sample.coolant else {}
+    # Likewise the thermometer correction joins only when one applied, so receipts recorded
+    # before corrections existed, or read with a thermometer typed by name, keep their evidence.
+    correction = (
+        {
+            "thermometer_correction": {
+                "calibration_id": sample.temperature_calibration_id,
+                "correction": _number(sample.temperature_correction),
+                "corrected_temperature": _number(sample.corrected_temperature),
+            }
+        }
+        if sample.corrected_temperature is not None
+        else {}
+    )
     return {
         **coolant,
+        **correction,
         "sample_id": str(sample.pk),
         "lab_id": sample.lab_id,
         "client_sample_id": sample.client_sample_id,
@@ -96,7 +111,8 @@ def _summaries(sample, tests, rules, decisions):
         active = rule if rule and rule.is_active else None
         finding = screen_temperature(
             mode=active.temperature_mode if active else None,
-            reading=sample.cooler_temperature,
+            reading=screened_temperature(sample),
+            corrected=sample.corrected_temperature is not None,
             observed_unit=sample.cooler_temperature_unit,
             unit=active.unit if active else "°C",
             lower=active.lower if active else None,

@@ -10,7 +10,7 @@ preview (its KitTemplateLine rows or None), cancel_url. Opened from a template o
   <li>Template <a href="{% url 'receipt:kit-template-detail' template.pk %}">{{ template.name }}</a>, revision {{ template.revision }}</li>
 {% endpage_meta %}{% endif %}{% endblock %}
 {% block content %}
-{% form_page form=form cancel_url=cancel_url submit_label="Pack kit" note="The kit copies the template's bottles and tests now and gets its own number and planned bottle labels." %}
+{% form_page form=form cancel_url=cancel_url no_submit=True note="The kit copies the template's bottles and tests now and gets its own number and planned bottle labels." %}
   <fieldset class="vr-form-section">
     <legend>Kit</legend>
     <div class="row g-3">
@@ -18,6 +18,13 @@ preview (its KitTemplateLine rows or None), cancel_url. Opened from a template o
       <div class="col-md-6">{{ form.order_reference.as_field_group }}</div>
     </div>
   </fieldset>
+  {% if order %}
+    <fieldset class="vr-form-section">
+      <legend>Check the supply order</legend>
+      {% include "receipt/_kit_order.html" with order=order only %}
+      <p class="vr-form-note">Confirm to check the order again and send Lab Ops a link to this kit. Only the template supplies the bottles and tests.</p>
+    </fieldset>
+  {% endif %}
   {% if preview %}
   <fieldset class="vr-form-section">
     <legend>What this kit contains</legend>
@@ -25,6 +32,15 @@ preview (its KitTemplateLine rows or None), cancel_url. Opened from a template o
   </fieldset>
   {% endif %}
   {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+  {% fill actions %}
+    {% if order %}
+      <button type="submit" name="order_action" value="confirm" class="btn btn-primary order-last">Confirm and pack</button>
+      <button type="submit" name="order_action" value="manual" class="btn btn-outline-secondary">Pack without match</button>
+    {% else %}
+      <button type="submit" name="order_action" value="manual" class="btn btn-primary order-last">Pack kit</button>
+    {% endif %}
+    {% if can_check %}<button type="submit" name="order_action" value="check" class="btn btn-outline-secondary">Check supply order</button>{% endif %}
+  {% endfill %}
 {% endform_page %}
 
 {% endblock %}

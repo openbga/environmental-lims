@@ -48,6 +48,9 @@ ANNOUNCED_ACCOUNTS = (
     ("demo_approver", "report release"),
     ("demo_project_manager", "clients, projects, quotes and reports"),
     ("demo_client", "the client portal"),
+    # These two accounts are created by --full only and listed when present.
+    ("demo_sampler", "a second sampler for the same client as demo_client"),
+    ("demo_sewer_client", "the client portal of a second client"),
 )
 
 
@@ -58,7 +61,9 @@ class Command(BaseCommand):
         parser.add_argument(
             "--full",
             action="store_true",
-            help="Also create a synthetic working week: a second client, a few dozen samples in "
+            help="Also create a synthetic working week: a second client with its portal account "
+            "demo_sewer_client, another sampler demo_sampler for the first client, "
+            "a few dozen samples in "
             "every state, batches with QC, control-chart history, an MDL study, draft, released "
             "and amended reports, and the commercial and laboratory demo records.",
         )
@@ -143,13 +148,6 @@ class Command(BaseCommand):
         if new:
             client_user.set_password(password)
             client_user.save()
-        if options.get("announce_accounts"):
-            posted = self._announce_accounts(password)
-            self.stdout.write(
-                "Demo accounts announced on the sign-in page."
-                if posted
-                else "Demo accounts announcement already present; left as it is."
-            )
         seed_synthetic_dataset()
         water_tests = list(
             TestDefinition.objects.filter(
@@ -187,12 +185,29 @@ class Command(BaseCommand):
         if options.get("full"):
             from ._demo_full import seed_full_demo  # loads reporting/PDF code only when asked
 
-            created = seed_full_demo(stdout=self.stdout, verbosity=options["verbosity"])
+            created = seed_full_demo(
+                stdout=self.stdout, verbosity=options["verbosity"], password=password
+            )
             self.stdout.write(
                 "Synthetic working week created."
                 if created
                 else "Synthetic working week already present; nothing added."
             )
+        # After --full, so the announcement lists the second client's account it creates.
+        if options.get("announce_accounts"):
+            posted = self._announce_accounts(password)
+            self.stdout.write(
+                "Demo accounts announced on the sign-in page."
+                if posted
+                else "Demo accounts announcement already present; left as it is."
+            )
+        elif (
+            options.get("full")
+            and Announcement.objects.filter(title=ACCOUNTS_ANNOUNCEMENT).exists()
+        ):
+            # A later full seed can add shared accounts to a previously announced demo.
+            # Preserve the administrator's announcement, including any withdrawal.
+            self._lock_shared_accounts(password, only_unlocked=True)
         self._analyze()
         self.stdout.write(
             self.style.SUCCESS("Synthetic demo ready; existing records/passwords retained.")
@@ -239,6 +254,22 @@ class Command(BaseCommand):
                 ),
             )
 
+    @staticmethod
+    def _lock_shared_accounts(password, *, only_unlocked=False):
+        candidates = User.objects.all()
+        if only_unlocked:
+            candidates = candidates.filter(credentials_locked=False)
+        users = candidates.in_bulk([name for name, _ in ANNOUNCED_ACCOUNTS], field_name="username")
+        shared = [
+            (name, work)
+            for name, work in ANNOUNCED_ACCOUNTS
+            if name in users and users[name].check_password(password)
+        ]
+        User.objects.filter(username__in=[name for name, _ in shared]).update(
+            credentials_locked=True
+        )
+        return shared
+
     def _announce_accounts(self, password):
         """Lock the accounts DEMO_PASSWORD opens and post them on the sign-in page, once.
 
@@ -252,23 +283,12 @@ class Command(BaseCommand):
                 "DEMO_ADMIN_PASSWORD before the first seed, or change its password) and run "
                 "this again. Nothing was saved."
             )
-        users = User.objects.in_bulk(
-            [name for name, _ in ANNOUNCED_ACCOUNTS], field_name="username"
-        )
-        shared = [
-            (name, work)
-            for name, work in ANNOUNCED_ACCOUNTS
-            if name in users and users[name].check_password(password)
-        ]
+        shared = self._lock_shared_accounts(password)
         if not shared:
             raise CommandError(
                 "No demo account uses DEMO_PASSWORD, so there is nothing to announce. "
                 "Nothing was saved."
             )
-        # Anyone can sign in to these accounts, so none of them may change its own credentials.
-        User.objects.filter(username__in=[name for name, _ in shared]).update(
-            credentials_locked=True
-        )
         if Announcement.objects.filter(title=ACCOUNTS_ANNOUNCEMENT).exists():
             return False  # posted before; an administrator may have changed or withdrawn it
         lines = [f"{name}: {work}" for name, work in shared]

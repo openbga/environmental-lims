@@ -526,6 +526,22 @@ def mdl_awaiting_review(ctx):
     )
 
 
+def calibrations_to_accept(ctx):
+    """Equipment with a passing calibration this person may accept: the equipment list's
+    `due=accept` filter, which is laboratory.calibration.acceptable_by, the scope the Accept
+    action itself applies (not one they recorded or performed, nor a correction in a chain they
+    recorded or performed; no failing, accepted, corrected or retired-asset event). An asset
+    counts once however many of its calibrations are eligible."""
+    return queue(
+        "Equipment awaiting your calibration acceptance",
+        equipment_due(equipment_with_due(), "accept", ctx.today, 30, ctx.user),
+        "laboratory:equipment-list",
+        {"due": "accept"},
+        tone="progress",
+        status="To accept",
+    )
+
+
 def mdl_past_recalculation(ctx):
     """MDL studies whose adopted or retained calculation is more than thirteen months old."""
     return queue(

@@ -1,0 +1,69 @@
+{
+  "id": "field-new-collections",
+  "routes": ["field:new-collections"],
+  "title": "New collections",
+  "purpose": "Prepare your client’s projects on a registered browser to start a sample nobody planned in the portal, including without a connection, and send saved samples to the laboratory.",
+  "summary": "Prepare the projects you may sample before leaving coverage. In the field, start and save a new sample on this browser, even without signal. Back online, review it here and send it to the laboratory.",
+  "tasks": [
+    {"title": "Prepare projects before a field visit", "steps": [
+      "While connected, select the projects you may sample and choose [[Prepare for offline use]].",
+      "Check for Ready offline and the time the choices were prepared beside each project name."
+    ]},
+    {"title": "Start a sample nobody planned", "steps": [
+      "Without signal, open the Field work icon or the Field device address ending in /field/ in the same browser.",
+      "Under [[Prepared projects]], choose the project. Enter the sample and select [[Save on this device]].",
+      "While connected, you can also open the project name here to use the same form."
+    ]},
+    {"title": "Send a saved collection to the laboratory", "steps": [
+      "Open this page or [[Field device]] while connected with the account and registered browser you used.",
+      "Under [[Saved new collections]], expand [[View saved details]] and check the entries.",
+      "Select [[Send to the laboratory]]. When the laboratory confirms, open the submission from the link shown.",
+      "If the confirmation did not arrive, select [[Send to the laboratory]] again. The laboratory records it once."
+    ]}
+  ],
+  "good_to_know": [
+    "A saved new collection stays only on this browser until you select [[Send to the laboratory]] and the laboratory confirms it.",
+    "If the laboratory refuses an entry, for example a test it no longer offers or an inactive project, it records nothing and the entry stays here.",
+    "The form offers the projects, tests and container choices your portal offered when you prepared the project.",
+    "Prepared projects follow your sign-in. Signing out, switching accounts or the end of the offline period closes them, but saved entries stay on the device.",
+    "Use the device’s screen lock and encryption. Saved entries are readable by anyone who can open this browser profile."
+  ],
+  "sections": [
+    {"title": "Send a labelled collection", "items": [
+      {"label": "Field labels", "description": "Prepare the project again if an older form has no field label option. In the collection, record the FLD codes in bottle order. View saved details and Print saved copy show them with their containers."},
+      {"label": "Not sent", "description": "If a label is unavailable, keep the collection and photo. Check the physical bottle with intake. In Field work offline, open the saved sample, fix the code and save again. Reconnect to send."},
+      {"label": "Lost confirmation", "description": "Send the unchanged collection again. The original codes stay assigned. Changing a code after a successful delivery creates a conflict for intake to compare."}
+    ]},
+    {"title": "Who can use this page", "items": [
+      {"label": "Access", "description": "Your signed-in client account and this browser need an active field registration. Without one, the page returns you to Field device. Staff accounts cannot use it."},
+      {"label": "Projects listed", "description": "Your client’s active projects, the same ones the portal offers for a new submission. A project the laboratory makes inactive, or a client that is no longer active, disappears from the list. Another client’s projects never appear."}
+    ]},
+    {"title": "Prepare projects for offline use", "items": [
+      {"label": "Select all projects on this page", "description": "Select individual rows or use the checkbox in the heading to select the projects on the current page."},
+      {"label": "Prepare for offline use", "description": "While connected on an active registration, stores the start form of each selected project in this browser for the current sign-in. It includes the project, the tests your portal offers, the container types and preservatives, sample types, matrices, sample sources and time zones as of that moment. To open the forms after closing this tab, allow cookies, site storage and the browser’s background worker. Preparing again replaces the earlier choices for that project."},
+      {"label": "Ready offline · Choices prepared", "description": "Shows that the project’s form is stored in this browser for the current sign-in, and when the laboratory supplied its choices, in the laboratory’s time zone. Reloading keeps the marker while the offline period lasts."},
+      {"label": "Unavailable", "description": "Shown when this sign-in cannot start new work on the device: the offline period after sign-in has ended, the sign-in predates field preparation, or the laboratory has disabled offline collection. Sign in again while connected to prepare projects."},
+      {"label": "Preparation problems", "description": "If a project cannot be prepared, reconnect and try again. A revoked or unverified registration stops preparation. A project that became unavailable since the list loaded is left out."}
+    ]},
+    {"title": "Saved new collections", "items": [
+      {"label": "Saved new collections", "description": "Lists the unplanned collections saved on this browser for your registration after the laboratory confirms the registration while you are connected. That check sends no entries. Each shows the sample ID and project, marked Saved on this device · Not sent to the laboratory. Entries remain after your offline period ends or a new sign-in, until you send or discard them. If the check cannot finish, the panel says so; reload to try again."},
+      {"label": "View saved details", "description": "Shows the project, when its choices were prepared, when the entry was saved, the sample ID, field designation, matrix, sample source, collection type, time zone, start and end times with any UTC offset chosen, collector, location, intended tests and containers with quantity and preservative. Collection photo names the saved subject. The image stays on this device until confirmation, discard or a revocation check."},
+      {"label": "Print saved copy", "description": "Print the last save, including the project, sample, times, tests, containers and photo subject. Delivery is unconfirmed. The local copy leaves out the image itself. Check the sample ID and save changes before printing."},
+      {"label": "Send to the laboratory", "description": "While connected, sends that one saved entry from the registration that saved it, including an entry saved under an earlier sign-in. The laboratory checks it again as the portal checks a new sample: the project must still be active for your client, every intended test still offered and matching the matrix, the source within the matrix, the local times valid in the chosen time zone (a repeated time needs its occurrence) and not later than the laboratory clock, a composite start not after its end, and one to 20 containers. If everything passes, it records in one step a submitted chain of custody for that project with your account and this registered browser: the sample, the collection with its site time zone and your device's send time, and one frozen version whose chain of custody reference is its submission number. The laboratory then reviews and receives it as any submission; it assigns laboratory IDs and records custody at physical receipt."},
+      {"label": "Sent to the laboratory as", "description": "Shown in the panel status after the laboratory confirms the send, with the submission number. The sample ID and project stay listed below with a link to open the submitted record in Submissions. The entry is then removed from this browser. Open the submission to attach photos of the collection under Field collections, using this registered browser while connected."},
+      {"label": "Not sent", "description": "The laboratory refused the entry and recorded nothing: for example a test it no longer offers, an inactive project or a time it cannot accept. The reasons are listed by field and the saved entries stay on this browser. Contact the laboratory or start a new collection with the current choices."},
+      {"label": "Already a different collection", "description": "The laboratory already recorded a collection from this saved entry, and the entry now differs (for example it was changed after a send whose confirmation was lost). The laboratory keeps the original unchanged, records the different attempt for intake staff to compare, and links the original submission. The entry stays on this browser."},
+      {"label": "Identifier already used", "description": "The saved entry's delivery identifier was already used on this browser for a planned collection, so the laboratory did not record it as a new collection. It notes the attempt for intake staff and changes nothing. The entry stays on this browser; contact the laboratory about it."},
+      {"label": "Confirmation lost", "description": "If the connection drops before the laboratory answers, the entry stays here. Send it again unchanged: the laboratory returns the record it already made, so there is still one submission. Any saved photo travels with the observations. The laboratory records both together. If refused, read the reason and review the saved copy. If confirmation is lost, retry without changing either part."},
+      {"label": "Discard saved collection / Keep saved collection / Discard", "description": "Removes the entry from this browser after you confirm with Discard. An entry still listed here has not been confirmed by the laboratory, so discarding may remove the only copy. Keep saved collection closes the confirmation."}
+    ]},
+    {"title": "Read the list", "items": [
+      {"label": "Project", "description": "Opens Start new collection for that project while connected."},
+      {"label": "Project number / Site or facility", "description": "The project reference and the site recorded by the laboratory, to tell similar projects apart."},
+      {"label": "Search / Apply / Clear all", "description": "Search up to 200 characters across project name, project number, site and permit or program ID."},
+      {"label": "Column headings / Columns / Rows per page", "description": "Select a heading to sort the full list. Columns controls which optional columns you see. Choose 25, 50 or 100 rows per page."},
+      {"label": "Planned samples / Field device", "description": "Open the samples planned on your client’s draft shipments, or return to your browser registration."}
+    ]}
+  ],
+  "sources": ["commercial/collection_photos.py", "commercial/field_new_collection_views.py", "commercial/field_new_collections.py", "commercial/field_urls.py", "commercial/templates/commercial/portal/field_new_collections.html", "commercial/templates/commercial/portal/_field_saved_new_collections.html", "static/js/field-new-collections.js", "static/js/field-offline.js", "commercial/field_collection_access.py", "commercial/tests/test_field_new_collections.py", "e2e/test_field_new_collection.py", "commercial/lists.py", "commercial/field_device_forms.py", "commercial/tests/test_field_new_collection_send.py", "e2e/test_field_new_collection_send.py", "static/js/field-collection-photo.js", "e2e/test_offline_collection_photo.py", "commercial/templates/commercial/portal/field_new_collection.html", "static/js/field-collections.js", "static/js/bottle-camera.js", "commercial/field_labels.py", "commercial/tests/test_field_label_delivery.py", "e2e/test_field_label_delivery.py"]
+}

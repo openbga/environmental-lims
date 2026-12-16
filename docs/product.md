@@ -1,14 +1,14 @@
 # OpenBGA Environmental LIMS: product scope
 
-OpenBGA Environmental LIMS is a free, open-source laboratory information management system (LIMS) for US environmental testing labs. This document says what the product must do, why, and in what order. It does not prescribe architecture. Domain claims cite public sources, linked under Evidence and limits so they stay checkable after cloning. Researched 2026-11-08.
+OpenBGA Environmental LIMS is a free, open-source laboratory information management system (LIMS) for environmental testing labs. This document says what the product must do, why, and in what order. It does not prescribe architecture. Domain claims cite public sources, linked under Evidence and limits so they stay checkable after cloning. Researched 2026-11-08.
 
 ## Working assumptions
 
-Confirmed: lab type (commercial US water, wastewater and soil lab) and one lab organization per deployment. Everything else, including first-release program and discipline focus, is a working default that can widen later (see Project decisions).
+Confirmed: lab type (commercial water, wastewater and soil lab) and one lab organization per deployment. Everything else, including first-release program and discipline focus, is a working default that can widen later (see Project decisions).
 
 | Assumption | Consequence |
 |---|---|
-| Commercial US water, wastewater and soil lab | First release works chemistry first (metals, nutrients, solids, BOD; organics later). Drinking water compliance, microbiology and other disciplines are deferred, not excluded, and the model should not block them |
+| Commercial water, wastewater and soil lab | First release works chemistry first (metals, nutrients, solids, BOD; organics later). Drinking water compliance, microbiology and other disciplines are deferred, not excluded, and the model should not block them |
 | One lab organization per deployment | No tenant isolation layer. Clients are records inside the lab, not separate tenants |
 | Staff roles plus client access | Roles: admin, sample custodian, analyst, reviewer, project manager. Authorization is a permission a lab grants to qualified staff, which may be the same people as reviewers. Clients see only their own work |
 | Samples come from clients under a chain of custody (COC) | Receipt is a formal, recorded event, not a status flip |
@@ -615,8 +615,14 @@ containers. The sampler can complete collection details and sign handovers on pa
 each version saves its paper PDF and SHA-256. Both roles receive the saved bytes on later
 downloads. Earlier versions acquire a copy from their frozen declaration on their next
 download. Files downloaded before this feature may have used an earlier layout. Printing
-leaves the electronic declaration, receipt and custody history unchanged. Delivery of a signed
-electronic field record remains planned.
+leaves the electronic declaration, receipt and custody history unchanged.
+
+For an accepted declaration with handovers, the client and intake staff can also download
+a field custody record. This PDF pairs the frozen declaration with the signed-in sampler
+actions and any custodian confirmation of a direct handover. It distinguishes pending,
+confirmed and withdrawn transfers. A device observation keeps its local offset alongside
+the time the laboratory recorded it. Each new action can produce a new copy. A later
+download of an earlier copy returns the same bytes. The paper sheet stays unchanged.
 
 As of 2026-12-04, a client can print a field worksheet for all samples on a draft or
 returned shipment before submitting it. Every page identifies the shipment and its
@@ -629,6 +635,23 @@ sample ID, matrix, sample source or type, collection type, collection start or e
 or location. Staff can read the original and received values against the accepted version in the
 submission history. Completing an undeclared collection detail requires no explanation. Physical
 inspection and disposition follow the existing receipt workflow.
+
+As of 2026-12-14, once the laboratory receives the first sample of an accepted portal submission,
+the client can open Receipt copy from the submission and print it from the browser. For each
+received sample, in declared order, it shows the declared sample ID, lab ID, receipt time, the
+declared containers, each container the laboratory labelled with its preservation, recorded
+condition and any planned bottle code matched at receipt, and the recorded custody seal,
+preservation check, cooler temperature as read, coolant and disposition. Declared samples without
+a receipt are listed as still expected. When staff later correct one of these observations or
+change the disposition, the copy shows the current value with the value recorded at receipt struck
+through, and lists each correction with its time but without its reason or author. The copy is
+built from that explicit field list: the discrepancy description and disposition note written at
+receipt, other staff notes, the thermometer, staff photos and staff names or contact details are
+not shown. Another client's request is treated as missing. Reading or printing the copy records
+nothing, and the accepted declaration and its paper custody sheet stay as submitted. Owner
+decisions still open, with these defaults: the copy shows condition and disposition without the
+discrepancy description; there is no issued PDF or client acknowledgement; custodian names and
+staff photos stay off the copy. Samples that did not come from a portal submission have no copy.
 
 Clients can declare the custody seal numbers on a shipment in the portal. Each submitted version
 keeps its own seal numbers, including letters and leading zeros, and prints them on its paper
@@ -796,6 +819,61 @@ confirms the draft has changed or is no longer available, the browser retires it
 saved declaration. Enrolling staff samplers remains
 planned.
 
+As of 2026-12-14, a registered client sampler can start a sample that nobody planned in the
+portal. While connected, the sampler prepares any of the client's active projects (the projects
+the portal offers for a new submission) on New collections. Preparation stores, for the current
+sign-in and registration, the project with the test, container type, preservative, sample type,
+matrix, source and time zone choices the portal offered at that time, and shows when they were
+loaded. Without signal, Field work lists the prepared projects. The sampler enters a sample ID,
+field designation, matrix, source, named location, collector, grab or composite times in the
+site's time zone, intended tests and containers with quantities and preservation, and saves the
+entry on the device under an identifier made there. The device checks the same entries the portal
+requires, flags a source or test outside the matrix, a time later than the device clock or skipped
+by a clock change, and a composite start after its end. The entry can be reopened and changed
+after closing the app during the same sign-in and offline period. While connected, Field device
+and New collections list the browser's saved entries for that registration after a registration
+check that sends no observations. Expiry, a new sign-in or another account closes the prepared
+projects and leaves saved entries on the device; revocation clears them on the next contact.
+
+As of 2026-12-15, the sampler can send each saved new collection from Saved new collections on
+Field device or New collections while connected, from the registration that saved it, including
+an entry saved under an earlier sign-in. The server checks the entry again as the portal checks a
+new sample (active project of the sampler's client, tests still offered and matching the matrix,
+source within the matrix, local times valid in the named zone with the chosen occurrence and not
+in the future, composite order, containers) and, in one transaction, creates the submission with
+the sample, the collection keyed by the device's delivery identifier with its site time zone and
+delivery clock, and one submitted version marked as sent from that browser. Its chain of custody
+reference is the submission number, since no paper reference exists yet. Intake accepts and
+receives it as any portal submission; laboratory IDs and the first custody event come at physical
+receipt. The same identifier with the same content returns the existing submission. With
+different content, the original version stays unchanged and the attempt is recorded once for
+intake to compare in the submission history. A refused send records nothing and leaves the entry
+and its reasons on the device.
+
+**Field labels for a new collection.** Intake can issue up to 200 unused bottle numbers
+per sheet for one client. Issuance identifies the staff member and time without creating
+a sample or starting custody. Each label carries the same readable and Code 128 value,
+for example `FLD-000012-003`. Reprints omit assigned numbers. An offline save does not
+reserve a number, so staff check for labels in the field before reprinting.
+
+A registered sampler may leave the bottles hand-labelled or record one field label per
+physical bottle in container order. The prepared form can scan a label with the camera
+offline. The sampler can also type codes or use a keyboard scanner. The saved copy and
+local printout group the numbers by container and preservative. At delivery the laboratory
+checks the whole list for duplicates, client ownership, issued range and prior assignments.
+A refusal leaves all observations and any photo on the browser. Concurrent claims can
+commit only once. An unchanged retry returns the original shipment.
+
+A field label stays assigned to the original collection even if the submission is returned
+and a sample is removed. While editing a returned sample, the containers, preservatives
+and their order stay fixed. The submitted version, paper sheet, handovers and receipt
+carry those codes. Intake can scan a field label to match it to the received container
+and retain its link to the laboratory label. A field label has no draft revision.
+A label download for an assigned bottle keeps its code and says FIELD COPY.
+Use that copy only to replace the label on the original bottle.
+
+Preparation and save times on these pages are shown in the laboratory's zone.
+
 As of 2026-12-07, a registered client sampler can record a common-carrier dispatch while
 connected, at the time the bottles change hands. The laboratory must have accepted the
 shipment. The sampler selects the bottle codes from the accepted declaration, identifies
@@ -853,8 +931,36 @@ The laboratory rechecks the accepted sample and its bottles. A conflicting dispa
 receipt leaves the observations on the device for reconciliation. Retrying an identical
 delivery confirms the original event. Both parties can see the device time and the time
 the laboratory recorded the handover. The custodian confirms physical receipt against
-the handover minute, even if the sampler sent the entry later. Transfers between field
-samplers remain planned.
+the handover minute, even if the sampler sent the entry later.
+
+As of 2026-12-15, two active portal accounts of the same client can record a transfer
+while connected, each on their own registered browser. The sender selects the receiving
+sampler and bottles available for carrier dispatch on an accepted shipment. The receiver
+confirms the entire list while the bottles are still available. Each records the condition
+and any seals. The client and intake staff can see both names, browsers, times and
+observations. Until confirmation the sender can withdraw with a reason. All observations
+remain with the accepted version. Neither the version nor the stored custody sheet changes.
+
+The last confirmed receiver for each bottle appears at carrier dispatch, direct handover
+and receipt. Another sampler can still hand over the bottles. An unconfirmed transfer
+does not change the last receiver.
+
+On an accepted shipment both samplers can instead prepare a transfer before losing
+coverage. Each registers their own browser, saves handing over or receiving the bottles,
+names the other sampler and records the condition and observed seals. The device keeps the
+observation, its UTC instant and the local offset through tab closure. After reconnecting
+each signs in as needed and sends their own entry. An unchanged retry can confirm an
+earlier delivery even after laboratory receipt.
+
+Either entry can arrive first. A pair requires the same accepted version, the same two
+accounts in the same roles, separate registered browsers and exactly the same bottle codes.
+There is no maximum interval between the observations. The laboratory records its own
+time for each delivery and preserves both accounts of the condition and seals. Until the
+pair matches, each entry stays visible as unpaired for intake to compare. The last
+confirmed receiver changes only on the second matching delivery. Connected confirmation
+and withdrawal apply to a connected handover. Saved entries are compared only with
+other saved entries. Receipt, cancellation or handover to a carrier or intake prevents a
+new transfer of those bottles. A refused entry stays on the device for follow-up.
 
 A sampler can print their saved direct handover from the open form, including offline
 within the sign-in period. The local copy identifies the shipment, accepted version,
@@ -910,6 +1016,29 @@ and records them together. If confirmation is interrupted,
 sending the same entry again confirms the original handover and attachment. A refusal leaves
 the entry on the device for follow-up. The photo counts toward the six for that handover.
 
+As of 2026-12-15, once a field collection has reached the laboratory, the sampler who recorded it
+can attach photos of the sampling point, the sample or a bottle label from the same active
+registered browser while connected. This covers the collection of a planned sample and a new
+collection sent from the field, on a draft and after sending. The checks are those of handover
+photos. A collection can have up to six still JPEG or PNG files, each up to 10 MiB and 16 million
+pixels. The laboratory stores the original and checks its SHA-256 against the browser’s value.
+Sending the same file and type again confirms the existing photo. The time a photo
+reached the laboratory is recorded apart from the collection time, so a late photo shows as
+late. A photo changes nothing in the recorded observations, a submitted version or its stored
+custody sheet, and can carry embedded details such as the camera position, which are kept. The
+client sees each collection's photo count on the shipment in the portal and downloads the
+originals. Intake staff see them with the collection in the shipment history and under the
+sampler's field data on the receive page. Staff photos at receipt stay a separate record.
+Stored-file verification and upgrade notes count them as Collection photos.
+
+With or without signal, a registered sampler can save one of those six photos on the device
+with a planned sample or a collection started in the field. The local copy and printout name
+the subject and distinguish a save from a confirmed delivery. A full browser can still save
+the observations once the sampler clears the photo and makes enough room. Delivery records
+the collection, original file and audit events together. The subject and SHA-256 must match
+on a retry. A refusal leaves the observations, photo and reason on the device. The planned
+queue still sends one sample at a time. The sampler sends a new collection individually.
+
 Delivery: an installable web app served by this application at its own path, sharing its
 accounts, roles, audit trail and deployment. It is the one place where the application works
 offline (see Architecture); the server stays the system of record. Not chosen: native iOS and
@@ -930,8 +1059,8 @@ Browser capabilities reviewed 2026-12-01, with barcode lookup updated 2026-12-06
 | Safari and iOS Safari do not support Background Sync | The app sends when it is open and connected and shows what is waiting; no record depends on background sending | [MDN browser compat data](https://raw.githubusercontent.com/mdn/browser-compat-data/main/api/ServiceWorkerRegistration.json) |
 | Supported barcode formats depend on the browser and platform | Planned bottle lookups prefer the native Code 128 reader and include a local decoder for browsers without it. Typed entry and keyboard scanners also work | [WICG Shape Detection, consulted 2026-12-06](https://wicg.github.io/shape-detection-api/#barcode-detection-api) |
 | Camera and geolocation need a secure context and the person's permission; position accuracy is reported in metres | Field pages that host a registered sampler’s collection form allow same-origin geolocation. Planned samples, shipment preparation and Field work offline also allow same-origin camera access for bottle lookup. The carrier dispatch form permits the camera when the accepted version has bottles available to hand over. | [MDN getUserMedia](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia); [MDN accuracy](https://developer.mozilla.org/en-US/docs/Web/API/GeolocationCoordinates/accuracy) |
-| A secure page can compute SHA-256 with Web Crypto | The browser hashes the original photo for both online attachment and a locally saved handover | [W3C Web Cryptography API, digest](https://www.w3.org/TR/webcrypto/#SubtleCrypto-method-digest) (checked 2026-12-08) |
-| IndexedDB can store a file or blob as a record value | A handover can keep the selected image bytes with its observations when the capture tab closes | [W3C Indexed Database API, values](https://www.w3.org/TR/IndexedDB-3/#value-construct) (working draft, checked 2026-12-09) |
+| A secure page can compute SHA-256 with Web Crypto | The browser hashes the original photo for online attachment and locally saved handovers and collections | [W3C Web Cryptography API, digest](https://www.w3.org/TR/webcrypto/#SubtleCrypto-method-digest) (checked 2026-12-08) |
+| IndexedDB can store a file or blob as a record value | A handover or collection can keep the selected image bytes with its observations when the capture tab closes | [W3C Indexed Database API, values](https://www.w3.org/TR/IndexedDB-3/#value-construct) (working draft, checked 2026-12-09) |
 | `Clear-Site-Data` is supported on current Safari and Chrome for Android | Revoking a device clears its stored data at its next contact; a device that never reconnects keeps what it held | [MDN browser compat data](https://raw.githubusercontent.com/mdn/browser-compat-data/main/http/headers/Clear-Site-Data.json) |
 
 Rules:
@@ -951,9 +1080,9 @@ Rules:
   record whole or not at all, in one transaction with its audit events. The same identifier with
   the same content returns the stored record; with different content it is refused and kept for
   staff. Nothing sent from the field overwrites a laboratory record. A submitted field record is
-  frozen; a later change is a correction with a reason. A handover saved for a carrier or direct
-  delivery to intake can carry one photo. The sampler can attach more photos to either
-  recorded handover one at a time. Each counts when its stored bytes match the SHA-256
+  frozen; a later change is a correction with a reason. A saved collection or a handover to a
+  carrier or directly to intake can carry one photo. The sampler can attach more photos to either
+  recorded handover, or to a recorded collection, one at a time. Each counts when its stored bytes match the SHA-256
   the device computed.
 - **Time.** From 2026-12-04, the first successful delivery of a field collection can record
   the browser's dispatch time and UTC offset alongside the server's receipt time. After the
@@ -1064,8 +1193,8 @@ Rules:
   Program (Sampler's Guide 2020, section 4.3), get a printed copy to sign. The product makes no
   claim that a drawn or attributed signature satisfies any program.
 - **Labels.** As of 2026-12-05, a client can download planned bottle labels for a draft or
-  returned shipment from its Samples panel. Each declared bottle gets a label with its code and
-  the draft revision. Online, a registered client sampler can type or keyboard-scan the complete
+  returned shipment from its Samples panel. Each planned bottle gets a label with its PLN or KIT code
+  and the draft revision. A preprinted FLD label keeps its code without a revision. Online, a registered client sampler can type or keyboard-scan the complete
   code in Planned samples to find the uncollected draft sample. The lookup checks that the
   numbered bottle exists in the current plan and shows its draft revision. The sampler compares
   that revision with the one printed on the label before using it. If the browser goes offline
@@ -1106,10 +1235,6 @@ Rules:
   or use a keyboard scanner. Receiving the sample records each matched code with its assigned laboratory container label
   in staff submission history. A bottle can still be received without a code, including when an
   older declaration has none. Staff record unresolved differences in the receipt discrepancy.
-  For future collections started without a server plan, the laboratory will print sheets of
-  unassigned container codes in advance. The sampler will scan or type a code for each
-  container. The server will refuse a code already tied to another container. Planned kits
-  (below) will have labels tied to the kit’s expected containers.
 - **Location.** As of 2026-12-06, a registered client sampler can request one device position
   for a sample on its collection form, including a prepared form used offline. The sampler can
   replace or remove it before recording collection. The named collection location remains required
@@ -1123,10 +1248,11 @@ Rules:
   (consulted 2026-12-06). EPA's Latitude/Longitude Data Standard (2006) names collection method and
   datum as mandatory for data exchange; it does not bind laboratory field records, and exports
   that need it state the datum the device reports.
-- **Sending the record to the client.** After sending, the server renders the custody record as a
-  stored PDF the client downloads in the portal. Offline, the app shows a read-only summary the
-  sampler can print or share from the device; the server PDF is the record. Email of the custody
-  record is not built; the client notices above cover receipt only.
+- **Sending the record to the client.** The portal makes the paper sheet available after
+  submission and the field custody PDF available after a handover reaches the laboratory.
+  The server saves each PDF at first download. A printable summary on a device can include
+  unsent observations. Clients download the stored files in the portal. Email notices cover
+  receipt only.
 
 ### Bottle kits and pickups with OpenBGA Lab Ops
 
@@ -1152,8 +1278,8 @@ Built (usable without Lab Ops):
   lines or codes). Later changes to the template or the catalog do not touch a packed kit.
   Packing is refused, naming what is wrong, for an inactive template, project or client, a
   retired bottle type or an inactive test; the rows are locked and rechecked. The optional order
-  number is typed text of up to 120 characters: it is not looked up and no setting configures a
-  connection. Labels (4 × 2 in, Code 128) say PLANNED and "not a lab ID" and claim nothing about
+  number is a reference of up to 120 characters. Staff can explicitly check a supply order
+  before packing when the optional connection is configured. Labels (4 × 2 in, Code 128) say PLANNED and "not a lab ID" and claim nothing about
   receipt, collection or preservation.
 - **Who may act** (assumption, from the existing roles): staff read. Project managers (and admin,
   who holds the operational roles) define templates, because they prepare client work and manage
@@ -1213,20 +1339,28 @@ Built (usable without Lab Ops):
     one matrix) all give the same message to a client user, so nothing about other clients' kits
     can be learned. Only a client's own started kit says that its record already exists, naming it.
   - Not built: scanning with the camera on the start page, starting a record offline, merging
-    two kits into one record, and any link to pickups or orders.
+    two kits into one record.
 
-Not built: portal or field pages for kit stock, shipping, editing an order number after
-packing, and the Lab Ops connection.
+With the optional supply connection, a custodian, project manager or administrator can
+check an open order for the template client's exact account code. Open includes waiting for
+the client or a third party. Packing rechecks the match and preserves the status, optional
+ship date and tracking, check time and intended kit link with its audit history. The kit
+uses only the template's bottles and tests. Staff can print labels even while the link is
+pending and retry that same link from the kit. Manual packing never calls Lab Ops.
+See [Operations](operations.md#lab-ops-supply-orders) for connection limits.
+
+Kit stock, shipping and editing the order number after packing remain out of scope.
 
 Lab Ops (checked 2026-12-01 at its default branch) records supply orders and one-time pickups as
 ticket forms. A supply order lists catalog items by code, name, unit and quantity, with needed-by,
 ship date and tracking; a pickup has ready time, container count, handling, site contact,
 courier and picked-up time. Its catalog items carry no container, preservative or test as data.
-It has no API yet. Its roadmap (read 2026-12-01, while being revised) plans an inbound API: part 1
-system tokens with scopes and idempotency keys, part 2 ticket links and look-up of tickets by a
-linked record, part 3 reading a client's supply orders and pickups with an orders scope, by account
-code and ticket number or the caller's own reference, or changed since a time. Opening orders or
-pickups from another product is under its Exploring. Lab Ops owns that API's definition.
+The [inbound API](https://github.com/openbga/lab-ops/blob/aa6cd066f1eeaca2868533b42a16e47b024f8e11/docs/inbound-api.md#supply-orders-and-pickups)
+(checked 2026-12-14) publishes account-scoped reads by ticket number, by the caller's own reference
+or changed since a time. A separate scope permits posting links with an idempotency key. The
+connection must have the matching client, site and category grants. The supply integration
+uses a connection limited to supply-order categories. Pickup matching uses a separate
+pickup-only connection because the response omits ticket category. Both are opt-in. Lab Ops owns the API definition.
 
 - **Who holds what.** This product holds the bottle catalog, kit templates, packed kits, their
   labels and the custody record, because containers and preservatives follow method rules
@@ -1234,15 +1368,20 @@ pickups from another product is under its Exploring. Lab Ops owns that API's def
   Only identifiers, counts and times cross: ticket numbers, kit and custody record identifiers,
   client account code, site, ready time, container count, ship and pickup times, tracking, courier,
   item codes and quantities. No results, client sample IDs or analytes.
-- **Direction.** Environmental LIMS reads from Lab Ops and writes links to it with a Lab Ops system
-  token held in deployment settings. It never opens or changes a Lab Ops ticket, and Lab Ops never
-  calls Environmental LIMS. Clients match on the account code both products keep (unique when
+- **Direction.** OpenBGA Environmental LIMS reads from Lab Ops and writes links to it with a
+  separate token per connection in deployment settings. It never opens or changes a Lab Ops ticket, and Lab Ops never
+  calls OpenBGA Environmental LIMS. Clients match on the account code both products keep (unique when
   present in each); a missing or unmatched code refuses the step.
 - **Steps.** Packing a kit against an order requires a supply order of the same client and records
-  a link to the kit. Matching a custody record to a pickup offers the client's open pickups and
-  refuses another client's; the field app links to the Lab Ops portal form when none is open.
-  Receipt shows ready time, container count, courier and pickup time, and prefills the courier as
-  the relinquishing party.
+  a link to the kit. As of 2026-12-15, a registered client sampler or intake staff can keep a
+  typed pickup reference on a submitted or accepted shipment, or check and match one open
+  pickup for the same client. If the list ends without a pickup, the configured link opens
+  the Lab Ops request form. Confirming rechecks the ticket and sends a link to the submission.
+  The shipment keeps the checked details, the account and time. The linked ticket can be
+  checked again after it closes. Only staff see the courier. At receipt, staff can compare
+  the site, ready time, container count, courier and pickup time. If there is no direct handover
+  or carrier dispatch, the form suggests the courier for staff to check or change. The ticket
+  never substitutes for a custody event. See [Operations](operations.md#lab-ops-pickups).
 - **Alone or unreachable.** Without Lab Ops every kit and custody function works and order and
   pickup numbers are typed references. When Lab Ops is unreachable nothing waits on it: the last
   values read are shown with their time, and failed link calls are listed for staff to retry with
@@ -1392,7 +1531,9 @@ A figure about acting uses the gate of the service that performs the action, sha
 what a reviewer may review is `analytical.independence` (not the person's own entry, submission or
 calibration evidence, tested on the same current results for the batch count, the deadline parts
 and the held part), `mdl_services.reviewable_study_ids` (the MDL review: not the calculator or an
-input contributor, newest calculation, unchanged data) and `receipt.subcontracts.reviewable_by`;
+input contributor, newest calculation, unchanged data), `receipt.subcontracts.reviewable_by` and
+`laboratory.calibration.acceptable_by` (calibration acceptance, counted on Review as equipment, each
+asset once, opening the equipment list's `due=accept` filter);
 what a person may release is `reporting.queries.releasable_reports` (explicit release permission,
 including a direct grant; not their own results or external entries; and every other check the
 release service makes, which `reporting.content.gate_blocked_reports` runs over all candidate drafts
@@ -1613,7 +1754,7 @@ short holding times have started.
 ### Review (`reviewer`)
 
 Decisions: which batch to review next, what is blocked by QC or holding time, which results are
-due to the client soon.
+due to the client soon, which calibrations to accept.
 
 | Figure | Definition | Opens |
 | --- | --- | --- |
@@ -1624,9 +1765,7 @@ due to the client soon.
 | Awaiting review and due today or overdue | Submitted result revisions whose order is overdue or due today | Review list (add a `deadline` filter) |
 | MDL studies past 13 months | Latest calculation older than 13 months (40 CFR 136 Appendix B, as already cited) | MDL studies, `due=overdue` |
 | Laboratory records | Equipment calibration or maintenance overdue, and a link to Lab overview for lots, nonconformances and training | Equipment list `due=overdue`; Lab overview |
-
-When equipment checks step 3 (independent acceptance) is built, add "Calibrations awaiting
-acceptance": passing calibrations not yet accepted, excluding those the reviewer recorded.
+| Equipment awaiting your calibration acceptance | Equipment with a passing, unaccepted calibration that the reviewer may accept, each asset once: not one the reviewer recorded or performed, not in a correction chain the reviewer is part of, not on a retired asset (the Accept action's independence rule) | Equipment list, `due=accept` |
 
 ### Release (release authority)
 
@@ -1718,6 +1857,81 @@ laboratory reviews; the definitions above and the choice of figures are the proj
 no figure states that the laboratory meets a requirement. Proficiency-testing figures wait for
 proficiency-testing records (Later, quality system records).
 
+## Next: receipt and bench evidence
+
+These increments use existing records and can be verified with synthetic samples and files. The
+photo of damage at receipt and the percent solids source are built (2026-12-14). The client
+receipt copy is built (2026-12-14) and described with portal submissions above.
+
+| Increment | Scope and rules |
+|---|---|
+| [Photograph damage at laboratory receipt](../website/about/roadmap/index.html#receipt-photos) | Built 2026-12-14. A custodian may attach one original image when receiving a sample: a new sample, a sample added to a chain of custody, or an expected sample from an accepted portal submission, including a direct handover. The file must be a still JPEG or PNG of at most 10 MiB and 16 million pixels, checked from its content. It is saved unchanged with its SHA-256 and the receipt custody event in the same transaction as the attributed receipt, and the database refuses to change or delete it. Staff with access to the sample can retrieve it from receipt history. It stays with the original inspection through any correction, and the history lists a sampler’s handover photo separately as the sampler’s. The receipt decision still follows the existing rules. Staff images stay in the laboratory workspace; client accounts cannot open them. Stored-file verification and upgrade notes count them as Receipt photos. Adding a photo after receipt is not available. |
+| [Use a recorded percent solids result](../website/about/roadmap/index.html#percent-solids-source) | An analyst explicitly selects a current, approved, unqualified numeric percent solids worksheet result for the same soil sample. Save the exact percentage consumed by the calculation and the source revision with the new result revision. Validate eligibility at save, including the worksheet kind, unit and the existing permitted range for the correction. Review shows the source weighings and flags a later source correction. Saved values and issued reports keep their original inputs. Manual entry with its source stays available. Built: `analytical/solids_sources.py` holds the eligibility rule and the save-time checks; the cited revision is `ResultRevision.solids_source`, its exact reported text becomes the percent solids, and the flag is read when a page is shown, never stored. A correction of the source does not hold related results (owner follow-up; default: flag it to the reviewer and use the existing review and amendment process). |
+
+Sources checked 2026-12-14. The US EPA's [ERLN Laboratory Requirements Document v1.6](https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=P100ZP8I.TXT)
+§4.4 describes recording condition, reconciling the shipment and returning a custody copy in
+that program. An [EPA program procedure](https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=P100WICF.TXT)
+for antimicrobial products (§12.1(f)) illustrates using photos to document condition at receipt.
+[SW-846 Method 6010D](https://www.epa.gov/sites/default/files/2015-12/documents/6010d.pdf)
+§§11.5 and 12.2 describe the separate determination used in the existing dry-weight worksheet.
+The client receipt copy’s fields (built 2026-12-14, described with portal submissions above), the
+optional staff photo at receipt, and the worksheet’s choice and freezing of a source result are
+product decisions.
+
+## Next: temperature and QC limit records
+
+Each increment extends existing equipment, receipt or QC records and can be verified with
+synthetic records. The thermometer correction at receipt is built (2026-12-15) and updating QC
+limits from a control chart is built (2026-12-14); refrigerator temperatures are planned.
+
+| Increment | Scope and rules |
+|---|---|
+| [Apply a thermometer’s correction at receipt](../website/about/roadmap/index.html#thermometer-correction) | Built 2026-12-15. A calibration event for a thermometer may carry one exact correction in °C. At receipt the custodian may choose an in-service thermometer from the equipment register. The receipt keeps the reading exactly as typed, the thermometer, the correction taken from the calibration that counts for the equipment check (a newer calibration awaiting acceptance does not replace it), and the corrected temperature (reading plus correction). The preservation screen evaluates the unrounded corrected value and shows both. Without a registered thermometer, or when the calibration that counts is a failure or has no correction, the screen uses the reading as today and says that no correction was applied. New report versions print the reading, the correction and the corrected temperature; issued versions are unchanged. A receipt correction keeps the original reading, thermometer and correction. Earlier receipts are not recalculated. Built: the correction is `EquipmentEvent.temperature_correction` (°C, at most three decimal places, a thermometer’s calibration only; a thermometer is equipment whose type contains the word thermometer); `laboratory.calibration.thermometer_correction` picks the calibration that counts; `receipt/temperature.py` applies it on every receive path and keeps the thermometer, calibration, correction and corrected value on the sample, and PostgreSQL refuses a corrected value other than reading plus correction. Only in-service register thermometers are offered at receipt. A receipt correction that changes the thermometer takes the correction that counts for the new one at that moment; one that keeps it keeps the correction on the receipt (planner’s default, owner to confirm). The client receipt copy keeps its fields and shows the temperature as read (default, owner to confirm). The preservation evidence gains the correction only when one applied, so assessments of earlier receipts stay current. |
+| [Record sample refrigerator temperatures](../website/about/roadmap/index.html#storage-temperatures) | Reviewers and administrators, who manage the equipment register, set an inclusive acceptable range in °C on equipment used to store samples. Custodians and analysts record a reading with its time and thermometer. The reading is kept exactly as typed; a registered thermometer’s correction applies as at receipt. A reading outside the range is flagged on the equipment record and counted on the Laboratory dashboard, which also shows when each unit was last read. Readings are never edited: a correction adds a record with a reason. Staff only. |
+| [Update QC limits from a control chart](../website/about/roadmap/index.html#qc-limit-updates) | Built 2026-12-14. From a control chart an administrator selects points and sees their count, mean, sample standard deviation and mean ± 3s, with and without points marked as suspect, beside the limits in force. Adoption saves new bounds, a reason, an effective time no earlier than the adoption and the selected points as a new limit version; the adopted bounds may differ from the calculation, and the product does not check them against the method’s. Adoption needs a limit in force and at least two selected points; fewer than 20 points is shown, not refused. It is refused when the limits in force changed after the page showed them. A QC measurement is judged against the version in force at its analysis start (the highest-numbered version whose effective time is at or before it), on the batch page, in review, approval and release, on charts and dashboards and in the QC summary of new report versions, and each evaluation names the version. An adopted version therefore changes nothing for QC analyzed before it takes effect, creates no hold on approved results, and a later adoption replaces a waiting one from its own effective time. Existing limits, and limits added on the configuration form or by the CSV setup import, are version 1, in force from the start. Changes on the form or by import change the version in force now and keep the earlier rule: every current QC measurement that version covers, on open or closed batches, is evaluated again, and a failure holds release of approved results until a reviewer records a corrective action or the QC is corrected. While an adopted version waits for a future effective time, the form and the import change the version in force until then, and the waiting version takes effect as adopted. A version that is no longer in force cannot be changed, so a wrong bound is corrected before adopting. The adoption record cannot be changed or deleted. The limit history lists every version with who adopted it, when, why, its effective time and the points behind it. Approved results and issued reports are unchanged. |
+
+Sources checked 2026-12-14. EPA’s drinking water certification manual
+([EPA 815-R-05-004](https://nepis.epa.gov/Exe/ZyPDF.cgi?Dockey=30006MXP.txt), fifth edition,
+January 2005) Chapter IV, 7.1.5, keeps each thermometer’s calibration date and correction factor
+and checks infrared thermometers daily; Chapter V, 3.9.2, records the calibrated-corrected
+temperature of the microbiology laboratory’s refrigerator on each day it is in use and the
+laboratory is staffed; Chapter IV, 7.2.8, charts laboratory fortified blank recoveries and sets
+control limits at the mean ± 3S of 20 to 30 results, recalculated after every five to ten new
+results, which should not exceed the method’s. The US EPA’s
+[ERLN Laboratory Requirements Document v1.6](https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=P100ZP8I.TXT)
+§4.4.11 records where samples are stored and §4.10.4 lists storage temperature records.
+[40 CFR 136.3](https://www.ecfr.gov/current/title-40/part-136/section-136.3) Table II footnote 18
+sets ≤6 °C for aqueous samples, and [40 CFR 136.7](https://www.ecfr.gov/current/title-40/part-136/section-136.7)(c)(1)(viii)
+lists control charts among the QC elements of a laboratory’s procedure when a Part 136 method has
+no QC of its own. [SW-846 Method 8000D](https://www.epa.gov/sites/default/files/2015-12/documents/8000d.pdf)
+Rev. 5 (March 2018) §§9.6.1–9.6.5 and 9.6.10 describe in-house limits as the mean ± 3s of at
+least 20 results, regular updates, and evaluation against the limits in place at analysis; it
+is guidance for chromatographic methods. The ERLN document is a program requirement and the
+manual and 8000D are guidance; none is a rule for every commercial laboratory. Adding the
+correction to the reading, one correction per calibration, who records and adopts, and the
+effective time on limits are product decisions.
+
+## Next: client access and project requirements
+
+These increments are planned. Each extends existing portal, invoice, account or result records
+and can be verified with synthetic records.
+
+| Increment | Scope and rules |
+|---|---|
+| [Download issued invoices in the portal](../website/about/roadmap/index.html#portal-invoices) | Every active portal account of a client can list that client’s issued and voided invoices (number, order, issue date, due date if any, total, status) and download the PDF stored at issue, byte for byte. Drafts and cancelled drafts never appear. Edit and void reasons and tax assessment references stay internal. Another client’s invoice is refused like any other client’s record. No email, payment, balance, statement or credit note. The demo seed issues one synthetic invoice for the demo client. |
+| [Invite a client contact to the portal](../website/about/roadmap/index.html#portal-invitations) | From the client page, an administrator (the `admin` role; today only a superuser can create a portal account) enters a name and email; the application creates a portal account for that client that cannot sign in, and emails a single-use link, valid for seven days, to set a password. Until the link is used, password sign-in, password reset and emailed sign-in codes give no access to the account; using the link activates it. A used, expired, cancelled or unknown link gets the same refusal, which reveals nothing about the account. An address that already belongs to any account is refused, and an invitation never changes an existing account. The client page shows Invited, Active or Inactive and who invited. A new link cancels the earlier one; deactivation stops sign-in and keeps the account. Each step is recorded in the client’s history with its actor. Project managers and client users cannot invite. The invitation is an account email, like a password reset, sent to the address entered whether or not client notices are turned on. Without a configured email service the action is unavailable. Staff accounts stay in the administration site. |
+| [Flag a result above a project’s required reporting limit](../website/about/roadmap/index.html#required-reporting-limits) | Project managers record on a project, with a reason, a required reporting limit for an analyte, matrix, unit and reporting basis (wet or dry weight for soil), and its source as text. The result page, technical review and release readiness mark a result whose applied reporting limit exceeds the requirement, compared exactly as decimals; a result whose unit text or reporting basis differs is listed as not compared. A project’s requirements are listed with their earlier values and reasons; a project has no record page today, so the increment adds the place where they are read. The flag is read when a page is shown, never stored, and blocks nothing. Clients, report snapshots and issued reports do not show it. |
+
+Sources checked 2026-12-15. [40 CFR 122.44](https://www.ecfr.gov/current/title-40/part-122/section-122.44)(i)(1)(iv)
+(eCFR, current text, last amended 2023-11-27) has NPDES permit monitoring use sufficiently
+sensitive approved methods: the method minimum level is at or below the permit’s effluent limit,
+or it is the lowest among approved methods. Comparing the laboratory’s applied reporting limit
+with a recorded project requirement is a product decision and does not decide method
+sensitivity. Portal invoice copies follow the published practice of some commercial laboratories;
+which portal accounts see invoices, the invitation link and its seven-day validity, who invites,
+and sending the invitation as an account email rather than a client notice (decision 12 is
+unchanged) are product decisions.
+
 ## Quality bar for implementers
 
 The project wants clean, reusable code, standard libraries and components, a professional interface, and no overengineering. For this domain that means:
@@ -1739,7 +1953,7 @@ The project wants clean, reusable code, standard libraries and components, a pro
 
 | # | Decision | Status | Effect |
 |---|---|---|---|
-| 1 | Lab type: commercial US water, wastewater and soil lab | Confirmed | Sets the product's audience |
+| 1 | Lab type: commercial water, wastewater and soil lab | Confirmed | Sets the product's audience. The owner removed the US-only market scope on 2026-12-13 |
 | 2 | Tenancy: one lab organization per deployment | Confirmed | No multi-lab isolation layer. Clients are records inside the lab |
 | 3 | First-release focus: chemistry first, with drinking water compliance, microbiology and other disciplines deferred | Working default, not an exclusion | Contributors may widen scope when it is cheap and does not distort the core. Microbiology (counts, most probable number) and drinking water program reporting would change the result model |
 | 4 | Client access: read-only client view in milestone 1, client-submitted COC in milestone 2 | Working default | Revisit only if client-entered orders are wanted in the first release |
@@ -1761,7 +1975,7 @@ The project wants clean, reusable code, standard libraries and components, a pro
 - Certificate numbers on reports were researched 2026-11-12 for New York, Texas and Pennsylvania only (Pennsylvania through a 2015 draft and a summary of the current text). No source gives approved wording for a report that cannot mark which results a certificate covers, so the default statement is the project's own. A laboratory's phone, email and website on a report are general practice, not a cited rule. A subcontract laboratory's certificate number, which Pennsylvania asks for on the final report, is not recorded or printed.
 - The starter files were read on 2026-11-12 from 40 CFR 136.3 Tables IB and II (eCFR current to 2026-11-10; section last amended 2024-06-17), EPA methods 200.7, 200.8, 245.1, 300.0, 350.1, 351.2, 353.2, 365.1, 410.4 and 180.1, and SW-846 Chapter Three (Update VI, 2018) with methods 6010D, 6020B and 7471B. A second reader then compared every value with the saved source text, and the corrections from that reading were applied. Standard Methods texts were not read: those entries carry only what the CFR says about them. The files hold no reporting limits, no soil tests (no source gives a unit) and no preparation methods, and "6 months" is entered as 180 days. Units are the ones Table IB names. The quality-control rows cover only the laboratory fortified blank and matrix recoveries and frequencies of EPA 200.7, 200.8, 245.1 and 300.0, with the method's conditions quoted beside each limit. The files are starting points: Table II is a Clean Water Act rule for aqueous samples, not a drinking water rule, and a state, permit or method can be stricter. The per-analyte holding rules added on 2026-11-14 rest on the Table II rows read on 2026-11-12, compared that day with the eCFR text current to 2026-11-12 (the eCFR lists a non-substantive reissue of the section on 2026-11-12, and a comparison of the two texts found only table markup differences; last amended 2024-06-17). That an analyte's rule replaces the method-wide rule, and that the method-wide starter rule carries the shortest limit, are the project's conventions, not a source's.
 - Calculated results were researched on 2026-11-14. Rounding: NIST SP 811 (Guide to the SI) section B.7.1, read from the NIST page updated 2025-08-18, gives the half-to-even rule; NIST GLP 9 (NISTIR 6969, 2019) presents three options in common use (that rule, spreadsheet rounding, and rounding uncertainties up), says the laboratory should document which it uses and says not to round intermediate values. Both are metrology guidance, not an environmental rule: no federal source read here sets one rounding for laboratory results, so the product offers both and has no default. Solids by weight: USGS methods I-3765-85, I-1749-85 and I-3750-85 give solids in mg/L as 1,000 ÷ mL of sample × mg of residue and report whole numbers below 1,000 mg/L and three significant figures from there up; the texts were read from the National Environmental Methods Index. Standard Methods 2540 and EPA 160.2 were not read. The USGS suspended-solids method applies a correction for any loss shown by a blank, which the product does not do. That a dilution factor multiplies both the reading and the reporting limit is general practice, not verified against a source. The project's own conventions, not a source's: one calculation per test, a typed result refused where a rule is active, a calculated value below the reporting limit reported with a qualifier or as ND by the analyst, comparison of the rounded value with the limit, the choice between two roundings by the size of the value before rounding, and 50 significant digits carried before rounding.
-- Preparation factors and dry weight were researched on 2026-11-14 from EPA Method 200.7, Revision 4.4 (1994), sections 11.3 and 12.3 to 12.6, and SW-846 Method 6010D, Revision 5 (July 2018), sections 11.5, 12.1 and 12.2 (both EPA files saved 2026-11-12; their equations are images and were read from the rendered pages), and from EPA's Contract Laboratory Program document "Equations utilized in conjunction with SOM01.2" (2007-08-22), Exhibit D, Low/Medium Volatiles, EQ. 6, 8a, 10 and 11 (the numbers differ in its other exhibits), read from an EPA web snapshot. The two methods differ: 6010D weighs the portion as received and divides by percent solids, 200.7 dries the portion first, so the product offers both as separate calculations for the laboratory to choose per test. EPA 200.7 section 12.4 rounds the solution concentration before the solids calculation; the product uses each reading as typed and rounds only the result, so a laboratory following that section types the rounded concentration. The CLP equations adjust a contract quantitation limit from a contract sample amount by the amount prepared, the dilution and the moisture, and EPA 200.7 section 12.3 speaks of a detection limit adjusted for the aliquot and dilutions. Neither is a rule for a laboratory's own reporting limit, so scaling that limit by the same factors stays general practice. The product takes the limit of the measured solution as a reading and scales it; it does not adjust the catalog limit from nominal amounts. The project's own conventions, not a source's: rounding the limit worked out by the test's rounding rule; requiring the dry-weight basis for a corrected result and the wet-weight basis for percent solids and moisture; typing the percent solids with its source, with no link to the sample's percent solids result; the three unit pairings offered (mg/L to mg/kg, ug/L to ug/kg, ug/L to mg/kg); refusing percent solids weights in which the dried sample weighs less than the dish or more than the sample as received; and reading the micro sign, the Greek mu and a plain u as one spelling of the same unit. Soil mechanics uses a water content that divides by the dry weight; that is a different quantity, it is not offered, and this note about it is general knowledge that was not checked against a source. Standard Methods 2540 G and the SW-846 preparation methods (3050B and others) were not read.
+- Preparation factors and dry weight were researched on 2026-11-14 from EPA Method 200.7, Revision 4.4 (1994), sections 11.3 and 12.3 to 12.6, and SW-846 Method 6010D, Revision 5 (July 2018), sections 11.5, 12.1 and 12.2 (both EPA files saved 2026-11-12; their equations are images and were read from the rendered pages), and from EPA's Contract Laboratory Program document "Equations utilized in conjunction with SOM01.2" (2007-08-22), Exhibit D, Low/Medium Volatiles, EQ. 6, 8a, 10 and 11 (the numbers differ in its other exhibits), read from an EPA web snapshot. The two methods differ: 6010D weighs the portion as received and divides by percent solids, 200.7 dries the portion first, so the product offers both as separate calculations for the laboratory to choose per test. EPA 200.7 section 12.4 rounds the solution concentration before the solids calculation; the product uses each reading as typed and rounds only the result, so a laboratory following that section types the rounded concentration. The CLP equations adjust a contract quantitation limit from a contract sample amount by the amount prepared, the dilution and the moisture, and EPA 200.7 section 12.3 speaks of a detection limit adjusted for the aliquot and dilutions. Neither is a rule for a laboratory's own reporting limit, so scaling that limit by the same factors stays general practice. The product takes the limit of the measured solution as a reading and scales it; it does not adjust the catalog limit from nominal amounts. The project's own conventions, not a source's: rounding the limit worked out by the test's rounding rule; requiring the dry-weight basis for a corrected result and the wet-weight basis for percent solids and moisture; typing the percent solids with its source, or choosing the sample's approved percent solids result, whose exact text and revision are kept; the three unit pairings offered (mg/L to mg/kg, ug/L to ug/kg, ug/L to mg/kg); refusing percent solids weights in which the dried sample weighs less than the dish or more than the sample as received; and reading the micro sign, the Greek mu and a plain u as one spelling of the same unit. Soil mechanics uses a water content that divides by the dry weight; that is a different quantity, it is not offered, and this note about it is general knowledge that was not checked against a source. Standard Methods 2540 G and the SW-846 preparation methods (3050B and others) were not read.
 - Items marked "not verified" or "general practice" are common domain knowledge that should be confirmed against the method or state before they become hard rules.
 
 The titration equations were read on 2026-11-15 in EPA Method 310.1 (issued 1971, editorial revision 1978), sections 6.2–6.3 and 7.1–7.2, and EPA Method 130.2 (editorial revisions 1978 and 1982), section 8. The low-alkalinity procedure describes concentrations below 20 mg/L and 100–200 mL portions; the worksheet does not infer suitability from the result. The pH 3.9 mineral-acid variant, low-hardness blank correction, burette refills and other titrations are outside this increment. Choosing a rounding, reporting limit, qualified method and acceptance criteria remains the laboratory’s work. The software checks the stated pH endpoint values without inventing a tolerance; it does not perform a titration or establish method qualification.

@@ -42,8 +42,8 @@ def get_dispatch(*, submission, dispatch_id):
     return dispatch
 
 
-def read_photo(*, kind, uploaded, sha256):
-    if kind not in DispatchPhoto.Kind.values:
+def read_photo(*, kind, uploaded, sha256, kinds=DispatchPhoto.Kind.values):
+    if kind not in kinds:
         raise ValidationError({"kind": "Choose a photo kind."})
     if not isinstance(sha256, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", sha256):
         raise ValidationError({"sha256": "A valid SHA-256 checksum is required."})
@@ -77,7 +77,7 @@ def read_delivery_photo(photo, uploaded):
     return {"kind": photo["kind"], "sha256": checksum}, content
 
 
-def _photo_content_type(content):
+def photo_content_type(content):
     invalid = ValidationError({"uploaded": "Upload a readable, still JPEG or PNG photo."})
     too_many_pixels = ValidationError({"uploaded": "Use a photo with at most 16 million pixels."})
     try:
@@ -158,7 +158,7 @@ def store_locked_photo(*, actor, device, submission, dispatch, kind, content, ch
         content=content,
         sha256=checksum,
         size=len(content),
-        content_type=_photo_content_type(content),
+        content_type=photo_content_type(content),
     )
     record_event(
         actor=actor,

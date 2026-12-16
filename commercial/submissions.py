@@ -11,18 +11,21 @@ from zoneinfo import ZoneInfo
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Prefetch, Q
 from django.utils import timezone
 
 from core.audit import record_event, snapshot
 from core.models import AuditEvent
+from receipt import corrections
 from receipt import services as receipt
-from receipt.models import Order, Project, Sample
+from receipt.models import Container, Order, Project, Sample
 
 from . import field_collection_clock, field_readings
 from .labels import (
     KIT_PREFETCH,
+    field_codes,
     kit_links,
+    ordered_containers,
     planned_bottle_groups,
     sample_bottle_facts,
     sample_kit_number,
@@ -87,7 +90,9 @@ def _state(submission):
 
 
 @transaction.atomic
-def create_submission(*, actor, token, project, quote=None, **header):
+def create_submission(*, actor, token, project, quote=None, coc_from_number=False, **header):
+    """Start a draft. `coc_from_number` makes the submission number its chain of custody
+    reference, for a record that has no paper reference of its own (a field collection)."""
     require_client_user(actor)
     if token and (existing := Submission.objects.filter(token=token).first()):
         if existing.client_id != actor.client_id:
@@ -110,10 +115,12 @@ def create_submission(*, actor, token, project, quote=None, **header):
         created_by=actor,
         **header,
     )
-    obj.full_clean(exclude=["number"])
+    obj.full_clean(exclude=["number", "coc_reference"] if coc_from_number else ["number"])
     obj.save()
     obj.number = f"SUB-{obj.pk:06d}"
-    obj.save(update_fields=["number"])
+    if coc_from_number:
+        obj.coc_reference = obj.number
+    obj.save(update_fields=["number", "coc_reference"])
     record_event(actor=actor, action="submission.created", obj=obj, after=_state(obj))
     return obj
 
@@ -185,7 +192,7 @@ def _sample_state(sample):
         "tests": sorted(t.pk for t in sample.tests.all()),
         "containers": [
             {"description": c.description, "preservation": c.preservation, "quantity": c.quantity}
-            for c in sample.containers.all()
+            for c in ordered_containers(sample)
         ],
     }
 
@@ -218,15 +225,13 @@ def save_sample(
     _editable(submission)
     check_revision(submission, expected_revision)
     tests = list(tests)
-    # Bottles taken from a packed kit keep the containers and codes the kit gave them. Their
-    # details are edited as usual, but whatever containers arrive with the form are ignored.
-    kit_bound = (
-        bool(sample_id)
-        and SubmissionBottle.objects.filter(
-            sample_id=sample_id, sample__submission=submission
-        ).exists()
+    # Preprinted field labels and packed kits identify physical bottles. The order,
+    # containers and preservatives must survive a return and any edits to sample details.
+    bottles_bound = sample_id is not None and (
+        SubmissionBottle.objects.filter(sample_id=sample_id, sample__submission=submission).exists()
+        or sample_id in field_codes(submission.pk)
     )
-    if kit_bound:
+    if bottles_bound:
         containers = [
             {"description": c.description, "preservation": c.preservation, "quantity": c.quantity}
             for c in SubmissionContainer.objects.filter(sample_id=sample_id).order_by("pk")
@@ -269,7 +274,7 @@ def save_sample(
         for name, value in data.items():
             setattr(sample, name, value)
         sample.save()
-        if not kit_bound:
+        if not bottles_bound:
             sample.containers.all().delete()
     else:
         if submission.samples.count() >= MAX_SAMPLES:
@@ -279,7 +284,7 @@ def save_sample(
             submission=submission, position=submission.samples.count() + 1, **data
         )
     sample.tests.set(tests)
-    if not kit_bound:
+    if not bottles_bound:
         SubmissionContainer.objects.bulk_create(
             SubmissionContainer(sample=sample, **c) for c in containers
         )
@@ -434,6 +439,7 @@ def declaration_data(submission):
         ).order_by("position", "pk")
     )
     field_collections = _latest_field_collections(submission, declared_samples)
+    assigned = field_codes(submission.pk)
     for sample in declared_samples:
         field_collection = field_collections.get(sample.pk, {})
         site_zone = _field_collection_zone(sample, field_collection)
@@ -463,6 +469,7 @@ def declaration_data(submission):
         samples.append(
             {
                 "id": sample.pk,
+                **({"field_labels": True} if sample.pk in assigned else {}),
                 "client_sample_id": sample.client_sample_id,
                 "matrix": sample.matrix,
                 "matrix_label": sample.get_matrix_display(),
@@ -495,7 +502,7 @@ def declaration_data(submission):
                         "bottle_codes": [code for _, code in bottles],
                         **({"kit": kit, "bottle": bottle} if kit else {}),
                     }
-                    for container, bottles in planned_bottle_groups(sample)
+                    for container, bottles in planned_bottle_groups(sample, assigned=assigned)
                 ],
             }
         )
@@ -595,8 +602,12 @@ def _validate_submission_for_sending(submission, *, from_field=False):
             _validate_actual_collection(sample)
 
 
-def _submit_locked_submission(*, actor, submission, expected_revision, field_device=None):
-    """Submit after the caller has locked and authorized the shipment and any field device."""
+def _submit_locked_submission(
+    *, actor, submission, expected_revision, field_device=None, field_delivery_id=None
+):
+    """Submit after the caller has locked and authorized the shipment and any field device.
+
+    `field_delivery_id` marks a version sent whole from the field as one new collection."""
     if field_device is not None and submission.status != Submission.Status.DRAFT:
         # Intake can advance the current revision after sending. The latest frozen version
         # still confirms its original field request until another version supersedes it.
@@ -625,6 +636,8 @@ def _submit_locked_submission(*, actor, submission, expected_revision, field_dev
             "field_device_id": field_device.pk,
             "field_device_name": field_device.name,
         }
+        if field_delivery_id is not None:
+            field_submission["delivery_id"] = str(field_delivery_id)
         data["field_submission"] = field_submission
     snap = SubmissionSnapshot.objects.create(
         submission=submission,
@@ -852,6 +865,11 @@ def _receipt_clock_confirmation(submission, accepted, declaration):
     return {"source_event_id": str(event.pk), "threshold_minutes": threshold, "clock_check": check}
 
 
+def sent_as_new_collection(data):
+    """Whether a frozen version was sent whole from a field device as one new collection."""
+    return bool((data.get("field_submission") or {}).get("delivery_id"))
+
+
 def _planned_bottle_codes(containers):
     return tuple(code for group in containers for code in group.get("bottle_codes", ()))
 
@@ -887,6 +905,8 @@ def receipt_declaration_context(*, actor, submission, expected):
         "snapshot_id": str(accepted.pk) if accepted else None,
         "declared_seal_numbers": data.get("declared_seal_numbers") or "",
         "draft_revision": data.get("draft_revision"),
+        "new_collection": sent_as_new_collection(data),
+        "field_labels": bool(declaration and declaration.get("field_labels")),
         "containers": containers,
         "field_data": declaration.get("field_data") if declaration else None,
         "planned_bottle_codes": _planned_bottle_codes(containers),
@@ -1137,7 +1157,7 @@ def prefill_receipt(expected):
     """Initial values for the receipt form: declared collection details only. Receipt facts
     (time, temperature, seals, condition, preservation check) are left for the receiver."""
     containers = []
-    for container in expected.containers.all():
+    for container in ordered_containers(expected):
         containers.extend(
             {"description": container.description, "preservation": container.preservation}
             for _ in range(container.quantity)
@@ -1162,3 +1182,84 @@ def prefill_receipt(expected):
         "tests": tests,
     }
     return form_initial, containers[:20]
+
+
+def _planned_codes_by_lab_label(submission):
+    """{laboratory container label: planned bottle code} matched when intake received samples."""
+    from .direct_handover import RECEIPT_ACTION
+
+    codes = {}
+    for links in _submission_events(submission, RECEIPT_ACTION).values_list(
+        "after__planned_bottle_links", flat=True
+    ):
+        for link in links or ():
+            if isinstance(link, dict) and link.get("lab_label") and link.get("planned_code"):
+                codes[link["lab_label"]] = link["planned_code"]
+    return codes
+
+
+def receipt_copy(submission):
+    """What the laboratory recorded at receipt, for the client's printable copy of their own
+    submission. The caller has already scoped `submission` to the signed-in client.
+
+    `received` lists each received sample in declared order: the declared sample ID and
+    containers (from the accepted version), the lab ID, the receipt time, the containers the
+    laboratory labelled with their condition and any planned bottle code matched at receipt,
+    and the allowed receipt facts with their later corrections
+    (`receipt.corrections.client_receipt_record`). `expected` lists declared samples with no
+    receipt yet. `history` holds every received sample's corrections, oldest first, with its IDs.
+    Only the fields named here and in `CLIENT_RECEIPT_FIELDS` are copied, so no discrepancy text,
+    disposition note, staff notes, photos or staff identities reach the page. It only reads; the
+    accepted declaration and its custody sheet stay as submitted."""
+    accepted = (
+        submission.snapshots.filter(outcome=SubmissionSnapshot.Outcome.ACCEPTED)
+        .order_by("number")
+        .last()
+    )
+    declared = {
+        row.get("id"): row for row in (accepted.data.get("samples", []) if accepted else ())
+    }
+    rows = list(
+        submission.samples.select_related("sample")
+        .prefetch_related(Prefetch("sample__containers", queryset=Container.objects.order_by("pk")))
+        .order_by("position", "pk")
+    )
+    received_samples = [row.sample for row in rows if row.sample_id]
+    facts = corrections.client_receipt_record(received_samples) if received_samples else {}
+    codes = _planned_codes_by_lab_label(submission) if received_samples else {}
+    received, expected = [], []
+    for row in rows:
+        declaration = declared.get(row.pk, {})
+        entry = {
+            "client_sample_id": declaration.get("client_sample_id") or row.client_sample_id,
+            "declared_containers": declaration.get("containers", []),
+        }
+        if row.sample_id is None:
+            expected.append(entry)
+            continue
+        sample = row.sample
+        entry.update(
+            lab_id=sample.lab_id,
+            received_at=sample.received_at,
+            containers=[
+                {
+                    "label": container.label,
+                    "planned_code": codes.get(container.label, ""),
+                    "description": container.description,
+                    "preservation": container.preservation,
+                    "condition": container.condition,
+                }
+                for container in sample.containers.all()
+            ],
+            **facts[sample.pk],
+        )
+        received.append(entry)
+    history = sorted(
+        (
+            {**correction, "client_sample_id": entry["client_sample_id"], "lab_id": entry["lab_id"]}
+            for entry in received
+            for correction in entry["corrections"]
+        ),
+        key=lambda correction: correction["at"],
+    )
+    return {"accepted": accepted, "received": received, "expected": expected, "history": history}

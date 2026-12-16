@@ -6,9 +6,135 @@ What was added or changed in OpenBGA Environmental LIMS, newest first. Changes a
 grouped by the calendar month they were merged in and ranked from high to low impact.
 The same list is shown in the application under What's new.
 
-## December 2026 (2026-12-01 to 2026-12-11)
+## December 2026 (2026-12-01 to 2026-12-15)
 
 ### High impact
+
+- **Security:** Always lock shared accounts added to an announced demonstration (2026-12-15, [#257](https://github.com/openbga/environmental-lims/pull/257))
+
+  A public demonstration that adds a second client later now protects the shared account’s email, password and two-factor settings on every full seed.
+
+  Technical notes:
+
+  > On an existing announced synthetic demo, use `seed_demo --full` with its shared demo password. This leaves the announcement and existing passwords unchanged. No reset or migration is needed.
+
+- **Added:** Apply a thermometer's correction to the temperature recorded at receipt (2026-12-15, Samples, [#247](https://github.com/openbga/environmental-lims/pull/247))
+
+  A thermometer's calibration in the equipment register can now carry its correction in °C. At receipt, choose the thermometer in Thermometer from the register: the receipt keeps the temperature exactly as read, the correction of its accepted calibration and the corrected temperature, and the preservation screen judges the unrounded corrected value. New report versions print all three; issued reports, receipt copies for clients and samples received earlier are unchanged.
+
+  Technical notes:
+
+  > Migrations `laboratory.0004_thermometer_correction` and `receipt.0017_receipt_thermometer_correction` add empty columns and two check constraints; no existing row is rewritten, so earlier receipts keep their reading, preservation screen finding and recorded assessments. Reversing either migration is refused once a calibration carries a correction or a receipt names a register thermometer, including as part of reversing an earlier migration; keep the schema when rolling back the application. The synthetic demo seed adds two receipt thermometers (DEMO-TH-01 without a correction, DEMO-TH-02 with +0.06 °C).
+
+- **Added:** Attach photos to a field collection from the sampler's registered browser (2026-12-15, Submissions, [#252](https://github.com/openbga/environmental-lims/pull/252))
+
+  On the shipment, open Field collections to attach up to six photos of the sampling point, sample or bottle label. Use the registered browser that recorded the collection while connected. Clients and intake staff can download the originals and see when they reached the laboratory without changing the submitted version or custody sheet.
+
+  Technical notes:
+
+  > Migration `commercial.0019_collection_photo` stores the originals in PostgreSQL and protects them from updates and deletion. It cannot be reversed once a collection has a photo. The file inventory, `verify_stored_files` and upgrade notes now include Collection photos. Allow for up to six JPEG or PNG files of 10 MiB each per collection in database and backup storage.
+
+- **Added:** Check a Lab Ops supply order when packing a bottle kit (2026-12-15, Bottle kits, [#258](https://github.com/openbga/environmental-lims/pull/258))
+
+  When packing, check an open supply order for the project’s client and confirm the match. The kit shows the status, shipping details and check time. Filter Bottle kits for pending links to retry, or pack with a typed reference without connecting. If the template changes after a failed lookup, check its new contents before packing.
+
+  Technical notes:
+
+  > Optional. Set LAB_OPS_URL and PUBLIC_BASE_URL to HTTPS origins and LAB_OPS_SUPPLY_TOKEN to a token with orders and links scopes on a supply-only Lab Ops connection. See the supply order section in Operations for account matching and field grants. No database migration is required.
+
+- **Added:** Download the accepted declaration with its signed-in handovers (2026-12-15, Submissions, [#263](https://github.com/openbga/environmental-lims/pull/263))
+
+  After a handover, open Field custody record on the shipment. Clients and intake staff can download the declaration with sampler transfers, carrier dispatches, direct handovers and laboratory confirmations. Saved copies keep earlier downloads available. The original paper custody sheet stays unchanged.
+
+  Technical notes:
+
+  > Migration `commercial.0020_field_custody_file` stores one PDF and checksum per downloaded set of actions. The file inventory and upgrade notes include Field custody PDFs. Keep the table on rollback. Reversal refuses once a file exists. Allow for up to 10 MiB per saved copy in the database and backups.
+
+- **Added:** Match a shipment to a pickup request and check the courier at receipt (2026-12-15, Submissions, [#260](https://github.com/openbga/environmental-lims/pull/260))
+
+  Registered client samplers and intake staff can record a pickup reference on a submitted or accepted shipment. With a pickup connection, they can confirm an open request for the same client and check it again later. Intake can review the latest details even if Lab Ops is unavailable, retry a pending custody link and confirm or change the suggested courier at receipt.
+
+  Technical notes:
+
+  > The optional connection is off by default. Use a separate pickup-only grant with `LAB_OPS_PICKUP_TOKEN`, the existing HTTPS origins and an optional `LAB_OPS_PICKUP_FORM_PATH`. The API omits ticket category. Limit each connection to its own categories for both reads and links. Identical pickup and supply tokens disable both integrations. Keep connections disabled on restored test copies. See the Lab Ops pickups section in the operations guide.
+
+- **Added:** Print field labels, record codes offline and match bottles at receipt (2026-12-15, Submissions, [#267](https://github.com/openbga/environmental-lims/pull/267))
+
+  From Client submissions, open Field label sheets to issue up to 200 numbered barcodes for a client. Print one per bottle. The register records who issued the sheet and when. Check with the field crew before reprinting unused labels because a collection can still be on a device without a connection.
+
+  On a new collection, choose Use preprinted field labels. Enter one code per bottle or scan it in Field work offline. Check the codes beside the containers on the saved copy. Intake sees the same codes on the submitted version and can scan them at receipt. A refusal leaves the collection and photo on the browser for correction. A replacement marked FIELD COPY belongs only on the original bottle.
+
+  Technical notes:
+
+  > Migration `commercial.0021_field_label_sheets` creates two tables with history triggers for issued numbers and their assignments. Keep both during rollback. Stop application traffic before reversing the migration. Reversal refuses once a sheet exists. Older code cannot identify these field labels. Pause edits to affected shipments, including returned samples, until compatible code is running. The recovery summary adds `field_label_sheets` and `field_label_claims`. It accepts complete earlier summaries and identifies the missing groups. Reopen Field work and prepare projects again. Saving field labels updates local storage in place. Use a compatible version to send saved entries and retain browser data on rollback.
+
+- **Added:** Record a bottle transfer on two devices without a connection (2026-12-15, Submissions, [#264](https://github.com/openbga/environmental-lims/pull/264))
+
+  Both samplers can prepare an accepted shipment, then save their own observations in Field work while offline. Either can send first from Field device. Check both names, bottle lists, device times and laboratory times on the shipment. Until the entries agree on who transferred which bottles, they stay unpaired.
+
+  Technical notes:
+
+  > Reopen Field work online after the upgrade. Prepare on each registered browser before leaving coverage. The browser stores other sampler names and bottle choices for the offline period. Unsent entries stay in separate browser storage. Keep this version available to recover entries during a rollback. Earlier releases cannot display the new actions. No database migration is needed.
+
+- **Added:** Record bottle transfers between two field samplers (2026-12-15, Submissions, [#262](https://github.com/openbga/environmental-lims/pull/262))
+
+  On an accepted shipment, hand collected bottles to another sampler of your client. Select the labels and describe the condition and seals. The other sampler confirms on a separate registered browser. Clients and intake staff can compare both observations, and see who last confirmed taking each bottle before dispatch, direct delivery or receipt.
+
+  Technical notes:
+
+  > The full synthetic demonstration adds `demo_sampler` alongside `demo_client` for the same client. A new sign-in announcement lists both when they share the demonstration password. Existing announcements and passwords are preserved.
+
+- **Added:** Send a new field collection saved offline to the laboratory (2026-12-15, Submissions, [#235](https://github.com/openbga/environmental-lims/pull/235))
+
+  After reconnecting, a registered client sampler can review each unplanned collection saved on the browser under Saved new collections on Field device or New collections and choose Send to the laboratory. The laboratory checks it again and records it in one step as a submitted chain of custody for the project, with the sampler, registered browser, site time zone and one frozen version, which intake accepts and receives as any submission. Resending after a lost confirmation returns the same submission, a changed entry under the same identity is refused and shown to intake beside the original, and a retired test or inactive project leaves the saved entry on the device with the reasons. Preparation and save times now show in the laboratory's time zone.
+
+- **Added:** Store a photo with a planned or new collection while offline (2026-12-15, Submissions, [#259](https://github.com/openbga/environmental-lims/pull/259))
+
+  On a registered browser, save one original photo of the sampling point, sample or bottle label with a planned or new collection. The printed copy identifies the subject and keeps field notes before the handover. A saved new collection opens for editing once the browser has loaded it. Wait for the saved confirmation before closing the form. Reconnect and send both together from Field device. If the laboratory refuses the entry, the photo and the reason stay with your observations.
+
+  Technical notes:
+
+  > Reopen Field work online and prepare forms again to get the new controls. Each saved collection can hold a JPEG or PNG up to 10 MiB and 16 million pixels, including any embedded details. Allow room on field devices and for multipart uploads. The photo counts toward the six permitted per recorded collection. Saving the first photo updates that browser store in place. Reopen older tabs online before sending. Keep the updated app available for any saved work during a rollback.
+
+- **Security:** Update Django to 5.2.20 (2026-12-15, [#253](https://github.com/openbga/environmental-lims/pull/253))
+
+  This release includes the Django 5.2.20 security update.
+
+  Technical notes:
+
+  > Rebuild the application image or run `uv sync --locked --no-dev` with the updated lockfile. Restart the application on the new build. This patch requires no database migration.
+
+- **Added:** Adopt QC limits from a control chart as a new version with an effective time (2026-12-14, QC control charts, [#238](https://github.com/openbga/environmental-lims/pull/238))
+
+  On a QC control chart, an administrator can select Adopt limits, tick the points to use, mark any as suspect, and read their count, mean, sample standard deviation and mean ± 3 standard deviations beside the limits in force. The limits they adopt are saved as a new version with a reason and an effective time, which cannot be earlier than the adoption. QC analyzed before that time keeps the limits, evaluation and disposition it had, so adopting creates no hold on approved results; QC analyzed from then on is judged against the new version. Each QC evaluation names the version it used, and Limit history lists every version with who adopted it, when, why and the points behind it. The QC limit form and the setup import still change the version in force and re-evaluate the QC it covers, as before. The batch quality control summary of new report versions prints the limits each QC measurement was judged against, also when it is within them.
+
+  Technical notes:
+
+  > Migration `analytical.0019_qc_limit_versions` adds the table of adopted versions and two database triggers: the adoption record of a version cannot be changed or deleted, and a limit with adopted versions keeps its test, phase, QC type and measure. It changes no existing row. Existing limits are version 1, in force from the start, so QC evaluations, release holds and recorded dispositions are the same after the upgrade. Reversing the migration refuses once a version has been adopted. Older code ignores adopted versions and would judge all QC against version 1, so do not review or release on older code after an adoption (`docs/operations.md`). QC evidence stored on results approved from now on, and the QC summary of new report versions, also carries `limit_versions` (measure to version number) beside the limits used.
+
+- **Added:** Attach a photo of damage when receiving a sample (2026-12-14, Samples, [#227](https://github.com/openbga/environmental-lims/pull/227))
+
+  When a bottle arrives broken or a seal is damaged, the custodian can attach one original JPEG or PNG in Laboratory receipt photo while receiving a new sample, a sample on an existing chain of custody or an expected sample from a client submission. Staff open the unchanged file from the sample's history, which names who attached it and when and lists any photo the sampler took at the handover separately. Client accounts cannot open it, and a later receipt correction leaves it with the original inspection.
+
+  Technical notes:
+
+  > Migration `receipt.0016_receipt_photo` adds the `receipt_receiptphoto` table, stored in PostgreSQL like handover photos, with a trigger that refuses updates and deletes. Reversing it is refused once any photo exists. `verify_stored_files`, its file inventory and the upgrade notes gain a `Receipt photos` category that checks each photo's byte length and SHA-256; it reports zero until a photo is attached.
+
+- **Added:** Clients can print what the laboratory recorded at receipt (2026-12-14, Submissions, [#229](https://github.com/openbga/environmental-lims/pull/229))
+
+  Once the laboratory receives a sample from an accepted portal submission, the client can open Receipt copy on the submission and print it. For each received sample it shows the sample ID, lab ID, receipt time, the containers that arrived with their condition, the custody seal, preservation check, cooler temperature, coolant and disposition, with later corrections marked beside the value recorded at receipt; samples not yet received are listed as still expected. The copy leaves out the discrepancy description, disposition note, other laboratory notes, photos and staff names, and the accepted declaration and its paper custody sheet stay as submitted.
+
+- **Added:** Start and save an unplanned field collection offline (2026-12-14, Submissions, [#224](https://github.com/openbga/environmental-lims/pull/224))
+
+  Registered client samplers can prepare their active projects on New collections, reachable from Field device, before leaving coverage. Without signal, Field work then offers each prepared project to start a new sample with its sample ID, matrix, source, field designation, location, grab or composite times in the site time zone, intended tests and containers, using the choices the portal offered when the project was prepared. The entry is saved only on that browser, can be reopened and changed after closing the app, and is listed under Saved new collections on Field device; the laboratory does not receive it yet.
+
+- **Added:** Use the sample's approved percent solids result in a dry-weight calculation (2026-12-14, Batches & QC, [#225](https://github.com/openbga/environmental-lims/pull/225))
+
+  When a soil result is corrected to dry weight, choose the sample's approved percent solids result under Percent solids result in the entry grid or on the result page instead of typing the number and its source. The result keeps that result's exact value and links to the revision with its weighings, and reviewers see Source corrected if the percent solids result is corrected later; nothing already saved or issued is recalculated. Typing a value and its source stays available for a determination recorded outside the system.
+
+  Technical notes:
+
+  > Migration `analytical.0018_percent_solids_source` adds a nullable `solids_source` column to result revisions and a check that a named source comes with its percent solids. It is additive. Reversing it is refused once a result names a source.
 
 - **Added:** A passing calibration counts only after someone else accepts it (2026-12-11, Equipment)
 
@@ -177,6 +303,18 @@ The same list is shown in the application under What's new.
   > The PDF renders on request. Each sheet supports up to 1 MiB of frozen declaration data and 3,000 test and container entries combined. Shipment instructions and field notes share a limit of 64 KiB and 2,000 line breaks. A download that exceeds these limits or the 10 MiB PDF limit returns a message to arrange a paper copy with the laboratory.
 
 ### Medium impact
+
+- **Added:** Published container image for each release (2026-12-15)
+
+  Each release now publishes a ready-to-run container image, so a laboratory can install a specific release without building it.
+
+  Technical notes:
+
+  > The `Publish image` workflow builds the `Dockerfile` for `linux/amd64` on a `v*` tag or a manual run and pushes it to `ghcr.io/openbga/environmental-lims` as `:sha-<commit>` (and `:<tag>` for a tag), with `org.opencontainers.image.source` and `org.opencontainers.image.revision` labels. It first migrates a disposable database, creates a lab with `setup_lab` and checks `/ready/`. The job summary gives the `@sha256:` digest and the source commit; pin deployments to the digest. See "Published container image" in `docs/operations.md`.
+
+- **Added:** See equipment awaiting your calibration acceptance on the Review dashboard (2026-12-14, Dashboard, [#219](https://github.com/openbga/environmental-lims/pull/219))
+
+  The Review dashboard counts the equipment with a passing calibration you may accept, each asset once, using the same independence rules as the Accept action. The figure opens Equipment filtered to Calibration I may accept, so the count and the list always agree.
 
 - **Added:** Open the records behind a month of performance from the lists (2026-12-11, Chains of custody)
 
@@ -499,6 +637,30 @@ The same list is shown in the application under What's new.
   When a sample arrives with collection details that differ from the client’s declaration, intake staff record the reason. The submission history shows the declared and received values, the accepted version and who received the sample.
 
 ### Low impact
+
+- **Fixed:** Clearer wording and times for a new field collection sent to the laboratory (2026-12-15, Submissions, [#250](https://github.com/openbga/environmental-lims/pull/250))
+
+  A new field collection's paper custody sheet no longer lists planned bottle codes or the draft revision check, since its bottles were labelled by hand, and the receive page says when those codes apply. Once a submission is sent, the client's submission page shows each collection time as the submitted version froze it, with the site's UTC offset and time zone. Intake comparisons of refused field retries read times as 2025-01-15 14:45 UTC, a sampler who reuses a planned collection's saved entry gets a neutral message, and the send confirmation on Field device appears once.
+
+- **Fixed:** Correcting other receipt observations keeps the temperature as it was read (2026-12-15, Samples, [#247](https://github.com/openbga/environmental-lims/pull/247))
+
+  Correct receipt observations now starts with the cooler temperature as it was read, such as 7.8 rather than 7.800, and a correction that leaves the temperature alone no longer rewrites its text. The correction history and the client's receipt copy no longer show a temperature change nobody made.
+
+- **Fixed:** Keep corrected precision on receipt readings (2026-12-15, Samples, [#254](https://github.com/openbga/environmental-lims/pull/254))
+
+  Correcting a cooler reading from 7.8 to 7.80 now keeps the extra decimal place in history and on the client’s receipt copy. Changing only the thermometer still preserves the original reading.
+
+- **Added:** The full demonstration shows a client's receipt copy and a second client account (2026-12-15, [#248](https://github.com/openbga/environmental-lims/pull/248))
+
+  The synthetic demonstration now has a portal shipment of demo_client that the laboratory has partly received, with a bottle broken in transit and a later correction, so the receipt copy can be opened and printed without recording a receipt first. A second client account, demo_sewer_client, is listed with the other demo accounts and shows that each client is refused the other's records.
+
+  Technical notes:
+
+  > Only `seed_demo --full` (and `reset_demo --full`) adds these records and the `demo_sewer_client` account, which uses `DEMO_PASSWORD`. With `--announce-accounts`, the sign-in announcement is now posted after the full demonstration is seeded so it can list that account; an announcement already posted on an existing database is left as it is.
+
+- **Fixed:** Dashboard lanes wrap beside the Help panel instead of overlapping their counts (2026-12-14, Dashboard, [#230](https://github.com/openbga/environmental-lims/pull/230))
+
+  The lanes on each dashboard page and on the client portal Home now size to the space the page has, not to the window. With Help open, or on a narrower window, they wrap onto more rows so every count stays clear of its label; a wide page without Help still shows five lanes to a row.
 
 - **Changed:** Delivery schedule stages leave out work on rejected samples (2026-12-11, Delivery schedule)
 

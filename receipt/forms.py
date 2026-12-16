@@ -6,7 +6,8 @@ from catalog.models import TestDefinition
 from core.lookups import RemoteSelect
 from core.widgets import ListOrOtherField, SuggestInput
 
-from .models import Client, ClientContact, Order, Project, Sample
+from . import photos
+from .models import MAX_RECEIPT_PHOTO_BYTES, Client, ClientContact, Order, Project, Sample
 from .vocabulary import (
     CONTACT_ROLES,
     CONTAINER_CONDITIONS,
@@ -67,18 +68,37 @@ class StaffChoiceField(forms.ModelChoiceField):
 
 
 def instrument_suggestions():
-    """In-service thermometers from the equipment register, then instruments typed before."""
-    from laboratory.models import Equipment  # laboratory imports receipt.models
+    """Thermometers typed by name before. Register thermometers are chosen in their own field
+    (`thermometer_field`), where their correction applies."""
+    from .temperature import register_thermometers, thermometer_label
 
-    equipment = Equipment.objects.filter(
-        status=Equipment.Status.IN_SERVICE, equipment_type__icontains="thermometer"
-    ).order_by("asset_id")
+    register = {thermometer_label(item) for item in register_thermometers()}
     used = (
-        Sample.objects.exclude(temperature_instrument="")
+        Sample.objects.filter(temperature_equipment__isnull=True)
+        .exclude(temperature_instrument="")
         .order_by("-received_at")
         .values_list("temperature_instrument", flat=True)[:50]
     )
-    return [*(f"{item.asset_id} {item.name}" for item in equipment), *used][:30]
+    return [name for name in dict.fromkeys(used) if name not in register][:30]
+
+
+THERMOMETER_HELP = (
+    "In-service thermometers of the equipment register. The correction of its accepted "
+    "calibration is added to the reading."
+)
+TYPED_THERMOMETER_HELP = "Only for a thermometer not in the register. No correction is applied."
+
+
+def thermometer_field(field, *, keep=None):
+    """Offer the register thermometers in a receipt's thermometer choice. `keep` is the one
+    already on a receipt being corrected, kept on offer when it has since left service."""
+    from .temperature import register_thermometers
+
+    field.queryset = register_thermometers(keep=keep)
+    field.empty_label = "Not in the register"
+    field.label = "Thermometer from the register"
+    field.help_text = THERMOMETER_HELP
+    field.label_from_instance = lambda item: f"{item.asset_id} {item.name}"
 
 
 def location_suggestions():
@@ -297,6 +317,21 @@ class ReceiptForm(StyledForm, forms.ModelForm):
     relinquished_by = forms.CharField(
         max_length=160, help_text="Who handed the samples over, as signed on the chain of custody."
     )
+    receipt_photo = forms.FileField(
+        required=False,
+        label="Laboratory receipt photo",
+        widget=forms.FileInput(
+            attrs={
+                "accept": photos.PHOTO_ACCEPT,
+                "data-receipt-photo": "",
+                "data-photo-max-bytes": MAX_RECEIPT_PHOTO_BYTES,
+                "data-photo-empty": photos.PHOTO_EMPTY,
+                "data-photo-too-large": photos.PHOTO_TOO_LARGE,
+            }
+        ),
+        error_messages={"empty": photos.PHOTO_EMPTY},
+        help_text=photos.PHOTO_HELP,
+    )
 
     class Meta:
         model = Sample
@@ -315,6 +350,7 @@ class ReceiptForm(StyledForm, forms.ModelForm):
             "remarks",
             "received_at",
             "cooler_temperature",
+            "temperature_equipment",
             "temperature_instrument",
             "coolant",
             "seal_condition",
@@ -344,7 +380,7 @@ class ReceiptForm(StyledForm, forms.ModelForm):
             "collection_started_at": "Composite started at",
             "cooler_temperature": "Cooler temperature",
             "collected_at": "Collected / composite ended at",
-            "temperature_instrument": "Thermometer",
+            "temperature_instrument": "Thermometer not in the register",
             "current_location": "Storage location",
         }
         help_texts = {
@@ -352,7 +388,7 @@ class ReceiptForm(StyledForm, forms.ModelForm):
             "sample_type": "Field designation from the chain of custody.",
             "collection_started_at": "Composites only.",
             "cooler_temperature": "As read; it is never rounded.",
-            "temperature_instrument": "Thermometer or IR gun used for the reading.",
+            "temperature_instrument": TYPED_THERMOMETER_HELP,
             "current_location": "Where the sample is stored now.",
             "discrepancy": "Anything that differs from the chain of custody or labels.",
         }
@@ -363,6 +399,25 @@ class ReceiptForm(StyledForm, forms.ModelForm):
         self.fields["coolant"].required = True
         self.fields["coolant"].choices = [("", "Select…"), *Sample.Coolant.choices]
         self.fields["sample_type"].required = False
+        thermometer_field(self.fields["temperature_equipment"])
+
+    def is_multipart(self):
+        """The error summary asks to reselect a file only when a photo was sent; otherwise it says
+        every entry was kept. The templates set the form encoding themselves."""
+        return bool(self.is_bound and self.files.get(self.add_prefix("receipt_photo")))
+
+    def clean_receipt_photo(self):
+        uploaded = self.cleaned_data.get("receipt_photo")
+        name = self.add_prefix("receipt_photo")
+        sent = self.files.getlist(name) if hasattr(self.files, "getlist") else []
+        if len(sent) > 1:
+            raise forms.ValidationError("Attach one receipt photo per sample.")
+        if uploaded:
+            try:
+                photos.read_receipt_photo(uploaded)
+            except forms.ValidationError as exc:
+                raise forms.ValidationError(exc.message_dict[photos.FIELD]) from exc
+        return uploaded or None
 
     def clean(self):
         data = super().clean()

@@ -34,6 +34,7 @@
           <p class="vr-form-note mb-0" id="direct-handover-prepare-status" data-direct-handover-prepare-status role="status"></p>
         </div>
       {% endif %}
+      {% include "commercial/_last_receivers.html" with last_receivers=last_receivers only %}
       <p>Match all bottle labels below. Record the handover as you transfer these bottles to laboratory staff. Staff can confirm it when they record physical receipt.</p>
       {% panel title="Handover details" class="mb-3" %}
         <dl class="vr-facts">

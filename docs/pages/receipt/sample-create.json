@@ -19,13 +19,14 @@
       "title": "Record a problem found at receipt",
       "steps": [
         "Describe it in [[Discrepancy]].",
-        "Choose the [[Disposition]] and explain it in [[Disposition note]]."
+        "Choose the [[Disposition]] and explain it in [[Disposition note]].",
+        "Optionally attach one photo of the damage in [[Laboratory receipt photo]]."
       ]
     }
   ],
   "good_to_know": [
     "This always creates a new chain of custody. For several containers, or more samples on one order, receive them from the chain of custody instead.",
-    "Record the cooler temperature exactly as read. It is never rounded.",
+    "Record the cooler temperature exactly as read. A register thermometer's accepted correction is added to a separate corrected value; the reading is never rounded.",
     "Holding clocks start at the collection time, or the composite end, not at receipt.",
     "If anything is invalid, nothing is saved. Your entries stay on the form.",
     "An account hold is a staff notice only; it never blocks receipt. Check with the project manager when it appears."
@@ -112,8 +113,12 @@
           "description": "Required exact finite decimal reading, up to three decimal places in a seven-digit field; it is never rounded. Original entered reading text is also retained. Receipt applies no universal pass/fail temperature threshold; test-specific screening appears later. Entered in °C (the field's unit)."
         },
         {
-          "label": "Thermometer",
-          "description": "Optional thermometer or IR gun used for the reading, up to 160 characters. Free text with suggestions: in-service equipment whose type contains the word thermometer (shown as asset ID and name), then instruments typed on earlier receipts. You may type any value."
+          "label": "Thermometer from the register",
+          "description": "Optional list of the equipment register's In service assets whose type contains the word thermometer (for example Thermometer or Infrared thermometer), shown as asset ID and name, with Not in the register first. When the calibration that counts for the equipment check is an accepted passing calibration with a correction, the receipt keeps that correction, the calibration it came from and the corrected temperature (reading plus correction, exact and never rounded). A newer calibration still awaiting acceptance does not replace it. When the calibration that counts failed, has no correction, or none is accepted yet, no correction is applied and the sample record says so. The receipt keeps the asset ID and name as its thermometer. A later calibration does not change the correction a receipt applied."
+        },
+        {
+          "label": "Thermometer not in the register",
+          "description": "Optional, up to 160 characters, only for a thermometer that is not in the register. Free text with suggestions from names typed on earlier receipts. No correction is applied. Leave it blank when you choose a register thermometer; a different name beside a register thermometer is refused with an error on this field and your other entries are kept."
         },
         {
           "label": "Coolant on arrival",
@@ -142,6 +147,10 @@
         {
           "label": "Discrepancy",
           "description": "Optional free text describing anything that differs from the chain of custody or labels. If entered, a disposition note is required."
+        },
+        {
+          "label": "Laboratory receipt photo",
+          "description": "Optional. One original photo of the condition you see at receipt, such as a broken bottle or damaged seal. Use a still JPEG or PNG up to 10 MiB and 16 million pixels; the file's content is checked, not its name, so a renamed PDF or an animated image is refused. An empty file or one larger than 10 MiB is refused on this field as soon as you choose it, and the form is not sent: choose another file or select Remove file to receive without a photo. Your other entries stay as typed. A second file, or a file that is damaged or not an accepted image, is refused with an error on this field when you receive, and nothing is saved; reselect the photo after any error. If the page's scripts did not run, a file over the 12 MiB upload limit is refused before the form is checked, with the general message that the request body is too large; go back and choose a smaller file. The photo is saved unchanged with its SHA-256, the receipt custody event, who attached it and when, all in the same save as the receipt. It is staff evidence: clients cannot open it. It never decides the disposition."
         },
         {
           "label": "Disposition",
@@ -179,7 +188,7 @@
       "items": [
         {
           "label": "Receive sample",
-          "description": "Custodians, project managers and administrators create the order, sample, requested tests, one labeled container, initial custody event and audit together, then open the sample record."
+          "description": "Custodians, project managers and administrators create the order, sample, requested tests, one labeled container, initial custody event, the optional receipt photo and audit together, then open the sample record."
         },
         {
           "label": "Cancel",
@@ -221,6 +230,12 @@
     "receipt/tests/test_master_data.py",
     "templates/receipt/_account_hold.html",
     "receipt/tests/test_account_hold.py",
-    "core/notices.py"
+    "core/notices.py",
+    "receipt/photos.py",
+    "static/js/receipt-photo.js",
+    "tests/test_receipt_photos.py",
+    "receipt/temperature.py",
+    "laboratory/calibration.py",
+    "tests/test_thermometer_correction.py"
   ]
 }

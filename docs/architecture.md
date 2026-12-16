@@ -1,7 +1,7 @@
 # Architecture
 
 Baseline: 2026-11-08. Product policy: `docs/product.md`; installed versions: manifests/lockfiles.
-Confirmed: commercial US water/wastewater and soil lab, one lab organization per deployment.
+Confirmed: commercial water/wastewater and soil lab, one lab organization per deployment.
 Modest volume and online operation are assumptions. No shared tenancy. The one offline
 part is the field chain of custody app (`docs/product.md`, Next): an installable web app served by
 this application that sends append-only records; the server stays the system of record.
@@ -14,7 +14,7 @@ authentication, transactions, migrations and an ORM in one conventional applicat
 
 | Area | Selected baseline | Reason |
 | --- | --- | --- |
-| Runtime/framework | Python 3.14.10; Django 5.2.19 LTS | Supported combination; Django security support through April 2028 |
+| Runtime/framework | Python 3.14.10; Django 5.2.20 LTS | Supported combination; Django security support through April 2028 |
 | Database | PostgreSQL 17; Psycopg 3.3.8 | Exact numerics, constraints, row locks and managed backups |
 | Identity | Django sessions/auth/groups + django-allauth 65.21.1 | Standard account lifecycle, rate limits and MFA capability |
 | UI | Django templates/forms, Bootstrap 5.3.8, HTMX 2.0.11, DataTables 3.1.5 | Mature components and progressive enhancement without a separate SPA |
@@ -154,6 +154,8 @@ the workspace stays at `/` behind sign-in. The project also publishes those file
 GitHub Pages at <https://openbga.github.io/environmental-lims/>; its links are relative so both addresses work.
 Only that published copy adds Plausible analytics, inserted by the Pages workflow; deployments load no analytics.
 Build assets and collectstatic during image build; migrate once in a serialized pre-deploy step.
+Release tags publish the `linux/amd64` image to `ghcr.io/openbga/environmental-lims` after a
+migrate-and-ready check. Deployments pin it by digest (see `docs/operations.md`).
 Use backward-compatible migrations while old/new instances overlap; destructive changes need
 a staged migration and verified restore path. Rollback of code does not undo a database migration.
 

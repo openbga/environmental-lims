@@ -4,7 +4,7 @@
 
 ## How it was verified
 
-<!-- Commands you ran and what you checked by hand. -->
+<!-- Tested revision, commands you ran and what you checked by hand. -->
 
 ## Before / after
 

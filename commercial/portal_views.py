@@ -11,7 +11,16 @@ from core.record_ids import record_id
 from receipt.kit_models import kit_number
 from receipt.labels import MAX_LABELS
 
-from . import direct_handover, field_dispatch, kit_custody, quotes, submissions
+from . import (
+    collection_photos,
+    direct_handover,
+    field_dispatch,
+    kit_custody,
+    pickups,
+    quotes,
+    sampler_transfers,
+    submissions,
+)
 from .forms import (
     AcceptForm,
     DeclineForm,
@@ -24,7 +33,13 @@ from .forms import (
     SubmissionSampleForm,
     apply_errors,
 )
-from .labels import planned_bottle_groups, sample_bottle_facts, sample_kit_number
+from .labels import (
+    field_codes,
+    ordered_containers,
+    planned_bottle_groups,
+    sample_bottle_facts,
+    sample_kit_number,
+)
 from .lists import grid_response
 from .models import Quote, Submission, SubmissionSnapshot
 from .permissions import client_required
@@ -312,6 +327,12 @@ def submission_detail(request, pk):
         .prefetch_related("containers", "tests__method", "tests__analyte")
         .order_by("position", "pk")
     )
+    if not editable and snaps:
+        # Once sent, show the collection as the latest version froze it: the local time and
+        # zone the client declared, not the live value in the laboratory's zone.
+        frozen = {row.get("id"): row for row in snaps[-1].data.get("samples", [])}
+        for sample in samples:
+            sample.declared = frozen.get(sample.pk)
     accepted = next(
         (s for s in reversed(snaps) if s.outcome == SubmissionSnapshot.Outcome.ACCEPTED), None
     )
@@ -343,15 +364,42 @@ def submission_detail(request, pk):
             "editable": editable,
             "planned_label_count": sum(s.container_total for s in samples) if editable else 0,
             "planned_label_limit": MAX_LABELS,
+            "pickup": pickups.details(submission) if snaps else None,
+            "pickup_available": submission.status in pickups.STATES,
             "accepted": accepted,
             "can_dispatch": can_dispatch,
+            "transfers": sampler_transfers.transfers(submission, accepted.pk) if accepted else [],
             "dispatches": dispatches,
             "dispatch_sampler_id": request.user.pk,
             "handover_open": handover_open,
             "handover_samples": handover_samples,
             "direct_handovers": direct_handovers,
+            "field_collections": collection_photos.collection_rows(submission),
             "declared_seal_numbers": declared_seal_numbers,
             "submit_form": SubmissionActionForm(initial={"expected_revision": submission.revision}),
+            "received_count": sum(1 for s in samples if s.sample_id),
+        },
+    )
+
+
+@client_required
+def submission_receipt_copy(request, pk):
+    """A printable copy of what the laboratory recorded when it received the client's samples.
+    Another client's submission is missing (404), like every portal record."""
+    submission = get_object_or_404(
+        _client_submissions(request.user).select_related("project"), pk=pk
+    )
+    copy = submissions.receipt_copy(submission)
+    return render(
+        request,
+        "commercial/portal/receipt_copy.html",
+        {
+            "page_title": "Receipt copy",
+            "submission": submission,
+            "received": copy["received"],
+            "expected": copy["expected"],
+            "history": copy["history"],
+            "sample_total": len(copy["received"]) + len(copy["expected"]),
         },
     )
 
@@ -415,7 +463,7 @@ def _sample_initial(source):
     form_initial["tests"] = [t.pk for t in source.tests.all()]
     rows = [
         {"description": c.description, "preservation": c.preservation, "quantity": c.quantity}
-        for c in source.containers.all()
+        for c in ordered_containers(source)
     ]
     return form_initial, rows
 
@@ -443,16 +491,16 @@ def sample_edit(request, pk, sample_pk=None):
         initial["client_sample_id"] = ""
     initial["expected_revision"] = submission.revision
     form = SubmissionSampleForm(request.POST or None, instance=sample, initial=initial)
-    # Bottles from a packed kit keep the containers and codes the kit gave them.
-    kit_containers = None
-    if sample is not None and sample.kit_bottles.exists():
-        kit_containers = [
+    assigned = field_codes(submission.pk) if sample else {}
+    bound_containers = None
+    if sample is not None and (sample.pk in assigned or sample.kit_bottles.exists()):
+        bound_containers = [
             {"container": container, "codes": [code for _, code in codes]}
-            for container, codes in planned_bottle_groups(sample)
+            for container, codes in planned_bottle_groups(sample, assigned=assigned)
         ]
     containers = (
         None
-        if kit_containers is not None
+        if bound_containers is not None
         else SubmissionContainerFormSet(
             request.POST or None, initial=None if request.POST else rows, prefix="containers"
         )
@@ -491,9 +539,9 @@ def sample_edit(request, pk, sample_pk=None):
             "sample": sample,
             "form": form,
             "container_formset": containers,
-            "kit_containers": kit_containers,
-            "kit_number": sample_kit_number(sample) if kit_containers else "",
-            "kit_bottle": sample_bottle_facts(sample) if kit_containers else None,
+            "bound_containers": bound_containers,
+            "kit_number": sample_kit_number(sample) if bound_containers else "",
+            "kit_bottle": sample_bottle_facts(sample) if bound_containers else None,
         },
     )
 

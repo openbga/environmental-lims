@@ -12,6 +12,11 @@ from . import (
 app_name = "receipt"
 urlpatterns = [
     path(
+        "samples/<uuid:pk>/receipt-photo/",
+        views.sample_receipt_photo,
+        name="sample-receipt-photo",
+    ),
+    path(
         "samples/<uuid:pk>/correct/<str:section>/",
         correction_views.sample_correct,
         name="sample-correct",
@@ -24,6 +29,7 @@ urlpatterns = [
     path("kits/", kit_views.kit_list, name="kit-list"),
     path("kits/new/", kit_views.kit_create, name="kit-create"),
     path("kits/<int:pk>/", kit_views.kit_detail, name="kit-detail"),
+    path("kits/<int:pk>/order-link/", kit_views.kit_order_link, name="kit-order-link"),
     path("kits/<int:pk>/labels/", kit_views.kit_labels_pdf, name="kit-labels"),
     path("kit-templates/", kit_views.kit_template_list, name="kit-template-list"),
     path("kit-templates/new/", kit_views.kit_template_create, name="kit-template-create"),

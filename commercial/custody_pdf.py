@@ -8,6 +8,7 @@ from pathlib import Path
 from django.template.loader import render_to_string
 
 from .models import CustodySheetFile
+from .submissions import sent_as_new_collection
 
 TEMPLATE = "commercial/pdf/custody_sheet.html"
 STYLESHEET = Path(__file__).resolve().parent / "static/commercial/custody_sheet.css"
@@ -51,12 +52,17 @@ def _test_label(test):
     return f"Test ID {test}" if isinstance(test, int) else test
 
 
-def _check_bounds(data):
+def _check_bounds(data, actions=()):
     # Short test/container labels can generate many layout elements even in a small JSON
     # payload. A long note, including runs of newlines, can add pages with few elements.
     samples = data["samples"]
     item_count = sum(len(sample["tests"]) + len(sample["containers"]) for sample in samples)
+    item_count += sum(
+        1 + len(action.get("bottle_codes", ())) + len(action.get("containers", ()))
+        for action in actions
+    )
     notes = [data.get("special_instructions"), *(sample.get("field_notes") for sample in samples)]
+    notes.extend(action.get("withdrawal") for action in actions)
     notes = [note for note in notes if note]
     if item_count > MAX_MANIFEST_ITEMS or sum(map(len, notes)) > MAX_NOTE_BYTES:
         raise CustodySheetTooLarge(TOO_LARGE)
@@ -65,15 +71,16 @@ def _check_bounds(data):
     if note_bytes > MAX_NOTE_BYTES or line_breaks > MAX_NOTE_BREAKS:
         raise CustodySheetTooLarge(TOO_LARGE)
     source_bytes = 0
-    for chunk in json.JSONEncoder(ensure_ascii=False).iterencode(data):
+    source = [data, actions] if actions else data
+    for chunk in json.JSONEncoder(ensure_ascii=False).iterencode(source):
         source_bytes += len(chunk.encode("utf-8"))
         if source_bytes > MAX_SOURCE_BYTES:
             raise CustodySheetTooLarge(TOO_LARGE)
 
 
-def _render_document(data, *, version=None, submitted_at=None, revision=None):
+def _render_document(data, *, version=None, submitted_at=None, revision=None, actions=()):
     try:
-        _check_bounds(data)
+        _check_bounds(data, actions)
         from weasyprint import CSS, HTML
         from weasyprint.urls import URLFetcher
 
@@ -87,7 +94,9 @@ def _render_document(data, *, version=None, submitted_at=None, revision=None):
             for sample in data["samples"]
         ]
         draft = revision is not None
+        new_collection = sent_as_new_collection(data)
         coc_reference = data.get("coc_reference", "")
+        title = "Draft field worksheet" if draft else "Paper chain of custody"
         html = render_to_string(
             TEMPLATE,
             {
@@ -100,7 +109,10 @@ def _render_document(data, *, version=None, submitted_at=None, revision=None):
                 else None,
                 "draft": draft,
                 "revision": revision,
-                "title": "Draft field worksheet" if draft else "Paper chain of custody",
+                "new_collection": new_collection,
+                "hand_labelled": new_collection and not any(s.get("field_labels") for s in samples),
+                "title": "Field custody record" if actions else title,
+                "actions": actions,
                 "transfers": range(1, 3),
             },
         )
@@ -113,10 +125,10 @@ def _render_document(data, *, version=None, submitted_at=None, revision=None):
         raise CustodySheetRenderError(RENDER_FAILED) from exc
 
 
-def render_document(snapshot):
-    """Lay out the frozen declaration and blank handwriting fields."""
+def render_document(snapshot, *, actions=()):
+    """Lay out a frozen declaration with either recorded actions or blank handwriting fields."""
     return _render_document(
-        snapshot.data, version=snapshot.number, submitted_at=snapshot.submitted_at
+        snapshot.data, version=snapshot.number, submitted_at=snapshot.submitted_at, actions=actions
     )
 
 
@@ -135,6 +147,11 @@ def _write_pdf(document) -> bytes:
 def render_custody_sheet(snapshot) -> bytes:
     """Render one explicitly selected SubmissionSnapshot as a US Letter PDF."""
     return _write_pdf(render_document(snapshot))
+
+
+def render_field_record(snapshot, actions) -> bytes:
+    """Combine the frozen declaration with the signed-in observations in this copy."""
+    return _write_pdf(render_document(snapshot, actions=actions))
 
 
 def render_draft_worksheet(data, *, revision) -> bytes:

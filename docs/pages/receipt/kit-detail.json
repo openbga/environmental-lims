@@ -27,12 +27,21 @@
         "Read [[Bottles in this kit]] for the specification and tests of each line.",
         "Compare the label codes in [[Planned bottle labels]] with the bottles."
       ]
+    },
+    {
+      "title": "Finish a pending order link",
+      "steps": [
+        "Check the number and account under [[Lab Ops supply order]].",
+        "When Lab Ops is available, select [[Retry kit link]].",
+        "Check that the kit shows confirmation."
+      ]
     }
   ],
   "good_to_know": [
     "A kit cannot be edited. Its lines and codes stay exactly as packed, even if the template or catalog changes.",
     "Labels say PLANNED and are not laboratory IDs. They do not show that anything was received, collected or preserved.",
-    "Label codes are unique across all kits and can be read as barcodes."
+    "Label codes are unique across all kits and can be read as barcodes.",
+    "A pending order link never blocks printing. You do not need to pack a second kit."
   ],
   "sections": [
     {
@@ -64,7 +73,7 @@
         },
         {
           "label": "Order number",
-          "description": "The reference typed when packing."
+          "description": "A typed reference or the ticket number matched at packing. A match has a separate Lab Ops supply order section."
         },
         {
           "label": "Custody record",
@@ -73,6 +82,42 @@
         {
           "label": "Packed by",
           "description": "Who packed the kit and when, in the header."
+        }
+      ]
+    },
+    {
+      "title": "Lab Ops supply order",
+      "paragraphs": [
+        "Shown to staff only for a match confirmed at packing. A typed reference alone has no match or link."
+      ],
+      "items": [
+        {
+          "label": "Supply order and Account code",
+          "description": "The Lab Ops number and exact client account code checked for this project."
+        },
+        {
+          "label": "Order status",
+          "description": "The order was open, waiting for the client or waiting for a third party when checked. Resolved and closed orders cannot be matched."
+        },
+        {
+          "label": "Shipped on and Tracking",
+          "description": "Ship date and tracking text supplied by Lab Ops. Not supplied can mean the answer was missing or the connection cannot read it."
+        },
+        {
+          "label": "Checked",
+          "description": "When the laboratory checked the order, in the laboratory time zone. This is a snapshot. Opening the kit does not update it."
+        },
+        {
+          "label": "Kit link pending",
+          "description": "Lab Ops has not confirmed the link. The kit and the details from packing are saved."
+        },
+        {
+          "label": "Retry kit link",
+          "description": "Custodians, project managers and administrators can retry a pending link. The system checks the same client and ticket and sends the same reference again, without creating another kit or link. Ask the administrator to check an unavailable connection or changed account or address."
+        },
+        {
+          "label": "Lab Ops confirmed the kit link",
+          "description": "The reference in Lab Ops leads staff to this kit. They must sign in and have staff access."
         }
       ]
     },
@@ -114,7 +159,7 @@
         },
         {
           "label": "History",
-          "description": "The packing event with who packed the kit and when."
+          "description": "Who packed the kit and when, any order match and link confirmation, and when a custody record was started or its draft deleted."
         }
       ]
     }
@@ -128,6 +173,10 @@
     "receipt/tests/test_kits.py",
     "templates/receipt/kit_detail.html",
     "templates/receipt/_kit_lines_table.html",
-    "receipt/templates/receipt/pdf/labels.html"
+    "receipt/templates/receipt/pdf/labels.html",
+    "receipt/kit_orders.py",
+    "receipt/tests/test_kit_orders.py",
+    "core/lab_ops.py",
+    "templates/receipt/_kit_order.html"
   ]
 }

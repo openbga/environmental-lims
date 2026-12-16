@@ -15,6 +15,15 @@ from .conftest import accept
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
+
+@pytest.fixture(autouse=True)
+def _back_to_the_latest_schema():
+    """Reversing to 0015 first reverses the later analytical migrations, which a refused 0017
+    reversal does not reapply. Leave the schema as the next test expects it."""
+    yield
+    MigrationExecutor(connection).migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
+
+
 ANALYTICAL_ONLY = [("analytical", "0015_import_source_files")]
 LABORATORY_ONLY = [("laboratory", "0001_laboratory_records")]
 TRIGGERS = ("equipment_event_immutable", "batch_equipment_check_immutable")
@@ -73,7 +82,9 @@ def test_a_refused_reversal_leaves_everything_in_place(
     assert [_trigger_count(name) for name in TRIGGERS] == [1, 1]
     setting = EquipmentSetting.objects.get()
     assert (setting.use_checks, setting.revision) == (True, 2)
-    # ... and the next checked choice works
+    # ... and, once the later migrations reversed before the refusal (such as laboratory.0004)
+    # are reapplied, the next checked choice works
+    MigrationExecutor(connection).migrate(_latest())
     batch = svc.create_batch(
         actor=analyst, method=config["method"], matrix="water", equipment=asset
     )

@@ -3,9 +3,13 @@
 (function () {
   "use strict";
 
+  const photos = window.vrCollectionPhoto;
   const DATABASE = "vr-field-collections";
   const HANDOVER_DATABASE = "vr-field-carrier-handovers";
   const DIRECT_HANDOVER_DATABASE = "vr-field-direct-handovers";
+  const TRANSFER_DATABASE = "vr-field-sampler-transfers";
+  // Unplanned collections stay apart from planned drafts, which every recovery check sends by ID.
+  const NEW_COLLECTION_DATABASE = "vr-field-new-collections";
   const KEY = ["scope", "submission_id", "sample_id"];
   // The sampler's optional readings and preservation steps. Django owns the units and the rules.
   const FIELD_DATA_PARAMETERS = [
@@ -78,6 +82,7 @@
   const PRINT_UNAVAILABLE = "Printing is unavailable here. Open the site in this browser’s full view and try again.";
   const PRINT_FAILED = "Could not print the saved collection. Check your browser settings and try again.";
   const CONNECTION_TIMEOUT = 8000;
+  const PHOTO_DELIVERY_TIMEOUT = 180_000;
   const CLOCK_OFFLINE = "Reconnect to check the device clock.";
   const CLOCK_FAILED = "Could not check the device clock. Check your connection and try again.";
   const CLOCK_INCONSISTENT = "The device clock changed or its timers were too imprecise during the check. Try again.";
@@ -98,19 +103,25 @@
   const forms = new WeakMap();
   const preparations = new WeakMap();
   const zoneFormats = new Map();
+  // An older tab cannot send a photo or field labels but deletes the whole row on
+  // success. Raise the version on the first save that needs each feature. Keep every
+  // store, index, observation and revocation marker. Older tabs then fail to reopen.
+  let plannedVersion = 2;
+  let newVersion = 1;
   let connection;
   const preparedWork = window.vrPreparedWork?.(database);
 
   function database() {
     if (!connection) {
       connection = new Promise((resolve, reject) => {
-        const request = indexedDB.open(DATABASE, 2);
+        const request = indexedDB.open(DATABASE, plannedVersion);
         request.onupgradeneeded = (event) => {
           const db = request.result;
           if (event.oldVersion < 1) {
             db.createObjectStore("drafts", { keyPath: KEY }).createIndex("scope", "scope");
             db.createObjectStore("revoked", { keyPath: "scope" });
           }
+          if (event.oldVersion >= 2) return;
           const plans = db.createObjectStore("prepared", { keyPath: KEY });
           plans.createIndex("scope", "scope");
           plans.createIndex("labels", ["scope", "windowKey", "sample", "shipment", "revision", "delivery_id"]);
@@ -128,6 +139,10 @@
         };
       }).catch((error) => {
         connection = null;
+        if (error?.name === "VersionError" && plannedVersion === 2) {
+          plannedVersion = 3;
+          return database();
+        }
         throw error;
       });
     }
@@ -146,7 +161,7 @@
   }
 
   function handoverTransaction(name, mode, operation) {
-    // Keep direct entries away from older tabs that interpret every row as a carrier dispatch.
+    // Keep each type separate from earlier tabs that interpret every row as a carrier dispatch.
     return new Promise((resolve, reject) => {
       const request = indexedDB.open(name, 1);
       request.onupgradeneeded = () => {
@@ -176,6 +191,69 @@
     });
   }
 
+  function newCollectionTransaction(mode, operation) {
+    const version = newVersion;
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open(NEW_COLLECTION_DATABASE, version);
+      request.onupgradeneeded = (event) => {
+        if (event.oldVersion >= 1) return;
+        const db = request.result;
+        db.createObjectStore("revoked", { keyPath: "scope" });
+        db.createObjectStore("collections", { keyPath: ["scope", "delivery_id"] }).createIndex("scope", "scope");
+      };
+      request.onerror = () => reject(request.error);
+      request.onblocked = () => reject(new Error("Browser storage is blocked."));
+      request.onsuccess = () => {
+        const db = request.result;
+        db.onversionchange = () => db.close();
+        const tx = db.transaction(["collections", "revoked"], mode);
+        let result;
+        tx.oncomplete = () => {
+          db.close();
+          resolve(result);
+        };
+        tx.onabort = () => {
+          db.close();
+          reject(tx.error);
+        };
+        operation(tx.objectStore("collections"), tx.objectStore("revoked"), (value) => { result = value; });
+      };
+    }).catch((error) => {
+      if (error?.name === "VersionError" && version < 3) {
+        newVersion = Math.max(newVersion, version + 1);
+        return newCollectionTransaction(mode, operation);
+      }
+      throw error;
+    });
+  }
+
+  function purgeNewCollections(scope) {
+    return newCollectionTransaction("readwrite", (collections, revoked) => {
+      revoked.put({ scope });
+      deleteScope(collections, scope);
+    });
+  }
+
+  // The registration tombstone in the collection database also guards a separate store.
+  async function accessNewCollections(scope, mode, operation, minimumVersion = 1) {
+    const revokedEarlier = await transaction("readonly", (_drafts, revoked, done) => {
+      const guard = revoked.get(scope);
+      guard.onsuccess = () => done(Boolean(guard.result));
+    });
+    if (revokedEarlier) {
+      await purgeNewCollections(scope).catch(() => {});
+      return REVOKED;
+    }
+    newVersion = Math.max(newVersion, minimumVersion);
+    return newCollectionTransaction(mode, (collections, revoked, done) => {
+      const guard = revoked.get(scope);
+      guard.onsuccess = () => {
+        if (guard.result) done(REVOKED);
+        else operation(collections, done);
+      };
+    });
+  }
+
   function purgeHandovers(scope, name) {
     return handoverTransaction(name, "readwrite", (handovers, revoked) => {
       revoked.put({ scope });
@@ -193,8 +271,8 @@
     }
   }
 
-  async function accessHandovers(scope, mode, operation, direct = false) {
-    const name = direct ? DIRECT_HANDOVER_DATABASE : HANDOVER_DATABASE;
+  async function accessHandovers(scope, mode, operation, kind = "carrier") {
+    const name = { carrier: HANDOVER_DATABASE, direct: DIRECT_HANDOVER_DATABASE, transfer: TRANSFER_DATABASE }[kind];
     const revokedEarlier = await transaction("readonly", (_drafts, revoked, done) => {
       const guard = revoked.get(scope);
       guard.onsuccess = () => done(Boolean(guard.result));
@@ -230,7 +308,15 @@
     });
   }
 
-  function replace(entryKey, before, after, offlineForm, queuedBySampler = false) {
+  async function replace(entryKey, before, after, offlineForm, queuedBySampler = false) {
+    if (after?.photo && plannedVersion < 3) {
+      const old = await database();
+      if (old.version < 3 && plannedVersion < 3) {
+        plannedVersion = 3;
+        old.close();
+        connection = null;
+      }
+    }
     // The version check, offline access checks and write share one transaction across tabs.
     return transaction("readwrite", (drafts, revoked, done) => {
       function write() {
@@ -291,9 +377,11 @@
     }, ["prepared", "preparationClock"]);
     const results = await Promise.allSettled([
       collections, purgeHandovers(scope, HANDOVER_DATABASE), purgeHandovers(scope, DIRECT_HANDOVER_DATABASE),
+      purgeNewCollections(scope), purgeHandovers(scope, TRANSFER_DATABASE),
     ]);
     preparedWork?.notify({ scope, state: REVOKED, handoversPurged: results[1].status === "fulfilled",
-      directHandoversPurged: results[2].status === "fulfilled" });
+      directHandoversPurged: results[2].status === "fulfilled", newCollectionsPurged: results[3].status === "fulfilled",
+      transfersPurged: results[4].status === "fulfilled" });
     const failed = results.find((result) => result.status === "rejected");
     if (failed) throw failed.reason;
   }
@@ -309,6 +397,8 @@
       // also checked at each handover access if the notification never arrives.
       if (!event.detail.handoversPurged) purgeHandovers(event.detail.scope, HANDOVER_DATABASE).catch(() => {});
       if (!event.detail.directHandoversPurged) purgeHandovers(event.detail.scope, DIRECT_HANDOVER_DATABASE).catch(() => {});
+      if (!event.detail.transfersPurged) purgeHandovers(event.detail.scope, TRANSFER_DATABASE).catch(() => {});
+      if (!event.detail.newCollectionsPurged) purgeNewCollections(event.detail.scope).catch(() => {});
     }
   });
 
@@ -338,6 +428,8 @@
     if (!response.ok || result?.scope !== scope || !Array.isArray(result.entries)) {
       throw new Error(RECONNECT);
     }
+    // Other panels on the page can rely on this check instead of repeating it.
+    document.dispatchEvent(new CustomEvent("vr:field-registration-confirmed", { detail: { scope } }));
     if (preparedWork) {
       // Persist a definitive refusal before acknowledging or removing a saved draft.
       const verifiedAt = String(result.verified_at);
@@ -522,7 +614,7 @@
   }
 
   function recoveryPayload(entry) {
-    return { ...collectionMetadata(entry), fields: entry.fields };
+    return { ...collectionMetadata(entry), fields: { ...entry.fields, ...photos.fields(entry) } };
   }
 
   function deliveryBody(entry) {
@@ -535,7 +627,7 @@
       body.set("collection_clock_check", JSON.stringify(entry.clockCheck.proof));
     }
     setDeliveryClock(body);
-    return body;
+    return photos.attach(body, entry);
   }
 
   async function checkPrintAccess(root, csrf, entry) {
@@ -2265,6 +2357,7 @@
       coc: identity?.coc,
       planned_collection_on: planText(plan?.planned_collection_on),
       special_instructions: planText(plan?.shipment?.special_instructions),
+      collection_photo: photos.describe(row),
       collector_name: fields.collector_name,
       collection_location: fields.collection_location,
       time_zone: fields.time_zone,
@@ -2378,6 +2471,7 @@
     const form = root.querySelector("form");
     const clocks = collectionClocks(root, form);
     const fieldData = fieldDataChecks(form);
+    const photo = photos.capture(form, { localSaveError }, update);
     const save = root.querySelector("[data-field-save]");
     // Prepared forms may contain markup saved before this action was available.
     const markReady = window.vrUi.button("Mark ready to send", "secondary");
@@ -2536,6 +2630,7 @@
       const captureExpired = expired();
       const working = busy || Boolean(clockRequest) || position?.pending;
       const pending = confirmationPending();
+      const withPhoto = photos.stored(current) !== null || photo.hasSelection();
       const savedReady = isReadyToSend(current) && !pending;
       const savedQueued = isQueuedForDelivery(current) && preparedWork?.canQueue && sameFormSignIn() &&
         current.queuedFor.verifiedAt === root.dataset.verifiedAt;
@@ -2554,6 +2649,7 @@
           savedReady ? (edits !== savedEdits ? "Changes have not been saved to this device." :
             savedQueued ? QUEUED_FOR_DELIVERY + ". Saved on this device. " + QUEUE_INSTRUCTIONS :
             READY_TO_SEND + ". Saved on this device." + (offline ? " Reconnect to send it." : "")) :
+          withPhoto ? "Use Mark ready to send or Queue for delivery. " + photos.SEND :
           offline ? (navigator.onLine ? "The connection is unavailable." : "You are offline.") +
           " Save this collection on this device and reconnect to send it." :
           current ? "This collection is saved on this device." : "");
@@ -2563,6 +2659,7 @@
       notice.hidden = !state;
       save.hidden = !ready || !send && !localOnly;
       save.disabled = working || verifying || revoked || unverified || unavailable || conflicting || Boolean(needsPlanCheck()) || captureExpired;
+      photo.render(current, Boolean(save.disabled || pending), unavailable || save.hidden);
       markReady.hidden = save.hidden || requiredDetails.length < 3;
       markReady.disabled = save.disabled || markReady.hidden || pending;
       queue.hidden = markReady.hidden || !formSignIn || !preparedWork?.canQueue;
@@ -2573,7 +2670,7 @@
       print.disabled = working || verifying || unavailable || conflicting || printBlocked;
       if (send) {
         send.textContent = current ? "Send saved collection" : "Record collection";
-        send.disabled = working || offline || revoked || conflicting || Boolean(needsPlanCheck());
+        send.disabled = withPhoto || working || offline || revoked || conflicting || Boolean(needsPlanCheck());
       }
       if (unconfirmed) {
         delivery.dataset.vrUnconfirmedMessage = current ?
@@ -2590,7 +2687,7 @@
       return result === "ok";
     }
 
-    async function saveRow(fields, attempted, readyToSend = false, queuedFor = undefined) {
+    async function saveRow(fields, attempted, readyToSend = false, queuedFor = undefined, image = {}) {
       // FormData omits unchecked radios, even when the form displayed those choices.
       const optionalFields = OPTIONAL_PRINT_FIELDS.filter((name) => form.elements.namedItem(name));
       const sameRevision = fields.expected_revision === root.dataset.revision;
@@ -2602,8 +2699,9 @@
       }
       const next = current?.attempted === attempted && isReadyToSend(current) === readyToSend &&
         current.queuedFor?.signInKey === queuedFor?.signInKey && current.queuedFor?.verifiedAt === queuedFor?.verifiedAt &&
-        current.clockCheck === clockCheck && sameFields(current.fields, fields) ? current :
-        rowFor(entryKey, fields, { attempted, readyToSend, queuedFor, identity, optionalFields, clockCheck });
+        current.clockCheck === clockCheck && current.photoBlob === image.photoBlob &&
+        current.photo === image.photo && sameFields(current.fields, fields) ? current :
+        { ...rowFor(entryKey, fields, { attempted, readyToSend, queuedFor, identity, optionalFields, clockCheck }), ...image };
       if (outcome(await replace(entryKey, current, next, offlineForm, Boolean(queuedFor)))) {
         current = next;
         return true;
@@ -2846,18 +2944,27 @@
           signInKey: await preparedWork.signInKey(formSignIn), verifiedAt: root.dataset.verifiedAt,
         } : undefined;
         if (asQueue && (!sameFormSignIn() || expired())) return;
-        if (await saveRow(fields, attempted, asReady, queuedFor)) {
+        const image = await photo.prepare(current);
+        if (image.error) {
+          message = image.error;
+          return;
+        }
+        if (expired() || lostIdentity() || (asQueue && !sameFormSignIn())) return;
+        if (await saveRow(fields, attempted, asReady, queuedFor, image)) {
           const unchanged = capturedEdits === edits && sameFields(fields, readFields());
           if (unchanged) {
+            photo.saved();
             if (asReady) clocks.adoptReadyZone(fields);
             markClean();
           }
           printMessage = "";
-          message = asReady ? "" : unchanged ? "Collection saved on this device." :
+          message = asReady ? "" : unchanged && image.photo ?
+            "Collection and photo saved on this device. Mark ready to send or queue for delivery when complete." :
+            unchanged ? "Collection saved on this device." :
             "Collection saved on this device. You have newer changes in the form.";
         }
       } catch (error) {
-        message = STORAGE_UNAVAILABLE + " Your entries are still open in this form.";
+        message = photo.hasSelection() ? photos.SAVE_FAILED : STORAGE_UNAVAILABLE + " Your entries are still open in this form.";
       } finally {
         busy = false;
         update();
@@ -2958,6 +3065,13 @@
       if (event.defaultPrevented || resubmitting) {
         return;
       }
+      if (photo.hasSelection() || photos.stored(current) !== null) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        message = photos.SEND;
+        update();
+        return;
+      }
       clearSaveErrors();
       clocks.refresh();
       if (!busy && !clockRequest && !position?.pending && !isOffline() &&
@@ -3019,7 +3133,7 @@
         } else if (root.dataset.bound === "true") {
           // A bound response with the same identifier is a server validation
           // response. Keep the echoed input and any newly shown clock choices.
-          conflicting = !sameFields(saved.fields, clocks.submittedFields());
+          conflicting = photos.stored(saved) !== null || !sameFields(saved.fields, clocks.submittedFields());
           if (!conflicting && saved.attempted) {
             await saveRow(saved.fields, false);
           }
@@ -3169,7 +3283,7 @@
       outcomeMessage = undefined;
       button?.setAttribute("aria-disabled", "true");
       status.textContent = automatic ? "Checking the queued collection…" : "Checking the saved collection…";
-      const timeout = setTimeout(() => request.abort(), CONNECTION_TIMEOUT);
+      let timeout = setTimeout(() => request.abort(), CONNECTION_TIMEOUT);
       let dispatched = false;
       let refreshNeeded = false;
       let reloading = false;
@@ -3192,6 +3306,10 @@
           return remote?.state === "stale" || remote?.state === "blocked";
         }
 
+        if (photos.stored(entry) === false) {
+          message = photos.UNREADABLE;
+          return false;
+        }
         // Claim this exact snapshot before dispatch. Another tab can only send
         // or edit the version it opened, and a closed tab can recover this claim.
         const pending = { ...snapshot, attempted: true, directSend: true, version: draftVersion() };
@@ -3211,6 +3329,10 @@
         }
 
         const body = deliveryBody(pending);
+        if (pending.photo) {
+          clearTimeout(timeout);
+          timeout = setTimeout(() => request.abort(), PHOTO_DELIVERY_TIMEOUT);
+        }
         status.textContent = automatic ? "Sending queued collection…" : "Sending collection…";
         const response = fetch(url, {
           method: "POST", body, credentials: "same-origin", redirect: "manual", cache: "no-store",
@@ -3256,7 +3378,11 @@
             (result.status === 409 && state === "collection-blocked")) {
           // This response is a definitive refusal. Keep the observations and
           // let the sampler correct or review them on the collection form.
-          const draft = { ...pending, attempted: false, directSend: false, readyToSend: false, version: draftVersion() };
+          const resultBody = await result.json().catch(() => null);
+          const problems = Array.isArray(resultBody?.problems) ? resultBody.problems : [];
+          const refusal = problems.join(" ") || (result.status === 409 ?
+            "This sample is no longer awaiting collection on a draft submission." : SEND_REFUSED);
+          const draft = { ...pending, attempted: false, directSend: false, readyToSend: false, refusal, version: draftVersion() };
           const restored = await replace(entryKey, pending, draft);
           if (restored === REVOKED) showDenial(REVOKED);
           message = restored === "ok" ? SEND_REFUSED : SEND_CHANGED;
@@ -3386,6 +3512,7 @@
       }
       const { readings, preservation } = fieldDataEntries(entry.fields);
       const fieldFacts = [
+        ...(photos.stored(entry) !== null ? [["Collection photo", photos.describe(entry)]] : []),
         ...readings.map(({ label, value, unit, time, instrument }) =>
           [label, [`${value || "No value"} ${unit}`.trim(), time, instrument].filter(Boolean).join(" · ")]),
         ...(preservation ? [
@@ -3433,6 +3560,7 @@
         description.append(label);
       }
       const state = remote?.state;
+      if (remote?.owned && entry.refusal) description.append(" — " + entry.refusal);
       const ready = remote?.owned === true && state === "open" && isReadyToSend(entry);
       const pending = remote?.owned === true && directSendPending(entry);
       if (state === "stale") {
@@ -3752,18 +3880,26 @@
 
   const handoverField = {
     accessHandovers, notifyHandovers, preparedWork, elapsedTimer, readRegistration, denyAccess, confirmDiscard, localSaveError,
-    printFocus, printSheet,
+    printFocus, printSheet, preserveObservations,
     REVOKED, UNVERIFIED, STORAGE_UNAVAILABLE, SCOPE_HEADER, STATE_HEADER, CONNECTION_TIMEOUT,
-    PHOTO_DELIVERY_TIMEOUT: 180_000,
+    PHOTO_DELIVERY_TIMEOUT,
     directChangeKey: "vr-field-direct-handover-changed",
+    transferChangeKey: "vr-field-sampler-transfer-changed",
   };
   const handoverPrint = window.vrHandoverPrint?.(handoverField);
   const initHandovers = window.vrCarrierHandovers?.(handoverField, handoverPrint);
   const initDirectHandovers = window.vrDirectHandovers?.(handoverField, handoverPrint);
+  const transfers = window.vrSamplerTransfers?.(handoverField, handoverPrint);
+  const newCollections = window.vrNewCollections?.({
+    preparedWork, accessNewCollections, collectionClocks, localSaveError, commitDates, confirmDiscard, photos, printSheet, RECORDED_HEADER,
+    readRegistration, denyAccess, occurrenceOffset, elapsedTimer, REVOKED, UNVERIFIED, STORAGE_UNAVAILABLE, RECONNECT, CONNECTION_TIMEOUT,
+    SCOPE_HEADER, STATE_HEADER, PHOTO_DELIVERY_TIMEOUT, PREPARATION_EXPIRED, PREPARATION_UNVERIFIED, PREPARATION_REVOKED,
+  });
 
   function init() {
     initHandovers?.();
     initDirectHandovers?.();
+    transfers?.init();
     const shell = document.querySelector("[data-field-offline]:not([data-field-ready])");
     if (shell && preparedWork) {
       shell.dataset.fieldReady = "";
@@ -3773,6 +3909,11 @@
           initHandovers();
         } else if (root.hasAttribute("data-field-direct-handover")) {
           initDirectHandovers();
+        } else if (root.hasAttribute("data-field-transfer")) {
+          transfers.capture(root);
+        } else if (root.hasAttribute("data-field-new-collection")) {
+          root.dataset.fieldReady = "";
+          newCollections?.form(root, offlineForm);
         } else {
           root.dataset.fieldReady = "";
           collection(root, offlineForm);
@@ -3787,7 +3928,7 @@
           await readRegistration(check, csrf, [], AbortSignal.timeout(CONNECTION_TIMEOUT), false,
             [{ submission_id: submissionId, expected_revision: revision }]).catch(() => {});
         }
-      });
+      }, newCollections, transfers);
     }
     updateShipmentReview();
     document.querySelectorAll("[data-field-shipment-declaration]:not([data-field-ready])").forEach((root) => {
@@ -3811,6 +3952,20 @@
       root.dataset.fieldReady = "";
       recovery(root);
     });
+    if (newCollections) {
+      document.querySelectorAll("[data-field-new-collection][data-scope]:not([data-field-ready])").forEach((root) => {
+        root.dataset.fieldReady = "";
+        newCollections.form(root);
+      });
+      document.querySelectorAll("[data-field-project-preparation]:not([data-field-ready])").forEach((root) => {
+        root.dataset.fieldReady = "";
+        newCollections.preparation(root);
+      });
+      document.querySelectorAll("[data-field-new-recovery]:not([data-field-ready])").forEach((root) => {
+        root.dataset.fieldReady = "";
+        newCollections.recovery(root);
+      });
+    }
     document.querySelectorAll("[data-field-clock]:not([data-field-ready])").forEach((root) => {
       root.dataset.fieldReady = "";
       deviceClock(root);

@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import custody_views, dispatch_photo_views
+from . import collection_photo_views, custody_views, dispatch_photo_views
 from . import portal_views as views
 
 app_name = "client_commercial"
@@ -24,6 +24,16 @@ urlpatterns = [
         name="submission-draft-labels",
     ),
     path(
+        "submissions/<int:pk>/versions/<int:number>/field-custody.pdf",
+        custody_views.client_field_record,
+        name="field-custody-record",
+    ),
+    path(
+        "submissions/<int:pk>/versions/<int:number>/field-custody/<uuid:copy_id>.pdf",
+        custody_views.client_field_record,
+        name="field-custody-copy",
+    ),
+    path(
         "submissions/<int:pk>/versions/<int:number>/custody-sheet.pdf",
         custody_views.client_download,
         name="submission-custody-sheet",
@@ -32,6 +42,16 @@ urlpatterns = [
         "submissions/<int:pk>/dispatch/<uuid:dispatch_id>/photos/<int:photo_id>/download/",
         dispatch_photo_views.client_download,
         name="dispatch-photo-download",
+    ),
+    path(
+        "submissions/<int:pk>/collections/<uuid:collection_id>/photos/<int:photo_id>/download/",
+        collection_photo_views.client_download,
+        name="collection-photo-download",
+    ),
+    path(
+        "submissions/<int:pk>/receipt-copy/",
+        views.submission_receipt_copy,
+        name="submission-receipt-copy",
     ),
     path("submissions/<int:pk>/edit/", views.submission_edit, name="submission-edit"),
     path("submissions/<int:pk>/submit/", views.submission_submit, name="submission-submit"),

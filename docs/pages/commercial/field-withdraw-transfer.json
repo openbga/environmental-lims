@@ -1,0 +1,40 @@
+{
+  "id": "field-withdraw-transfer",
+  "routes": ["field:withdraw-transfer"],
+  "title": "Withdraw transfer",
+  "purpose": "Record why you are withdrawing a pending transfer that you sent.",
+  "summary": "The original handover and your withdrawal stay visible together on the submission. The last confirmed receiver for each bottle stays the same.",
+  "tasks": [
+    {"title": "Withdraw an incorrect handover", "steps": [
+      "On your submission, select [[Withdraw transfer]] beside the handover awaiting confirmation.",
+      "Check the recipient and codes, enter the [[Reason for withdrawal]] and select [[Withdraw transfer]].",
+      "Check for Withdrawn beside the original observations. If needed, record the correct handover while the bottles are still available."
+    ]},
+    {"title": "Check the reason after a withdrawal", "steps": [
+      "Find the withdrawn transfer on the submission and check the original handover alongside [[Reason for withdrawal]].",
+      "Tell the other sampler which codes to expect on any replacement transfer."
+    ]}
+  ],
+  "good_to_know": [
+    "Use this form while connected. The laboratory keeps each signed-in action with its own time and registered browser. The submitted version and custody sheet stay unchanged.",
+    "Only the sender can withdraw a pending transfer. Check the latest status with the receiver before proceeding.",
+    "If the receiver confirms first, the handover stands. The two observations remain in the shipment history."
+  ],
+  "sections": [
+    {"title": "Check the handover", "items": [
+      {"label": "Shipment / COC / Accepted version", "description": "Match the submission and chain of custody references and version with the bottles in front of you."},
+      {"label": "Your account / Your field device", "description": "Check your signed-in name and registered browser. This device must still be active when you submit."}
+    ]},
+    {"title": "Check the sender’s record", "items": [
+      {"label": "Receiving sampler / Bottles", "description": "The intended receiver and every code are fixed for this handover."},
+      {"label": "Relinquished by / Recorded by laboratory / Field device", "description": "Check the person who handed over the bottles, when the laboratory recorded that action and which registered browser the sender used."},
+      {"label": "Bottle condition / Observed seal numbers", "description": "Compare the sender’s observations with what you saw. Not recorded means the sender did not enter any seals."}
+    ]},
+    {"title": "Record the withdrawal", "items": [
+      {"label": "Reason for withdrawal", "description": "Explain the error in up to 500 characters. The client and intake staff can read your reason."},
+      {"label": "Withdraw transfer", "description": "Keep the reason, your account, device and time with the original handover. The recipient can no longer confirm it."},
+      {"label": "Cancel / Close form / Back to submission", "description": "Leave without saving. If the action is unavailable, return to the submission to check the latest record."}
+    ]}
+  ],
+  "sources": ["commercial/field_urls.py", "commercial/sampler_transfer_views.py", "commercial/field_device_forms.py", "commercial/sampler_transfers.py", "commercial/field_dispatch.py", "commercial/templates/commercial/portal/sampler_transfer.html", "commercial/templates/commercial/_transfer_observation.html", "commercial/templates/commercial/_sampler_transfers.html", "commercial/tests/test_sampler_transfers.py", "commercial/tests/test_sampler_transfer_views.py", "e2e/test_sampler_transfers.py"]
+}

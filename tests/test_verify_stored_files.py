@@ -23,8 +23,10 @@ from accounts.models import User
 from analytical.models import Batch, ImportSourceFile
 from commercial import field_dispatch, invoices
 from commercial.models import (
+    CollectionPhoto,
     CustodySheetFile,
     DispatchPhoto,
+    FieldCustodyFile,
     FieldDevice,
     InvoiceDraft,
     IssuedInvoice,
@@ -41,7 +43,7 @@ from laboratory.models import (
     NonconformanceEvent,
     TrainingRecord,
 )
-from receipt.models import Order, SubcontractResult
+from receipt.models import Order, ReceiptPhoto, SubcontractResult
 from receipt.services import receive_sample
 from receipt.subcontracts import dispatch_subcontract, enter_external_result, review_external_result
 from reporting import services as reporting_services
@@ -58,7 +60,10 @@ CATEGORIES = (
     "Report PDFs",
     "Issued invoice PDFs",
     "Custody sheet PDFs",
+    "Field custody PDFs",
     "Handover photos",
+    "Collection photos",
+    "Receipt photos",
     "Subcontract source PDFs",
     "EDD export ZIPs",
     "Laboratory logos",
@@ -525,6 +530,17 @@ def test_empty_database(output_format):
 
 
 @pytest.fixture
+def field_custody_file(custody_sheet):
+    return FieldCustodyFile.objects.create(
+        snapshot=custody_sheet.snapshot,
+        action_count=1,
+        event_ids=[str(uuid4())],
+        content=PDF,
+        sha256=sha256(PDF).hexdigest(),
+    )
+
+
+@pytest.fixture
 def handover_photo(custody_sheet):
     snapshot = custody_sheet.snapshot
     submission = snapshot.submission
@@ -554,10 +570,53 @@ def handover_photo(custody_sheet):
     )
 
 
+@pytest.fixture
+def collection_photo(custody_sheet):
+    submission = custody_sheet.snapshot.submission
+    sampler = User.objects.create_user(
+        "restore-collection-sampler", email="collection@example.test", client=submission.client
+    )
+    device = FieldDevice.objects.create(
+        owner=sampler, client=submission.client, name="Synthetic field tablet", browser_id=uuid4()
+    )
+    event = AuditEvent.objects.create(
+        actor=sampler,
+        action="submission.sample_collected",
+        object_type=submission._meta.label_lower,
+        object_id=str(submission.pk),
+        after={"sample_id": 1, "client_sample_id": "SYN-1", "field_device_id": device.pk},
+    )
+    return CollectionPhoto.objects.create(
+        collection=event,
+        device=device,
+        kind=CollectionPhoto.Kind.SAMPLING_POINT,
+        content=PNG,
+        content_type="image/png",
+        size=len(PNG),
+        sha256=sha256(PNG).hexdigest(),
+    )
+
+
+@pytest.fixture
+def receipt_photo(report_sample):
+    return ReceiptPhoto.objects.create(
+        sample=report_sample,
+        custody_event=report_sample.custody_events.get(kind="receipt"),
+        attached_by=report_sample.received_by,
+        content=PNG,
+        content_type="image/png",
+        size=len(PNG),
+        sha256=sha256(PNG).hexdigest(),
+    )
+
+
 @pytest.mark.parametrize("output_format", OUTPUT_FORMATS, ids=OUTPUT_FORMAT_IDS)
 def test_intact_documents_and_optional_evidence(
     custody_sheet,
+    field_custody_file,
     handover_photo,
+    collection_photo,
+    receipt_photo,
     document_records,
     nonconformance_note_factory,
     import_source,
@@ -2926,6 +2985,58 @@ def test_compare_manifest_detects_missing_custody_sheet(custody_sheet, tmp_path)
     )
 
 
+def test_compare_manifest_detects_missing_receipt_photo(receipt_photo, tmp_path):
+    reference = _write_reference_manifest(tmp_path)
+
+    with _restore_with_history_defect(ReceiptPhoto, "receipt_photo_immutable"):
+        receipt_photo.delete()
+
+    _manifest_comparison_failure(
+        reference,
+        *JSON_FORMAT,
+        expected={
+            "version": 1,
+            "status": "different",
+            "checked": 0,
+            "failures": 0,
+            "differences": [
+                {
+                    "reason": "category_count",
+                    "category": "Receipt photos",
+                    "saved_count": 1,
+                    "restored_count": 0,
+                },
+            ],
+        },
+    )
+
+
+def test_compare_manifest_detects_missing_collection_photo(collection_photo, tmp_path):
+    reference = _write_reference_manifest(tmp_path)
+
+    with _restore_with_history_defect(CollectionPhoto, "collection_photo_immutable"):
+        collection_photo.delete()
+
+    _manifest_comparison_failure(
+        reference,
+        *JSON_FORMAT,
+        expected={
+            "version": 1,
+            "status": "different",
+            "checked": 1,  # The custody sheet the collection belongs to.
+            "failures": 0,
+            "differences": [
+                {
+                    "reason": "category_count",
+                    "category": "Collection photos",
+                    "saved_count": 1,
+                    "restored_count": 0,
+                },
+            ],
+        },
+    )
+
+
 def test_compare_manifest_fails_for_invalid_stored_file(staff, tmp_path):
     logo = _lab_logo(staff("restore-logo-uploader", "admin"))
     logo.save()
@@ -3228,7 +3339,10 @@ def test_snapshot_does_not_reuse_caller_transaction(caller_transaction, export_s
 @pytest.mark.parametrize("output_format", OUTPUT_FORMATS, ids=OUTPUT_FORMAT_IDS)
 def test_corrupt_and_missing_rows_report_ids_and_fail(
     custody_sheet,
+    field_custody_file,
     handover_photo,
+    collection_photo,
+    receipt_photo,
     document_records,
     nonconformance_note_factory,
     import_source,
@@ -3266,12 +3380,20 @@ def test_corrupt_and_missing_rows_report_ids_and_fail(
         SubcontractResult.objects.filter(pk=subcontract.pk).update(
             source_size=subcontract.source_size + 1
         )
+    with _restore_with_history_defect(FieldCustodyFile, "field_custody_file_immutable"):
+        FieldCustodyFile.objects.filter(pk=field_custody_file.pk).update(
+            content=field_custody_file.content + b"x"
+        )
     with _restore_with_history_defect(CustodySheetFile, "custody_sheet_file_immutable"):
         CustodySheetFile.objects.filter(pk=custody_sheet.pk).update(
             content=custody_sheet.content + b"x"
         )
     with _restore_with_history_defect(DispatchPhoto, "dispatch_photo_immutable"):
         DispatchPhoto.objects.filter(pk=handover_photo.pk).update(content=PNG[:-1])
+    with _restore_with_history_defect(CollectionPhoto, "collection_photo_immutable"):
+        CollectionPhoto.objects.filter(pk=collection_photo.pk).update(content=PNG + b"y")
+    with _restore_with_history_defect(ReceiptPhoto, "receipt_photo_immutable"):
+        ReceiptPhoto.objects.filter(pk=receipt_photo.pk).update(content=PNG + b"x")
     export.data = b""
     logo.sha256 = "1" * 64
     for document in (report_file, invoice, export, logo):
@@ -3297,14 +3419,14 @@ def test_corrupt_and_missing_rows_report_ids_and_fail(
             "Report PDFs": {"checked": 2, "failures": 2},
             "Issued invoice PDFs": {"checked": 3, "failures": 3},
             **{category: {"checked": 1, "failures": 1} for category in CATEGORIES[2:]},
-            "Total": {"checked": 14, "failures": 14},
+            "Total": {"checked": 17, "failures": 17},
         }
     else:
         assert stdout.getvalue().splitlines() == [
             "Report PDFs: checked=2 failures=2",
             "Issued invoice PDFs: checked=3 failures=3",
             *(f"{category}: checked=1 failures=1" for category in CATEGORIES[2:]),
-            "Total: checked=14 failures=14",
+            "Total: checked=17 failures=17",
         ]
     assert stderr.getvalue().splitlines() == [
         f"reporting.ReportVersion pk={version.pk}: SHA-256 mismatch, report content SHA-256 does "
@@ -3316,7 +3438,11 @@ def test_corrupt_and_missing_rows_report_ids_and_fail(
         f"commercial.InvoiceDraft pk={missing_issued.pk}: missing IssuedInvoice",
         f"commercial.InvoiceDraft pk={missing_voided.pk}: missing IssuedInvoice",
         f"commercial.CustodySheetFile pk={custody_sheet.pk}: SHA-256 mismatch",
+        f"commercial.FieldCustodyFile pk={field_custody_file.pk}: SHA-256 mismatch",
         f"commercial.DispatchPhoto pk={handover_photo.pk}: SHA-256 mismatch, byte length mismatch",
+        f"commercial.CollectionPhoto pk={collection_photo.pk}: SHA-256 mismatch, "
+        "byte length mismatch",
+        f"receipt.ReceiptPhoto pk={receipt_photo.pk}: SHA-256 mismatch, byte length mismatch",
         f"{_source_entry_problem(subcontract)}, byte length mismatch",
         f"reporting.EddExport pk={export.pk}: empty stored file, SHA-256 mismatch, "
         "byte length mismatch",

@@ -27,7 +27,7 @@ without JavaScript the extra rows rendered by the formset still work.
         {% for label, value in defaults.reused %}<li><span class="vr-muted">{{ label }}:</span> {{ value }}</li>{% endfor %}
       </ul>
       {% if defaults.skipped_tests %}<div><strong>{{ defaults.skipped_tests }} test{{ defaults.skipped_tests|pluralize }} from that sample {{ defaults.skipped_tests|pluralize:"is,are" }} no longer active or matching and {{ defaults.skipped_tests|pluralize:"was,were" }} not copied.</strong></div>{% endif %}
-      <div>Not copied, enter for this sample: client sample ID, collection place and times, sample type and remarks, receipt time, cooler temperature, coolant, custody seal, container condition, preservation check, storage location and disposition.
+      <div>Not copied, enter for this sample: client sample ID, collection place and times, sample type and remarks, receipt time, cooler temperature, coolant, custody seal, container condition, preservation check, storage location, disposition and receipt photo.
       <a href="{% url 'receipt:order-add-sample' order.pk %}">Start with a blank form</a></div>
 {% endnotice %}
 {% endif %}
@@ -39,7 +39,7 @@ without JavaScript the extra rows rendered by the formset still work.
       </dl>
 {% endnotice %}
 {% endif %}
-{% form_page form=form formset=formset formset_label="container details" times=True cancel_url=cancel_url submit_label="Receive sample" %}
+{% form_page form=form formset=formset formset_label="container details" times=True cancel_url=cancel_url submit_label="Receive sample" multipart=True %}
   {% fill actions %}{% if offer_next_defaults %}<button class="btn btn-outline-secondary" type="submit" name="next" value="defaults" title="Receive this sample, then open the next form with the same shared defaults">Receive and add another</button>{% endif %}{% endfill %}
 
   {% include "receipt/_sample_fields.html" %}
@@ -67,4 +67,5 @@ without JavaScript the extra rows rendered by the formset still work.
 {% endblock %}
 {% block extra_js %}
 <script src="{% static 'js/test-picker.js' %}" defer></script>
+<script src="{% static 'js/receipt-photo.js' %}" defer></script>
 {% endblock %}

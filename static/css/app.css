@@ -2854,6 +2854,13 @@ a.vr-navlink[aria-current="page"]:hover {
   max-width: 22rem;
 }
 
+/* Percent solids beside a soil entry (batch_entry.html): as wide as its select may grow, so
+   the chosen result, the notes and a refusal wrap there instead of widening the column. */
+.vr-table .vr-entry-solids {
+  width: 22rem;
+  white-space: normal;
+}
+
 /* Sortable headers: the sorted column is in the strong text colour with its arrow. */
 .vr-sort {
   display: inline-flex;
@@ -5060,24 +5067,15 @@ details.card:not([open]) > summary.card-header {
   --vr-line: var(--vr-line-setup);
 }
 
-/* Dashboard: one lane per area, side by side from 1200px. */
+/* Dashboard: one lane per area, side by side. Columns follow the panel's own width, not the
+   viewport, so lanes wrap when the Help drawer narrows the page: each lane is at least
+   13rem (or the whole panel when narrower) and a row holds at most five. Empty tracks are
+   kept, so a tier with fewer lanes keeps the same lane width. */
 .vr-lines {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(max(min(100%, 13rem), (100% - 4 * var(--vr-space-3)) / 5), 1fr));
   gap: var(--vr-space-3);
   padding: var(--vr-space-2) var(--vr-space-4) var(--vr-space-4);
-}
-
-@media (min-width: 768px) {
-  .vr-lines {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1200px) {
-  .vr-lines {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
 }
 
 .vr-line {
@@ -5370,11 +5368,13 @@ details.card:not([open]) > summary.card-header {
   margin-bottom: var(--vr-space-3);
 }
 
-[data-field-print-handover] .vr-facts :is(dt, dd) {
+[data-field-print-handover] .vr-facts :is(dt, dd),
+[data-field-print-sheet] > .vr-field-print-shipment .vr-facts :is(dt, dd) {
   display: inline;
 }
 
-[data-field-print-handover] .vr-facts dt {
+[data-field-print-handover] .vr-facts dt,
+[data-field-print-sheet] > .vr-field-print-shipment .vr-facts dt {
   margin-inline-end: var(--vr-space-2);
   color: inherit;
   font-size: inherit;
@@ -5491,9 +5491,10 @@ details.card:not([open]) > summary.card-header {
     overflow-wrap: anywhere;
   }
 
+  /* Keep the photo summary and ordinary field notes together before the handover. */
   [data-field-print-sheet] > .vr-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: var(--vr-space-2);
+    row-gap: var(--vr-space-1);
   }
 
   [data-field-print-sheet] > .vr-facts > div {
@@ -5501,7 +5502,7 @@ details.card:not([open]) > summary.card-header {
   }
 
   [data-field-print-sheet] > .vr-field-print-shipment {
-    margin-block: var(--vr-space-4);
+    margin-block: var(--vr-space-2);
   }
 
   /* Long declarations on the collection copy can continue onto the next page. */
@@ -5510,7 +5511,7 @@ details.card:not([open]) > summary.card-header {
   }
 
   [data-field-print-sheet] > .vr-field-print-shipment .vr-facts > div + div {
-    margin-top: var(--vr-space-2);
+    margin-top: var(--vr-space-1);
   }
 
   [data-field-print-containers] {

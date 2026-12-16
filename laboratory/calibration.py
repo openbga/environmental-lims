@@ -19,7 +19,7 @@ from dataclasses import dataclass
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, Q, QuerySet
 from django.utils import timezone
 
 from accounts.roles import has_role
@@ -58,6 +58,17 @@ def latest_counted_calibration(equipment):
     return counted_calibrations(equipment).order_by("-performed_on", "-pk").first()
 
 
+def thermometer_correction(equipment):
+    """The calibration whose correction applies to a reading taken with this thermometer now, or
+    None. It is the calibration that counts for the equipment check, when that is an accepted
+    passing calibration carrying a correction: a newer calibration still awaiting acceptance does
+    not replace it, and a failure or a calibration without a correction applies none."""
+    counted = latest_counted_calibration(equipment)
+    if counted is None or counted.outcome != PASSING or counted.temperature_correction is None:
+        return None
+    return counted
+
+
 def pending_calibration(equipment):
     """The latest uncorrected passing calibration still waiting for acceptance, or None."""
     return (
@@ -87,17 +98,22 @@ def awaiting_acceptance():
     ).exclude(equipment__status=Equipment.Status.RETIRED)
 
 
-def chain_blocked(user, event_ids):
-    """The ids among `event_ids` that `user` may not accept because they recorded, or are named
+CHAIN_FIELDS = ("pk", "corrects_id", "recorded_by_id", "performed_by_id")
+
+
+def chain_blocked(user, events):
+    """The ids among `events` that `user` may not accept because they recorded, or are named
     as performing, the event or any event it corrects, back through the whole correction chain.
     The one independence predicate: the queue scope and the locked service both call it, and
-    PostgreSQL applies the same rule to every acceptance it takes."""
-    roots = {pk: pk for pk in event_ids}  # event id in some chain -> the id asked about
-    blocked, frontier = set(), set(roots)
-    while frontier:
-        rows = EquipmentEvent.objects.filter(pk__in=frontier).values_list(
-            "pk", "corrects_id", "recorded_by_id", "performed_by_id"
-        )
+    PostgreSQL applies the same rule to every acceptance it takes. `events` is event ids, or a
+    queryset of the events asked about, which is then read once for both its ids and the first
+    step of the walk."""
+    if not isinstance(events, QuerySet):
+        events = EquipmentEvent.objects.filter(pk__in=list(events))
+    rows = list(events.values_list(*CHAIN_FIELDS))
+    roots = {row[0]: row[0] for row in rows}  # event id in some chain -> the id asked about
+    blocked = set()
+    while rows:
         frontier = set()
         for pk, corrects_id, recorded_by_id, performed_by_id in rows:
             if user.pk in (recorded_by_id, performed_by_id):
@@ -105,6 +121,11 @@ def chain_blocked(user, event_ids):
             if corrects_id is not None and corrects_id not in roots:
                 roots[corrects_id] = roots[pk]
                 frontier.add(corrects_id)
+        rows = (
+            list(EquipmentEvent.objects.filter(pk__in=frontier).values_list(*CHAIN_FIELDS))
+            if frontier
+            else []
+        )
     return blocked
 
 
@@ -116,7 +137,7 @@ def acceptable_by(user):
     if not getattr(user, "is_authenticated", False) or not has_role(user, *ACCEPTANCE_ROLES):
         return EquipmentEvent.objects.none()
     waiting = awaiting_acceptance()
-    blocked = chain_blocked(user, list(waiting.values_list("pk", flat=True)))
+    blocked = chain_blocked(user, waiting)  # one query reads the waiting events and their chain
     return waiting.exclude(pk__in=blocked).select_related(
         "equipment", "recorded_by", "performed_by"
     )

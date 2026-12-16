@@ -1,0 +1,34 @@
+{
+  "id": "commercial-field-label-create",
+  "routes": ["commercial:field-label-create"],
+  "title": "Issue field labels",
+  "purpose": "Reserve a set of single-use bottle numbers for a client to take to the field.",
+  "summary": "Choose the client and the number of physical bottles. After issuing the sheet, print labels from the sheet details.",
+  "tasks": [
+    {"title": "Issue a new sheet", "steps": [
+      "Select an active [[Client]] and enter the [[Number of labels]].",
+      "Choose [[Issue field labels]]. Check the client on the sheet before printing."
+    ]},
+    {"title": "Recover after an interruption", "steps": [
+      "Return to Field label sheets and check for a sheet issued by your account at that time.",
+      "Open that sheet to print the unused numbers. Create another sheet only if you need more labels."
+    ]}
+  ],
+  "good_to_know": [
+    "Issuing a sheet creates no sample, order or custody event.",
+    "You can print the sheet later. Use each code on only one bottle.",
+    "For a prepared sample or packed kit use the labels already issued for it."
+  ],
+  "sections": [
+    {"title": "Sheet details", "items": [
+      {"label": "Who can issue", "description": "Custodians, project managers and laboratory administrators can issue field labels."},
+      {"label": "Client", "description": "Choose the client whose registered samplers will use the labels. Search among active clients. A sheet belongs to this client permanently."},
+      {"label": "Number of labels", "description": "Enter a whole number from 1 to 200. Count each physical bottle, including multiple bottles of the same type."}
+    ]},
+    {"title": "Finish or leave", "items": [
+      {"label": "Issue field labels", "description": "Create the sheet, record your account and the issue time, and open the sheet. Correct any highlighted entries. If the same form already issued a different sheet, open a fresh form."},
+      {"label": "Cancel / close", "description": "Return to the register without issuing a sheet."}
+    ]}
+  ],
+  "sources": ["commercial/urls.py", "commercial/field_label_views.py", "commercial/field_labels.py", "commercial/models.py", "commercial/permissions.py", "accounts/roles.py", "commercial/templates/commercial/field_label_form.html", "commercial/tests/test_field_labels.py", "core/form_surfaces.py", "core/lookups.py"]
+}

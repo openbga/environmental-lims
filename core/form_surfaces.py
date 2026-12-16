@@ -130,11 +130,18 @@ FORM_SURFACES = {
     "commercial:price-list-create": "xl",
     "commercial:price-list-edit": "xl",
     "commercial:submission-receive": "xl",
+    "commercial:submission-pickup": "lg",
+    "field:pickup": "lg",
     "commercial:field-device-revoke": "lg",
+    "commercial:field-label-create": "lg",
     "field:collect-sample": "lg",
+    "field:sampler-transfer": "lg",
+    "field:confirm-transfer": "lg",
+    "field:withdraw-transfer": "lg",
     "field:carrier-dispatch": "lg",
     "field:direct-handover": "lg",
     "field:add-dispatch-photo": "lg",
+    "field:add-collection-photo": "lg",
     "client_commercial:submission-create": "lg",
     "client_commercial:submission-from-kit": "lg",
     "client_commercial:submission-edit": "lg",
@@ -182,6 +189,8 @@ NOT_FORM_PAGES = {
     "(form_page local=)",
     "analytical:mdl-calculation": "a record; its review decision opens in the dialog from the "
     "page (form_page local=)",
+    "analytical:chart-adopt": "a worksheet: the administrator ticks chart points and recalculates "
+    "their figures beside the limits in force before adopting limits from them",
     "portal:daily-load": "a worksheet displaying the calculated load beside its issued source "
     "and the flow used in the calculation",
     "portal:monthly-concentrations": "a worksheet displaying the summary and issued sources "

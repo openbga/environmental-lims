@@ -101,7 +101,7 @@ regenerated. Print-safe: every emphasis is weight, an outline or a strike line, 
       <td><span class="label">Custody seal</span>{{ s.seal_condition }}</td>
     </tr>
     <tr>
-      <td><span class="label">Cooler temperature</span>{{ s.cooler_temperature }} {{ s.cooler_temperature_unit }} (as read){% if s.coolant %}; coolant on arrival: {{ s.coolant|lower }}{% endif %}{% if s.temperature_instrument %}<br><span class="muted small">{{ s.temperature_instrument }}</span>{% endif %}</td>
+      <td><span class="label">Cooler temperature</span>{{ s.cooler_temperature }} {{ s.cooler_temperature_unit }} (as read){% if s.corrected_temperature %}<br>Correction {{ s.temperature_correction }} {{ s.cooler_temperature_unit }}; corrected {{ s.corrected_temperature }} {{ s.cooler_temperature_unit }}{% endif %}{% if s.coolant %}; coolant on arrival: {{ s.coolant|lower }}{% endif %}{% if s.temperature_instrument %}<br><span class="muted small">{{ s.temperature_instrument }}{% if s.temperature_correction_source %}, correction from its {{ s.temperature_correction_source }}{% endif %}</span>{% endif %}</td>
       <td{% if not s.collection_started_at %} colspan="3"{% endif %}><span class="label">Preservation check</span>{{ s.preservation_check }}</td>
       {% if s.collection_started_at %}<td colspan="2"><span class="label">Collector</span>{{ s.collector }}</td>{% endif %}
     </tr>
@@ -152,7 +152,7 @@ regenerated. Print-safe: every emphasis is weight, an outline or a strike line, 
         <td>{{ m.qc_type|qc_type_label }}</td>
         <td class="num">{% if m.withheld %}<span class="muted">Not shown</span>{% else %}{{ m.observed_text }} {{ m.unit }}{% endif %}</td>
         <td>{% if m.evaluation.status == "fail" %}<span class="flag">{{ m.evaluation.status|words|capfirst }}</span>{% else %}{{ m.evaluation.status|words|capfirst }}{% endif %}</td>
-        <td>{% for e in m.evaluation.measures %}{{ e.detail|capfirst }}{% if not forloop.last %}; {% endif %}{% endfor %}</td>
+        <td>{% for e in m.evaluation.measures %}{{ e|qc_detail|capfirst }}{% if not forloop.last %}; {% endif %}{% endfor %}</td>
       </tr>
       {% empty %}
       <tr class="group-start"><td class="analyte">{{ g.analyte }}<br><span class="muted small">{{ qc.field_samples }} {% if b.kind == "preparation" %}physical aliquot{{ qc.field_samples|pluralize }} for this test{% else %}field sample{{ qc.field_samples|pluralize }}{% endif %} in batch{% if qc.cancelled_aliquots %} (includes {{ qc.cancelled_aliquots }} cancelled aliquot{{ qc.cancelled_aliquots|pluralize }}){% endif %}</span></td><td colspan="5" class="muted">No QC measurements recorded for this analyte.</td></tr>

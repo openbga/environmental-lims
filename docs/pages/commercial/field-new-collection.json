@@ -1,0 +1,74 @@
+{
+  "id": "field-new-collection",
+  "routes": ["field:new-collection"],
+  "title": "Start new collection",
+  "purpose": "Record a sample nobody planned in the portal and save it on this registered browser.",
+  "summary": "Enter a new sample for this project and save it on this browser. The same form opens from Field work without signal once you prepare the project. Send it later from Saved new collections.",
+  "tasks": [
+    {"title": "Record a new sample at the site", "steps": [
+      "Enter [[Your sample ID]], the field designation, matrix and sample source.",
+      "Choose [[Collection type]] and [[Collection time zone]], then enter the local times at the site, the collector and the location.",
+      "Choose the [[Intended tests]] and describe the containers with quantity and preservative.",
+      "Select [[Save on this device]]. Correct any highlighted entry and save again."
+    ]},
+    {"title": "Change or remove a saved entry", "steps": [
+      "Offline, open the entry under [[Saved new collections]] in Field work. Change it and select [[Save on this device]].",
+      "To remove it from this browser, select [[Discard saved collection]] and confirm with [[Discard]]."
+    ]}
+  ],
+  "good_to_know": [
+    "Saved on this device means the entry is only in this browser. The laboratory has not received it.",
+    "For a composite, the start must not be after the end. A time later than the device clock is refused.",
+    "The choices are those your portal offered when the project was prepared. A choice dropped later is flagged when you reopen a saved entry.",
+    "After the offline period ends, the form stops saving. Saved entries stay on the device for review while connected.",
+    "After the laboratory confirms the send, open the new submission and select [[Add collection photo]] to attach photos of the sampling point, sample or bottle label."
+  ],
+  "sections": [
+    {"title": "Field labels", "items": [
+      {"label": "Use preprinted field labels", "description": "Turn this on if every bottle has an unused FLD label issued for your client. Leave it off for handwritten labels. A kit number or a planned label belongs to a different workflow."},
+      {"label": "Bottle field code", "description": "Enter one full code per bottle in container order. Check the type and preservative beside the field. Type the code or use a keyboard scanner. Each code can be used once."},
+      {"label": "Scan with camera", "description": "In Field work offline, select this beside an empty code and allow camera access. Show one barcode. Cancel scan to enter the code yourself. Frames stay on the device."},
+      {"label": "Code without a bottle", "description": "If you remove a type or reduce the quantity, restore the bottle or clear its code. To switch to handwritten labels, clear every code before turning the option off."},
+      {"label": "Save on this device / Print saved copy", "description": "The local copy and printout keep the codes with the containers. The laboratory checks ownership and availability when you send the collection. Reopen it to correct a refusal."}
+    ]},
+    {"title": "Project", "items": [
+      {"label": "Project / Project number / Site or facility", "description": "The project this sample belongs to. Only your client’s active projects can be opened."},
+      {"label": "Choices prepared", "description": "When the laboratory supplied the project, test and container choices on this form, in the laboratory’s time zone. Offline, the form keeps the choices from that time."}
+    ]},
+    {"title": "Sample", "items": [
+      {"label": "Your sample ID", "description": "Required, up to 120 characters. The ID you write on the bottle labels."},
+      {"label": "Field designation", "description": "Field sample, field duplicate, field blank, trip blank or equipment / rinsate blank, as on the chain of custody. Laboratory QC samples are not entered here."},
+      {"label": "Matrix", "description": "Required: water, wastewater or soil. It limits the tests you can add."},
+      {"label": "Sample source", "description": "Optional. What was sampled within the matrix, for example surface water or effluent. A source from another matrix is flagged."}
+    ]},
+    {"title": "Collection", "items": [
+      {"label": "Collection type", "description": "Grab or composite. A composite shows Collection started at."},
+      {"label": "Collection time zone", "description": "Required. The time zone at the sampling site, starting with the laboratory zone. Times are entered as local times in this zone."},
+      {"label": "Collection started at", "description": "Composite only, required. Must not be after Collected at."},
+      {"label": "Collected at", "description": "Required. For a composite, when collection ended. A time later than this device’s clock, or a local time skipped by a clock change, is flagged."},
+      {"label": "Collection start occurrence / Collected time occurrence", "description": "Appears when the clock showed the entered time twice. Choose the first or second occurrence, which keeps the UTC offset you observed."},
+      {"label": "Collector / Collection location", "description": "Required. Who collected the sample, and the named place, for example Outfall 001 sampling port."}
+    ]},
+    {"title": "Intended tests", "items": [
+      {"label": "Intended tests", "description": "Required. Search by analyte, method or unit. Only tests for the chosen matrix can be added; a selected test for another matrix is flagged. The laboratory confirms tests at receipt."}
+    ]},
+    {"title": "Containers", "items": [
+      {"label": "Container type / Preservative / Quantity", "description": "Describe each group of identical bottles. Choose from the list or Other to type a value. Container type is required for each group. Quantity is 1 to 20, with at most 20 containers per sample."},
+      {"label": "Add container type / Remove this container type", "description": "Add a group for a different bottle, or tick Remove to leave a group out of the saved entry."}
+    ]},
+    {"title": "Saving on this device", "items": [
+      {"label": "Opening saved collection", "description": "Wait for the saved entries to appear before editing. If the browser cannot open them, the form stays closed. Go back to prepared work and try again in the same registered browser."},
+      {"label": "Unsaved changes / Saving on this device", "description": "After you edit a saved collection, save it again and wait for the saved confirmation before closing the page. The previous copy stays on this device until the new save succeeds."},
+      {"label": "Save on this device", "description": "Checks the entries on the device and stores them in this browser for your registration. Saving again updates the same entry. Nothing is sent to the laboratory from this form: send the entry from Saved new collections on Field device or New collections while connected. Changing an entry after a send whose confirmation was lost makes the laboratory refuse it as a different collection. Saving needs the same sign-in and registration and an open offline period; offline, the project must still be prepared."},
+      {"label": "On this device", "description": "Confirms when the entry was saved, in the laboratory’s time zone, and that the laboratory has not received it, or explains why it could not be saved. A browser that cannot make a delivery identifier cannot save new collections."},
+      {"label": "Discard saved collection / Keep saved collection / Discard", "description": "Removes the saved entry from this browser after you confirm. The form keeps what you typed; saving again stores it as a new entry."},
+      {"label": "Photo shows / Photo file", "description": "Optional on a supported browser. Choose Sampling point, Sample or Bottle label and one still JPEG or PNG up to 10 MiB and 16 million pixels. Prepare the form again while connected if these fields are missing. Save the original on this device with the observations. It can include the camera position and other embedded details."},
+      {"label": "Clear photo", "description": "Remove the selection and save again to remove a previously saved photo. To replace one, choose a subject and file and save again. Changing other observations keeps the saved photo. If storage is full or a file is refused, clear it to save the observations alone."},
+      {"label": "Collection photo", "description": "The saved copy and printout name the subject. Only the original file travels with the observations. A refusal leaves both on the device. After an unconfirmed send, retry with the same subject and file. The same sampler can attach more photos online from this registered browser under Field collections on the shipment, up to six in all."},
+      {"label": "Print saved copy", "description": "Print the last save, including the project, sample, times, tests, containers and photo subject. Delivery is unconfirmed. The local copy leaves out the image itself. Check the sample ID and save changes before printing."},
+      {"label": "Cancel", "description": "Returns to New collections without saving."},
+      {"label": "Expired or unverified access", "description": "When the offline period ends or the sign-in changes, saving stops and the form says why. Copy any unsaved entries. Saved entries remain for review on Field device while connected."}
+    ]}
+  ],
+  "sources": ["commercial/collection_photos.py", "commercial/field_new_collection_views.py", "commercial/field_device_forms.py", "commercial/forms.py", "commercial/templates/commercial/portal/field_new_collection.html", "commercial/templates/commercial/portal/_container_row.html", "static/js/field-new-collections.js", "static/js/field-collections.js", "static/js/test-picker.js", "receipt/vocabulary.py", "receipt/models.py", "commercial/tests/test_field_new_collections.py", "e2e/test_field_new_collection.py", "commercial/field_new_collections.py", "static/js/field-collection-photo.js", "e2e/test_offline_collection_photo.py", "commercial/templates/commercial/portal/_field_collection_photo.html", "static/js/field-handover-photo.js", "static/js/bottle-camera.js", "commercial/field_labels.py", "commercial/tests/test_field_label_delivery.py", "e2e/test_field_label_delivery.py", "e2e/test_field_new_collection_send.py"]
+}
