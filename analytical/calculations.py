@@ -112,14 +112,14 @@ class Calculation:
             return self.work(readings, dilution)
 
 
+def unit_spelling(unit):
+    return (unit or "").strip().replace("\u00b5", "u").replace("\u03bc", "u")
+
+
 def same_unit(one, other):
     """Whether two unit texts name the same unit. Only the spelling of micro may differ (the
     micro sign, the Greek letter mu or a plain u); nothing is converted."""
-
-    def spelled(unit):
-        return (unit or "").strip().replace("\u00b5", "u").replace("\u03bc", "u")
-
-    return spelled(one) == spelled(other)
+    return unit_spelling(one) == unit_spelling(other)
 
 
 def _diluted_reading(readings, dilution):

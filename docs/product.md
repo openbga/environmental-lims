@@ -1926,11 +1926,15 @@ in a rolling 24-hour period. Deactivation cancels pending links and stops existi
 field device access on the next request. The client history records invitation, replacement,
 activation and deactivation with the actor. Staff accounts are managed in Django administration.
 
-## Next: project requirements
+## Project reporting limits
 
-| Increment | Scope and rules |
-|---|---|
-| [Flag a result above a project’s required reporting limit](../website/about/roadmap/index.html#required-reporting-limits) | Project managers record on a project, with a reason, a required reporting limit for an analyte, matrix, unit and reporting basis (wet or dry weight for soil), and its source as text. The result page, technical review and release readiness mark a result whose applied reporting limit exceeds the requirement, compared exactly as decimals; a result whose unit text or reporting basis differs is listed as not compared. A project’s requirements are listed with their earlier values and reasons; a project has no record page today, so the increment adds the place where they are read. The flag is read when a page is shown, never stored, and blocks nothing. Clients, report snapshots and issued reports do not show it. |
+Project managers record and maintain a required reporting limit for a project's analyte, matrix,
+unit and soil reporting basis. The project keeps earlier requirements, sources, authors and reasons.
+Staff see advisory flags on result revisions, technical review and draft release readiness. The
+applied and required limits are compared as decimals for matching units and basis. The comparison
+has no effect on approval, release, issued content or client visibility.
+
+[Roadmap](../website/about/roadmap/index.html#required-reporting-limits).
 
 Sources checked 2026-12-15. [40 CFR 122.44](https://www.ecfr.gov/current/title-40/part-122/section-122.44)(i)(1)(iv)
 (eCFR, current text, last amended 2023-11-27) has NPDES permit monitoring use sufficiently

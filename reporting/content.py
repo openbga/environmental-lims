@@ -103,6 +103,7 @@ class ResultReadiness:
     subcontract_id: int | None = None  # receipt Subcontract for an externally routed test
     preservation_id: int | None = None
     preparation: dict | None = None
+    limit_notes: list = field(default_factory=list)  # populated by the staff record view only
 
 
 @dataclass

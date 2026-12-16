@@ -6,8 +6,8 @@ accounts, additional contacts, projects, recent chains of
 custody, quotes, client submissions and history.
 Context: client, contacts, projects (order_count), orders (sample_count), order_total, quotes,
 submissions, portal_users, history_page (AuditEvent, newest first within each page). can_manage_clients
-and can_receive come from the workspace context processor. Contacts and projects have no page of
-their own: the name links to the edit form for project managers and is plain text for others.
+and can_receive come from the workspace context processor. Project names link to requirements.
+Contact names link to the edit form for project managers and are plain text for other staff.
 {% endcomment %}
 {% block title %}{{ client.name }} · Clients · OpenBGA Environmental LIMS{% endblock %}
 {% block breadcrumbs %}{% url 'receipt:client-list' as list_url %}{% breadcrumbs section="Clients" section_url=list_url current=client.name %}{% endblock %}
@@ -80,7 +80,7 @@ their own: the name links to the edit form for project managers and is plain tex
       <tbody>
         {% for project in projects %}
         <tr>
-          <th scope="row">{% if can_manage_clients %}<a class="vr-row-link" href="{% url 'receipt:project-edit' project.pk %}">{{ project.name }}</a>{% else %}{{ project.name }}{% endif %}</th>
+          <th scope="row"><a class="vr-row-link" href="{% url 'receipt:project-requirements' project.pk %}">{{ project.name }}</a></th>
           <td class="vr-id">{{ project.number|default:"—" }}</td>
           <td>{% if project.is_active %}{% status label="Active" tone="success" plain=True %}{% else %}{% status label="Inactive" tone="neutral" plain=True %}{% endif %}</td>
           <td>{{ project.get_regulatory_program_display|default:"—" }}{% if project.program %}<div class="small vr-muted">{{ project.program }}</div>{% endif %}</td>

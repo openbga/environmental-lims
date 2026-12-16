@@ -4,6 +4,7 @@ from . import (
     client_views,
     correction_views,
     kit_views,
+    reporting_limit_views,
     storage_views,
     subcontract_views,
     views,
@@ -118,4 +119,25 @@ urlpatterns = [
     path("clients/new/", views.client_create, name="client-create"),
     path("projects/", views.project_list, name="project-list"),
     path("projects/new/", views.project_create, name="project-create"),
+    path(
+        "projects/<int:pk>/reporting-limits/",
+        reporting_limit_views.project_requirements,
+        name="project-requirements",
+    ),
+    path(
+        "projects/<int:pk>/reporting-limits/new/",
+        reporting_limit_views.requirement_form,
+        name="project-requirement-add",
+    ),
+    path(
+        "projects/<int:pk>/reporting-limits/<int:requirement_pk>/edit/",
+        reporting_limit_views.requirement_form,
+        name="project-requirement-edit",
+    ),
+    path(
+        "projects/<int:pk>/reporting-limits/<int:requirement_pk>/end/",
+        reporting_limit_views.requirement_form,
+        {"end": True},
+        name="project-requirement-end",
+    ),
 ]

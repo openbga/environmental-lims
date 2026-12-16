@@ -160,7 +160,7 @@ hides and reorders columns. One list is one `section.card.vr-table-card`.
    - The link text is the row's own identifier (the lot number on a lot, not its material), and
      an identifier always leads to the record it names, on every list where it appears.
    - Where a record has no page of its own (catalog tests, methods and analytes, price lists,
-     projects, import mappings, QC rules), the identifier links to the edit form for users who
+     import mappings, QC rules), the identifier links to the edit form for users who
      may edit, and is plain text for everyone else. House decision: published systems do not
      settle this case, and one rule for every grid is worth more than a second pattern.
    - Queue and count tables on overviews follow the same rule: the label is the link.

@@ -28,6 +28,7 @@ from .queries import (
     per_page,
     picker_samples,
     reports_by_sample,
+    show_reporting_limit_notes,
     staff_reports,
 )
 from .services import (
@@ -277,6 +278,9 @@ def report_detail(request, pk):
     assembly = assemble(report)
     versions = _versions(report)
     current = versions[0] if versions else None
+    differs = current is not None and current.content_sha256 != assembly.fingerprint
+    if current is None or differs:
+        show_reporting_limit_notes(report.project_id, assembly.samples)
     return render(
         request,
         "reporting/report_detail.html",
@@ -286,7 +290,7 @@ def report_detail(request, pk):
             "assembly": assembly,
             "versions": versions,
             "current": current,
-            "differs": current is not None and current.content_sha256 != assembly.fingerprint,
+            "differs": differs,
             "can_prepare": can_prepare(request.user),
             "can_release": can_authorize_release(request.user),
             **_certificate_notice(request, assembly),

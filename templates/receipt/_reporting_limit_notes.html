@@ -1,0 +1,10 @@
+{% load catalog_extras %}
+{% for note in notes %}
+  <div class="small text-wrap text-break">
+    {% if note.mismatch %}<strong>Reporting limit not compared.</strong> {{ note.mismatch }}
+    {% else %}<strong>Above required reporting limit</strong>{% endif %}
+    <div>{% if note.applied is not None %}Applied {{ note.applied|plain_decimal }} {{ note.unit }}.{% endif %}
+    Required {{ note.requirement.limit|plain_decimal }} {{ note.requirement.unit }}{% if note.requirement.basis %} ({{ note.requirement.get_basis_display }}){% endif %}.</div>
+    <div>Source <span>{{ note.requirement.source }}</span>.</div>
+  </div>
+{% endfor %}

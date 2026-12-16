@@ -1,4 +1,5 @@
 import uuid
+from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -576,3 +577,57 @@ class ReceiptPhoto(models.Model):
 from .kit_models import Kit, KitBottle, KitLine, KitTemplate, KitTemplateLine  # noqa: E402, F401
 from .storage_models import SampleStorage  # noqa: E402, F401
 from .subcontract_models import Subcontract, SubcontractResult  # noqa: E402, F401
+
+
+class ProjectReportingLimit(models.Model):
+    """A current or ended reporting limit requirement, with changes in the audit trail."""
+
+    project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name="reporting_limits")
+    analyte = models.ForeignKey("catalog.Analyte", on_delete=models.PROTECT)
+    matrix = models.CharField(max_length=20, choices=Sample.Matrix.choices)
+    unit = models.CharField(max_length=40)
+    basis = models.CharField(
+        "Reporting basis",
+        max_length=3,
+        choices=[("wet", "Wet weight"), ("dry", "Dry weight")],
+        blank=True,
+    )
+    limit = models.DecimalField(
+        "Required reporting limit",
+        max_digits=24,
+        decimal_places=10,
+        validators=[
+            MinValueValidator(Decimal("0.0000000001"), "Enter a positive reporting limit.")
+        ],
+    )
+    source = models.CharField(max_length=240)
+    is_active = models.BooleanField(default=True)
+    revision = models.PositiveIntegerField(default=1)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["project", "analyte", "matrix", "unit", "basis"],
+                condition=models.Q(is_active=True),
+                name="receipt_active_project_reporting_limit",
+                violation_error_message="A requirement already exists for this combination.",
+            ),
+            models.CheckConstraint(
+                condition=models.Q(limit__gt=0), name="receipt_project_limit_positive"
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(matrix=Sample.Matrix.SOIL, basis__in=["wet", "dry"])
+                    | models.Q(matrix__in=[Sample.Matrix.WATER, Sample.Matrix.WASTEWATER], basis="")
+                ),
+                name="receipt_project_limit_matrix_basis",
+            ),
+        ]
+
+    def clean(self):
+        if self.matrix == Sample.Matrix.SOIL and not self.basis:
+            raise ValidationError({"basis": "Select wet or dry weight for soil."})
+        if self.matrix in (Sample.Matrix.WATER, Sample.Matrix.WASTEWATER) and self.basis:
+            raise ValidationError(
+                {"basis": "Leave the reporting basis blank for water and wastewater."}
+            )

@@ -5,7 +5,7 @@
   <li>{% status label=result.get_status_display tone=tone %}</li>
   <li>Sample <a class="vr-id" href="{% url 'receipt:sample-detail' result.requested_test.sample.pk %}">{{ result.requested_test.sample.lab_id }}</a></li>
   <li>{{ result.requested_test.definition.method }}</li>
-  <li>{{ result.requested_test.sample.order.project.client }} / {{ result.requested_test.sample.order.project.name }}</li>
+  <li>{{ result.requested_test.sample.order.project.client }} / <a href="{% url 'receipt:project-requirements' result.requested_test.sample.order.project_id %}">{{ result.requested_test.sample.order.project.name }}</a></li>
   <li><a href="{% url 'analytical:preservation-assess' result.requested_test.pk %}">Preservation findings and lab disposition</a></li>
 {% endpage_meta %}{% endblock %}
 {% block content %}
@@ -25,6 +25,7 @@
           {% if rev.matrix == "soil" %}{% fact label="Weight basis / supplied solids" %}{% include "analytical/_basis.html" %}{% endfact %}{% endif %}
           {% if rev.solids_uses_shown %}{% fact label="Used as percent solids by" wide=True %}{% for use in rev.solids_uses_shown %}<a href="{% url 'analytical:result-detail' use.result_id %}#revision-{{ use.number }}">{{ use.analyte_name }}, revision {{ use.number }}</a> <span class="vr-muted small">{{ use.get_status_display }}</span>{% if not forloop.last %}; {% endif %}{% endfor %}<div class="vr-muted small">A correction of this result does not change them; their pages show that their source was corrected.</div>{% endfact %}{% endif %}
           {% fact label="Reporting limit applied" %}{{ rev.reporting_limit_applied|plain_decimal }} {{ rev.unit }}{% if rev.method_reporting_limit %} <span class="vr-muted small">method limit {{ rev.method_reporting_limit|plain_decimal }}</span>{% endif %}{% endfact %}
+          {% if rev.limit_notes %}{% fact label="Project reporting requirement" wide=True %}{% include "receipt/_reporting_limit_notes.html" with notes=rev.limit_notes only %}{% endfact %}{% endif %}
           {% fact label="Dilution factor" value=rev.dilution_factor|plain_decimal %}
           {% fact label="Qualifiers" wide=True %}{% for q in rev.qualifiers %}<span class="vr-id">{{ q.code }}</span> {{ q.description }}{% if not forloop.last %}; {% endif %}{% empty %}none{% endfor %}{% endfact %}
           {% fact label="Analysis start" %}<time datetime="{{ rev.analysis_started_at|date:'c' }}">{{ rev.analysis_started_at|date:"Y-m-d H:i T" }}</time>{% endfact %}
