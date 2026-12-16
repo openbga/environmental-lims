@@ -6,6 +6,7 @@ from django.shortcuts import redirect, resolve_url
 from django.urls import include, path
 from django.views.decorators.cache import never_cache
 
+from accounts import invitation_views
 from accounts import views as account_views
 from core import (
     announcement_views,
@@ -102,6 +103,7 @@ urlpatterns = [
     path("accounts/password/", account_views.password, name="account_password"),
     path("accounts/notices/", notice_views.account_notices, name="account_notices"),
     path("accounts/notices/edit/", notice_views.account_notices_edit, name="account_notices_edit"),
+    path("portal/accept-invitation/", invitation_views.accept, name="portal_invitation_accept"),
     path("accounts/", include("allauth.urls")),
     path("admin/", admin.site.urls),
     path("", include("receipt.urls")),

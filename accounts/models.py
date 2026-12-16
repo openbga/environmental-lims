@@ -18,3 +18,24 @@ class User(AbstractUser):
 
     class Meta(AbstractUser.Meta):
         permissions = [("authorize_release", "Can authorize report release")]
+
+
+class PortalInvitation(models.Model):
+    account = models.ForeignKey(User, on_delete=models.PROTECT, related_name="portal_invitations")
+    client = models.ForeignKey("receipt.Client", on_delete=models.PROTECT)
+    email = models.EmailField()
+    invited_by = models.ForeignKey(User, on_delete=models.PROTECT)
+    token_digest = models.CharField(max_length=64, unique=True, editable=False)
+    created_at = models.DateTimeField()
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["account"],
+                condition=models.Q(used_at__isnull=True, cancelled_at__isnull=True),
+                name="one_open_portal_invitation",
+            ),
+        ]

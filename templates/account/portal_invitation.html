@@ -1,0 +1,22 @@
+{% extends "account/base_entrance.html" %}
+{% load allauth static %}
+{% block head_title %}Set your portal password{% endblock %}
+{% block content %}
+  {% element h1 %}Set your portal password{% endelement %}
+  {% url 'portal_invitation_accept' as invitation_url %}
+  <p id="portal-invitation-status" role="status"{% if form %} hidden{% endif %}>{{ refusal }}</p>
+  {% if form %}
+    <div id="portal-invitation-password">
+      {% element p %}Choose a password to activate your client portal account.{% endelement %}
+      {% element form form=form method="post" action=invitation_url %}
+        {% slot body %}{% csrf_token %}{% element fields form=form %}{% endelement %}{% endslot %}
+        {% slot actions %}{% element button type="submit" %}Activate account{% endelement %}{% endslot %}
+      {% endelement %}
+    </div>
+  {% else %}
+    <noscript><p>Enable JavaScript and reopen the link in your invitation email.</p></noscript>
+  {% endif %}
+  <template id="portal-invitation-proof">{% csrf_token %}</template>
+  <script src="{% static 'js/portal-invitation.js' %}" defer></script>
+  <p><a href="{% url 'account_login' %}">Sign in</a></p>
+{% endblock %}

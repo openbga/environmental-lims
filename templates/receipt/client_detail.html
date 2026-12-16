@@ -5,7 +5,7 @@ One client: account and primary contact, mailing address, invoicing, report inst
 accounts, additional contacts, projects, recent chains of
 custody, quotes, client submissions and history.
 Context: client, contacts, projects (order_count), orders (sample_count), order_total, quotes,
-submissions, portal_users, history (AuditEvent, newest first; shown oldest first). can_manage_clients
+submissions, portal_users, history_page (AuditEvent, newest first within each page). can_manage_clients
 and can_receive come from the workspace context processor. Contacts and projects have no page of
 their own: the name links to the edit form for project managers and is plain text for others.
 {% endcomment %}
@@ -150,16 +150,31 @@ their own: the name links to the edit form for project managers and is plain tex
 {% endpanel %}
 
 {% panel title="Portal accounts" heading_id="portal-heading" count=portal_users|length table=True class="mb-3" %}
-  {% list_results items=portal_users empty_title="No portal accounts" empty_body="No client has signed-in access yet." %}
+  {% fill actions %}{% if can_manage_portal and not invite_problem %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'receipt:portal-invite' client.pk %}">Invite to portal</a>{% endif %}{% endfill %}
+  {% if invite_problem %}{% notice tone="warning" label="Email not configured" %}{{ invite_problem }}{% endnotice %}{% endif %}
+  {% list_results items=portal_users empty_title="No portal accounts" empty_body="No portal accounts have been created for this client." %}
     <div class="vr-table-wrap"><table class="table vr-table">
-      <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Status</th><th scope="col">Last sign-in</th></tr></thead>
+      <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Status</th><th scope="col">Invited by</th><th scope="col">Last sign-in</th>{% if can_manage_portal %}<th scope="col">Actions</th>{% endif %}</tr></thead>
       <tbody>
         {% for account in portal_users %}
         <tr>
           <th scope="row">{{ account.get_full_name|default:account.get_username }}</th>
           <td>{{ account.email|default:"—" }}</td>
-          <td>{% if account.is_active %}{% status label="Active" tone="success" plain=True %}{% else %}{% status label="Inactive" tone="neutral" plain=True %}{% endif %}</td>
+          <td>{% if account.is_active %}{% status label="Active" tone="success" plain=True %}{% elif account.is_invited %}{% status label="Invited" tone="info" plain=True %}{% else %}{% status label="Inactive" tone="neutral" plain=True %}{% endif %}</td>
+          <td>{% with inviter=account.first_invitation.0.invited_by %}{% if inviter %}{{ inviter.get_full_name|default:inviter.get_username }}{% else %}—{% endif %}{% endwith %}</td>
           <td class="vr-nowrap">{% if account.last_login %}<time datetime="{{ account.last_login|date:'c' }}" title="{{ account.last_login|date:'Y-m-d H:i T' }}">{{ account.last_login|date:"Y-m-d H:i" }}</time>{% else %}<span class="vr-muted">Never signed in</span>{% endif %}</td>
+          {% if can_manage_portal %}
+          <td>
+            {% if account.is_invited and not invite_problem %}
+              {% url 'receipt:portal-invite-resend' client.pk account.pk as resend_url %}
+              {% post_button action=resend_url label="Send new link" small=True %}
+            {% endif %}
+            {% if account.is_active or account.open_invitation %}
+              {% url 'receipt:portal-account-deactivate' client.pk account.pk as deactivate_url %}
+              {% post_button action=deactivate_url label="Deactivate" variant="danger" small=True %}
+            {% endif %}
+          </td>
+          {% endif %}
         </tr>
         {% endfor %}
       </tbody>
@@ -168,6 +183,13 @@ their own: the name links to the edit form for project managers and is plain tex
     <p class="vr-muted small">Portal access is invitation-only and managed by an administrator. These clients see only their own projects, samples and issued reports.</p>
 {% endpanel %}
 
-{% history_panel events=history|dictsort:"occurred_at" empty_title="No recorded changes" empty_body="Changes to this client are listed here with their reasons." %}{% endhistory_panel %}
+{% history_panel events=history_page.object_list newest_first=True empty_title="No recorded changes" empty_body="Changes to this client are listed here with their reasons." %}{% endhistory_panel %}
+{% if history_page.has_other_pages %}
+<nav class="d-flex flex-wrap align-items-center gap-2" aria-label="Client history pages">
+  {% if history_page.has_previous %}<a class="btn btn-sm btn-outline-secondary" href="{% pagination_query history_page.previous_page_number 'history_page' %}#history-heading">Newer changes</a>{% endif %}
+  <span class="vr-muted">Page {{ history_page.number }} of {{ history_page.paginator.num_pages }}</span>
+  {% if history_page.has_next %}<a class="btn btn-sm btn-outline-secondary" href="{% pagination_query history_page.next_page_number 'history_page' %}#history-heading">Older changes</a>{% endif %}
+</nav>
+{% endif %}
 {% endblock %}
 {% block record_foot %}{% record_foot identifier=client.name %}{% endblock %}

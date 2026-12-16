@@ -1,0 +1,63 @@
+{
+  "id": "receipt-portal-invite",
+  "routes": [
+    "receipt:portal-invite"
+  ],
+  "title": "Invite to portal",
+  "purpose": "Give a person access to one client’s portal by emailing a link to set a password.",
+  "summary": "Create an invitation for the selected client. Only administrators can send invitations.",
+  "tasks": [
+    {
+      "title": "Invite a person",
+      "steps": [
+        "Enter the person’s [[First name]], optional [[Last name]] and [[Email]].",
+        "Select [[Send invitation]]."
+      ]
+    },
+    {
+      "title": "Leave without inviting",
+      "steps": [
+        "Select [[Cancel]] to go back to the client record."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "The recipient has seven days to use the link.",
+    "Choose an address that belongs to this person and is unused by any staff or portal account.",
+    "If email is unavailable, the form explains why. If delivery fails after saving, use [[Send new link]] from Portal accounts."
+  ],
+  "sections": [
+    {
+      "title": "Fields and actions",
+      "items": [
+        {
+          "label": "First name",
+          "description": "Required. Identifies the invitee on the client record."
+        },
+        {
+          "label": "Last name",
+          "description": "Optional. Added to the name shown on the client record."
+        },
+        {
+          "label": "Email",
+          "description": "Required. The invitation goes to this address and the person uses it to sign in after activation. Addresses already used by any account, including inactive accounts, are refused."
+        },
+        {
+          "label": "Send invitation",
+          "description": "Creates a single invited account for the client and sends a one-use link. Correct any inline errors and try again. The account can sign in and receive client notices only after activation."
+        },
+        {
+          "label": "Cancel / Back to client",
+          "description": "Return without creating an account. Back to client appears if email is unavailable."
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "receipt/client_views.py",
+    "accounts/invitation_forms.py",
+    "accounts/invitations.py",
+    "templates/receipt/portal_invite.html",
+    "accounts/tests/test_portal_invitations.py"
+  ]
+}
