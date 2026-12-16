@@ -37,6 +37,7 @@ MIGRATION = "analytical.migrations.0017_use_check_names_acceptance"
 UNRELATED = {
     ("receipt", "0017_receipt_thermometer_correction"),
     ("laboratory", "0004_thermometer_correction"),
+    ("laboratory", "0005_storage_temperatures"),
 }
 
 
