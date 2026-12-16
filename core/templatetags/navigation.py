@@ -117,6 +117,7 @@ STAFF_NAV = (
             "receipt:client-edit",
             "receipt:contact-create",
             "receipt:contact-edit",
+            "receipt:portal-invite",
         ),
     ),
     NavItem(

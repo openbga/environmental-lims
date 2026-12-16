@@ -36,9 +36,10 @@ from receipt.models import Client
 
 pytestmark = pytest.mark.django_db
 
-# allauth pages in the centred entrance layout: no shell, no navigation.
+# Pages in the centred entrance layout: no shell, no navigation.
 ENTRANCE_ROUTES = {
     "account_login",
+    "portal_invitation_accept",
     "account_request_login_code",
     "account_confirm_login_code",
     "account_signup",
@@ -63,6 +64,8 @@ NON_PAGE_ROUTES = {
     "lab-certificate-remove",
     "receipt:order-cancel",
     "receipt:order-reinstate",
+    "receipt:portal-invite-resend",
+    "receipt:portal-account-deactivate",
     "commercial:invoice-accounting-csv",
     "commercial:invoice-pdf",
     "commercial:quote-issue",
