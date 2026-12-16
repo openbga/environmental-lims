@@ -1180,6 +1180,8 @@ def test_field_worker_falls_back_only_for_its_launch_path(page: Page, demo: Lab,
         reverse("field:planned-samples"),
         reverse("field:collect-sample", args=[submission.pk, sample.pk]),
         reverse("client_commercial:submission-detail", args=[submission.pk]),
+        reverse("client_commercial:invoice-list"),
+        reverse("client_commercial:invoice-pdf", args=[1]),
     ):
         with pytest.raises(Error, match="net::ERR_INTERNET_DISCONNECTED|net::ERR_FAILED"):
             launch.goto(path)

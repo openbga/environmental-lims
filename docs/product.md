@@ -443,9 +443,10 @@ The document labels tax amounts as Tax and keeps their assessment references int
 Every download returns the PDF stored at issue, including after later source edits or a
 void. An order can have one active draft or issued invoice. A reasoned void retains the
 issuer, original document and history, and permits a new draft from the order's current
-sources. Staff keep responsibility for sending invoices, handling corrections with clients
-and recording payments in their ledger. The application emails no invoice and exposes no
-invoice through the portal.
+sources. Every active portal account can list its client's issued and voided invoices and
+download the original PDF. The list shows the invoice number, order reference, issue date,
+due date, total and status. Staff handle corrections with clients and record payments in their
+ledger. The full synthetic demo includes an issued invoice.
 
 Finalization and voiding follow an established invoice workflow. The roles, identifiers,
 document contents and replacement procedure above are product choices. [Invoice lifecycle,
@@ -1918,7 +1919,6 @@ and can be verified with synthetic records.
 
 | Increment | Scope and rules |
 |---|---|
-| [Download issued invoices in the portal](../website/about/roadmap/index.html#portal-invoices) | Every active portal account of a client can list that client’s issued and voided invoices (number, order, issue date, due date if any, total, status) and download the PDF stored at issue, byte for byte. Drafts and cancelled drafts never appear. Edit and void reasons and tax assessment references stay internal. Another client’s invoice is refused like any other client’s record. No email, payment, balance, statement or credit note. The demo seed issues one synthetic invoice for the demo client. |
 | [Invite a client contact to the portal](../website/about/roadmap/index.html#portal-invitations) | From the client page, an administrator (the `admin` role; today only a superuser can create a portal account) enters a name and email; the application creates a portal account for that client that cannot sign in, and emails a single-use link, valid for seven days, to set a password. Until the link is used, password sign-in, password reset and emailed sign-in codes give no access to the account; using the link activates it. A used, expired, cancelled or unknown link gets the same refusal, which reveals nothing about the account. An address that already belongs to any account is refused, and an invitation never changes an existing account. The client page shows Invited, Active or Inactive and who invited. A new link cancels the earlier one; deactivation stops sign-in and keeps the account. Each step is recorded in the client’s history with its actor. Project managers and client users cannot invite. The invitation is an account email, like a password reset, sent to the address entered whether or not client notices are turned on. Without a configured email service the action is unavailable. Staff accounts stay in the administration site. |
 | [Flag a result above a project’s required reporting limit](../website/about/roadmap/index.html#required-reporting-limits) | Project managers record on a project, with a reason, a required reporting limit for an analyte, matrix, unit and reporting basis (wet or dry weight for soil), and its source as text. The result page, technical review and release readiness mark a result whose applied reporting limit exceeds the requirement, compared exactly as decimals; a result whose unit text or reporting basis differs is listed as not compared. A project’s requirements are listed with their earlier values and reasons; a project has no record page today, so the increment adds the place where they are read. The flag is read when a page is shown, never stored, and blocks nothing. Clients, report snapshots and issued reports do not show it. |
 
@@ -1927,8 +1927,7 @@ Sources checked 2026-12-15. [40 CFR 122.44](https://www.ecfr.gov/current/title-4
 sensitive approved methods: the method minimum level is at or below the permit’s effluent limit,
 or it is the lowest among approved methods. Comparing the laboratory’s applied reporting limit
 with a recorded project requirement is a product decision and does not decide method
-sensitivity. Portal invoice copies follow the published practice of some commercial laboratories;
-which portal accounts see invoices, the invitation link and its seven-day validity, who invites,
+sensitivity. The invitation link and its seven-day validity, who invites,
 and sending the invitation as an account email rather than a client notice (decision 12 is
 unchanged) are product decisions.
 

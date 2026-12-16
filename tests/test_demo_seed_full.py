@@ -22,7 +22,7 @@ from analytical.models import (
 )
 from analytical.qc import BatchQC
 from catalog.models import TestDefinition
-from commercial.models import Quote, Submission
+from commercial.models import IssuedInvoice, Quote, Submission
 from core.models import AuditEvent, Lab, UserPreference
 from laboratory.models import Material, Nonconformance
 from receipt.models import Client, RequestedTest, Sample
@@ -262,6 +262,9 @@ def test_full_seed_builds_a_working_week_once(password, monkeypatch, client):
 
     # The commercial and laboratory demo records come along.
     assert Quote.objects.count() == 3
+    invoice = IssuedInvoice.objects.get(draft__order__project__client=client)
+    assert invoice.snapshot["due_date"]
+    assert bytes(invoice.pdf).startswith(b"%PDF-")
     # The commercial seed's three, the partly received shipment and the second client's draft.
     assert Submission.objects.exclude(coc_reference__startswith="SYN-ROLE-").count() == 5
     assert Material.objects.filter(name__startswith="Demo ").exists()

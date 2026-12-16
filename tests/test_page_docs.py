@@ -63,6 +63,7 @@ NON_PAGE_ROUTES = {
     "commercial:submission-cancel": "POST action on submission detail",
     "commercial:submission-reinstate": "POST action on submission detail",
     "commercial:submission-accept": "POST action on submission detail",
+    "client_commercial:invoice-pdf": "Original invoice PDF from the portal Invoices page",
     "client_commercial:quote-accept": "POST action on portal quote detail",
     "client_commercial:quote-decline": "POST action on portal quote detail",
     "client_commercial:submission-submit": "POST action on portal submission detail",

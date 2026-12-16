@@ -1,0 +1,74 @@
+{
+  "id": "client-commercial-invoice-list",
+  "routes": ["client_commercial:invoice-list"],
+  "title": "Invoices",
+  "purpose": "Find issued and voided invoices for your client account and download the original PDFs.",
+  "summary": "Find your invoices, check their due dates and download the PDFs issued by the laboratory.",
+  "tasks": [
+    {
+      "title": "Download an invoice",
+      "steps": [
+        "Enter the invoice number or chain of custody reference in [[Search]], then select [[Apply]].",
+        "Select the number in the [[Invoice]] column to download the PDF."
+      ]
+    },
+    {
+      "title": "Check when an invoice is due",
+      "steps": [
+        "Find the invoice and read its [[Due date]].",
+        "Check [[Status]] to see whether the invoice was voided."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "A voided invoice keeps its original PDF. Check the current status on this page.",
+    "A dash in [[Due date]] means no due date was recorded on the invoice.",
+    "Open Invoices while connected. The field app keeps the page and PDFs out of its offline storage."
+  ],
+  "sections": [
+    {
+      "title": "Access",
+      "paragraphs": [
+        "Every active portal account for your client can see its issued and voided invoices, including while the client account is on hold. Drafts, cancelled drafts, staff reasons and tax assessment references stay with the laboratory."
+      ]
+    },
+    {
+      "title": "Find and arrange invoices",
+      "items": [
+        {"label": "Search", "description": "Enter all or part of an invoice number or chain of custody reference, up to 200 characters."},
+        {"label": "Apply", "description": "Search all of your invoices and return to the first page of results."},
+        {"label": "Clear all", "description": "Clear the search and return to the unfiltered list. You can also remove the Search filter using its chip."},
+        {"label": "Sort", "description": "Select a column heading to sort. The list starts with the most recent issue date."},
+        {"label": "Rows per page / Show", "description": "Choose 25, 50 or 100 invoices per page. Select Show to apply the choice."},
+        {"label": "First page / Previous page / Next page / Last page", "description": "Move through the matching invoices. The footer shows which records the page displays."},
+        {"label": "Columns", "description": "Show, hide or reorder columns for your account. The Invoice column stays in place. Reset columns restores the original layout. Done or Close dismisses the dialog."}
+      ],
+      "paragraphs": [
+        "No invoices yet means the laboratory has issued none for your client. Clear the search if no invoices match. Correct the search if a filter error appears."
+      ]
+    },
+    {
+      "title": "Columns and actions",
+      "items": [
+        {"label": "Invoice", "description": "Number assigned at issue. Select it to download the original PDF. If the file fails an integrity check, contact the laboratory with the invoice number."},
+        {"label": "Chain of custody", "description": "Order reference printed on the invoice. Use it to match the charge to the shipment."},
+        {"label": "Issue date", "description": "Calendar date on the issued PDF."},
+        {"label": "Due date", "description": "Calendar date shown on the issued PDF, if the laboratory recorded one."},
+        {"label": "Total (USD)", "description": "The issued total in US dollars. A void preserves the amount shown on the original."},
+        {"label": "Status", "description": "Issued means the laboratory finalized the invoice. Voided means the laboratory withdrew it and kept the original PDF available."}
+      ]
+    }
+  ],
+  "sources": [
+    "commercial/invoice_views.py",
+    "commercial/invoices.py",
+    "commercial/permissions.py",
+    "commercial/portal_urls.py",
+    "commercial/portal_views.py",
+    "commercial/templates/commercial/field_service_worker.js",
+    "commercial/templates/commercial/portal/invoice_list.html",
+    "commercial/tests/test_portal_invoices.py",
+    "core/grids.py",
+    "core/templatetags/navigation.py"
+  ]
+}

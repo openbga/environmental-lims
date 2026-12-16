@@ -447,19 +447,11 @@
               <li>Download the itemized USD charges for an issued invoice as CSV. Map the columns and reconcile voids in the accounting system.</li>
             </ul>
             <details id="portal-invoices">
-              <summary>Download issued invoices in the portal (planned)</summary>
-              <p>Clients would find the laboratory’s issued invoices on an Invoices page in the portal, with the number, order, issue date, due date, total and status. They would download the PDF the laboratory issued. A voided invoice would stay listed as void with its original PDF. Drafts, cancelled drafts, reasons for edits and voids, and tax assessment references would stay with staff.</p>
+              <summary>Download issued invoices in the portal</summary>
+              <p>Clients can open Invoices in the portal to find issued and voided invoices for their account. The list shows the invoice number, chain of custody, issue date, due date when recorded, total and status. Select the number to download the original PDF.</p>
               <dl class="bucket-facts">
-                <dt>Basis</dt>
-                <dd>Today staff download each issued invoice and send it outside the LIMS. Some commercial environmental laboratories let clients download invoice copies from the same portal as their reports (public web pages of two laboratory organizations, read 15 December 2026). Serving the stored PDF unchanged is the project’s design.</dd>
-                <dt>Depends on</dt>
-                <dd>Invoice issue and void, the PDF stored at issue, and portal access limited to the client’s own records.</dd>
-                <dt>Leaves out</dt>
-                <dd>Emailing invoices, invoice email notices, online payment, balances and statements, credit notes, and choosing which portal accounts see invoices.</dd>
-                <dt>Done means</dt>
-                <dd>The demo seed issues one synthetic invoice for the demo client. The client downloads the same PDF a project manager downloads, with the same checksum. Another client’s account cannot open it, and a draft never appears. After a project manager voids it, the portal lists it as void and still serves the original PDF.</dd>
-                <dt>Open decisions</dt>
-                <dd>Every active portal account of the client sees its issued invoices, as it sees the client’s quotes today.</dd>
+                <dt>Try it</dt>
+                <dd>The full synthetic demo includes an issued invoice. Download it from Invoices as the client and from Draft invoices as the project manager. Both files have the same checksum. After the project manager voids it, Invoices shows the new status and still serves the original file.</dd>
               </dl>
             </details>
             <a class="back-to-map" href="#n-invoicing"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-arrow-up"/></svg>Back to the roadmap</a>
