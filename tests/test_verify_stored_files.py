@@ -26,6 +26,7 @@ from commercial.models import (
     CollectionPhoto,
     CustodySheetFile,
     DispatchPhoto,
+    FieldCustodyFile,
     FieldDevice,
     InvoiceDraft,
     IssuedInvoice,
@@ -59,6 +60,7 @@ CATEGORIES = (
     "Report PDFs",
     "Issued invoice PDFs",
     "Custody sheet PDFs",
+    "Field custody PDFs",
     "Handover photos",
     "Collection photos",
     "Receipt photos",
@@ -528,6 +530,17 @@ def test_empty_database(output_format):
 
 
 @pytest.fixture
+def field_custody_file(custody_sheet):
+    return FieldCustodyFile.objects.create(
+        snapshot=custody_sheet.snapshot,
+        action_count=1,
+        event_ids=[str(uuid4())],
+        content=PDF,
+        sha256=sha256(PDF).hexdigest(),
+    )
+
+
+@pytest.fixture
 def handover_photo(custody_sheet):
     snapshot = custody_sheet.snapshot
     submission = snapshot.submission
@@ -600,6 +613,7 @@ def receipt_photo(report_sample):
 @pytest.mark.parametrize("output_format", OUTPUT_FORMATS, ids=OUTPUT_FORMAT_IDS)
 def test_intact_documents_and_optional_evidence(
     custody_sheet,
+    field_custody_file,
     handover_photo,
     collection_photo,
     receipt_photo,
@@ -3325,6 +3339,7 @@ def test_snapshot_does_not_reuse_caller_transaction(caller_transaction, export_s
 @pytest.mark.parametrize("output_format", OUTPUT_FORMATS, ids=OUTPUT_FORMAT_IDS)
 def test_corrupt_and_missing_rows_report_ids_and_fail(
     custody_sheet,
+    field_custody_file,
     handover_photo,
     collection_photo,
     receipt_photo,
@@ -3365,6 +3380,10 @@ def test_corrupt_and_missing_rows_report_ids_and_fail(
         SubcontractResult.objects.filter(pk=subcontract.pk).update(
             source_size=subcontract.source_size + 1
         )
+    with _restore_with_history_defect(FieldCustodyFile, "field_custody_file_immutable"):
+        FieldCustodyFile.objects.filter(pk=field_custody_file.pk).update(
+            content=field_custody_file.content + b"x"
+        )
     with _restore_with_history_defect(CustodySheetFile, "custody_sheet_file_immutable"):
         CustodySheetFile.objects.filter(pk=custody_sheet.pk).update(
             content=custody_sheet.content + b"x"
@@ -3400,14 +3419,14 @@ def test_corrupt_and_missing_rows_report_ids_and_fail(
             "Report PDFs": {"checked": 2, "failures": 2},
             "Issued invoice PDFs": {"checked": 3, "failures": 3},
             **{category: {"checked": 1, "failures": 1} for category in CATEGORIES[2:]},
-            "Total": {"checked": 16, "failures": 16},
+            "Total": {"checked": 17, "failures": 17},
         }
     else:
         assert stdout.getvalue().splitlines() == [
             "Report PDFs: checked=2 failures=2",
             "Issued invoice PDFs: checked=3 failures=3",
             *(f"{category}: checked=1 failures=1" for category in CATEGORIES[2:]),
-            "Total: checked=16 failures=16",
+            "Total: checked=17 failures=17",
         ]
     assert stderr.getvalue().splitlines() == [
         f"reporting.ReportVersion pk={version.pk}: SHA-256 mismatch, report content SHA-256 does "
@@ -3419,6 +3438,7 @@ def test_corrupt_and_missing_rows_report_ids_and_fail(
         f"commercial.InvoiceDraft pk={missing_issued.pk}: missing IssuedInvoice",
         f"commercial.InvoiceDraft pk={missing_voided.pk}: missing IssuedInvoice",
         f"commercial.CustodySheetFile pk={custody_sheet.pk}: SHA-256 mismatch",
+        f"commercial.FieldCustodyFile pk={field_custody_file.pk}: SHA-256 mismatch",
         f"commercial.DispatchPhoto pk={handover_photo.pk}: SHA-256 mismatch, byte length mismatch",
         f"commercial.CollectionPhoto pk={collection_photo.pk}: SHA-256 mismatch, "
         "byte length mismatch",

@@ -69,6 +69,9 @@ records; it does not certify compliance or accreditation.
   Clients and intake staff can download a paper custody sheet for the submitted version they select.
   The first download saves a copy for that version. Clients and intake staff get the same PDF
   on later downloads, even after the software is upgraded.
+  Once an accepted shipment has a handover, both roles can download a separate field
+  custody record with the declaration and signed-in actions. Earlier copies stay available
+  when another sampler or the laboratory confirms receipt.
   The sheet includes any shipment seal numbers the client declared for that version. Intake staff see
   the accepted numbers beside the seal condition they record when the shipment arrives.
   Samplers can take the sheet into the field to record collection details and sign container handovers.

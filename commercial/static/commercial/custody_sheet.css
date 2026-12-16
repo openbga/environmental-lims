@@ -26,6 +26,24 @@
   @top-right { content: none; }
 }
 
+@page field-record {
+  @top-left { content: "Field custody record"; }
+}
+@page field-record:first {
+  @top-left { content: none; }
+}
+
+.field-record { page: field-record; }
+.field-actions { break-before: page; }
+.field-actions h2 { string-set: sample-number ""; }
+.field-action {
+  border-top: 0.5pt solid var(--subtle);
+  break-inside: avoid;
+  margin: 8pt 0;
+  padding-top: 5pt;
+}
+.field-action .reference { font-size: 8pt; color: var(--line); }
+
 @page draft-worksheet {
   @top-left {
     content: string(draft-title);
@@ -71,13 +89,16 @@ h4 { font-size: 9.5pt; margin-bottom: 2pt; }
 .coc-reference, .transfer-reference { margin-bottom: 3pt; }
 
 main > section + section { margin-top: 9pt; }
-.facts {
-  display: grid;
-  grid-template-columns: 2.12in 1fr;
-  gap: 0.5pt 6pt;
+.facts, .handover-facts {
   break-inside: avoid;
   margin-bottom: 4pt;
 }
+.facts, .handover-facts > div {
+  display: grid;
+  grid-template-columns: 2.12in 1fr;
+  gap: 0.5pt 6pt;
+}
+.handover-facts > div + div { margin-top: 0.5pt; }
 dt { font-weight: bold; }
 .notes { white-space: pre-line; margin-bottom: 5pt; orphans: 2; widows: 2; }
 .seal-numbers { white-space: pre-wrap; }

@@ -1,0 +1,17 @@
+{% load l10n ui %}
+{% panel title="Field custody record" heading_id="field-custody-heading" class="mb-3" %}
+  <p>The PDF includes the accepted declaration and signed-in handovers recorded so far. The paper custody sheet stays unchanged.</p>
+  <a class="btn btn-outline-secondary" href="{% url record_view snapshot.submission_id snapshot.number %}">{% icon name="download" %}Download field custody record</a>
+  {% with copies=snapshot.field_copies %}
+    {% if copies %}
+      <details class="mt-3">
+        <summary>Saved copies ({{ copies|length }})</summary>
+        <ul class="mb-0 mt-2">
+          {% for copy in copies %}
+            <li><a href="{% url copy_view snapshot.submission_id snapshot.number copy.pk %}">{{ copy.action_count|unlocalize }} action{{ copy.action_count|pluralize }} · <time datetime="{{ copy.created_at|date:'c' }}">{{ copy.created_at|date:"Y-m-d H:i:s T" }}</time></a></li>
+          {% endfor %}
+        </ul>
+      </details>
+    {% endif %}
+  {% endwith %}
+{% endpanel %}

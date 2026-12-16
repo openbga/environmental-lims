@@ -42,6 +42,14 @@ The same list is shown in the application under What's new.
 
   > Optional. Set LAB_OPS_URL and PUBLIC_BASE_URL to HTTPS origins and LAB_OPS_SUPPLY_TOKEN to a token with orders and links scopes on a supply-only Lab Ops connection. See the supply order section in Operations for account matching and field grants. No database migration is required.
 
+- **Added:** Download the accepted declaration with its signed-in handovers (2026-12-15, Submissions, [#263](https://github.com/openbga/environmental-lims/pull/263))
+
+  After a handover, open Field custody record on the shipment. Clients and intake staff can download the declaration with sampler transfers, carrier dispatches, direct handovers and laboratory confirmations. Saved copies keep earlier downloads available. The original paper custody sheet stays unchanged.
+
+  Technical notes:
+
+  > Migration `commercial.0020_field_custody_file` stores one PDF and checksum per downloaded set of actions. The file inventory and upgrade notes include Field custody PDFs. Keep the table on rollback. Reversal refuses once a file exists. Allow for up to 10 MiB per saved copy in the database and backups.
+
 - **Added:** Match a shipment to a pickup request and check the courier at receipt (2026-12-15, Submissions, [#260](https://github.com/openbga/environmental-lims/pull/260))
 
   Registered client samplers and intake staff can record a pickup reference on a submitted or accepted shipment. With a pickup connection, they can confirm an open request for the same client and check it again later. Intake can review the latest details even if Lab Ops is unavailable, retry a pending custody link and confirm or change the suggested courier at receipt.

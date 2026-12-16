@@ -2,7 +2,7 @@
 
 import pytest
 from django.urls import reverse
-from helpers import field, pick, sign_in
+from helpers import field, pdf_text, pick, save_download, sign_in
 from playwright.sync_api import expect
 from test_direct_intake_handover import show_help
 from test_field_dispatch import _register_browser
@@ -21,7 +21,7 @@ def _open(page, action):
 
 
 def test_two_samplers_pass_two_bottles_to_carrier_and_intake(
-    page, new_context, demo, accepted_shipment
+    page, new_context, demo, accepted_shipment, tmp_path
 ):
     partner = seed_second_sampler(demo.password)
     shipment = accepted_shipment
@@ -44,6 +44,12 @@ def test_two_samplers_pass_two_bottles_to_carrier_and_intake(
     expect(offer).to_be_hidden()
     pending = page.get_by_role("region", name="Transfers between samplers")
     expect(pending).to_contain_text("Awaiting confirmation")
+    download = "Download field custody record"
+    initial = tmp_path / "awaiting.pdf"
+    save_download(page, page.get_by_role("link", name=download).click, initial)
+    first = pdf_text(initial)
+    assert "Awaiting confirmation" in first and "Caps closed" in first
+    assert "Chilled, no leakage" not in first
     withdraw = _open(page, "Withdraw transfer")
     show_help(page, withdraw.get_by_role("button", name="Help"), "Reason for withdrawal")
     withdraw.get_by_role("button", name="Close form", exact=True).click()
@@ -87,6 +93,27 @@ def test_two_samplers_pass_two_bottles_to_carrier_and_intake(
     expect(receiver.get_by_text("Carrier dispatch recorded.", exact=True)).to_be_visible()
 
     staff.reload()
+    current = tmp_path / "carrier.pdf"
+    save_download(staff, staff.get_by_role("link", name=download).click, current)
+    rendered = pdf_text(current)
+    for value in (
+        "Field custody record",
+        "Field phone",
+        "Crew tablet",
+        "Caps closed",
+        "007-A",
+        "Chilled, no leakage",
+        "EX-421",
+        "Synthetic Courier",
+        *codes,
+    ):
+        assert value in rendered
+    assert "Awaiting confirmation" not in rendered
+    saved = page.get_by_role("region", name="Field custody record")
+    saved.get_by_text("Saved copies", exact=False).click()
+    prior = tmp_path / "saved.pdf"
+    save_download(page, saved.get_by_role("link", name="1 action").click, prior)
+    assert prior.read_bytes() == initial.read_bytes()
     for value in ("Field phone", "Crew tablet", "demo_client", "demo_sampler", *codes):
         expect(history).to_contain_text(value)
     staff.get_by_role("link", name=f"Receive {sample['client_sample_id']}", exact=True).click()

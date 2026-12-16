@@ -1,0 +1,31 @@
+{% load commercial_extras ui %}
+<section class="field-actions">
+  <h2>Recorded handovers</h2>
+  <p>In laboratory recording order. The device time, when available, is the sampler’s observation. A handover to another sampler is confirmed only when the recipient records their own action.</p>
+  {% for action in actions %}
+    <article class="field-action">
+      <h3>{{ forloop.counter }}. {{ action.title }}{% if action.status %} · {{ action.status }}{% endif %}</h3>
+      <dl class="handover-facts">
+        {% fact label="Recorded by laboratory" value=action.recorded %}
+        {% if action.handed_over_at %}{% fact label="Device time" value=action|handover_device_time %}{% endif %}
+        {% fact label="Signed in as" value=action.sampler_name %}
+        {% if action.field_device_name %}{% fact label="Registered browser" value=action.field_device_name %}{% endif %}
+        {% if action.sender_name %}{% fact label="From / to" %}{{ action.sender_name }} / {{ action.receiver_name }}{% endfact %}{% endif %}
+        {% if action.carrier %}{% fact label="Carrier / tracking" %}{{ action.carrier }} / {{ action.tracking }}{% endfact %}{% endif %}
+        {% if action.received_at %}{% fact label="Received at" value=action.received_at %}{% endif %}
+        {% if action.condition %}{% fact label="Bottle condition" value=action.condition %}{% endif %}
+        {% if action.seal_condition %}{% fact label="Seal condition at receipt" value=action.seal_condition %}{% endif %}
+      </dl>
+      {% if action.condition %}<p class="seal-numbers"><strong>Observed seals</strong> {{ action.seal_numbers|default:"Not recorded" }}</p>{% endif %}
+      {% if action.withdrawal %}<p class="notes"><strong>Withdrawal reason</strong> {{ action.withdrawal }}</p>{% endif %}
+      {% if action.bottle_codes %}<p>Bottles · {{ action.bottle_codes|join:", " }}</p>{% endif %}
+      {% if action.containers %}
+        <h4>Field bottle / laboratory label / condition</h4>
+        <ul class="containers">
+          {% for code, label, condition in action.containers %}<li>{{ code }} / {{ label }} / {{ condition }}</li>{% endfor %}
+        </ul>
+      {% endif %}
+      <p class="reference">Action {{ action.id }}{% if action.transfer_id %} · Transfer {{ action.transfer_id }}{% endif %}{% if action.handover_id %} · Handover {{ action.handover_id }}{% endif %}</p>
+    </article>
+  {% endfor %}
+</section>

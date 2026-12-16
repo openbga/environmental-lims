@@ -57,6 +57,11 @@
     "You can hand over part of an accepted shipment. Check [[Carrier dispatches]] to see which bottles have already left with a carrier."
   ],
   "sections": [
+    {"title": "Field custody record", "items": [
+      {"label": "Download field custody record", "description": "Available after a signed-in handover on an accepted version. Download the declaration and the sampler transfers, carrier dispatches, direct handovers and intake confirmations recorded so far. Each new action can produce a later copy."},
+      {"label": "Recorded handovers", "description": "Check the bottle codes, condition, seals and registered browser for each action. Read the laboratory recording time separately from any device time. A transfer awaiting confirmation or withdrawn does not establish that the other sampler received the bottles."},
+      {"label": "Saved copies", "description": "Refresh the submission after downloading. Expand Saved copies and select the action count and time of a previous download to get that exact PDF. The same actions keep the same copy. The paper custody sheet still contains the original declaration and blank signature lines."}
+    ]},
     {"title": "Transfers between samplers", "items": [
       {"label": "Transfer bottles", "description": "On a registered browser while connected, record handing collected bottles to another active account of your client. Only bottles awaiting receipt on an open accepted order and available for carrier dispatch qualify."},
       {"label": "Accepted version / Bottles in transfer", "description": "Check the codes that changed hands together against the accepted version."},
@@ -433,6 +438,10 @@
     "commercial/templates/commercial/_transfer_observation.html",
     "commercial/tests/test_sampler_transfer_views.py",
     "e2e/test_sampler_transfers.py",
+    "commercial/field_custody.py",
+    "commercial/templates/commercial/_field_custody_files.html",
+    "commercial/templates/commercial/pdf/_field_actions.html",
+    "commercial/tests/test_field_custody.py",
     "commercial/pickups.py",
     "commercial/pickup_views.py",
     "commercial/templates/commercial/pickup.html",
