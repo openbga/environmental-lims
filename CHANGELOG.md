@@ -278,6 +278,14 @@ The same list is shown in the application under What's new.
 
 ### Medium impact
 
+- **Added:** Published container image for each release (2026-12-15)
+
+  Each release now publishes a ready-to-run container image, so a laboratory can install a specific release without building it.
+
+  Technical notes:
+
+  > The `Publish image` workflow builds the `Dockerfile` for `linux/amd64` on a `v*` tag or a manual run and pushes it to `ghcr.io/openbga/environmental-lims` as `:sha-<commit>` (and `:<tag>` for a tag), with `org.opencontainers.image.source` and `org.opencontainers.image.revision` labels. It first migrates a disposable database, creates a lab with `setup_lab` and checks `/ready/`. The job summary gives the `@sha256:` digest and the source commit; pin deployments to the digest. See "Published container image" in `docs/operations.md`.
+
 - **Added:** See equipment awaiting your calibration acceptance on the Review dashboard (2026-12-14, Dashboard, [#219](https://github.com/openbga/environmental-lims/pull/219))
 
   The Review dashboard counts the equipment with a passing calibration you may accept, each asset once, using the same independence rules as the Accept action. The figure opens Equipment filtered to Calibration I may accept, so the count and the list always agree.

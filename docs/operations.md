@@ -918,6 +918,30 @@ are off, and Gunicorn's error log stays on for worker-level problems. Messages t
 do not log submitted values. Credentials, `DATABASE_URL`, `SECRET_KEY` and SMTP passwords belong only
 in environment settings or the provider's secret store.
 
+## Published container image
+
+The `Publish image` workflow (`.github/workflows/publish-image.yml`) builds the `Dockerfile` for
+`linux/amd64` when a `v*` tag is pushed, or when a maintainer runs it by hand from the Actions
+tab. Before pushing, it runs the image against a disposable PostgreSQL database: it migrates and
+creates a synthetic lab and owner with `accounts.setup.setup_lab` (twice, to show a redeploy
+changes nothing), then starts the image's own command on `$PORT` and expects `/ready/` to
+return `{"status": "ready"}`. It then pushes `ghcr.io/openbga/environmental-lims:sha-<commit>`
+and, for a tag, `:<tag>`. The labels `org.opencontainers.image.source` and
+`org.opencontainers.image.revision` name the repository and the 40-character source commit.
+
+Pin a deployment to the `ghcr.io/openbga/environmental-lims@sha256:…` digest and the source
+commit in the run's job summary. Tags can be moved; a digest always names the same image.
+
+One-time step for an organization owner: GitHub creates a new package as private, and the
+workflow token cannot change that. After the first successful run, open the package from the
+organization's **Packages** tab, choose **Package settings**, then **Change visibility** under
+"Danger Zone", and select **Public**. A public package cannot be made private again. If public
+packages are disabled under the organization's **Settings → Packages**, allow them first. A
+platform that pulls without registry credentials, such as a Render image-backed service, needs
+the package to be public. Source: [GitHub, configuring a package's access control and
+visibility](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility),
+checked 2026-12-15.
+
 ## Public demonstration
 
 A public demonstration lets anyone sign in with shared accounts, so it must return to a known
