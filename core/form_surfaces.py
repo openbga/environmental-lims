@@ -30,6 +30,7 @@ FORM_SURFACES = {
     "receipt:project-edit": "lg",
     "receipt:contact-create": "lg",
     "receipt:contact-edit": "lg",
+    "receipt:portal-invite": "lg",
     "receipt:order-create": "lg",
     "receipt:order-edit": "lg",
     "receipt:kit-create": "lg",
@@ -165,6 +166,7 @@ _CONFIRM = (
 # Routes whose view takes a form but whose page is not a form page, with the reason.
 NOT_FORM_PAGES = {
     "account_login": _SIGN_IN,
+    "portal_invitation_accept": _SIGN_IN,
     "account_signup": _SIGN_IN + "; sign-up is closed",
     "account_request_login_code": _SIGN_IN,
     "account_confirm_login_code": _SIGN_IN,

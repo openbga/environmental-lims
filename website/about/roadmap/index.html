@@ -468,20 +468,9 @@
               <li id="client-receipt-summary">Once the lab receives a sample from a portal submission, the client can print a receipt copy: sample ID, lab ID, receipt time, which bottles arrived, and the condition and disposition recorded at receipt. Samples still expected are listed separately, and later corrections are marked. The submitted custody sheet keeps the original declaration. The copy leaves out the discrepancy description and disposition note, other staff notes, staff photos and staff names.</li>
             </ul>
             <details id="portal-invitations">
-              <summary>Invite a client contact to the portal (planned)</summary>
-              <p>From the client’s page, an administrator would enter a person’s name and email to give them portal access. The person would receive an email with a single-use link to set a password. Until that link is used, the account could not sign in, and neither a password reset nor an emailed sign-in code would work for it. The client page would show whether each account is invited, active or inactive, and who invited it. An administrator could send a new link, which cancels the earlier one, or deactivate the account. Today a superuser creates portal accounts in the Django administration site, and creating one sends no email.</p>
-              <dl class="bucket-facts">
-                <dt>Basis</dt>
-                <dd>A client person needs their own account to send a chain of custody, use the field app, accept a quote or open reports. The laboratory issues every account, and there is no public sign-up. The project keeps the Django administration site for maintenance, not daily work. The email and link are the project’s design.</dd>
-                <dt>Depends on</dt>
-                <dd>Client portal accounts, password sign-in and reset, the laboratory’s outgoing email and the client’s change history.</dd>
-                <dt>Leaves out</dt>
-                <dd>Staff accounts and roles, self sign-up, clients inviting their own colleagues, limiting an account to some projects, one account with access to several clients, single sign-on (Later, under <a href="#platform">integrations</a>) and invitations when no email service is configured.</dd>
-                <dt>Done means</dt>
-                <dd>With the administrator account of a local synthetic seed, where outgoing mail prints to the console, invite a synthetic person to Example Metals Works. The emailed link sets a password once, and a second use is refused. The person sees only Example Metals Works records. A new link cancels the first. Before the link is used, and after it expires, a sign-in code or password reset requested for that address signs nobody in. A project manager cannot invite. After deactivation the person cannot sign in, and the client history shows who did each step.</dd>
-                <dt>Open decisions</dt>
-                <dd>Staff with the admin role invite and deactivate. Today that takes a superuser in the Django administration site, which the admin role does not include. A link stays valid for seven days. The invitation goes to the address the administrator enters. It is an account email, like a password reset, not a client notice, so it is sent whether or not notices are turned on.</dd>
-              </dl>
+              <summary>Invite a client contact to the portal</summary>
+              <p>Administrators can invite a person from the client’s page. The person receives a single-use link to set a password within seven days. Once activated, the account can sign in and receive client notices. The client page shows which accounts are invited, active or inactive, and who invited each person.</p>
+              <p>An administrator can replace an invitation link or deactivate the account. The client’s history records who took each step. Sending invitations requires a configured email service and portal address.</p>
             </details>
             <a class="back-to-map" href="#n-client-delivery"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-arrow-up"/></svg>Back to the roadmap</a>
           </li>

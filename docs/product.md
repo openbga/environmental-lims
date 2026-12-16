@@ -1912,14 +1912,24 @@ manual and 8000D are guidance; none is a rule for every commercial laboratory. A
 correction to the reading, one correction per calibration, who records and adopts, and the
 effective time on limits are product decisions.
 
-## Next: client access and project requirements
+## Client portal invitations
 
-These increments are planned. Each extends existing portal, invoice, account or result records
-and can be verified with synthetic records.
+Administrators can invite a person from the client record. The invited account becomes active
+when the person uses the emailed link within seven days to set a password. Before activation
+the account cannot sign in, request a usable reset link or sign-in code, or receive client
+notices. An invitation is an account email and goes to the entered address regardless of
+notice settings. Email delivery and a public application address are required.
+
+The client record shows Invited, Active or Inactive and the original inviter. An administrator can
+send a new link, which cancels the earlier one. Up to five new links per account can be requested
+in a rolling 24-hour period. Deactivation cancels pending links and stops existing sessions and
+field device access on the next request. The client history records invitation, replacement,
+activation and deactivation with the actor. Staff accounts are managed in Django administration.
+
+## Next: project requirements
 
 | Increment | Scope and rules |
 |---|---|
-| [Invite a client contact to the portal](../website/about/roadmap/index.html#portal-invitations) | From the client page, an administrator (the `admin` role; today only a superuser can create a portal account) enters a name and email; the application creates a portal account for that client that cannot sign in, and emails a single-use link, valid for seven days, to set a password. Until the link is used, password sign-in, password reset and emailed sign-in codes give no access to the account; using the link activates it. A used, expired, cancelled or unknown link gets the same refusal, which reveals nothing about the account. An address that already belongs to any account is refused, and an invitation never changes an existing account. The client page shows Invited, Active or Inactive and who invited. A new link cancels the earlier one; deactivation stops sign-in and keeps the account. Each step is recorded in the client’s history with its actor. Project managers and client users cannot invite. The invitation is an account email, like a password reset, sent to the address entered whether or not client notices are turned on. Without a configured email service the action is unavailable. Staff accounts stay in the administration site. |
 | [Flag a result above a project’s required reporting limit](../website/about/roadmap/index.html#required-reporting-limits) | Project managers record on a project, with a reason, a required reporting limit for an analyte, matrix, unit and reporting basis (wet or dry weight for soil), and its source as text. The result page, technical review and release readiness mark a result whose applied reporting limit exceeds the requirement, compared exactly as decimals; a result whose unit text or reporting basis differs is listed as not compared. A project’s requirements are listed with their earlier values and reasons; a project has no record page today, so the increment adds the place where they are read. The flag is read when a page is shown, never stored, and blocks nothing. Clients, report snapshots and issued reports do not show it. |
 
 Sources checked 2026-12-15. [40 CFR 122.44](https://www.ecfr.gov/current/title-40/part-122/section-122.44)(i)(1)(iv)
@@ -1927,9 +1937,7 @@ Sources checked 2026-12-15. [40 CFR 122.44](https://www.ecfr.gov/current/title-4
 sensitive approved methods: the method minimum level is at or below the permit’s effluent limit,
 or it is the lowest among approved methods. Comparing the laboratory’s applied reporting limit
 with a recorded project requirement is a product decision and does not decide method
-sensitivity. The invitation link and its seven-day validity, who invites,
-and sending the invitation as an account email rather than a client notice (decision 12 is
-unchanged) are product decisions.
+sensitivity.
 
 ## Quality bar for implementers
 

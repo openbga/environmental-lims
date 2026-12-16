@@ -810,6 +810,14 @@ reopening the submission. Keep the same connection on token rotation. **Check pi
 details even after the ticket closes. There is no background synchronization. Remove
 the pickup token to stop calls and keep it unset on restored test copies.
 
+## Client portal invitations
+
+Administrators send invitations from the client record. Invitations use the configured
+`EMAIL_BACKEND`, `PUBLIC_BASE_URL` and `DEFAULT_FROM_EMAIL` described below. Invitation emails
+are sent independently of client notice switches. Use the console backend only with synthetic
+data. In a live deployment, use a mail backend that delivers to the invitee without printing
+the invitation link to the application log.
+
 ## Client email notices
 
 The laboratory can email client users when samples arrive, a receipt problem needs a decision and

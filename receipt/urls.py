@@ -88,6 +88,21 @@ urlpatterns = [
     path("orders/<uuid:pk>/samples/new/", views.order_add_sample, name="order-add-sample"),
     path("samples/<uuid:pk>/disposition/", views.sample_disposition, name="sample-disposition"),
     path("clients/<int:pk>/", client_views.client_detail, name="client-detail"),
+    path(
+        "clients/<int:pk>/portal-accounts/invite/",
+        client_views.portal_invite,
+        name="portal-invite",
+    ),
+    path(
+        "clients/<int:pk>/portal-accounts/<int:account_pk>/resend/",
+        client_views.portal_invite_resend,
+        name="portal-invite-resend",
+    ),
+    path(
+        "clients/<int:pk>/portal-accounts/<int:account_pk>/deactivate/",
+        client_views.portal_account_deactivate,
+        name="portal-account-deactivate",
+    ),
     path("clients/<int:pk>/contacts/new/", client_views.contact_edit, name="contact-create"),
     path(
         "clients/<int:pk>/contacts/<int:contact_pk>/",

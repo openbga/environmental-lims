@@ -47,6 +47,8 @@ NON_PAGE_ROUTES = {
     "receipt:sample-receipt-photo": "Original receipt photo from the sample history",
     "receipt:order-cancel": "POST action on order detail",
     "receipt:order-reinstate": "POST action on order detail",
+    "receipt:portal-invite-resend": "POST action on the client record",
+    "receipt:portal-account-deactivate": "POST action on the client record",
     "commercial:invoice-accounting-csv": "Issued invoice line download from invoice detail",
     "commercial:invoice-pdf": "Private stored PDF download from issued invoice detail",
     "commercial:quote-issue": "POST action on quote detail",

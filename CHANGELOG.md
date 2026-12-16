@@ -14,6 +14,14 @@ The same list is shown in the application under What's new.
 
   Clients can open Invoices to find their issued bills, check due dates and download the original PDFs. Voided invoices stay in the list with their status and original file.
 
+- **Added:** Invite client contacts to the portal (2026-12-16, Clients)
+
+  Administrators can invite someone from the client record. The emailed link lets the person set a password once within seven days. The client record shows who invited them and lets administrators send a new link or deactivate access.
+
+  Technical notes:
+
+  > Migration `accounts.0005_portalinvitation` adds the invitation history table. Keep the schema on a code rollback after invitations are recorded. Delivery uses the deployment’s existing email settings and public application address.
+
 - **Security:** Always lock shared accounts added to an announced demonstration (2026-12-15, [#257](https://github.com/openbga/environmental-lims/pull/257))
 
   A public demonstration that adds a second client later now protects the shared account’s email, password and two-factor settings on every full seed.

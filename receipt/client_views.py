@@ -3,12 +3,17 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
-from django.db.models import Count
+from django.core.paginator import Paginator
+from django.db.models import Count, Prefetch
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_http_methods, require_POST
 
-from accounts.models import User
-from accounts.roles import require_role, require_staff
+from accounts import invitations
+from accounts.invitation_forms import PortalInviteForm
+from accounts.models import PortalInvitation, User
+from accounts.roles import has_role, require_role, require_staff
 from core.models import AuditEvent
+from core.notices import delivery_problem
 
 from .contacts import add_contact, update_contact
 from .forms import ContactEditForm, ContactForm
@@ -22,6 +27,35 @@ def client_detail(request, pk):
     require_staff(request.user)
     client = get_object_or_404(Client, pk=pk)
     orders = Order.objects.filter(project__client=client).select_related("project")
+    portal_users = User.objects.filter(client=client).order_by("-is_active", "email")
+    portal_users = portal_users.prefetch_related(
+        Prefetch(
+            "portal_invitations",
+            PortalInvitation.objects.filter(client=client)
+            .select_related("invited_by")
+            .order_by("pk")[:1],
+            to_attr="first_invitation",
+        ),
+        Prefetch(
+            "portal_invitations",
+            PortalInvitation.objects.filter(
+                client=client, cancelled_at__isnull=True, used_at__isnull=True
+            ),
+            to_attr="open_invitation",
+        ),
+    )
+    history = AuditEvent.objects.filter(object_type="receipt.client", object_id=str(client.pk))
+    history = history.select_related("actor").order_by("-occurred_at", "-pk")
+    history_page = Paginator(history, RECENT).get_page(request.GET.get("history_page"))
+    can_manage_portal = has_role(request.user, "admin")
+    for account in portal_users:
+        open_link = next(iter(account.open_invitation), None)
+        account.is_invited = (
+            not account.is_active
+            and not account.has_usable_password()
+            and open_link is not None
+            and open_link.email == account.email
+        )
     return render(
         request,
         "receipt/client_detail.html",
@@ -39,12 +73,10 @@ def client_detail(request, pk):
             # Reverse accessors from the commercial app.
             "quotes": client.quotes.all()[:RECENT],
             "submissions": client.submissions.all()[:RECENT],
-            "portal_users": User.objects.filter(client=client).order_by("-is_active", "email"),
-            "history": AuditEvent.objects.filter(
-                object_type="receipt.client", object_id=str(client.pk)
-            )
-            .select_related("actor")
-            .order_by("-occurred_at")[:RECENT],
+            "portal_users": portal_users,
+            "can_manage_portal": can_manage_portal,
+            "invite_problem": delivery_problem() if can_manage_portal else None,
+            "history_page": history_page,
         },
     )
 
@@ -96,3 +128,70 @@ def contact_edit(request, pk, contact_pk=None):
             else [],
         },
     )
+
+
+def _deliver_invitation(request, email, token):
+    if invitations.deliver(email, token):
+        messages.success(request, "Invitation link emailed.")
+    else:
+        messages.error(
+            request,
+            "The invitation was saved. Email delivery failed. Use Send new link to retry.",
+        )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
+def portal_invite(request, pk):
+    require_role(request.user, "admin")
+    client = get_object_or_404(Client, pk=pk)
+    form = PortalInviteForm(request.POST if request.method == "POST" else None)
+    problem = delivery_problem()
+    if not problem and request.method == "POST" and form.is_valid():
+        try:
+            email, token = invitations.invite(
+                actor=request.user, client=client, **form.cleaned_data
+            )
+        except ValidationError as exc:
+            _problem(form, exc)
+        else:
+            _deliver_invitation(request, email, token)
+            return redirect("receipt:client-detail", pk=pk)
+    return render(
+        request,
+        "receipt/portal_invite.html",
+        {
+            "page_title": "Invite to portal",
+            "form": form,
+            "client": client,
+            "invite_problem": problem,
+        },
+    )
+
+
+@login_required
+@require_POST
+def portal_invite_resend(request, pk, account_pk):
+    require_role(request.user, "admin")
+    client = get_object_or_404(Client, pk=pk)
+    try:
+        email, token = invitations.resend(actor=request.user, client=client, account_id=account_pk)
+    except ValidationError as exc:
+        messages.error(request, exc.messages[0])
+    else:
+        _deliver_invitation(request, email, token)
+    return redirect("receipt:client-detail", pk=pk)
+
+
+@login_required
+@require_POST
+def portal_account_deactivate(request, pk, account_pk):
+    require_role(request.user, "admin")
+    client = get_object_or_404(Client, pk=pk)
+    try:
+        invitations.deactivate(actor=request.user, client=client, account_id=account_pk)
+    except ValidationError as exc:
+        messages.error(request, exc.messages[0])
+    else:
+        messages.success(request, "Portal account deactivated.")
+    return redirect("receipt:client-detail", pk=pk)
