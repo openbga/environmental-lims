@@ -45,7 +45,7 @@
     {
       "title": "Access and navigation",
       "paragraphs": [
-        "Available to active signed-in lab staff with an admin, custodian, analyst, reviewer, approver or project manager role. Client accounts and accounts without a lab role cannot open laboratory pages. Sidebar links open Lab overview, Inventory, Equipment, Training and Nonconformances. Breadcrumbs return to the list or parent record."
+        "Available to active signed-in lab staff. Admins, analysts, custodians and reviewers can open Equipment in the Laboratory section of the sidebar. Open a storage unit by its Asset ID to see its readings."
       ]
     },
     {
@@ -184,6 +184,7 @@
     }
   ],
   "sources": [
+    "core/templatetags/navigation.py",
     "laboratory/urls.py",
     "laboratory/forms.py",
     "laboratory/models.py",

@@ -75,6 +75,24 @@ def test_storage_reading_roles_range_and_original(client, people):
     assert client.get(reverse("lookup", args=["storage-thermometers"])).status_code == 403
 
 
+def test_exact_zero_with_large_exponent_can_be_recorded(client, people):
+    unit = make_unit(people["reviewer"])
+    client.force_login(people["custodian"])
+    response = client.post(
+        equipment_url("storage-reading-create", unit.pk),
+        {
+            "observed_at": (timezone.now() - timedelta(minutes=1)).isoformat(),
+            "reading_text": "0e-1000000",
+            "thermometer_name": "Synthetic dial",
+        },
+    )
+    assert response.status_code == 302
+    saved = unit.storage_readings.get()
+    assert saved.reading_text == "0e-1000000"
+    assert saved.evaluated_temperature == Decimal("0.000")
+    assert not saved.outside_range
+
+
 def test_corrected_temperature_and_correction_history(client, people):
     unit = make_unit(people["reviewer"])
     thermometer = equipment.save_equipment(

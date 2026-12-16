@@ -24,7 +24,7 @@ from django.urls import NoReverseMatch, reverse
 from accounts.roles import RECEIPT_ROLES, ROLES, can_authorize_release, effective_roles
 from commercial.permissions import PRICING_ROLES, QUOTE_ROLES
 from core.notices import NOTICE_ROLES
-from laboratory.permissions import EQUIPMENT_ROLES, INVENTORY_ROLES
+from laboratory.permissions import EQUIPMENT_ROLES, INVENTORY_ROLES, STORAGE_READING_ROLES
 
 register = template.Library()
 
@@ -550,7 +550,7 @@ STAFF_MENU_ROLES = {
     "client-notices": NOTICE_ROLES,
     "lab-overview": (*INVENTORY_ROLES, *EQUIPMENT_ROLES),
     "inventory": INVENTORY_ROLES,
-    "equipment": EQUIPMENT_ROLES,
+    "equipment": (*EQUIPMENT_ROLES, *STORAGE_READING_ROLES),
     "training": ROLES,  # everyone can read their own training
     "nonconformances": ROLES,  # everyone can open, comment and work on assigned records
     "catalog": ("admin",),

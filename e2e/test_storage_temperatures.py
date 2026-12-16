@@ -36,7 +36,11 @@ def test_record_and_correct_storage_temperature(page, sign_in_as, demo):
 
     sign_out(page)
     sign_in(page, "demo_custodian", demo.password)
-    page.goto(reverse("laboratory:equipment-detail", args=[unit.pk]))
+    page.locator(".vr-sidenav").get_by_role("link", name="Equipment", exact=True).click()
+    page.get_by_role("button", name="Help", exact=True).click()
+    expect(drawer.get_by_text("Find storage units and their last reading")).to_be_visible()
+    drawer.get_by_role("button", name="Close documentation", exact=True).click()
+    page.get_by_role("link", name=unit.asset_id, exact=True).click()
     page.set_viewport_size({"width": 390, "height": 844})
     page.emulate_media(color_scheme="dark")
     page.get_by_role("link", name="Record temperature", exact=True).press("Enter")

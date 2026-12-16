@@ -68,6 +68,7 @@ __all__ = [
     "LEAD_ROLES",
     "SETTING_ROLES",
     "STAFF_ROLES",
+    "STORAGE_READING_ROLES",
     "TRAINING_ROLES",
     "can_manage_nonconformance",
     "can_view_training",

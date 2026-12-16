@@ -85,8 +85,9 @@ def record_reading(
     try:
         if len(reading_text) > 32:
             raise ValidationError("Enter at most 32 characters.")
-        evaluated = parse_decimal(reading_text, "Temperature")
-        if abs(evaluated) >= 10000 or evaluated != evaluated.quantize(Decimal("0.001")):
+        entered = parse_decimal(reading_text, "Temperature")
+        evaluated = entered.quantize(Decimal("0.001"))
+        if abs(entered) >= 10000 or entered != evaluated:
             raise ValidationError(
                 "Enter a temperature that fits in four digits and three decimal places."
             )
