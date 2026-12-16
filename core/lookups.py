@@ -214,6 +214,17 @@ register(
 )
 
 
+def storage_thermometers(request):
+    from laboratory.permissions import STORAGE_READING_ROLES, require_role
+    from receipt.temperature import register_thermometers
+
+    require_role(request.user, *STORAGE_READING_ROLES)
+    return register_thermometers()
+
+
+register(Lookup("storage-thermometers", storage_thermometers, EQUIPMENT_SEARCH, ("asset_id",)))
+
+
 def invoice_quotes(request):
     from commercial.invoices import eligible_quote_versions
     from commercial.permissions import PRICING_ROLES, require_role

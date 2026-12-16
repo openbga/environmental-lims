@@ -36,13 +36,14 @@ GROUPS = (
     "kit_custody_bottles",
     "field_label_sheets",
     "field_label_claims",
+    "storage_temperature_readings",
 )
 CORE_GROUPS = GROUPS[:6]
 KIT_GROUPS = GROUPS[6:9]
 EQUIPMENT_GROUPS = GROUPS[9:11]
 ACCEPTANCE_GROUPS = GROUPS[11:16]
 CUSTODY_GROUPS = GROUPS[16:18]
-FIELD_LABEL_GROUPS = GROUPS[18:]
+FIELD_LABEL_GROUPS = GROUPS[18:20]
 
 
 @pytest.fixture
@@ -72,7 +73,7 @@ def test_empty_summary_matches_saved_copy(db, tmp_path):
     assert json.loads(captured) == _empty_summary()
     reference = tmp_path / "summary.json"
     reference.write_text(captured, encoding="utf-8")
-    assert "All twenty recovery record groups match" in _capture("--compare", str(reference))
+    assert "All twenty-one recovery record groups match" in _capture("--compare", str(reference))
 
 
 def test_records_match_the_six_recovery_tables(staff, receipt_data, django_assert_num_queries):
@@ -293,7 +294,7 @@ def test_packed_kits_lines_and_bottle_codes_are_counted(staff, tmp_path):
     assert summary["kit_bottles"] == {"count": 2, "max_id": str(last.pk)}
     saved = tmp_path / "source-records.json"
     saved.write_text(_capture(), encoding="utf-8")
-    assert "All twenty recovery record groups match" in _capture("--compare", str(saved))
+    assert "All twenty-one recovery record groups match" in _capture("--compare", str(saved))
     # A restore that lost bottle codes (the saved summary holds more than the restored database)
     # is a difference, named.
     saved_summary = json.loads(saved.read_text(encoding="utf-8"))
@@ -350,8 +351,12 @@ def test_each_known_generation_of_the_summary_is_accepted(db, tmp_path):
     output = _capture("--compare", _saved(tmp_path, generation_five))
     assert "All eighteen recovery record groups match" in output
     assert "Not recorded" in output and "field_label_sheets, field_label_claims" in output
-    output = _capture("--compare", _saved(tmp_path, current))
+    generation_six = {key: current[key] for key in GROUPS[:20]}
+    output = _capture("--compare", _saved(tmp_path, generation_six))
     assert "All twenty recovery record groups match" in output
+    assert "Not recorded" in output and "storage_temperature_readings" in output
+    output = _capture("--compare", _saved(tmp_path, current))
+    assert "All twenty-one recovery record groups match" in output
     assert "Not recorded" not in output
 
 
@@ -437,5 +442,6 @@ def test_a_new_generation_is_one_list_entry():
     assert command._GENERATIONS[2] == tuple(GROUPS[:11])
     assert command._GENERATIONS[3] == tuple(GROUPS[:16])
     assert command._GENERATIONS[4] == tuple(GROUPS[:18])
-    assert command._GENERATIONS[5] == tuple(GROUPS)
+    assert command._GENERATIONS[5] == tuple(GROUPS[:20])
+    assert command._GENERATIONS[6] == tuple(GROUPS)
     assert command._GROUPS == set(command._GENERATIONS[-1])

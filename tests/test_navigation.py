@@ -269,7 +269,16 @@ def test_every_staff_destination_has_an_explicit_menu_rule_and_one_section():
 COMMON_MENU = {"dashboard", "training", "nonconformances"}
 ROLE_MENUS = {
     "custodian": COMMON_MENU
-    | {"client-submissions", "kits", "orders", "samples", "storage", "schedule", "subcontracts"},
+    | {
+        "client-submissions",
+        "kits",
+        "orders",
+        "samples",
+        "storage",
+        "schedule",
+        "subcontracts",
+        "equipment",
+    },
     "analyst": COMMON_MENU
     | {
         "worklist",

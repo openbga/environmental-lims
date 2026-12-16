@@ -39,6 +39,8 @@ _SUMMARY_SQL = """
       FROM commercial_submissionbottle
     UNION ALL SELECT 'field_label_sheets', count(*), max(id)::text FROM commercial_fieldlabelsheet
     UNION ALL SELECT 'field_label_claims', count(*), max(id)::text FROM commercial_fieldlabelclaim
+    UNION ALL SELECT 'storage_temperature_readings', count(*), max(id)::text
+        FROM laboratory_storagetemperaturereading
 """
 _UUID_GROUPS = {"audit", "custody"}
 # Known generations of the version 1 summary, oldest first. A saved summary holds exactly the
@@ -64,8 +66,17 @@ _GENERATIONS += (
 # assigned to its samples.
 _GENERATIONS += (_GENERATIONS[-1] + ("kit_custody_links", "kit_custody_bottles"),)
 _GENERATIONS += (_GENERATIONS[-1] + ("field_label_sheets", "field_label_claims"),)
+_GENERATIONS += (_GENERATIONS[-1] + ("storage_temperature_readings",),)
 _GROUPS = set(_GENERATIONS[-1])
-_NUMBER_WORDS = {6: "six", 9: "nine", 11: "eleven", 16: "sixteen", 18: "eighteen", 20: "twenty"}
+_NUMBER_WORDS = {
+    6: "six",
+    9: "nine",
+    11: "eleven",
+    16: "sixteen",
+    18: "eighteen",
+    20: "twenty",
+    21: "twenty-one",
+}
 _UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 _MAX_BIGINT = 2**63 - 1
 

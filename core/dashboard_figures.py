@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from urllib.parse import urlencode
 
-from django.db.models import Count, Min, OuterRef, Q, Subquery
+from django.db.models import Count, Min, OuterRef, Q, Subquery, Window
 from django.http import QueryDict
 from django.urls import reverse
 from django.utils import timezone
@@ -28,8 +28,9 @@ from core import lab_profile, performance
 from core.models import LabCertificate
 from core.months import last_complete, window_of
 from core.project_scope import apply_manager
+from laboratory import storage_temperatures
 from laboratory import training as training_service
-from laboratory.models import TrainingRecord
+from laboratory.models import Equipment, TrainingRecord
 from laboratory.selectors import (
     equipment_due,
     equipment_with_due,
@@ -357,10 +358,14 @@ def qc_failure_queues(ctx):
     return {"queues": queues}
 
 
-def equipment_overdue(ctx):
-    return queue(
+def _equipment_overdue_rows(ctx):
+    return equipment_due(equipment_with_due(), "overdue", ctx.today, 30)
+
+
+def equipment_overdue(ctx, *, count=None):
+    return _figure(
         "Equipment calibration or maintenance overdue",
-        equipment_due(equipment_with_due(), "overdue", ctx.today, 30),
+        _equipment_overdue_rows(ctx).count() if count is None else count,
         "laboratory:equipment-list",
         {"due": "overdue"},
         tone="danger",
@@ -1001,16 +1006,70 @@ def training_attention(ctx):
     )
 
 
+def _equipment_dashboard_rows(ctx):
+    """Count all matching assets before limiting the storage preview to five rows."""
+    monitored = storage_temperatures.storage_units(Equipment.objects.all())
+    outside = Q(monitored=True, last_temperature_outside=True)
+    equipment = storage_temperatures.with_latest_reading(Equipment.objects.all())
+    return list(
+        equipment.annotate(
+            monitored=Q(pk__in=monitored.values("pk")),
+        )
+        .annotate(
+            overdue_count=Window(
+                Count("pk", filter=Q(pk__in=_equipment_overdue_rows(ctx).values("pk")))
+            ),
+            outside_count=Window(Count("pk", filter=outside)),
+            outside_oldest=Window(Min("last_temperature_at", filter=outside)),
+        )
+        .order_by("-monitored", "asset_id", "pk")
+        .values(
+            "pk",
+            "asset_id",
+            "name",
+            "monitored",
+            "last_temperature_at",
+            "last_temperature_outside",
+            "overdue_count",
+            "outside_count",
+            "outside_oldest",
+        )[:5]
+    )
+
+
 def laboratory_records(ctx):
-    """Nonconformances, equipment, MDL studies and staff training, with the link to Lab overview
-    for the lots and standards that used to be on this page as a figure."""
+    """Quality records, with the latest reading for the first five monitored storage units."""
+    rows = _equipment_dashboard_rows(ctx)
+    totals = rows[0] if rows else {}
     return {
         "queues": [
             nonconformances_overdue(ctx),
-            equipment_overdue(ctx),
+            equipment_overdue(ctx, count=totals.get("overdue_count", 0)),
+            _figure(
+                "Storage units with a reading out of range",
+                totals.get("outside_count", 0),
+                "laboratory:equipment-list",
+                {"temperature_state": "outside"},
+                oldest=totals.get("outside_oldest"),
+                tone="warning",
+                status="Out of range",
+            ),
             mdl_past_recalculation(ctx),
             training_attention(ctx),
+            certificates_attention(ctx),
         ],
+        "table": {
+            "kind": "storage_temperatures",
+            "title": "Storage temperatures",
+            "url": list_link(
+                "laboratory:equipment-list",
+                {"temperature_state": "monitoring", "sort": "asset"},
+            ),
+            "link_label": "All monitored storage units",
+            "empty_title": "No storage units monitored",
+            "empty_body": "Set a temperature range on an equipment record to monitor that unit.",
+            "rows": [row for row in rows if row["monitored"]],
+        },
         "links": [
             {
                 "label": "Lab overview: lots and standards",

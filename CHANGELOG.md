@@ -30,6 +30,14 @@ The same list is shown in the application under What's new.
 
   > Migration `accounts.0005_portalinvitation` adds the invitation history table. Keep the schema on a code rollback after invitations are recorded. Delivery uses the deployment’s existing email settings and public application address.
 
+- **Added:** Record sample refrigerator and freezer temperatures (2026-12-16, Equipment)
+
+  Set an acceptable range in Equipment, then record each reading with its time and thermometer. The Laboratory dashboard flags units whose latest reading is out of range, and each equipment record keeps the original observations and any corrections.
+
+  Technical notes:
+
+  > Apply the additive laboratory migration before starting the new version. Keep the upgraded schema if you roll back the application after recording ranges or temperatures. Backup inventories count storage readings and their corrections. Earlier complete inventories still compare.
+
 - **Security:** Always lock shared accounts added to an announced demonstration (2026-12-15, [#257](https://github.com/openbga/environmental-lims/pull/257))
 
   A public demonstration that adds a second client later now protects the shared account’s email, password and two-factor settings on every full seed.
