@@ -39,7 +39,7 @@
     {
       "title": "Announcements",
       "paragraphs": [
-        "Notices from the laboratory can appear in a box beside the sign-in form on wide screens, or under it on narrower ones, newest first, each marked Notice or Important with a title and a plain-text message. They are shown to anyone who opens this page, before signing in, so they never depend on your account. The laboratory’s administrators post and withdraw them; nothing appears when none is current. Staff and client users may see further announcements after signing in, on the dashboard or the client portal home page.",
+        "Notices from the laboratory can appear in a box beside the sign-in form on wide screens, or under it on narrower ones, newest first, each marked Notice or Important with a title and a plain-text message in which web addresses are links. They are shown to anyone who opens this page, before signing in, so they never depend on your account. The laboratory’s administrators post and withdraw them; nothing appears when none is current. Staff and client users may see further announcements after signing in, on the dashboard or the client portal home page.",
         "Beside the form, the box is always the same height as the form. When the notices are longer, scroll inside the box with the mouse or trackpad, or press Tab after the Sign in button to reach the box and use the arrow keys. Under the form the box shows all of its text.",
         "A public demonstration may list shared accounts and their password in an announcement here. Those accounts cannot change their password, email addresses or two-factor settings after signing in.",
         "An invited portal account can sign in after its owner uses the invitation link to set a password."

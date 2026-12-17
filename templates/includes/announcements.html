@@ -2,13 +2,15 @@
 Laboratory announcements showing now for the requester, newest first; rendered only by the
 {% announcements %} tag (core/templatetags/announcements.py), which chooses them by account.
 Each is a notice (docs/ui-standards.md section 8): the tone label and the title on one line, then
-the message as plain text with its line breaks kept. Nothing renders when there are none. placement="aside"
+the message as plain text with its line breaks kept. Web addresses in the message become links
+(Django's urlize, which escapes the text first; rel="nofollow", same tab like the footer's Source
+code link); no other markup is interpreted. Nothing renders when there are none. placement="aside"
 (sign-in page) makes the section a keyboard-focusable box that may scroll inside.
 {% endcomment %}
 {% load ui %}{% if announcements %}
 <section class="vr-announcements{% if placement == "aside" %} vr-announcements-aside{% endif %}" aria-label="Announcements"{% if placement == "aside" %} tabindex="0"{% endif %}>
   {% for item in announcements %}
-  {% notice tone=item.tone label=item.get_tone_display heading=item.title %}{{ item.body|linebreaksbr }}{% endnotice %}
+  {% notice tone=item.tone label=item.get_tone_display heading=item.title %}{{ item.body|urlize|linebreaksbr }}{% endnotice %}
   {% endfor %}
 </section>
 {% endif %}

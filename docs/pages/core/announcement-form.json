@@ -32,7 +32,7 @@
   "good_to_know": [
     "There is no draft or approval step. A posted announcement shows as soon as Show from has passed.",
     "The sign-in page is seen by anyone, without signing in. Keep confidential and client information out of it.",
-    "The message is plain text. Links and formatting are shown as typed.",
+    "The message is plain text. Web addresses become links; other formatting and HTML are shown as typed.",
     "If someone changed the announcement after you opened it, saving is refused. Reload and compare before saving again."
   ],
   "sections": [
@@ -48,7 +48,7 @@
         },
         {
           "label": "Message",
-          "description": "Required, up to 2000 characters of plain text. Line breaks are kept. Formatting, links and HTML are not interpreted: readers see exactly the characters entered."
+          "description": "Required, up to 2000 characters of plain text. Line breaks are kept. Web addresses that start with http://, https:// or www., names ending in .com, .edu, .gov, .int, .mil, .net or .org, and email addresses become links that open in the same tab. Other formatting and HTML are not interpreted: readers see exactly the characters entered."
         },
         {
           "label": "Importance",
@@ -103,6 +103,7 @@
     "core/concurrency.py",
     "core/form_surfaces.py",
     "templates/core/announcement_form.html",
+    "templates/includes/announcements.html",
     "tests/test_announcements.py"
   ]
 }
