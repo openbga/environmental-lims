@@ -6,7 +6,7 @@ What was added or changed in OpenBGA Environmental LIMS, newest first. Changes a
 grouped by the calendar month they were merged in and ranked from high to low impact.
 The same list is shown in the application under What's new.
 
-## December 2026 (2026-12-01 to 2026-12-16)
+## December 2026 (2026-12-01 to 2026-12-17)
 
 ### High impact
 
@@ -665,6 +665,14 @@ The same list is shown in the application under What's new.
   When a sample arrives with collection details that differ from the client’s declaration, intake staff record the reason. The submission history shows the declared and received values, the accepted version and who received the sample.
 
 ### Low impact
+
+- **Changed:** Web addresses in announcements are links (2026-12-17, Announcements)
+
+  Web addresses and email addresses in an announcement's message now open as links on the sign-in page, the staff dashboard and the client portal home page. Line breaks are kept and any other formatting is still shown exactly as typed.
+
+  Technical notes:
+
+  > Existing announcements whose message contains a web or email address show it as a link from this release, with no data change. For a public demonstration, `seed_demo --announce-accounts` (and so `reset_demo --announce-accounts`) also posts a second announcement on the sign-in page and the staff dashboard, once, listed below the demo accounts; see Public demonstration in `docs/operations.md`. Without that option nothing new is posted.
 
 - **Fixed:** Clearer wording and times for a new field collection sent to the laboratory (2026-12-15, Submissions, [#250](https://github.com/openbga/environmental-lims/pull/250))
 

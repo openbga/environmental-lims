@@ -32,6 +32,10 @@ and formats an implemented feature supports are fine.
 Owner instruction 2026-11-11: the README "Project and support" section (BGASoft as sponsor,
 best-effort community use, enterprise support via bgasoft.com) is the one permitted business
 notice. Keep exactly one; no prices, service levels, or validation/compliance claims.
+Owner decision 2026-12-17: on the public demonstration, `seed_demo --announce-accounts` also posts
+a sign-in page and staff dashboard announcement linking BGASoft's free hosting registration. It
+never appears on a laboratory's deployment; the README notice stays the only one in the
+repository's own documentation.
 Deployers approve their own paid resources. New spending or access changes require
 authorization; reuse existing authorized resources within the assigned scope.
 

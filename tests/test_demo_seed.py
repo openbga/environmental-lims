@@ -10,6 +10,7 @@ from analytical.models import CalculationRule, PreparationRequirement
 from catalog.models import Method, TestDefinition
 from core import lab_profile
 from core.announcements import announcements_for, withdraw_announcement
+from core.management.commands.seed_demo import ACCOUNTS_ANNOUNCEMENT, HOSTING_ANNOUNCEMENT
 from core.models import Announcement, AuditEvent, Lab, LabCertificate
 from receipt.models import Sample
 
@@ -103,8 +104,19 @@ def test_fresh_seed_announces_the_demo_accounts_without_the_admin(monkeypatch):
     call_command("seed_demo", announce_accounts=True, verbosity=0)
     admin = User.objects.get(username="demo_admin")
     assert admin.check_password(ADMIN_ONLY) and not admin.check_password(SHARED)
-    notice = Announcement.objects.get()
-    assert [a.pk for a in announcements_for(AnonymousUser())] == [notice.pk]
+    notice = Announcement.objects.get(title=ACCOUNTS_ANNOUNCEMENT)
+    hosting = Announcement.objects.get(title=HOSTING_ANNOUNCEMENT)
+    # Visitors need the accounts to sign in, so they come first.
+    assert [a.pk for a in announcements_for(AnonymousUser())] == [notice.pk, hosting.pk]
+    assert [a.pk for a in announcements_for(User.objects.get(username="demo_analyst"))] == [
+        hosting.pk
+    ]
+    assert not announcements_for(User.objects.get(username="demo_client")).exists()
+    assert hosting.body == (
+        "BGASoft offers free hosting of OpenBGA Environmental LIMS for small labs. "
+        "Check availability and register:\n"
+        "https://bgasoft.com/openbga/register/?product=environmental-lims"
+    )
     assert (notice.show_on_sign_in, notice.show_to_staff, notice.show_to_clients) == (
         True,
         False,
@@ -117,16 +129,22 @@ def test_fresh_seed_announces_the_demo_accounts_without_the_admin(monkeypatch):
     assert listed == set(
         User.objects.exclude(pk=admin.pk).values_list("username", flat=True)
     ) and all(User.objects.get(username=name).check_password(SHARED) for name in listed)
-    assert AuditEvent.objects.get(action="announcement.posted").actor == admin
+    posted = AuditEvent.objects.filter(action="announcement.posted")
+    assert {(event.object_id, event.actor) for event in posted} == {
+        (str(notice.pk), admin),
+        (str(hosting.pk), admin),
+    }
     # Published accounts cannot change their own credentials; the administrator's can.
     assert set(User.objects.filter(credentials_locked=True).values_list("username", flat=True)) == (
         listed
     )
 
-    # A rerun leaves the administrator's later decision alone.
+    # A rerun posts neither again and leaves the administrator's later decisions alone.
     withdraw_announcement(actor=admin, pk=notice.pk)
+    withdraw_announcement(actor=admin, pk=hosting.pk)
     call_command("seed_demo", announce_accounts=True, verbosity=0)
-    assert Announcement.objects.get().withdrawn_at
+    assert Announcement.objects.count() == 2
+    assert not Announcement.objects.filter(withdrawn_at__isnull=True).exists()
 
 
 @pytest.mark.django_db
@@ -147,7 +165,7 @@ def test_seed_never_publishes_a_password_that_opens_the_admin_account(monkeypatc
     analyst.set_password("changed-by-someone-else")
     analyst.save()
     call_command("seed_demo", announce_accounts=True, verbosity=0)
-    body = Announcement.objects.get().body
+    body = Announcement.objects.get(title=ACCOUNTS_ANNOUNCEMENT).body
     assert "demo_custodian" in body and "demo_client" in body and SHARED in body
     assert "demo_admin" not in body and "demo_analyst" not in body  # only accounts it opens
     assert body.endswith("The demonstration can be reset at any time.")

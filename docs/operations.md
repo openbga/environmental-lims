@@ -987,8 +987,14 @@ state by itself. This is for a deployment that holds only the seed's synthetic r
 do any of it where a laboratory keeps its records.
 
 `seed_demo --announce-accounts` publishes the shared accounts on the sign-in page and stops them
-changing their own credentials (see the README). `reset_demo` then erases every record and runs
-the seed again:
+changing their own credentials (see the README). `DEMO_RESET_NOTE`, if set, ends that
+announcement. The same option posts a second announcement, "Free hosting for small labs", on the
+sign-in page and the staff dashboard but not in the client portal. It links BGASoft's free hosting
+registration for this product (`HOSTING_REGISTRATION_URL` in `seed_demo`). The accounts
+announcement is listed above it on the sign-in page. Each is posted once: a rerun leaves one an
+administrator changed or withdrew as it is. Without `--announce-accounts`, which a laboratory's
+deployment never uses, neither is posted. `reset_demo` then erases every record and runs the seed
+again:
 
 ```sh
 ALLOW_DEMO_RESET=true python manage.py reset_demo --full --announce-accounts

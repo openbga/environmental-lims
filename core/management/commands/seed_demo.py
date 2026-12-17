@@ -52,6 +52,14 @@ ANNOUNCED_ACCOUNTS = (
     ("demo_sampler", "a second sampler for the same client as demo_client"),
     ("demo_sewer_client", "the client portal of a second client"),
 )
+# Also posted by --announce-accounts, on the sign-in page and the staff dashboard, never in the
+# client portal: the public demonstration links BGASoft's hosting registration for this product.
+HOSTING_ANNOUNCEMENT = "Free hosting for small labs"
+HOSTING_REGISTRATION_URL = "https://bgasoft.com/openbga/register/?product=environmental-lims"
+HOSTING_BODY = (
+    "BGASoft offers free hosting of OpenBGA Environmental LIMS for small labs. "
+    "Check availability and register:\n" + HOSTING_REGISTRATION_URL
+)
 
 
 class Command(BaseCommand):
@@ -74,7 +82,9 @@ class Command(BaseCommand):
             "the demo accounts and DEMO_PASSWORD, where anyone can read them, and stop those "
             "accounts changing their own credentials. demo_admin is left out and needs its own "
             "password: set DEMO_ADMIN_PASSWORD before the first seed. DEMO_RESET_NOTE, if set, "
-            "ends the announcement (for example when a scheduled reset_demo runs).",
+            "ends the announcement (for example when a scheduled reset_demo runs). A second "
+            "announcement, on the sign-in page and the staff dashboard, links BGASoft's free "
+            "hosting registration for small labs.",
         )
 
     @transaction.atomic
@@ -195,11 +205,16 @@ class Command(BaseCommand):
             )
         # After --full, so the announcement lists the second client's account it creates.
         if options.get("announce_accounts"):
-            posted = self._announce_accounts(password)
+            hosting, accounts = self._announce_accounts(password)
             self.stdout.write(
                 "Demo accounts announced on the sign-in page."
-                if posted
+                if accounts
                 else "Demo accounts announcement already present; left as it is."
+            )
+            self.stdout.write(
+                "Hosting registration announced on the sign-in page and the staff dashboard."
+                if hosting
+                else "Hosting registration announcement already present; left as it is."
             )
         elif (
             options.get("full")
@@ -271,7 +286,8 @@ class Command(BaseCommand):
         return shared
 
     def _announce_accounts(self, password):
-        """Lock the accounts DEMO_PASSWORD opens and post them on the sign-in page, once.
+        """Lock the accounts DEMO_PASSWORD opens and post them on the sign-in page, once, with
+        the hosting registration announcement. Returns (hosting posted, accounts posted).
 
         Never demo_admin: it manages announcements and accounts.
         """
@@ -289,8 +305,17 @@ class Command(BaseCommand):
                 "No demo account uses DEMO_PASSWORD, so there is nothing to announce. "
                 "Nothing was saved."
             )
-        if Announcement.objects.filter(title=ACCOUNTS_ANNOUNCEMENT).exists():
-            return False  # posted before; an administrator may have changed or withdrawn it
+        # Readers see the newest Show from first, then the latest posted. Posted first, so Demo
+        # accounts, which visitors need to sign in, is listed above it.
+        hosting = self._post_once(
+            admin,
+            Announcement(
+                title=HOSTING_ANNOUNCEMENT,
+                body=HOSTING_BODY,
+                show_on_sign_in=True,
+                show_to_staff=True,
+            ),
+        )
         lines = [f"{name}: {work}" for name, work in shared]
         # A deployment with a scheduled reset_demo says when (render.demo.yaml sets this).
         reset_note = (
@@ -308,11 +333,19 @@ class Command(BaseCommand):
                 "Do not enter real data. Anyone can use these accounts. " + reset_note,
             ]
         )
+        accounts = self._post_once(
+            admin,
+            Announcement(title=ACCOUNTS_ANNOUNCEMENT, body=body, show_on_sign_in=True),
+        )
+        return hosting, accounts
+
+    @staticmethod
+    def _post_once(admin, announcement):
+        """Post the announcement unless one with its title exists. Returns whether it posted."""
+        if Announcement.objects.filter(title=announcement.title).exists():
+            return False  # posted before; an administrator may have changed or withdrawn it
         try:
-            save_announcement(
-                actor=admin,
-                instance=Announcement(title=ACCOUNTS_ANNOUNCEMENT, body=body, show_on_sign_in=True),
-            )
+            save_announcement(actor=admin, instance=announcement)
         except PermissionDenied as exc:
             raise CommandError(
                 "demo_admin no longer holds the admin role, so it cannot post the announcement. "
@@ -320,7 +353,7 @@ class Command(BaseCommand):
             ) from exc
         except ValidationError as exc:
             raise CommandError(
-                f"The demo accounts announcement was refused: {' '.join(exc.messages)} "
+                f"The {announcement.title} announcement was refused: {' '.join(exc.messages)} "
                 "Nothing was saved."
             ) from exc
         return True

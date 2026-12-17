@@ -51,7 +51,7 @@ def test_reset_returns_a_used_demo_to_the_seed_state(demo):
     analyst.save()
     User.objects.create_user("visitor", "visitor@example.invalid", "left-behind-password")
     admin = User.objects.get(username="demo_admin")
-    withdraw_announcement(actor=admin, pk=Announcement.objects.get().pk)
+    withdraw_announcement(actor=admin, pk=Announcement.objects.get(title="Demo accounts").pk)
     save_announcement(
         actor=admin, instance=Announcement(title="Left behind", body="x", show_on_sign_in=True)
     )
@@ -60,7 +60,10 @@ def test_reset_returns_a_used_demo_to_the_seed_state(demo):
     assert state() == seeded
     assert User.objects.get(username="demo_analyst").check_password(SHARED)
     assert User.objects.get(username="demo_admin").check_password(ADMIN_ONLY)
-    assert [a.title for a in announcements_for(AnonymousUser())] == ["Demo accounts"]
+    assert [a.title for a in announcements_for(AnonymousUser())] == [
+        "Demo accounts",
+        "Free hosting for small labs",
+    ]
     assert Sample.objects.get().lab_id == "VR-000001"  # the accession sequence restarts too
 
 
