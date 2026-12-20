@@ -6,7 +6,7 @@ What was added or changed in OpenBGA Environmental LIMS, newest first. Changes a
 grouped by the calendar month they were merged in and ranked from high to low impact.
 The same list is shown in the application under What's new.
 
-## December 2026 (2026-12-01 to 2026-12-17)
+## December 2026 (2026-12-01 to 2026-12-20)
 
 ### High impact
 
@@ -665,6 +665,10 @@ The same list is shown in the application under What's new.
   When a sample arrives with collection details that differ from the client’s declaration, intake staff record the reason. The submission history shows the declared and received values, the accepted version and who received the sample.
 
 ### Low impact
+
+- **Fixed:** Correct invoice help about client portal access (2026-12-20, Draft invoices)
+
+  Help in Draft invoices now explains that clients can download their own issued and voided invoices in the portal. Drafts, cancelled drafts and staff reasons stay private.
 
 - **Changed:** Web addresses in announcements are links (2026-12-17, Announcements)
 

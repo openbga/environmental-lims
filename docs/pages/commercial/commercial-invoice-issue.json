@@ -12,7 +12,7 @@
       "steps": [
         "Check the recipient, due date and purchase order in [[Billing details]].",
         "Read the charge descriptions and check the [[Invoice total (USD)]].",
-        "Select [[Issue invoice]] at the bottom of the dialog, then select [[Download invoice PDF]] on the issued record."
+        "Select [[Issue invoice]] at the bottom of the dialog."
       ]
     },
     {
@@ -35,7 +35,7 @@
     "Test, fee and discount descriptions appear on the PDF. Tax assessments print as Tax. The assessment basis or source stays on the staff record.",
     "A saved due date takes precedence. A proposed date goes on the PDF only when you select [[Use proposed due date]].",
     "If someone edits the draft or the proposed date changes before you issue it, select [[Reload preview]] and review the current values.",
-    "After issuing, download the PDF and deliver it yourself."
+    "As soon as you issue the invoice, the client can download it in the portal. To send a separate copy, select [[Download invoice PDF]] on the issued record."
   ],
   "sections": [
     {
@@ -47,7 +47,7 @@
         },
         {
           "label": "Issue invoice",
-          "description": "The last button of the dialog's action row. Assigns the invoice number, copies the saved billing and pricing details and current laboratory identity, and uses any saved or accepted due date. Stores the original PDF and checksum and locks the draft. The status, due date and attributed history change together. Success closes the dialog and shows the issued invoice. Staff deliver the PDF manually. The issued record also offers Download accounting CSV for the saved charges."
+          "description": "The last button of the dialog's action row. Assigns the invoice number, copies the saved billing and pricing details and current laboratory identity, and uses any saved or accepted due date. Stores the original PDF and checksum and locks the draft. The status, due date and attributed history change together. Success closes the dialog and shows the issued invoice. Every active portal account for the client on the chain of custody can now download the PDF. The issued record also offers Download accounting CSV for the saved charges."
         },
         {
           "label": "Cannot issue invoice / Review again / Reload preview",
@@ -68,7 +68,7 @@
         },
         {
           "label": "Invoice-to contact / Invoice email / Billing address",
-          "description": "Saved optional billing contact details and address. Staff handle delivery."
+          "description": "Saved optional billing contact details and address. Issuing the invoice does not email it or grant portal access to this address."
         },
         {
           "label": "Due date / Payment terms",
@@ -102,6 +102,10 @@
     "commercial/invoice_forms.py",
     "commercial/invoice_pdf.py",
     "commercial/invoice_views.py",
+    "commercial/permissions.py",
+    "commercial/portal_views.py",
+    "commercial/selectors.py",
+    "commercial/tests/test_portal_invoices.py",
     "commercial/invoices.py",
     "commercial/models.py",
     "commercial/templates/commercial/invoice_issue.html",

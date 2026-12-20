@@ -20,7 +20,7 @@
       "steps": [
         "Select [[Review and issue]].",
         "Review the billing details and USD total, then select [[Issue invoice]].",
-        "Select [[Download invoice PDF]] to save the issued document for delivery."
+        "If you need a copy for manual delivery, select [[Download invoice PDF]]."
       ]
     },
     {
@@ -48,7 +48,7 @@
   ],
   "good_to_know": [
     "Tax is entered manually. Review the assessment after any charge changes.",
-    "Issuance locks the draft and stores the PDF. Download the PDF to deliver it yourself.",
+    "Issuing locks the draft and makes the PDF available to the client in the portal.",
     "A void closes the accounting CSV download and keeps the original PDF. Reconcile any earlier export in your accounting software.",
     "A saved due date copies to the PDF. For a draft with net terms and a blank date, you can choose a proposed date in [[Review and issue]].",
     "The draft, PDF and void history are available to project managers and administrators."
@@ -57,7 +57,7 @@
     {
       "title": "Access and purpose",
       "paragraphs": [
-        "Only project managers and administrators can open or change invoice records. Drafts and issued records stay in the staff workspace. Staff issue an active draft from its detail page and deliver the PDF separately. Staff enter tax amounts. The invoice workflow has no payment or accounting entry."
+        "Only project managers and administrators can open this staff record. Once you issue the invoice, the client on the chain of custody can download the original PDF in the portal, even after a void. Drafts, reasons for changes and the accounting CSV stay in the staff workspace. Record payments in your accounting system."
       ]
     },
     {
@@ -81,7 +81,7 @@
         },
         {
           "label": "Due date",
-          "description": "Optional payment date, shown as YYYY-MM-DD or Not recorded. New drafts start blank. Set, change or clear it in Edit with a reason. Past calendar dates are allowed. Issuance freezes the saved date or an explicitly accepted proposal in the issued record and original PDF. Recorded dates are kept with cancelled and voided records."
+          "description": "Optional due date, shown as YYYY-MM-DD or Not recorded. New drafts start blank. Set, change or clear it in Edit with a reason. Past calendar dates are allowed. Issuance freezes the saved date or an explicitly accepted proposal in the issued record and original PDF. Recorded dates are kept with cancelled and voided records."
         },
         {
           "label": "Purchase order",
@@ -184,6 +184,9 @@
   "sources": [
     "commercial/urls.py",
     "commercial/invoice_views.py",
+    "commercial/portal_views.py",
+    "commercial/selectors.py",
+    "commercial/tests/test_portal_invoices.py",
     "commercial/invoice_csv.py",
     "commercial/invoice_forms.py",
     "commercial/invoices.py",
