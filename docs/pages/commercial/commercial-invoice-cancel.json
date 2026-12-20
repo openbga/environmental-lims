@@ -31,7 +31,7 @@
     {
       "title": "Access and purpose",
       "paragraphs": [
-        "Only project managers and administrators can open or change invoice records. Drafts and issued records stay in the staff workspace. Staff issue an active draft from its detail page and deliver the PDF separately. Staff enter tax amounts. The invoice workflow has no payment or accounting entry."
+        "Only project managers and administrators can cancel an active draft. The cancelled draft and your reason stay in the staff workspace."
       ]
     },
     {
@@ -93,6 +93,9 @@
   "sources": [
     "commercial/urls.py",
     "commercial/invoice_views.py",
+    "commercial/portal_views.py",
+    "commercial/selectors.py",
+    "commercial/tests/test_portal_invoices.py",
     "commercial/invoice_forms.py",
     "commercial/invoices.py",
     "commercial/models.py",

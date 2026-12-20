@@ -46,7 +46,7 @@
     {
       "title": "Access and purpose",
       "paragraphs": [
-        "Only project managers and administrators can open or change invoice records. Drafts and issued records stay in the staff workspace. Staff issue an active draft from its detail page and deliver the PDF separately. Staff enter tax amounts. The invoice workflow has no payment or accounting entry."
+        "Only project managers and administrators can use this directory. The client portal lists each client’s own issued and voided invoices and offers the original PDFs. Drafts and cancelled drafts stay private."
       ]
     },
     {
@@ -82,7 +82,7 @@
         },
         {
           "label": "Due date",
-          "description": "Recorded payment date, shown as YYYY-MM-DD or Not recorded. This includes dates staff enter on drafts and proposed dates they accept at issuance. Sorting applies to all results. Ascending order places undated records last and descending order places them first. Equal dates are ordered by internal record ID."
+          "description": "Date when payment is due, shown as YYYY-MM-DD or Not recorded. This includes dates staff enter on drafts and proposed dates they accept at issuance. Sorting applies to all results. Ascending order places undated records last and descending order places them first. Equal dates are ordered by internal record ID."
         },
         {
           "label": "Project / Purchase order",
@@ -109,6 +109,9 @@
   "sources": [
     "commercial/urls.py",
     "commercial/invoice_views.py",
+    "commercial/portal_views.py",
+    "commercial/selectors.py",
+    "commercial/tests/test_portal_invoices.py",
     "commercial/invoice_forms.py",
     "commercial/invoices.py",
     "commercial/models.py",

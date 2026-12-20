@@ -193,16 +193,9 @@ records; it does not certify compliance or accreditation.
   In the submission history, intake staff can compare the time a field browser sent a collection
   with the time the server received it. The comparison includes network transit. The declared
   collection time stays separate.
-  Internal draft invoices take received tests and an explicitly selected price list or matching
-  accepted quote, preserve billing details and source identities, and keep reasoned edits and
-  cancellations. Accepted quotes also carry their fees and discounts into the draft once, with
-  their source retained. Staff can add fees and discounts with a reason and a distinct manual
-  origin. Staff can enter an agreed due date on the draft or accept a date calculated from its net
-  payment terms at issue. Staff can filter the invoice directory by due date and record externally
-  determined tax amounts as separate lines, with their basis in the description. Project managers
-  and administrators can issue a numbered invoice and download its original PDF for delivery.
-  While the invoice is issued, they can download its lines as a CSV to map into their accounting software.
-  A reasoned void closes the CSV download, preserves the original PDF and allows a replacement draft.
+- **Invoicing** covers [drafts and issued invoices](docs/workflows.md#draft-and-issued-invoices)
+  based on received tests and a price list or accepted quote. Project managers and administrators
+  can export issued charges for accounting. Clients can download their issued and voided invoices in the portal.
 - **Laboratory records:** materials, lots and stock movements, equipment, training,
   nonconformance, and physical sample retention and disposal.
 

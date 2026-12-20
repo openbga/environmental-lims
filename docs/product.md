@@ -340,126 +340,57 @@ starts when the reviewer returns the current revision. Analysts can open the old
 first, read the reviewer's reason and go directly to the result. Saving a correction clears
 that reminder and keeps the earlier decision in the result history.
 
-Account-hold notices, added 2026-11-16, are the first invoicing increment. Project managers
-and administrators can mark a client on hold and record a staff note. Client edits retain the
-actor, reason and old/new values and reject stale changes. Staff see the current notice while
-receiving samples and on the report-release preview. It is informational: the laboratory decides
-what to do, and neither receipt nor release is automatically blocked. The flag is distinct from
-client inactivity, sample disposition, QC holds and explicit release authority. Notes remain
-internal and are excluded from client pages, report snapshots, PDFs and deliverables. Clearing
-the flag retains the note for staff unless explicitly changed. The 500-character note bound and
-notice-only behavior are product choices, not billing or regulatory requirements. There is no
-balance calculation, invoice, automatic payment action or accounting integration in this increment.
+An [account hold](workflows.md#clients-projects-and-chains-of-custody) advises staff at receipt
+and report release. The laboratory decides how to respond. The hold is independent of client
+inactivity, sample disposition, QC holds and release authority. The required staff note is
+private and limited to 500 characters. The hold triggers no payment action.
 
-Draft invoices, added 2026-11-16, let project managers and administrators prepare charges from
-the current requested tests on a received order and an explicitly selected active price list
-or accepted quote version. Every test needs a recorded price. Amounts use exact USD decimals,
-and each draft retains the source test identities, sample dispositions, selected pricing source
-and billing details used to
-prepare it. The order PO takes precedence over the project's standing PO; a blank invoice
-address uses the client's mailing address. Blank invoice contact/email use the primary contact/email.
-Later source changes do not update a draft.
-Staff review the included work and may edit the billing details, descriptions, quantities and
-prices with a reason. Inclusion does not establish that a test is chargeable, completed or
-analytically accepted. One active draft per order and a 200-line limit are product bounds.
-Creation, edits and cancellation retain attributed history and reject stale submissions;
-cancelled drafts remain available internally. Project managers and administrators handle
-issuance and manual delivery. Payments stay in the accounting system. Staff can export the charges after issuance.
+[Draft and issued invoices](workflows.md#draft-and-issued-invoices) cover one received order at a
+time. Staff review whether each test is chargeable. Including a requested test in a draft
+establishes neither completion nor analytical acceptance. Preserve exact USD amounts, billing
+and pricing snapshots, sample dispositions and each line’s origin through reasoned edits and
+cancellation. Reject stale changes and retain the actor and prior values. Use the purchase order
+on the chain of custody in preference to the project’s standing purchase order. For a missing billing
+contact, email or address, use the corresponding primary contact, email or mailing address.
 
-Accepted-quote pricing, added 2026-11-16, is an explicit alternative to a price list. The quote
-must be accepted for this client and either this project or no particular project, and the
-selected issued version must be the accepted version. Its full set of test identities and
-quantities must exactly match the received order, with one quote line per test definition.
-Missing, extra and duplicate test lines are refused; nothing falls back to a list or
-is silently omitted. Each received requested test copies its quoted description and exact unit
-price at quantity one. The draft retains the accepted version, its number/title/acceptance
-snapshot and each source quote line through later edits and cancellation. Billing details and
-PO still come from client/project/order records; quote terms are not copied. The quote's
-valid-until date governs acceptance, not use of an already accepted version.
+To price an order, an accepted quote must match all its received tests and quantities. Expiry
+governs acceptance, so an accepted version remains usable after that date. Keep the accepted
+version and source lines. Each requested test starts at quantity one with its quoted description
+and unit price. Discounts are fixed amounts multiplied by quantity.
+The 200-line limit and price and total bounds are product choices. They do not establish
+contract terms or determine whether the work is billable.
 
-Quote fees and discounts, added 2026-11-16, transfer once per accepted quote line after the
-received-test lines. Their kind, description, positive whole-number quantity, signed USD unit
-price and source quote line are retained; they have no sample or requested-test identity.
-Tests and fees use nonnegative prices; discounts use zero or negative prices, in whole cents.
-The combined draft is limited to 200 lines and a nonnegative total. These sign and size rules
-are product bounds, not tax or accounting requirements. Reasoned edits can change descriptions,
-quantities and prices but preserve every line, its kind and provenance. Discounts are fixed
-amounts multiplied by quantity; percentage discounts are not supported.
-Matching and transfer are per order and do not allocate a quote across multiple orders.
+Quote matching does not reserve quantities or track consumption across orders. Staff review
+whether a quote applies before using it.
+Accepted quotes becoming invoice sources are an established software pattern
+([Stripe quote acceptance](https://docs.stripe.com/api/quotes/accept), checked 2026-11-16).
 
-Manually added fees and discounts, added 2026-11-16, extend an active draft without changing
-its original received-test or quote snapshot. A project manager or administrator chooses the
-kind, description, positive whole-number quantity and signed whole-cent USD price and gives a
-reason. Each added line has a distinct manual origin, without a fabricated sample, test or quote
-link. The same sign rules, combined 200-line bound and nonnegative total apply. Adding a line
-rechecks the locked draft revision and records its actor, reason and before/after state together.
-Every line stays in the draft with its kind and origin fixed; staff correct an unwanted amount
-to zero with a reason or cancel the draft. Cancelled drafts cannot receive more lines. These are
-product choices for retained internal billing preparation, not tax or accounting requirements.
-
-Draft due dates, added 2026-11-17, are optional calendar dates entered by project managers or
-administrators while editing a draft. Existing and new drafts start without one. Setting,
-changing or clearing a date requires a reason and preserves the before/after values with the
-actor and revision; stale and cancelled drafts refuse changes. An entered date takes precedence at issuance. Staff
-can enter a past date to record an earlier agreement. The directory supports inclusive date-range
-filters and date sorting. A date is preparation for billing, not evidence of an issued invoice,
-an outstanding balance, payment or delinquency.
-
-At issuance, a draft with no entered due date and Net 15, 30, 45 or 60 days in its saved billing
-details offers the issuer a proposed date. It counts calendar days from the invoice date in the
-deployment time zone, including weekends and holidays. The issuer can accept the displayed
-date or leave the invoice undated. If the issue date changes before confirmation, the issuer
-must review the new proposal before accepting it. An accepted date is retained on the billing
-record, in the issuance history and on the original invoice PDF. Due on receipt, prepaid and
-unspecified terms have no fixed interval from issue and offer no proposal.
+A due date provides no evidence of payment, balance or delinquency. Allow past dates. Calculate
+proposals from the issue date in the deployment time zone, counting weekends and holidays.
+If that date changes before confirmation, require a fresh review of the proposal. Keep accepted
+dates in the issuance history and on the original PDF.
 
 Net terms measured from the invoice date in calendar days follow established invoicing
 practice. Offering the date for staff confirmation is a product choice. [Customer payment
 terms, Microsoft Learn, checked 2026-11-17](https://learn.microsoft.com/en-us/dynamics365/finance/general-ledger/tasks/establish-customer-payment-terms).
 
-Manually recorded tax lines, added 2026-11-17, retain an externally determined tax amount
-on an internal draft. Staff choose Tax, enter the nonnegative whole-cent USD amount at quantity
-one, describe its basis or assessment source, and give a reason. Separate assessments may use
-separate lines. Each tax line has a manual origin and no sample, test or quote reference. It
-participates in the exact draft total, stays present through corrections and cancellation, and
-uses the same authorization, revision and audit gates as other manual lines. An unwanted amount
-is corrected to zero with a reason; a missing tax line makes no tax determination.
-The application does not determine taxability, jurisdiction, rates, exemptions or a taxable
-base, and changing other charges never recalculates a recorded tax amount. Staff review the
-assessment whenever charges change. These are recordkeeping product choices, not tax advice or
-a qualification of the amount entered. Automatic tax calculation remains separate work.
+Staff supply tax assessments and review them whenever charges change. The assessment source stays
+internal. The product gives no tax advice and does not determine the amount owed in tax.
+Automatic tax calculation remains separate work.
 
-These are deliberately bounded product choices for whole-order draft preparation, not a
-contract interpretation or billing qualification. Quote quantities are matched per order;
-no cumulative consumption, reservation, repeated-use prohibition or ledger is implied. Staff
-review applicability before creating a draft and retain responsibility for reasoned later edits.
-Accepted quotes becoming invoice sources are an established software pattern
-([Stripe quote acceptance](https://docs.stripe.com/api/quotes/accept), checked 2026-11-16).
-
-Invoice issuance, added 2026-11-17, lets a project manager or administrator finalize a
-reviewed draft for manual delivery. The invoice has its own number. It freezes the issuing
-laboratory, billing details, due date if present, itemized USD charges and total.
-The document labels tax amounts as Tax and keeps their assessment references internal.
-Every download returns the PDF stored at issue, including after later source edits or a
-void. An order can have one active draft or issued invoice. A reasoned void retains the
-issuer, original document and history, and permits a new draft from the order's current
-sources. Every active portal account can list its client's issued and voided invoices and
-download the original PDF. The list shows the invoice number, order reference, issue date,
-due date, total and status. Staff handle corrections with clients and record payments in their
-ledger. The full synthetic demo includes an issued invoice.
+Project managers and administrators issue and void invoices. At issue, freeze the invoice
+number, issuing laboratory, billing details, any due date, itemized charges and total. Show tax
+amounts as Tax. Every active portal account for the order’s client must be able to list its
+issued and voided invoices and retrieve each original PDF. Voiding requires a reason, preserves
+the issuer and history and allows a replacement from current sources. Staff handle corrections
+with clients and record payments in their ledger.
 
 Finalization and voiding follow an established invoice workflow. The roles, identifiers,
 document contents and replacement procedure above are product choices. [Invoice lifecycle,
 checked 2026-11-17](https://docs.stripe.com/invoicing/overview).
 
-An issued invoice can supply a CSV for manual accounting import (added 2026-11-18).
-Project managers and administrators can download one row per issued line. Each row identifies
-the invoice and line position, client and client account code, purchase order, source order
-and payment due date when supplied. Discounts keep their signed USD price and amount. Tax
-lines carry the issued display description. The invoice number and line position let staff
-identify repeat downloads. Only an invoice still in Issued status can be exported. Staff map
-the file to their accounting system, check its treatment of discounts and tax, and reconcile
-any subsequent void there.
+The accounting CSV must identify each issued line by invoice number and position so staff
+can spot repeat imports. Preserve signed discounts and use the same tax description as the PDF.
 
 One row per charge with a repeated invoice number supports manual column mapping. The receiving
 system determines the required fields and which charges it accepts. [US invoice import guidance,

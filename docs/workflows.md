@@ -63,14 +63,21 @@ attributed before/after history. Every line remains present: correct an unwanted
 with a reason. Staff may also set, change or clear an optional due date with a reason and find
 drafts within an inclusive date range. When a draft has no due date and its payment terms are
 Net 15, 30, 45 or 60 days, the issue preview offers a date calculated from the invoice date.
-Select **Use proposed due date** to include it, or leave the box clear to issue without a date. An entered date always
-carries through. Project managers and administrators can issue the reviewed draft and
-download its numbered PDF for manual delivery. On an issued invoice, **Download accounting CSV**
-exports the saved charges for mapping into the ledger. Check the invoice number before importing a file
-again. If an exported invoice is later voided, reconcile the void in the ledger. The portal has
-no invoice access. One draft or issued invoice can be active per order. To correct an issued invoice, void it with a reason, then
-create a fresh draft from the order. Review the new draft against the current sources.
-The original invoice number, PDF and issue history stay available after a void.
+Select **Use proposed due date** to include it, or leave the box clear to issue without a date.
+An entered date always carries through.
+
+Only one draft or issued invoice can be active per order. Project managers and administrators
+can issue the reviewed draft and download its numbered PDF for manual delivery. As soon as they
+issue it, every active portal user for the client on the chain of custody can find it under
+**Invoices** and download the original PDF. Changing the billing name or email on the draft
+does not change who has access. Drafts and cancelled drafts stay in the staff workspace.
+
+Project managers and administrators can use **Download accounting CSV** only while the invoice
+has **Issued** status. Check the invoice number before importing a file again. To correct
+an issued invoice, void it with a reason, then create a fresh draft from the order and review
+the current sources. Reconcile any earlier export in the ledger. A void closes the CSV download
+and preserves the invoice number, PDF and issue history. The portal shows **Voided** and still
+offers the original PDF. The reason stays with staff.
 
 A manually added Tax line records an externally determined nonnegative whole-cent USD amount
 at quantity one. Describe its basis or assessment source in Description and give a Reason.

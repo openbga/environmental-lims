@@ -28,7 +28,7 @@
   ],
   "good_to_know": [
     "Voiding closes the accounting CSV download. If you already posted the charges, reconcile the void in your ledger. The original PDF stays available.",
-    "A void records who took the action, when and why.",
+    "The client sees the invoice marked Voided in the portal and can still download the original PDF. Your reason stays private.",
     "The action requires a current issued invoice. Reload the record if its status has changed."
   ],
   "sections": [
@@ -44,11 +44,11 @@
         },
         {
           "label": "Reason for voiding",
-          "description": "Required explanation, up to 2,000 characters. It is saved with the void time and responsible staff account."
+          "description": "Required explanation, up to 2,000 characters. It is saved with the void time and responsible staff account. The portal does not show the reason."
         },
         {
           "label": "Void invoice",
-          "description": "Rechecks the invoice's state and revision before recording a void. The attributed history event and state change are saved together. The order is then available for a fresh draft, subject to draft eligibility. The accounting CSV closes. Staff handle any correction to previously exported charges in the ledger."
+          "description": "Rechecks the invoice's state and revision before recording a void. The attributed history event and state change are saved together. The order is then available for a fresh draft, subject to draft eligibility. The portal marks the invoice Voided and keeps the original PDF available to the client. The accounting CSV closes. Staff handle any correction to previously exported charges in the ledger."
         },
         {
           "label": "Field and form errors",
@@ -68,6 +68,10 @@
   "sources": [
     "commercial/urls.py",
     "commercial/invoice_views.py",
+    "commercial/permissions.py",
+    "commercial/portal_views.py",
+    "commercial/selectors.py",
+    "commercial/tests/test_portal_invoices.py",
     "commercial/invoice_forms.py",
     "commercial/invoices.py",
     "commercial/models.py",
