@@ -51,7 +51,7 @@
         },
         {
           "label": "Labs",
-          "description": "Maintain the laboratory retention statement. Requires a staff superuser who also has the laboratory admin role. Lab creation/deletion is disabled."
+          "description": "Maintain the laboratory retention statement. Requires a staff superuser who also has the laboratory admin role. Add a lab here and assign staff under Users. Deletion is disabled."
         },
         {
           "label": "Email addresses",

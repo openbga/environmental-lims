@@ -31,7 +31,7 @@
     {
       "title": "Fields",
       "paragraphs": [
-        "Only the admin laboratory role can open or submit this form. Every field is optional; surrounding spaces are removed. A blank detail is left off reports. The laboratory name is set when the application is installed and is not changed here."
+        "Only the admin laboratory role can open or submit this form. Every field is optional; surrounding spaces are removed. A blank detail is left off reports. The laboratory name is set when the laboratory is added and is not changed here."
       ],
       "items": [
         {

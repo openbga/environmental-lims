@@ -1,12 +1,13 @@
 """The lab's declared electronic-retention policy; no implied schedule or deletion."""
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 
 from accounts.roles import require_role
 
 from .audit import record_event
 from .models import Lab
+from .workspaces import current_lab_id
 
 
 def validate_retention_change(lab, *, expected_revision, statement, reason):
@@ -25,6 +26,8 @@ def validate_retention_change(lab, *, expected_revision, statement, reason):
 @transaction.atomic
 def set_record_retention(*, actor, lab_id, expected_revision, statement, reason):
     require_role(actor, "admin")
+    if lab_id != current_lab_id():
+        raise PermissionDenied
     lab = Lab.objects.select_for_update().get(pk=lab_id)
     validate_retention_change(
         lab, expected_revision=expected_revision, statement=statement, reason=reason

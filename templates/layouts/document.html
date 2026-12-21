@@ -56,7 +56,7 @@ core/templatetags/navigation.py. Error pages (400/403/404) keep this shell for s
   <script src="{% static 'js/documentation.js' %}" defer></script>
   <script src="{% static 'js/form-dialog.js' %}" defer></script>
 </head>
-<body class="{% block body_class %}vr-app{% endblock %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'{% if user.is_authenticated %} data-vr-user="{{ user.pk }}"{% endif %} data-vr-icons="{% static 'img/icons.svg' %}">
+<body class="{% block body_class %}vr-app{% endblock %}" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"{% if request.lab_choices %}, "X-VR-Lab": "{{ request.lab.pk }}"{% endif %}}'{% if user.is_authenticated %} data-vr-user="{{ user.pk }}"{% endif %} data-vr-icons="{% static 'img/icons.svg' %}">
   <a class="visually-hidden-focusable vr-skip" href="#main">Skip to main content</a>
   {% block body %}
   {% url 'dashboard' as dashboard_url %}
@@ -64,7 +64,7 @@ core/templatetags/navigation.py. Error pages (400/403/404) keep this shell for s
   <header class="vr-topbar">
     <button class="btn btn-sm vr-topbar-btn d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#vr-nav" aria-controls="vr-nav">{% icon name="list" %}<span>Menu</span></button>
     {% brand href=dashboard_url|default:"/" %}
-    {% if lab.name %}<span class="vr-lab-name d-none d-lg-inline">{{ lab.name }}</span>{% endif %}
+    {% if lab.name and not request.lab_choices %}<span class="vr-lab-name d-none d-lg-inline">{{ lab.name }}</span>{% endif %}
     <div class="vr-topbar-end">
       {% include "includes/sample_lookup.html" %}
       {% whats_new_button %}
@@ -89,6 +89,7 @@ core/templatetags/navigation.py. Error pages (400/403/404) keep this shell for s
     </nav>
     {% endblock sidenav %}
     <main class="vr-main" id="main" tabindex="-1"{% block form_surface_attributes %}{% if form_surface %} data-vr-form-page data-vr-form-url="{{ request.get_full_path }}" data-vr-form-size="{{ form_surface.size }}"{% endif %}{% endblock %}>
+      {% include "includes/lab_menu.html" %}
       {% block page_header %}
       <div class="vr-page-header">
         {% block breadcrumbs %}{% endblock %}

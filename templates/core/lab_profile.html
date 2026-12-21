@@ -11,7 +11,15 @@ lab_token (stale-edit token for removing the logo),
 history (AuditEvent newest first; certificate events carry detail).
 {% endcomment %}
 {% block page_intro %}<p class="vr-page-intro">The address, contact details, logo and certificates printed on new reports.</p>{% endblock %}
-{% block page_actions %}{% if can_manage %}<a class="btn btn-outline-secondary" href="{% url 'lab-profile-edit' %}">Edit</a>{% endif %}{% endblock %}
+{% block page_actions %}
+  {% if can_manage %}
+    {% if user.is_staff and user.is_superuser %}
+      {% if request.multi_lab %}<a class="btn btn-outline-secondary" href="{% url 'admin:accounts_user_changelist' %}">Manage access</a>{% endif %}
+      <a class="btn btn-outline-secondary" href="{% url 'admin:core_lab_add' %}">Add lab</a>
+    {% endif %}
+    <a class="btn btn-outline-secondary" href="{% url 'lab-profile-edit' %}">Edit</a>
+  {% endif %}
+{% endblock %}
 {% block content %}
 {% if not lab %}
 {% panel title="Printed on reports" heading_id="profile-heading" class="vr-narrow" %}
@@ -21,7 +29,7 @@ history (AuditEvent newest first; certificate events carry detail).
 <div class="row g-3 mb-3">
   <div class="col-lg-7">
     {% panel title="Printed on reports" heading_id="profile-heading" class="h-100" %}
-        {% fill footer %}<p class="vr-muted small mb-0">The laboratory name is set when the application is installed and is not changed here.</p>{% endfill %}
+        {% fill footer %}<p class="vr-muted small mb-0">The laboratory name is set when the lab is added and is not changed here.</p>{% endfill %}
         <dl class="vr-facts">
           {% fact label="Laboratory name" value=lab.name %}
           {% fact label="Address" wide=True empty="Not recorded" %}{% for line in lab.address_lines %}{{ line }}{% if not forloop.last %}<br>{% endif %}{% endfor %}{% endfact %}

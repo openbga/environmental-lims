@@ -21,6 +21,7 @@ from analytical.preparation import lock_work_batches
 from core import notices
 from core.audit import record_event
 from core.models import Lab
+from core.workspaces import current_lab_id
 from receipt.models import Client, Order, Project, RequestedTest, Sample
 from receipt.subcontracts import lock_external_for_release
 
@@ -243,7 +244,7 @@ def release_report(*, actor, report_id, expected_fingerprint, reason=""):
     with transaction.atomic():
         # Setup locks the laboratory before any account changes. Preserve that
         # order and keep its displayed identity stable through the final check.
-        lab = Lab.objects.select_for_update().filter(pk=1).first()
+        lab = Lab.objects.select_for_update().filter(pk=current_lab_id()).first()
         # Rendering may outlive an account change. Read the current account rather
         # than request.user's cached active/client flags, and hold its identity
         # stable until the release commits.

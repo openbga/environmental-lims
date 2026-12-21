@@ -55,6 +55,10 @@
           "description": "Assigned group names alphabetically, including custom groups; Client portal for a client-linked account, or None with no group. It is not an expanded list of admin’s effective operational roles and is not sortable."
         },
         {
+          "label": "Laboratories",
+          "description": "When there are several laboratories, this column lists staff assignments. Unassigned staff cannot open laboratory work. Own client only means a portal user can see that client’s permitted work in each lab. Role and release grants apply across all assigned laboratories."
+        },
+        {
           "label": "Can release",
           "description": "Boolean for active internal accounts holding explicit authorize_release directly or through a group. Not sortable."
         },
@@ -89,6 +93,10 @@
           "description": "Laboratory staff means no client link; it does not require Staff status. Client portal user means a client link."
         },
         {
+          "label": "Laboratories",
+          "description": "In a multi-lab organization, select a laboratory to see staff assigned to it. The dash selects unassigned staff and client users. Choose Laboratory staff under account type to show only unassigned staff."
+        },
+        {
           "label": "release authority",
           "description": "Can release reports selects active internal users with the actual accounts authorize_release permission; Cannot release includes everyone else."
         },
@@ -117,6 +125,7 @@
     "config/settings.py",
     "uv.lock",
     "accounts/tests/test_admin.py",
+    "reporting/tests/test_multi_lab.py",
     "templates/admin/base_site.html"
   ]
 }

@@ -26,6 +26,7 @@ from analytical.preservation_services import preservation_blockers, preservation
 from analytical.qc import NEEDS_PARENT, BatchQC
 from core.lab_profile import report_identity
 from core.models import Lab
+from core.workspaces import current_lab_id
 from receipt.models import RequestedTest, Sample
 from receipt.subcontracts import external_reportable_results
 from receipt.temperature import correction_source, signed_number
@@ -275,7 +276,7 @@ def gate_blocked_reports(projects):
 
 
 def assemble(report, *, actor=None):
-    lab = Lab.objects.first()
+    lab = Lab.objects.filter(pk=current_lab_id()).first()
     # Canonical configured zone (never the Lab.timezone copy). Content stores aware ISO
     # timestamps with offsets plus the zone name, so issued reports never reinterpret them.
     zone = ZoneInfo(settings.TIME_ZONE)

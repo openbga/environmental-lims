@@ -32,7 +32,7 @@ NON_PAGE_ROUTES = {
     "admin:account_emailaddress_add": "Creation disabled by EmailAddressAdmin",
     "admin:account_emailaddress_delete": "Deletion disabled by EmailAddressAdmin",
     "admin:auth_group_delete": "Deletion disabled by RoleGroupAdmin",
-    "admin:core_lab_add": "Creation disabled by LabAdmin",
+    "switch-lab": "POST action in the shared laboratory menu",
     "admin:core_lab_delete": "Deletion disabled by LabAdmin",
     "announcement-withdraw": "POST action on the announcement list",
     "client-notice-resend": "POST action on the client notices list",

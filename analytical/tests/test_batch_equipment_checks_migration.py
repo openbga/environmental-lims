@@ -80,8 +80,8 @@ def test_a_refused_reversal_leaves_everything_in_place(
     assert "analytical_batchequipmentcheck" in connection.introspection.table_names()
     assert BatchEquipmentCheck.objects.count() == (1 if with_evidence else 0)
     assert [_trigger_count(name) for name in TRIGGERS] == [1, 1]
-    setting = EquipmentSetting.objects.get()
-    assert (setting.use_checks, setting.revision) == (True, 2)
+    # Read just the columns retained at this point in the reversal.
+    assert EquipmentSetting.objects.values_list("use_checks", "revision").get() == (True, 2)
     # ... and, once the later migrations reversed before the refusal (such as laboratory.0004)
     # are reapplied, the next checked choice works
     MigrationExecutor(connection).migrate(_latest())

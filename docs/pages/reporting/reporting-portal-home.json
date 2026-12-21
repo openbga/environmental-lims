@@ -43,6 +43,12 @@
   ],
   "sections": [
     {
+      "title": "Laboratory",
+      "paragraphs": [
+        "With more than one lab, the name above the page identifies the lab whose work you see. Select the name to switch. Save changes in other tabs first and reload those tabs afterward. Switching hides prepared field plans. Reopen Field device in the original lab to recover saved work."
+      ]
+    },
+    {
       "title": "Access and navigation",
       "paragraphs": [
         "Only an active signed-in account linked to a client can use these pages. Every project, sample, report and download is limited to that client. Other clients’ records are treated as missing. Internal staff and unrelated accounts cannot use the portal. These reporting views are read-only; drafts never appear here.",
@@ -234,6 +240,10 @@
     "core/dashboards.py",
     "templates/core/dashboard_tier.html",
     "commercial/portal_views.py",
-    "tests/test_dashboard.py"
+    "tests/test_dashboard.py",
+    "core/lab_access.py",
+    "core/workspaces.py",
+    "templates/includes/lab_menu.html",
+    "reporting/tests/test_multi_lab.py"
   ]
 }

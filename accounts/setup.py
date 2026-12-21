@@ -7,6 +7,7 @@ roles to a named existing account). Every change is audited and attributed to th
 administrator, who is the operator running the command.
 """
 
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 
 from django.conf import settings
@@ -17,6 +18,7 @@ from django.db import transaction
 
 from core.audit import record_event, snapshot
 from core.models import Lab
+from core.workspaces import _database_lab
 
 from .models import User
 from .roles import ROLES
@@ -47,6 +49,7 @@ def account_snapshot(user):
         "is_staff": user.is_staff,
         "is_superuser": user.is_superuser,
         "client": user.client_id,
+        "labs": sorted(user.labs.values_list("pk", flat=True)) if user.pk else [],
         "groups": sorted(user.groups.values_list("name", flat=True)) if user.pk else [],
         "permissions": sorted(
             f"{app}.{code}"
@@ -94,6 +97,7 @@ def _new_user(username, email, password, first_name, last_name):
 def setup_lab(
     *,
     lab_name=None,
+    for_lab=None,
     update_lab=False,
     sync_timezone=False,
     username=None,
@@ -110,8 +114,15 @@ def setup_lab(
     if unknown:
         _fail(f"Unknown role: {', '.join(unknown)}. Choose from {', '.join(ROLES)}.")
 
-    lab = Lab.objects.select_for_update().filter(pk=1).first()
+    labs = Lab.objects.select_for_update()
+    if for_lab is None:
+        lab = labs.filter(pk=1).first()
+    else:
+        lab = labs.filter(name=for_lab.strip()).first()
+        if lab is None:
+            _fail("No laboratory has that exact name. Check --for-lab. Use Add lab for a new lab.")
     needs_lab = lab is None
+    multiple = Lab.objects.exclude(pk=1).exists()
     renames_lab = bool(lab and lab_name and lab_name.strip() != lab.name)
     if renames_lab and not update_lab:
         _fail(
@@ -139,6 +150,16 @@ def setup_lab(
     if (needs_lab or renames_lab or retime or missing_groups or roles) and actor is None:
         _fail("Name the administrator with --admin-username so the changes are attributed.")
 
+    if multiple and (renames_lab or retime):
+        if not (
+            actor.pk
+            and actor.is_staff
+            and actor.is_superuser
+            and actor.groups.filter(name="admin").exists()
+            and actor.labs.filter(pk=lab.pk).exists()
+        ):
+            _fail("Name a staff superuser with the admin role assigned to this laboratory.")
+
     # Writes first, audit events afterwards, so the account that is the actor exists.
     events = []
     user_created = actor is not None and actor.pk is None
@@ -150,6 +171,7 @@ def setup_lab(
         before = snapshot(lab)
         lab.name = lab_name.strip() if renames_lab else lab.name
         lab.timezone = settings.TIME_ZONE if retime else lab.timezone
+        lab.full_clean()
         lab.save()
         events.append(("setup.lab_updated", lab, before, snapshot(lab)))
         result.did("Updated the lab record.")
@@ -184,13 +206,16 @@ def setup_lab(
     elif roles and before["groups"] != account_snapshot(actor)["groups"]:
         events.append(("setup.account_roles_added", actor, before, account_snapshot(actor)))
 
-    for action, obj, before_state, after_state in events:
-        record_event(
-            actor=actor,
-            action=action,
-            obj=obj,
-            before=before_state,
-            after=after_state,
-            reason=REASON,
-        )
+    if multiple and user_created:
+        result.warnings.append("Assign laboratories to the new account under Users before use.")
+    with _database_lab(lab.pk) if multiple else nullcontext():
+        for action, obj, before_state, after_state in events:
+            record_event(
+                actor=actor,
+                action=action,
+                obj=obj,
+                before=before_state,
+                after=after_state,
+                reason=REASON,
+            )
     return result

@@ -13,7 +13,8 @@ from core.management.commands._verification_snapshot import add_snapshot_argumen
 
 # One statement gives every aggregate the same snapshot even in autocommit mode.
 _SUMMARY_SQL = """
-    SELECT 'audit', count(*), max(id::text COLLATE "C") FROM core_auditevent
+    SELECT 'restricted', 0, NULL WHERE row_security_active('core_auditevent')
+    UNION ALL SELECT 'audit', count(*), max(id::text COLLATE "C") FROM core_auditevent
     UNION ALL SELECT 'custody', count(*), max(id::text COLLATE "C") FROM receipt_custodyevent
     UNION ALL SELECT 'result_revisions', count(*), max(id)::text FROM analytical_resultrevision
     UNION ALL SELECT 'report_versions', count(*), max(id)::text FROM reporting_reportversion
@@ -153,6 +154,8 @@ class Command(BaseCommand):
         except DatabaseError, ImproperlyConfigured, PsycopgError:
             raise CommandError("Could not read the recovery records from PostgreSQL.") from None
 
+        if "restricted" in records:
+            raise CommandError("Verify all labs using the database owner, not the web login.")
         if expected is None:
             return json.dumps({"version": 1, "records": records}, sort_keys=True, indent=2)
         differences = [

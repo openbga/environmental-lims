@@ -24,13 +24,13 @@ from django.contrib.auth.admin import GroupAdmin, UserAdmin
 from django.contrib.auth.forms import AdminUserCreationForm, UserChangeForm
 from django.contrib.auth.models import Group, Permission
 from django.db import transaction
-from django.db.models import Count, Prefetch, Q
+from django.db.models import Count, Prefetch
 from django.db.models.constants import LOOKUP_SEP
 
 from core.audit import record_event
 
 from .models import User
-from .roles import ROLES
+from .roles import ROLES, release_holders
 from .setup import account_snapshot, group_snapshot
 
 
@@ -56,22 +56,17 @@ class SuperuserOnly:
         return False
 
 
-RELEASE = {"codename": "authorize_release", "content_type__app_label": "accounts"}
-
-
 def holds_release(user):
     """Release authority from prefetched permissions; same rule as accounts.roles."""
     if user.client_id is not None or not user.is_active:
         return False
-    direct = (p.codename for p in user.user_permissions.all())
-    grouped = (p.codename for g in user.groups.all() for p in g.permissions.all())
-    return "authorize_release" in {*direct, *grouped}
-
-
-def release_holders():
-    return User.objects.filter(client__isnull=True, is_active=True).filter(
-        Q(user_permissions__in=Permission.objects.filter(**RELEASE))
-        | Q(groups__permissions__in=Permission.objects.filter(**RELEASE))
+    return any(
+        p.codename == "authorize_release" and p.content_type.app_label == "accounts"
+        for p in user.user_permissions.all()
+    ) or any(
+        p.codename == "authorize_release" and p.content_type.app_label == "accounts"
+        for group in user.groups.all()
+        for p in group.permissions.all()
     )
 
 
@@ -112,13 +107,14 @@ class AccessRules:
             privileged = (
                 data.get("is_staff")
                 or data.get("is_superuser")
+                or data.get("labs")
                 or data.get("groups")
                 or data.get("user_permissions")
             )
             if privileged:
                 raise forms.ValidationError(
                     "A client user cannot be staff or superuser or hold roles or permissions. "
-                    "Clear the client to make this a laboratory account."
+                    "Leave laboratory assignments empty for clients."
                 )
         if self.instance.pk and self.instance.is_superuser and self.instance.is_active:
             leaving = not data.get("is_superuser", True) or not data.get("is_active", True)
@@ -131,7 +127,39 @@ class AccessRules:
 
 
 class AccountChangeForm(AccessRules, UserChangeForm):
-    pass
+    expected_labs = forms.CharField(widget=forms.HiddenInput, required=False)
+
+    @staticmethod
+    def _assignments(user):
+        return ",".join(str(pk) for pk in user.labs.order_by("pk").values_list("pk", flat=True))
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if "labs" in self.fields:
+            # Sign off on the same snapshot that populated the selection widget.
+            self.initial["expected_labs"] = ",".join(
+                str(pk) for pk in sorted(lab.pk for lab in self.initial["labs"])
+            )
+
+    def clean(self):
+        data = super().clean()
+        if "labs" in data:
+            # Release holds the assignment before locking the user. Wait for any
+            # work on removed assignments in the same order, then recheck the form.
+            retained = [lab.pk for lab in data["labs"]]
+            list(
+                self.instance.labs.through.objects.select_for_update()
+                .filter(user_id=self.instance.pk)
+                .exclude(lab_id__in=retained)
+                .order_by("lab_id")
+                .values_list("lab_id", flat=True)
+            )
+            current = User.objects.select_for_update().get(pk=self.instance.pk)
+            if data.get("expected_labs") != self._assignments(current):
+                raise forms.ValidationError(
+                    "Laboratory assignments changed. Reload and review them before saving."
+                )
+        return data
 
 
 class AccountCreationForm(AccessRules, AdminUserCreationForm):
@@ -163,9 +191,36 @@ class AccountAdmin(SuperuserOnly, UserAdmin):
     )
     ordering = ("username",)
 
+    filter_horizontal = (*UserAdmin.filter_horizontal, "labs")
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        field = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if db_field.name == "labs":
+            # Adding a laboratory switches sites and invalidates the open account
+            # form. Provision it from Laboratory profile before editing assignments.
+            field.widget.can_add_related = False
+        return field
+
+    def get_fieldsets(self, request, obj=None):
+        fieldsets = super().get_fieldsets(request, obj)
+        if getattr(request, "multi_lab", False):
+            fields = ("labs", "expected_labs") if obj else ("labs",)
+            return (*fieldsets, ("Laboratory access", {"fields": fields}))
+        return fieldsets
+
+    def get_list_display(self, request):
+        columns = super().get_list_display(request)
+        if getattr(request, "multi_lab", False):
+            return (*columns[:4], "laboratories", *columns[4:])
+        return columns
+
+    def get_list_filter(self, request):
+        filters = super().get_list_filter(request)
+        return (*filters, "labs") if getattr(request, "multi_lab", False) else filters
+
     def get_queryset(self, request):
         permissions = Permission.objects.select_related("content_type")
-        return (
+        users = (
             super()
             .get_queryset(request)
             .select_related("client")
@@ -175,6 +230,15 @@ class AccountAdmin(SuperuserOnly, UserAdmin):
                 Prefetch("groups__permissions", queryset=permissions),
             )
         )
+        if getattr(request, "multi_lab", False):
+            users = users.prefetch_related("labs")
+        return users
+
+    @admin.display(description="Laboratories")
+    def laboratories(self, user):
+        if user.client_id:
+            return "Own client only"
+        return ", ".join(sorted(lab.name for lab in user.labs.all())) or "Unassigned"
 
     @admin.display(description="Name", ordering="last_name")
     def full_name(self, user):

@@ -7,6 +7,31 @@
   "purpose": "Common controls used throughout the application.",
   "sections": [
     {
+      "title": "Working in several laboratories",
+      "items": [
+        {
+          "label": "Current laboratory / Laboratory",
+          "description": "Finish or close open forms before switching. The name above the page identifies the current laboratory. With several choices, select the name and choose another lab to open its home page. Save your work first. The selection applies to all tabs in this session. Reload older forms before submitting."
+        },
+        {
+          "label": "Staff access",
+          "description": "Your roles and any explicit release permission apply only in assigned laboratories. Check the name before entering data or importing files. The original lab opens first when assigned, otherwise the first assigned name alphabetically. If access changes, reload and check the lab. Ask an administrator for missing assignments."
+        },
+        {
+          "label": "Shared records",
+          "description": "Clients, contacts, account holds, announcements, accounts and appearance preferences are shared. Changes to a client affect every laboratory. Projects, prices, orders, custody, methods, batches, equipment, training, invoices, report identities and reports belong to one lab. Switching does not move work."
+        },
+        {
+          "label": "Client portal",
+          "description": "Choose the laboratory handling your project. The portal shows only your client’s records in that lab. For field work, register your browser with each lab you use. Return to the original lab to send work saved for that lab."
+        },
+        {
+          "label": "Time zone",
+          "description": "All laboratories use the same deployment time zone. A selected field collection zone still applies to that collection."
+        }
+      ]
+    },
+    {
       "title": "Using documentation",
       "items": [
         {
@@ -32,7 +57,7 @@
       "items": [
         {
           "label": "OpenBGA Environmental LIMS / Find sample ID",
-          "description": "The brand (the mark, OpenBGA and Environmental LIMS; the mark alone in the top bar on phones) returns to the workspace home. In the client portal the laboratory name takes its place. On staff pages, Find sample ID submits a search to Samples; its guide describes the search scope. Press Enter to search. On wide screens the laboratory name beside the brand identifies this deployment."
+          "description": "The brand (the mark, OpenBGA and Environmental LIMS; the mark alone in the top bar on phones) returns to the workspace home. In the client portal the laboratory name takes its place. On staff pages, Find sample ID submits a search to Samples; its guide describes the search scope. Press Enter to search. In a single lab its name appears beside the brand on wide screens."
         },
         {
           "label": "Menus and section tabs",
@@ -52,7 +77,7 @@
         },
         {
           "label": "Account menu",
-          "description": "Shows the signed-in name and laboratory roles or client. Password and Two-factor authentication open account settings pages that show their state; the change itself opens in a dialog. A shared demonstration account, one whose password the deployment publishes on the sign-in page, shows a note instead of those two links: its password, email addresses and two-factor settings cannot be changed, opening those pages returns to the home page with a notice, and no password-reset link is mailed for it. Sign out ends the session."
+          "description": "Shows the signed-in name and the role groups for the selected laboratory or your client. The admin group also covers operational roles without listing them separately. Password and Two-factor authentication open account settings pages that show their state; the change itself opens in a dialog. A shared demonstration account, one whose password the deployment publishes on the sign-in page, shows a note instead of those two links: its password, email addresses and two-factor settings cannot be changed, opening those pages returns to the home page with a notice, and no password-reset link is mailed for it. Sign out ends the session."
         },
         {
           "label": "Laboratory time",
@@ -158,6 +183,12 @@
     "tests/test_navigation.py",
     "static/js/sidebar.js",
     "static/js/preferences.js",
-    "core/preferences.py"
+    "core/preferences.py",
+    "core/lab_access.py",
+    "core/workspaces.py",
+    "templates/includes/lab_menu.html",
+    "reporting/tests/test_multi_lab.py",
+    "core/migrations/0009_lab_isolation.py",
+    "commercial/field_devices.py"
   ]
 }

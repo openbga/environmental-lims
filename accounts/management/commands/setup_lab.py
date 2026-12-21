@@ -19,6 +19,11 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--lab-name", help="Name shown on screens and reports.")
+        parser.add_argument(
+            "--for-lab",
+            help="Exact current laboratory name for corrections. Defaults to the original lab. "
+            "Account roles still apply across all assigned labs.",
+        )
         parser.add_argument("--admin-username", help="Administrator to create or attribute to.")
         parser.add_argument("--admin-email", default="", help="Needed when creating the account.")
         parser.add_argument("--admin-first-name", default="")
@@ -46,6 +51,7 @@ class Command(BaseCommand):
         try:
             result = setup_lab(
                 lab_name=options["lab_name"],
+                for_lab=options["for_lab"],
                 update_lab=options["update_lab"],
                 sync_timezone=options["sync_timezone"],
                 username=username,

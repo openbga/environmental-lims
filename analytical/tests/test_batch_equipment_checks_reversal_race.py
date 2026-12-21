@@ -21,8 +21,7 @@ pytestmark = pytest.mark.django_db(transaction=True)
 
 @pytest.fixture(autouse=True)
 def _back_to_the_latest_schema():
-    """Reversing to 0015 first reverses the later analytical migrations, which a refused 0017
-    reversal does not reapply. Leave the schema as the next test expects it."""
+    """Restore the schema even if the guarded reversal unexpectedly succeeds."""
     yield
     MigrationExecutor(connection).migrate(MigrationExecutor(connection).loader.graph.leaf_nodes())
 
@@ -31,23 +30,17 @@ ANALYTICAL_ONLY = [("analytical", "0015_import_source_files")]
 MIGRATION = "analytical.migrations.0017_use_check_names_acceptance"
 
 
-# Later migrations unrelated to use checks. A real reversal undoes them first; here they stay,
-# so the choice racing the reversal still finds the columns the current models read and the race
-# is between the choice and the guarded reversal alone.
-UNRELATED = {
-    ("receipt", "0017_receipt_thermometer_correction"),
-    ("laboratory", "0004_thermometer_correction"),
-    ("laboratory", "0005_storage_temperatures"),
-}
-
-
 def reverse():
+    # Only race the actual guard. Reversing later migrations here would lock the
+    # same tables and drop columns needed by the concurrent application writer.
+    # test_batch_equipment_checks_migration covers the full reversal plan.
     executor = MigrationExecutor(connection)
     plan = [
         (migration, backwards)
         for migration, backwards in executor.migration_plan(ANALYTICAL_ONLY)
-        if (migration.app_label, migration.name) not in UNRELATED
+        if f"{migration.app_label}.migrations.{migration.name}" == MIGRATION
     ]
+    assert len(plan) == 1 and plan[0][1]
     return executor.migrate(ANALYTICAL_ONLY, plan=plan)
 
 

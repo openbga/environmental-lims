@@ -39,6 +39,10 @@
   ],
   "sections": [
     {
+      "title": "Staff choices",
+      "paragraphs": ["In a multi-lab organization, staff choices show active staff assigned to the selected laboratory. Earlier records keep the person originally named."]
+    },
+    {
       "title": "Training access",
       "paragraphs": [
         "Admin, reviewer, approver and project manager roles can read all staff training and evidence. Custodian and analyst roles see only their own, including when guessing a record/download link. Only admin and reviewer roles can create, renew or correct training. Staff and reviewer selectors contain active non-client accounts ordered by username, showing full name and username where available."
@@ -173,6 +177,7 @@
     }
   ],
   "sources": [
+    "core/workspaces.py",
     "laboratory/urls.py",
     "laboratory/forms.py",
     "laboratory/models.py",

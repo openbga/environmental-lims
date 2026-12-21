@@ -7,6 +7,7 @@ to the client.
 {% endcomment %}
 {% block breadcrumbs %}{% url 'receipt:client-list' as list_url %}{% url 'receipt:client-detail' client.pk as client_url %}{% breadcrumbs section="Clients" section_url=list_url record=client.name record_url=client_url %}{% endblock %}
 {% block content %}
+{% if request.multi_lab %}{% notice tone="neutral" label="Shared client" %}All laboratories use these contact details.{% endnotice %}{% endif %}
 {% url 'receipt:client-detail' client.pk as cancel_url %}
 {% form_page form=form cancel_url=cancel_url submit_label=contact|yesno:"Save changes,Add contact" %}
   {% fill note %}Give an email address or a phone number.{% if contact %} Deactivate a contact who has left; the record and its history are kept.{% endif %}{% endfill %}

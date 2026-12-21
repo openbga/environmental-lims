@@ -4,15 +4,38 @@ OpenBGA Environmental LIMS is a free, open-source laboratory information managem
 
 ## Working assumptions
 
-Confirmed: lab type (commercial water, wastewater and soil lab) and one lab organization per deployment. Everything else, including first-release program and discipline focus, is a working default that can widen later (see Project decisions).
+One deployment serves one commercial water, wastewater and soil testing organization.
+An organization can have several laboratories. Staff can be assigned to several labs and
+clients are shared. Program and discipline focus remain working assumptions.
 
 | Assumption | Consequence |
 |---|---|
 | Commercial water, wastewater and soil lab | First release works chemistry first (metals, nutrients, solids, BOD; organics later). Drinking water compliance, microbiology and other disciplines are deferred, not excluded, and the model should not block them |
-| One lab organization per deployment | No tenant isolation layer. Clients are records inside the lab, not separate tenants |
+| One lab organization per deployment | A common client directory serves all locations. Staff access to laboratory work depends on both assignment and role |
 | Staff roles plus client access | Roles: admin, sample custodian, analyst, reviewer, project manager. Authorization is a permission a lab grants to qualified staff, which may be the same people as reviewers. Clients see only their own work |
 | Samples come from clients under a chain of custody (COC) | Receipt is a formal, recorded event, not a status flip |
 | Results may feed permit reporting | Records must stand up to a permit or accreditation audit, but see "What this product claims" |
+
+### Working across laboratories
+
+An assignment grants access to one laboratory. It does not grant a role. A staff member works
+in one assigned lab at a time, including for search, imports, files, work queues and exports.
+Removing an assignment ends that access on the next request and preserves the actor on earlier
+records. Existing role and release grants apply to every assigned laboratory. An unassigned
+staff member has no operational access. A deployment owner can still repair assignments.
+
+| Shared within the organization | Kept with the selected laboratory |
+| --- | --- |
+| Client directory, contacts, account holds and client accounts | Projects, submissions, quotes, orders, invoices and field registrations |
+| Staff identity, roles, explicit grants, preferences and announcements | Methods, equipment, training, samples, custody, analysis, review and quality records |
+| Deployment time zone and sign-in | Report identity, certificates, retention statement, issued versions and supporting files |
+
+Clients may select any laboratory and see only their own client’s permitted work there.
+Switching labs never transfers a sample or changes an issued report. Cross-lab custody
+transfers and combined reports require separate decisions. For guidance on keeping custody
+and sample identity together, see [US EPA MARLAP chapter 11](https://www.epa.gov/sites/default/files/2015-05/documents/402-b-04-001b-11-final.pdf)
+(US radiochemistry guidance, 2004, checked 2026-12-19). The sharing choices above are product
+decisions and make no claim of regulatory approval.
 
 ## What this product claims
 
@@ -113,7 +136,7 @@ Rules that follow:
 | 1. Core journey | The 13 acceptance outcomes above: configuration of methods, analytes, units, rules and limits; one worked chemistry method set for water and soil; manual and file result entry; PDF report; read-only client view; audit | Synthetic demo completes receipt to amended report with no manual database edits |
 | 2. Throughput and delivery | Quotes and price lists, client-submitted COC and pre-login, bottle and label printing, two configured instrument-file layouts (long CSV and wide TSV, each mapped explicitly with preview and provenance), control charts, MDL study records (dated observations, calculation and independent adoption, not quarterly-use coverage tracking), one exploratory electronic data deliverable (EDD) export, scheduling by due date, subcontracted tests | Real lab can run a week of routine work |
 | 3. Quality system and operations | Standards, reagents and inventory with expiry, instrument calibration and maintenance, analyst training and demonstrations of capability, nonconformance and corrective action, sample storage and disposal, retention policies, laboratory announcements for staff, client users and the sign-in page | Lab can show equipment and personnel records beside sample data |
-| 4. Programs and breadth | Program certification or accreditation scope register and marking (drinking water first), more deliverable formats (federal and state), permit-reporting exports, additional disciplines such as microbiology, multi-lab | Chosen later by the project |
+| 4. Programs and breadth | Program certification or accreditation scope register and marking (drinking water first), more deliverable formats (federal and state), permit-reporting exports, additional disciplines such as microbiology | Chosen later by the project |
 
 Milestones 1 to 3 are implemented, with the limits in [Workflow rules and limits](workflows.md). What comes after them is the public [roadmap](../website/about/roadmap/index.html), published at <https://openbga.github.io/environmental-lims/roadmap/>. It carries no dates and sorts the remaining work into Next, Later and Exploring. Of calculated results at the bench, seed-control calculations, automatic bottle eligibility, CBOD-specific records and other titrations are not built. The roadmap is the one list of planned work: change it in the same increment when an area ships or the order changes, and keep this document for the requirements and domain rules of work being built. Its order rests on the public rules cited here and on its own page, on public laboratory system requirements and on the gaps recorded in these documents, reviewed 2026-11-15.
 
@@ -1897,7 +1920,7 @@ The project wants clean, reusable code, standard libraries and components, a pro
 | # | Decision | Status | Effect |
 |---|---|---|---|
 | 1 | Lab type: commercial water, wastewater and soil lab | Confirmed | Sets the product's audience. The owner removed the US-only market scope on 2026-12-13 |
-| 2 | Tenancy: one lab organization per deployment | Confirmed | No multi-lab isolation layer. Clients are records inside the lab |
+| 2 | One organization per deployment | Confirmed 2026-12-19 | Several laboratories can share clients. Staff may work at multiple locations with access restricted to assigned laboratories |
 | 3 | First-release focus: chemistry first, with drinking water compliance, microbiology and other disciplines deferred | Working default, not an exclusion | Contributors may widen scope when it is cheap and does not distort the core. Microbiology (counts, most probable number) and drinking water program reporting would change the result model |
 | 4 | Client access: read-only client view in milestone 1, client-submitted COC in milestone 2 | Working default | Revisit only if client-entered orders are wanted in the first release |
 | 5 | First electronic deliverable: PDF in milestone 1, one exploratory EDD in milestone 2 | Working default | Choosing a real recipient early pulls batch, QC and qualifier detail into the first data model |

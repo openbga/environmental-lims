@@ -198,6 +198,9 @@ NOT_FORM_PAGES = {
     "page (form_page local=)",
     "analytical:chart-adopt": "a worksheet: the administrator ticks chart points and recalculates "
     "their figures beside the limits in force before adopting limits from them",
+    "portal:sample-list": "a list with a one-button confirmation when a link opens another lab",
+    "portal:report-detail": "an issued report with a one-button confirmation when a link opens "
+    "another lab",
     "portal:daily-load": "a worksheet displaying the calculated load beside its issued source "
     "and the flow used in the calculation",
     "portal:monthly-concentrations": "a worksheet displaying the summary and issued sources "

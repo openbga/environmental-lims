@@ -5,11 +5,12 @@ from django.db import models
 from django.db.models import F, Q
 
 from analytical.models import VALUE_FIELD, ResultKind
+from core.workspaces import LabRecord
 
 MAX_SOURCE_PDF_BYTES = 10 * 1024 * 1024
 
 
-class Subcontract(models.Model):
+class Subcontract(LabRecord):
     requested_test = models.ForeignKey(
         "receipt.RequestedTest", on_delete=models.PROTECT, related_name="subcontracts"
     )
@@ -67,7 +68,7 @@ class ExternalSourceManager(models.Manager):
         return super().get_queryset().defer("source_pdf")
 
 
-class SubcontractResult(models.Model):
+class SubcontractResult(LabRecord):
     class Decision(models.TextChoices):
         ACCEPTED = "accepted", "Accepted source"
         REJECTED = "rejected", "Rejected source"

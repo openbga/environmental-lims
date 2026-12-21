@@ -29,6 +29,12 @@
   ],
   "sections": [
     {
+      "title": "Laboratory access",
+      "paragraphs": [
+        "Adding a contact, editing details or marking a contact inactive updates this client in every laboratory. A contact record alone does not give portal access."
+      ]
+    },
+    {
       "title": "Fields",
       "paragraphs": [],
       "items": [
@@ -84,6 +90,9 @@
     }
   ],
   "sources": [
+    "core/lab_access.py",
+    "core/workspaces.py",
+    "reporting/tests/test_multi_lab.py",
     "receipt/urls.py",
     "receipt/views.py",
     "receipt/models.py",

@@ -17,6 +17,13 @@
       ]
     },
     {
+      "title": "Assign laboratories",
+      "steps": [
+        "In a multi-lab organization, choose all the staff member’s labs under [[Laboratories]].",
+        "Select [[Save]]. Removing a lab stops access to its work on the next request."
+      ]
+    },
+    {
       "title": "Give or remove a role",
       "steps": [
         "Move groups between Available groups and Chosen groups under [[Groups]], then select [[Save]]."
@@ -39,7 +46,7 @@
     "Staff status and Superuser status grant no laboratory role and no release authority.",
     "Clear the client link before giving an account staff flags, groups or permissions.",
     "You cannot demote or deactivate the last active superuser.",
-    "There is no protection against another administrator's save: a later save replaces earlier values.",
+    "If the laboratory assignments have changed, reload and review them before saving. Other fields can replace an earlier edit.",
     "Account and role changes are recorded in the audit history, without password values."
   ],
   "sections": [
@@ -83,6 +90,10 @@
       "title": "Client, roles and technical access",
       "items": [
         {
+          "label": "Laboratories",
+          "description": "Shown for organizations with multiple laboratories. Create any new location from Laboratory profile before editing this form. Move one or several labs to the chosen list. No choices means no operational access. Staff roles and release authority apply across all chosen labs. Leave empty for client accounts. The user’s existing records stay with their original laboratory."
+        },
+        {
           "label": "Client",
           "description": "Optional client selection. Blank means internal laboratory account; a selected client limits portal records to that client. Clear the link before granting staff flags, groups or permissions. Related-object maintenance shortcuts appear only when their registered model and permission allow them."
         },
@@ -119,7 +130,7 @@
     {
       "title": "Integrity and history",
       "paragraphs": [
-        "Client isolation, last-active-superuser preservation and immutable historical actors are checked by this administration implementation. Existing built-in groups cannot be renamed in group editing. Only active internal users with explicit release permission may release reports, and contributors cannot review their own results. Account/role changes are audited with before/after snapshots; secret values are omitted. This form has no optimistic original-version token: a valid later save can replace another editor’s values."
+        "Client isolation, last-active-superuser preservation and immutable historical actors are checked by this administration implementation. Existing built-in groups cannot be renamed in group editing. Only active internal users with explicit release permission may release reports, and contributors cannot review their own results. Account/role changes are audited with before/after snapshots; secret values are omitted. A hidden field records the laboratories selected when you opened the page. A change to these assignments stops the save. A valid later save can replace other values."
       ]
     },
     {
@@ -160,6 +171,10 @@
     "config/settings.py",
     "uv.lock",
     "accounts/tests/test_admin.py",
-    "templates/admin/base_site.html"
+    "templates/admin/base_site.html",
+    "core/lab_access.py",
+    "core/workspaces.py",
+    "templates/includes/lab_menu.html",
+    "reporting/tests/test_multi_lab.py"
   ]
 }

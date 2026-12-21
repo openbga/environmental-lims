@@ -27,16 +27,18 @@
       ]
     },
     {
-      "title": "Find out why a report left certificates off",
+      "title": "Check certificates and report eligibility",
       "steps": [
-        "Check the Status and Print on reports columns. A certificate prints only within its validity dates."
+        "Check the Status and Print on reports columns. A certificate prints only within its validity dates.",
+        "Open the page from the Laboratory dashboard’s certificates figure, or add state=attention to the address.",
+        "Read the certificates expired or ending within 60 days, then select [[Show all certificates]] for the full list."
       ]
     },
     {
-      "title": "Find certificates that need attention",
+      "title": "Add a laboratory",
       "steps": [
-        "Open the page from the Laboratory dashboard’s certificates figure, or add state=attention to the address.",
-        "Read the certificates expired or ending within 60 days, then select [[Show all certificates]] for the full list."
+        "As a staff superuser with the admin role, choose [[Add lab]] and save a distinct laboratory name.",
+        "On the new laboratory’s profile choose [[Manage access]] to assign staff."
       ]
     }
   ],
@@ -44,7 +46,7 @@
     "Changes apply to reports issued from now on. An issued report never changes.",
     "Removing the logo or a certificate does not touch reports already issued.",
     "The application does not check any result against a certificate. It prints what you recorded.",
-    "The laboratory name is set at installation and cannot be changed here.",
+    "The laboratory name is set when the laboratory is added and cannot be changed here.",
     "The attention view is a filter on this list only. It changes no certificate and does not change what reports print."
   ],
   "sections": [
@@ -53,6 +55,16 @@
       "paragraphs": [
         "Every staff laboratory role can read this page. The Setup menu lists it for the admin role; other staff open it from the Certificates left off notice on a report or its preview. Only the admin laboratory role sees Edit, Upload logo, Replace logo, Add certificate and the Remove buttons, and the server refuses changes from anyone else. Client portal accounts cannot open this page or the logo image.",
         "When the laboratory has not been set up yet, the page shows No laboratory configured and offers no changes."
+      ],
+      "items": [
+        {
+          "label": "Add lab",
+          "description": "A staff superuser with the admin role can add a laboratory in administration. This needs a separate database login for web requests. Saving switches the session to the new laboratory."
+        },
+        {
+          "label": "Manage access",
+          "description": "In a multi-lab organization, a staff superuser with the admin role can open the user list. Choose an account to review or change its laboratories."
+        }
       ]
     },
     {
@@ -60,7 +72,7 @@
       "items": [
         {
           "label": "Laboratory name",
-          "description": "The name set when the application was installed. It is shown here for reference and cannot be changed on this page."
+          "description": "The name set when the laboratory was added. It is shown here for reference and cannot be changed on this page."
         },
         {
           "label": "Address",
@@ -170,6 +182,10 @@
     "tests/test_lab_profile.py",
     "tests/test_lab_profile_pages.py",
     "tests/test_dashboard.py",
-    "core/dashboard_figures.py"
+    "core/dashboard_figures.py",
+    "core/admin.py",
+    "accounts/admin.py",
+    "core/lab_access.py",
+    "reporting/tests/test_multi_lab.py"
   ]
 }

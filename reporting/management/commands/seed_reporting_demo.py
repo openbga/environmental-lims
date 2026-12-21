@@ -30,7 +30,7 @@ class Command(BaseCommand):
     @transaction.atomic
     def handle(self, *args, **options):
         lab = Lab.objects.filter(pk=1).first()
-        if lab is None or lab.name != DEMO_LAB:
+        if lab is None or lab.name != DEMO_LAB or Lab.objects.exclude(pk=1).exists():
             raise CommandError("Refusing to seed outside the synthetic demo laboratory.")
         try:
             analyst, reviewer, manager = (

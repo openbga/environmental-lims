@@ -24,6 +24,7 @@ from django.db.models import Q
 from PIL import Image, ImageFile, ImageOps
 
 from accounts.roles import has_role, require_role
+from core.workspaces import current_lab_id
 
 from .audit import record_event, snapshot
 from .concurrency import check_original_state
@@ -75,7 +76,7 @@ def can_manage(user):
 
 
 def _lock_lab():
-    lab = Lab.objects.select_for_update().filter(pk=1).first()
+    lab = Lab.objects.select_for_update().filter(pk=current_lab_id()).first()
     if lab is None:
         raise ValidationError("The laboratory is not set up yet. Run setup_lab first.")
     return lab

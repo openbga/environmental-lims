@@ -18,6 +18,7 @@ from django.utils import timezone
 
 from core.audit import record_event
 from core.notices import delivery_problem
+from core.workspaces import _database_lab
 
 from .models import PortalInvitation, User
 from .roles import require_role
@@ -212,4 +213,5 @@ def activate(invitation, form):
     account.save(update_fields=["password", "is_active"])
     invitation.used_at = timezone.now()
     invitation.save(update_fields=["used_at"])
-    _audit(actor=account, invitation=invitation, action="activated")
+    with _database_lab(invitation.origin_lab_id):
+        _audit(actor=account, invitation=invitation, action="activated")

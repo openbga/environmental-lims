@@ -16,7 +16,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import connection, connections, transaction
 from django.db.migrations.executor import MigrationExecutor
-from django.test import Client as TestClient
+from django.test import Client as Browser
 from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
@@ -824,6 +824,12 @@ def stage_writer(job):
     return future, released
 
 
+def stage_core_0007():
+    # Finish reversing newer migrations before timing the locks taken by 0007.
+    # Otherwise their DDL can consume the entire wait before the guard even starts.
+    MigrationExecutor(connection).migrate([("core", "0007_client_notices")])
+
+
 def reverse_core_0007():
     return MigrationExecutor(connection).migrate([("core", "0006_user_preference")])
 
@@ -889,6 +895,7 @@ def test_the_reversal_stops_with_an_operator_message_when_a_writer_will_not_fini
 ):
     import importlib
 
+    stage_core_0007()
     module = importlib.import_module("core.migrations.0007_client_notices")
     monkeypatch.setattr(module, "LOCK_TIMEOUT", "300ms")
     Lab.objects.filter(pk=1).update(notify_report_issued=True)
@@ -1064,6 +1071,7 @@ def test_a_settings_save_that_starts_after_the_guard_waits_and_never_deadlocks(
     )
     lab.refresh_from_db()
     token = record_token(lab)
+    stage_core_0007()
     guard_holds, proceed = threading.Event(), threading.Event()
     real = DatabaseSchemaEditor.delete_model
 
@@ -1320,6 +1328,7 @@ def test_a_receipt_that_starts_after_the_reversal_guard_loses_nothing_whichever_
         notify_report_amended=False,
     )
     before = receive(people, receipt_data, coc_reference="BEFORE", client_sample_id="BEFORE")
+    stage_core_0007()
     guard_holds, proceed = threading.Event(), threading.Event()
     real = DatabaseSchemaEditor.delete_model
 
@@ -1489,7 +1498,7 @@ def test_an_opt_out_saved_from_a_stale_session_still_reaches_storage_and_deliver
     url = reverse("account_notices_edit")
     everything = ["samples_received", "receipt_decision", "report_issued", "report_amended"]
     without_samples = [k for k in everything if k != "samples_received"]
-    session_a, session_b = TestClient(), TestClient()
+    session_a, session_b = Browser(), Browser()
     for session in (session_a, session_b):
         session.force_login(people["ann"])
         assert session.get(url).status_code == 200

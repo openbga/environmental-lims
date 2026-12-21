@@ -184,7 +184,9 @@ def _check_files(
         # the release metadata or more than 67 characters of the quoted, 64-digit hash.
         # The logo can have changed since release. Use the indexed digest frozen in
         # each version to retrieve its historical image metadata without loading the bytes.
-        stored_logo = LabLogo.objects.filter(sha256=OuterRef("snapshot_logo_sha256")).values(
+        stored_logo = LabLogo.objects.filter(
+            workspace_id=OuterRef("workspace_id"), sha256=OuterRef("snapshot_logo_sha256")
+        ).values(
             facts=JSONObject(
                 sha256="sha256", content_type="content_type", width="width", height="height"
             )
@@ -1072,6 +1074,10 @@ class Command(BaseCommand):
 
     def _scan(self, output_format):
         _check_migration_history()
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT row_security_active('core_auditevent')")
+            if cursor.fetchone()[0]:
+                raise CommandError("Verify all labs using the database owner, not the web login.")
         categories = [
             ("Report PDFs", _check_reports()),
             ("Issued invoice PDFs", _check_invoices()),

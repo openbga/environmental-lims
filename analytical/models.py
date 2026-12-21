@@ -14,6 +14,7 @@ from django.db.models import F, Q
 from django.db.models.functions import Lower
 
 from catalog.models import TestDefinition
+from core.workspaces import LabRecord
 from laboratory.models import Equipment, EquipmentEvent
 
 
@@ -53,10 +54,10 @@ VALUE_FIELD = {"max_digits": 24, "decimal_places": DECIMAL_PLACES}
 # ---------------------------------------------------------------- configuration
 
 
-class Qualifier(models.Model):
+class Qualifier(LabRecord):
     """Lab-defined result qualifier. Revisions snapshot code and description."""
 
-    code = models.CharField(max_length=10, unique=True)
+    code = models.CharField(max_length=10)
     description = models.CharField(max_length=200)
     indicates_holding_time = models.BooleanField(
         default=False,
@@ -65,13 +66,16 @@ class Qualifier(models.Model):
     is_active = models.BooleanField(default=True)
 
     class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["workspace_id", "code"], name="qualifier_code_per_lab")
+        ]
         ordering = ["code"]
 
     def __str__(self):
         return self.code
 
 
-class HoldingTimeRule(models.Model):
+class HoldingTimeRule(LabRecord):
     """Start event, end event and duration for a method and matrix.
 
     A rule without an analyte applies to every analyte of the method. A rule that names an
@@ -169,7 +173,7 @@ class HoldingTimeRule(models.Model):
         return f"{self.name} ({self.method})"
 
 
-class QCRequirement(models.Model):
+class QCRequirement(LabRecord):
     """Per-method QC frequency: at least min_per_batch, and one per every_n_samples."""
 
     method = models.ForeignKey("catalog.Method", on_delete=models.PROTECT)
@@ -205,7 +209,7 @@ class QCRequirement(models.Model):
         return f"{self.get_qc_type_display()} · {self.method}"
 
 
-class QCLimit(models.Model):
+class QCLimit(LabRecord):
     """Acceptance limits for one QC type and measure of one test (method, analyte, matrix)."""
 
     definition = models.ForeignKey("catalog.TestDefinition", on_delete=models.PROTECT)
@@ -259,7 +263,7 @@ class QCLimit(models.Model):
         return f"{self.get_qc_type_display()} {self.get_measure_display()} · {self.definition}"
 
 
-class QCLimitVersion(models.Model):
+class QCLimitVersion(LabRecord):
     """Limits adopted from a control chart for one QCLimit, in force from `effective_at`.
 
     The QCLimit row itself is version 1, in force from the start; adopted versions are numbered
@@ -314,7 +318,7 @@ class QCLimitVersion(models.Model):
 # ---------------------------------------------------------------------- batches
 
 
-class Batch(models.Model):
+class Batch(LabRecord):
     """Analytical batch for one method and one matrix."""
 
     class Status(models.TextChoices):
@@ -391,7 +395,7 @@ class Batch(models.Model):
         return self.number
 
 
-class BatchEquipmentCheck(models.Model):
+class BatchEquipmentCheck(LabRecord):
     """Evidence that equipment passed the laboratory's use check when it was chosen for a batch.
 
     One row per passing choice, written with the choice and its audit event, and never changed
@@ -447,7 +451,7 @@ class BatchEquipmentCheck(models.Model):
         ]
 
 
-class ImportSourceFile(models.Model):
+class ImportSourceFile(LabRecord):
     """The uploaded bytes that produced a confirmed batch import."""
 
     batch = models.ForeignKey(Batch, on_delete=models.PROTECT, related_name="import_source_files")
@@ -460,7 +464,7 @@ class ImportSourceFile(models.Model):
     size = models.PositiveIntegerField()
 
 
-class RunSequence(models.Model):
+class RunSequence(LabRecord):
     """One immutable transcription of an instrument run, including its injection order."""
 
     batch = models.ForeignKey(Batch, on_delete=models.PROTECT, related_name="run_sequences")
@@ -496,7 +500,7 @@ class RunSequence(models.Model):
         return f"{self.reference} v{self.version}"
 
 
-class RunCalibration(models.Model):
+class RunCalibration(LabRecord):
     """Immutable instrument-reported curve evidence; no fitting or acceptance decision."""
 
     batch = models.ForeignKey(Batch, on_delete=models.PROTECT, related_name="calibrations")
@@ -542,7 +546,7 @@ class RunCalibration(models.Model):
         raise ValidationError("Calibration records cannot be deleted.")
 
 
-class QCSample(models.Model):
+class QCSample(LabRecord):
     batch = models.ForeignKey(Batch, on_delete=models.PROTECT, related_name="qc_samples")
     qc_type = models.CharField(max_length=40, choices=QCType.choices)
     label = models.CharField(max_length=60)
@@ -569,7 +573,7 @@ class QCSample(models.Model):
         return f"{self.label} ({self.get_qc_type_display()})"
 
 
-class QCMeasurement(models.Model):
+class QCMeasurement(LabRecord):
     """One QC observation for one analyte. Corrections supersede; nothing is overwritten.
 
     Evaluation is computed from these inputs and the configured limits (see qc.py).
@@ -643,7 +647,7 @@ class QCMeasurement(models.Model):
         ]
 
 
-class QCCorrectiveAction(models.Model):
+class QCCorrectiveAction(LabRecord):
     """Recorded disposition for a QC failure or shortfall. Append-only; the latest per target
     governs, so an acceptance can be superseded by a later reanalysis or rejection."""
 
@@ -683,7 +687,7 @@ class QCCorrectiveAction(models.Model):
 # ---------------------------------------------------------------------- results
 
 
-class Result(models.Model):
+class Result(LabRecord):
     """The logical result of one requested test; its observations are ResultRevisions."""
 
     class Status(models.TextChoices):
@@ -728,7 +732,7 @@ TRANSITION_FIELDS = frozenset(
 )
 
 
-class ResultRevision(models.Model):
+class ResultRevision(LabRecord):
     """One immutable observation of a requested test.
 
     Only the workflow fields in TRANSITION_FIELDS change after creation, and only while the
@@ -960,7 +964,7 @@ class ResultRevision(models.Model):
 # immutable numbered snapshot of its inputs and results; an independent reviewer decides it.
 
 
-class MDLStudy(models.Model):
+class MDLStudy(LabRecord):
     """Records for one method detection limit: one test (method, analyte, matrix)."""
 
     class Kind(models.TextChoices):
@@ -1015,7 +1019,7 @@ class MDLStudy(models.Model):
 MDL_EXCLUSION_FIELDS = frozenset({"excluded", "exclusion_reason", "excluded_by", "excluded_at"})
 
 
-class MDLObservation(models.Model):
+class MDLObservation(LabRecord):
     """One spiked sample or method blank result. The observation is immutable; a documented
     gross failure can be excluded (with rationale) without changing what was recorded."""
 
@@ -1122,7 +1126,7 @@ MDL_REVIEW_FIELDS = frozenset(
 )
 
 
-class MDLCalculation(models.Model):
+class MDLCalculation(LabRecord):
     """An immutable numbered calculation: inputs snapshot, every intermediate, and the verdict
     ("not evaluated" with itemized reasons when the data do not meet the procedure). Only the
     independent review fields are set later, once."""
@@ -1237,7 +1241,7 @@ class MDLCalculation(models.Model):
 # ------------------------------------------------------------------------- import profiles
 
 
-class ImportProfile(models.Model):
+class ImportProfile(LabRecord):
     """A saved description of how an operator's tabular result file maps to a batch import.
 
     It is a column mapping chosen by the operator, not a validated instrument adapter. Each
@@ -1270,7 +1274,9 @@ class ImportProfile(models.Model):
     class Meta:
         ordering = ["name"]
         constraints = [
-            models.UniqueConstraint(Lower("name"), name="analytical_import_profile_name_ci"),
+            models.UniqueConstraint(
+                "workspace_id", Lower("name"), name="analytical_import_profile_name_ci"
+            ),
             models.CheckConstraint(
                 condition=Q(layout__in=["long", "wide"]), name="analytical_import_profile_layout"
             ),
@@ -1284,7 +1290,7 @@ class ImportProfile(models.Model):
         return self.name
 
 
-class PreservationRule(models.Model):
+class PreservationRule(LabRecord):
     """Lab policy for the exact method version, analyte and matrix of a test."""
 
     class TemperatureMode(models.TextChoices):
@@ -1337,7 +1343,7 @@ class PreservationRule(models.Model):
         return f"Preservation · {self.definition}"
 
 
-class PreservationDecision(models.Model):
+class PreservationDecision(LabRecord):
     """Append-only assessment; withdrawing a requested test never removes its evidence."""
 
     class Decision(models.TextChoices):
@@ -1366,7 +1372,7 @@ class PreservationDecision(models.Model):
         ]
 
 
-class PreparationRequirement(models.Model):
+class PreparationRequirement(LabRecord):
     """Explicit method/version required for independent preparation of this exact test."""
 
     definition = models.OneToOneField("catalog.TestDefinition", on_delete=models.PROTECT)
@@ -1378,7 +1384,7 @@ class PreparationRequirement(models.Model):
         return f"{self.definition} · preparation {self.method}"
 
 
-class PreparedAliquot(models.Model):
+class PreparedAliquot(LabRecord):
     """One physical preparation member; reuse and re-preparation remain distinct identities."""
 
     batch = models.ForeignKey(Batch, on_delete=models.PROTECT, related_name="prepared_aliquots")
@@ -1416,7 +1422,7 @@ class PreparedAliquot(models.Model):
         return f"{self.pk}: {self.batch.number} / {self.label} ({self.sample.lab_id})"
 
 
-class PreparedTest(models.Model):
+class PreparedTest(LabRecord):
     aliquot = models.ForeignKey(PreparedAliquot, on_delete=models.PROTECT, related_name="tests")
     requested_test = models.ForeignKey(
         "receipt.RequestedTest", on_delete=models.PROTECT, related_name="preparations"
@@ -1435,7 +1441,7 @@ class PreparedTest(models.Model):
 # calculations.py holds the arithmetic and its versions; worksheets.py works an entry.
 
 
-class CalculationRule(models.Model):
+class CalculationRule(LabRecord):
     """Laboratory setup for one test: the calculation its manual results are worked with and
     how the calculated value is rounded. Rounding is the laboratory's own rule; nothing here
     has a default, and typed or imported results are never rounded."""
@@ -1580,7 +1586,7 @@ def _digit_errors(mode, digits, field):
     return {}
 
 
-class ResultWorksheet(models.Model):
+class ResultWorksheet(LabRecord):
     """The arithmetic behind one calculated result revision, kept with it and never changed.
 
     It names the calculation and version used, the unrounded value and the rounding applied,
@@ -1640,7 +1646,7 @@ class ResultWorksheet(models.Model):
         return f"Worksheet of {self.revision}"
 
 
-class WorksheetReading(models.Model):
+class WorksheetReading(LabRecord):
     """One reading of a worksheet, exactly as typed and as the exact decimal it was read as."""
 
     worksheet = models.ForeignKey(

@@ -25,7 +25,7 @@ How it works, and what it deliberately does not do:
 """
 
 import logging
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from datetime import datetime, time, timedelta
 from time import monotonic
 from zoneinfo import ZoneInfo
@@ -44,6 +44,7 @@ from accounts.roles import has_role, require_role
 from .audit import record_event
 from .concurrency import check_original_state, record_token
 from .models import AuditEvent, ClientNotice, Lab, UserPreference
+from .workspaces import _database_lab, current_lab_id, selected_lab_id
 
 logger = logging.getLogger(__name__)
 
@@ -127,7 +128,7 @@ def save_settings(*, actor, values, expected_state):
     require_role(actor, *SETTINGS_ROLES)
     if not expected_state:
         raise ValidationError("Reload the page before saving: it carries no record of its state.")
-    lab = Lab.objects.select_for_update().filter(pk=1).first()
+    lab = Lab.objects.select_for_update().filter(pk=current_lab_id()).first()
     if lab is None:
         raise ValidationError("The laboratory is not set up yet. Run setup_lab first.")
     check_original_state(lab, expected_state)
@@ -165,19 +166,24 @@ class _InlineSender:
     so the whole request shares a single delivery time budget."""
 
     def __init__(self):
+        self.lab_id = selected_lab_id()
         self.ids = []
         self.fired = False
 
     def __call__(self):
         self.fired = True
-        send_after_commit(self.ids)
+        send_after_commit(self.ids, lab_id=self.lab_id)
 
 
 def _register_inline(ids):
     if settings.CLIENT_NOTICE_INLINE_SECONDS <= 0:
         return  # prompt delivery is off: the command and Send again deliver
     for _savepoints, callback, *_ in connection.run_on_commit:
-        if isinstance(callback, _InlineSender) and not callback.fired:
+        if (
+            isinstance(callback, _InlineSender)
+            and not callback.fired
+            and callback.lab_id == selected_lab_id()
+        ):
             callback.ids.extend(i for i in ids if i not in callback.ids)
             return
     sender = _InlineSender()
@@ -189,7 +195,7 @@ def any_kind_on():
     """An expression for the query that already reads an order or sample: whether any notice is
     switched on. The hooks then cost no query of their own while every kind is off."""
     return Exists(
-        Lab.objects.filter(pk=1).filter(
+        Lab.objects.filter(pk=current_lab_id()).filter(
             Q(notify_samples_received=True)
             | Q(notify_receipt_decision=True)
             | Q(notify_report_issued=True)
@@ -209,7 +215,7 @@ def _raise(kind, *, known, client_id, subject_ref, occurred_at, **subject):
         raise RuntimeError("Notices must be recorded in the transaction of their event.")
     if known is False or delivery_problem():
         return
-    lab = known if isinstance(known, Lab) else Lab.objects.filter(pk=1).first()
+    lab = known if isinstance(known, Lab) else Lab.objects.filter(pk=current_lab_id()).first()
     if not switched_on(lab, kind):
         return
     client_id = client_id()
@@ -327,8 +333,8 @@ def ineligible_reason(notice, user, lab, sample):
     return None
 
 
-def _portal_url(name, *args, query=""):
-    return settings.PUBLIC_BASE_URL.rstrip("/") + reverse(name, args=args) + query
+def _portal_url(name, *args, query=None):
+    return settings.PUBLIC_BASE_URL.rstrip("/") + reverse(name, args=args, query=query)
 
 
 def _stamp(moment, zone):
@@ -346,6 +352,7 @@ def build_message(notice, lab, address):
     zone = ZoneInfo(lab.timezone)
     when = _stamp(notice.occurred_at, zone)
     name = _clean_line(lab.name)
+    selection = {"laboratory": lab.pk} if Lab.objects.exclude(pk=1).exists() else {}
     if notice.kind == Kind.SAMPLES_RECEIVED:
         order = notice.order
         day = lab_day(notice.occurred_at, lab)
@@ -369,7 +376,7 @@ def build_message(notice, lab, address):
             *shown,
             "",
             "See their status in the client portal (sign-in required):",
-            _portal_url("portal:sample-list"),
+            _portal_url("portal:sample-list", query=selection),
         ]
     elif notice.kind == Kind.RECEIPT_DECISION:
         sample = notice.sample
@@ -381,7 +388,7 @@ def build_message(notice, lab, address):
             "The sample is on hold until the laboratory hears from you.",
             "",
             "See the sample's status in the client portal (sign-in required):",
-            _portal_url("portal:sample-list", query="?status=on_hold"),
+            _portal_url("portal:sample-list", query={**selection, "status": "on_hold"}),
             "",
             *_contact_lines(lab, "Contact the laboratory to decide"),
         ]
@@ -401,8 +408,10 @@ def build_message(notice, lab, address):
         lines += [
             "",
             "Open the report in the client portal (sign-in required):",
-            _portal_url("portal:report-detail", version.report_id),
+            _portal_url("portal:report-detail", version.report_id, query=selection),
         ]
+    if selection:
+        lines += ["", f"If another laboratory is open, confirm the switch to {name}."]
     lines += [
         "",
         f"You receive this because you have an account for {_clean_line(notice.client.name)} "
@@ -424,7 +433,9 @@ def _contact_lines(lab, lead):
     return [f"{lead} how to proceed."]
 
 
-def _claim(notice_id, statuses, *, stale, actor, expected_state, wait=True, deadline=None):
+def _claim(
+    notice_id, statuses, *, stale, actor, expected_state, wait=True, deadline=None, lab_id=None
+):
     """Take one notice for sending, in one short transaction. Returns (notice, message), where
     the message is None when the notice was marked Not sent, or None when it cannot be taken.
 
@@ -443,12 +454,26 @@ def _claim(notice_id, statuses, *, stale, actor, expected_state, wait=True, dead
     """
     if wait:
         return _claim_locked(
-            notice_id, statuses, stale, actor, expected_state, wait=True, deadline=deadline
+            notice_id,
+            statuses,
+            stale,
+            actor,
+            expected_state,
+            wait=True,
+            deadline=deadline,
+            lab_id=lab_id,
         )
     try:
         with _budgeted_statements(deadline, stop_when_spent=True):
             return _claim_locked(
-                notice_id, statuses, stale, actor, expected_state, wait=False, deadline=deadline
+                notice_id,
+                statuses,
+                stale,
+                actor,
+                expected_state,
+                wait=False,
+                deadline=deadline,
+                lab_id=lab_id,
             )
     except OperationalError, _BudgetSpent:
         # A lock is held elsewhere, or the budget is spent: the notice stays as it was for the
@@ -457,11 +482,13 @@ def _claim(notice_id, statuses, *, stale, actor, expected_state, wait=True, dead
         return None
 
 
-def _claim_locked(notice_id, statuses, stale, actor, expected_state, *, wait, deadline):
+def _claim_locked(notice_id, statuses, stale, actor, expected_state, *, wait, deadline, lab_id):
     from receipt.models import Sample
 
     now = timezone.now()
-    with transaction.atomic():
+    # Inline callbacks run after the original transaction has released its
+    # selection. Reopen only the originating lab inside each short transaction.
+    with transaction.atomic(), _database_lab(lab_id) if lab_id else nullcontext():
         taken = Q(status__in=statuses)
         if stale:  # a claim older than the limit is a sender that died mid-send
             taken |= Q(status=Status.SENDING, claimed_at__lt=now - CLAIM_LIMIT)
@@ -493,7 +520,7 @@ def _claim_locked(notice_id, statuses, stale, actor, expected_state, *, wait, de
             if notice.sample_id
             else None
         )
-        lab = Lab.objects.filter(pk=1).first()
+        lab = Lab.objects.filter(pk=notice.workspace_id).first()
         before = {"status": notice.status, "attempts": notice.attempts}
         reason = (
             ineligible_reason(notice, user, lab, sample) if lab else "The laboratory is not set up."
@@ -549,7 +576,7 @@ def _finish(notice, error, actor, deadline=None):
 
 
 def _finish_locked(notice, error, actor):
-    with transaction.atomic():
+    with transaction.atomic(), _database_lab(notice.workspace_id):
         row = (
             ClientNotice.objects.select_for_update()
             .filter(pk=notice.pk, status=Status.SENDING, claimed_at=notice.claimed_at)
@@ -636,7 +663,7 @@ def _unclaim(notice):
     """Give a claim back untouched: it was taken but its message was never started. It does not
     wait: if the row is contended the claim is left, and the stale-claim rule makes it retryable."""
     try:
-        with transaction.atomic():
+        with transaction.atomic(), _database_lab(notice.workspace_id):
             with connection.cursor() as cursor:
                 cursor.execute(
                     "SELECT set_config('lock_timeout', '1ms', true), "
@@ -668,6 +695,8 @@ def _deliver(
     expected_state=None,
     budget=None,
     stop_on_failure=False,
+    lab_id=None,
+    preclaimed=None,
 ):
     """Claim, send and record each notice in turn. Returns the notices that were finished.
 
@@ -685,7 +714,7 @@ def _deliver(
                 remaining = deadline - monotonic()
                 if remaining <= 0 or remaining < longest:
                     break
-            claimed = _claim(
+            claimed = preclaimed or _claim(
                 notice_id,
                 statuses,
                 stale=stale,
@@ -694,6 +723,7 @@ def _deliver(
                 wait=deadline
                 is None,  # inside a request a contended notice is left for the command
                 deadline=deadline,
+                lab_id=lab_id,
             )
             if claimed is None:
                 continue
@@ -757,7 +787,7 @@ def _deliver(
     return done
 
 
-def send_after_commit(notice_ids):
+def send_after_commit(notice_ids, *, lab_id=None):
     """Attempt the request's new notices right after its event committed. Never raises.
 
     The whole call has one time budget (`CLIENT_NOTICE_INLINE_SECONDS`, 0 turns it off); what it
@@ -767,7 +797,13 @@ def send_after_commit(notice_ids):
     if budget <= 0 or delivery_problem():
         return
     try:
-        _deliver(notice_ids, statuses=[Status.PENDING], budget=budget, stop_on_failure=True)
+        _deliver(
+            notice_ids,
+            statuses=[Status.PENDING],
+            budget=budget,
+            stop_on_failure=True,
+            lab_id=lab_id,
+        )
     except Exception:  # the event is committed; whatever went wrong is left for a retry
         logger.exception("Client notices %s could not be attempted", notice_ids)
 
@@ -801,9 +837,23 @@ def resend(*, actor, notice_id, expected_state):
     problem = delivery_problem()
     if problem:
         raise ValidationError(problem)
-    done = _deliver(
-        [notice_id], statuses=[Status.FAILED], actor=actor, expected_state=expected_state
-    )
+    if selected_lab_id():
+        # Claim under the caller's verified grant. The web request is atomic
+        # across a lab selection, so leave transport until the claim commits.
+        claim = _claim(
+            notice_id, [Status.FAILED], stale=False, actor=actor, expected_state=expected_state
+        )
+        if claim and claim[1] is not None:
+            transaction.on_commit(
+                lambda: _deliver(
+                    [notice_id], statuses=[Status.FAILED], actor=actor, preclaimed=claim
+                )
+            )
+        done = [claim[0]] if claim else []
+    else:
+        done = _deliver(
+            [notice_id], statuses=[Status.FAILED], actor=actor, expected_state=expected_state
+        )
     if not done:
         raise ValidationError(
             "This notice changed or is being sent. Reload the list to see its current state."

@@ -4,6 +4,7 @@ from django.conf import settings
 from django.core.validators import URLValidator
 from django.db import models
 
+from core.workspaces import LabRecord
 from receipt.vocabulary import US_STATES
 
 MAX_LOGO_BYTES = 512 * 1024
@@ -19,14 +20,14 @@ class LabLogoManager(models.Manager):
         return super().get_queryset()
 
 
-class LabLogo(models.Model):
+class LabLogo(LabRecord):
     """An image the laboratory uploaded as its logo, kept once per distinct file.
 
     Rows are never changed or deleted (database trigger), so a report snapshot can name the
     logo it printed by content hash. core.lab_profile validates and stores uploads.
     """
 
-    sha256 = models.CharField(max_length=64, unique=True)
+    sha256 = models.CharField(max_length=64)
     image = models.BinaryField()
     content_type = models.CharField(max_length=20)
     width = models.PositiveIntegerField()
@@ -42,9 +43,12 @@ class LabLogo(models.Model):
 
     class Meta:
         constraints = [
+            models.UniqueConstraint(
+                fields=["workspace_id", "sha256"], name="lablogo_sha256_per_lab"
+            ),
             models.CheckConstraint(
                 condition=models.Q(size__gt=0, size__lte=MAX_LOGO_BYTES), name="lab_logo_size"
-            )
+            ),
         ]
 
 
@@ -93,7 +97,13 @@ class Lab(models.Model):
     notify_report_amended = models.BooleanField("Report amended", default=False, db_default=False)
 
     class Meta:
-        constraints = [models.CheckConstraint(condition=models.Q(id=1), name="single_lab")]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(id__gte=1), name="positive_lab"),
+            models.UniqueConstraint(models.functions.Lower("name"), name="unique_lab_name"),
+        ]
+
+    def __str__(self):
+        return self.name
 
     @property
     def address_lines(self):
@@ -110,7 +120,7 @@ class Lab(models.Model):
         return [line for line in (self.address_line1, self.address_line2, locality) if line]
 
 
-class LabCertificate(models.Model):
+class LabCertificate(LabRecord):
     """A certification or accreditation the laboratory holds, as the laboratory records it.
 
     The application keeps no scope register: it never checks a result against a certificate
@@ -142,7 +152,7 @@ class LabCertificate(models.Model):
         return f"{self.authority} {self.number}"
 
 
-class AuditEvent(models.Model):
+class AuditEvent(LabRecord):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     occurred_at = models.DateTimeField(auto_now_add=True)
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
@@ -220,7 +230,7 @@ class UserPreference(models.Model):
         return f"{self.user} {self.key}"
 
 
-class ClientNotice(models.Model):
+class ClientNotice(LabRecord):
     """One email notice to one client user about one event (core.notices).
 
     Written in the transaction of the event that causes it and sent after that transaction

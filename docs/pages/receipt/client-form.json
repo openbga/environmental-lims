@@ -44,6 +44,12 @@
   ],
   "sections": [
     {
+      "title": "Laboratory access",
+      "paragraphs": [
+        "All laboratories use the same client account. Changes to its status, billing information and instructions affect all of them. Projects belong to the selected laboratory."
+      ]
+    },
+    {
       "title": "Layout and access",
       "paragraphs": [
         "Project managers and administrators can save. The form is grouped into sections: Account, Primary contact, Mailing address, Invoicing, Account hold, Reports and notes, and, on edit only, Status and Change record. Only Name is required when creating a client; every other field is optional unless noted.",
@@ -199,6 +205,9 @@
     }
   ],
   "sources": [
+    "core/lab_access.py",
+    "core/workspaces.py",
+    "reporting/tests/test_multi_lab.py",
     "receipt/urls.py",
     "receipt/views.py",
     "receipt/models.py",

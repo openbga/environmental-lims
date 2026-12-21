@@ -272,6 +272,8 @@ tbody td { color: var(--muted); border-radius: 0 var(--radius-sm) var(--radius-s
 .node:focus-visible { outline: none; }
 .node:focus-visible .node-icon { outline: 2px solid var(--action); outline-offset: 3px; }
 @media (min-width: 1101px) {
+  /* Keep empty space beside the icon from covering a neighbouring link's label. */
+  .route .group-later .node { width: 2.75rem; }
   .route #n-field-custody, .route #n-kits-pickups, .route #n-stable-release, .route #n-invoicing, .route #n-deliverables { flex-direction: row-reverse; width: auto; transform: translate(calc(-100% + 1.375rem), -50%); text-align: right; }
   .route #n-role-dashboards, .route #n-equipment-checks, .route #n-instrument-data, .route #n-client-delivery { flex-direction: row; width: auto; transform: translate(-1.375rem, -50%); text-align: left; }
 }
@@ -293,15 +295,16 @@ tbody td { color: var(--muted); border-radius: 0 var(--radius-sm) var(--radius-s
 .route-tip[data-side="bottom"] .route-tip-arrow { top: -.3125rem; }
 
 .route { aspect-ratio: 1200 / 842; --vw: 1200; --vh: 842; }
-.route #n-built-custody { --x: 170.0; --y: 642; }
-.route #n-built-methods { --x: 277.5; --y: 736; }
-.route #n-built-bench { --x: 385.0; --y: 642; }
-.route #n-built-qc { --x: 492.5; --y: 736; }
-.route #n-built-reports { --x: 600.0; --y: 642; }
-.route #n-built-portal { --x: 707.5; --y: 736; }
-.route #n-built-sales { --x: 815.0; --y: 642; }
-.route #n-built-records { --x: 922.5; --y: 736; }
-.route #n-built-platform { --x: 1030.0; --y: 642; }
+.route #n-built-custody { --x: 150; --y: 642; }
+.route #n-built-methods { --x: 250; --y: 736; }
+.route #n-built-bench { --x: 350; --y: 642; }
+.route #n-built-qc { --x: 450; --y: 736; }
+.route #n-built-reports { --x: 550; --y: 642; }
+.route #n-built-portal { --x: 650; --y: 736; }
+.route #n-built-sales { --x: 750; --y: 642; }
+.route #n-built-records { --x: 850; --y: 736; }
+.route #n-built-platform { --x: 950; --y: 642; }
+.route #n-built-labs { --x: 1050; --y: 736; }
 .route #z-built { --x: 40; --y: 572; }
 .route #n-field-custody { --x: 470; --y: 497; }
 .route #n-role-dashboards { --x: 730; --y: 497; }
@@ -323,9 +326,8 @@ tbody td { color: var(--muted); border-radius: 0 var(--radius-sm) var(--radius-s
 .route #n-languages { --x: 1030; --y: 240; }
 .route #z-later { --x: 40; --y: 168; }
 .route #n-explore-formats { --x: 330; --y: 50; }
-.route #n-explore-assisted { --x: 465; --y: 50; }
-.route #n-explore-mcp { --x: 600; --y: 50; }
-.route #n-explore-multi-site { --x: 735; --y: 50; }
+.route #n-explore-assisted { --x: 510; --y: 50; }
+.route #n-explore-mcp { --x: 690; --y: 50; }
 .route #n-explore-disciplines { --x: 870; --y: 50; }
 .route #z-exploring { --x: 40; --y: 50; }
 

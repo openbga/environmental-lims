@@ -1,22 +1,35 @@
+from django.contrib.auth.models import Permission
 from django.core.exceptions import PermissionDenied
+from django.db.models import Q
+
+from core.workspaces import assignment_filter
+
+from .models import User
 
 ROLES = ("admin", "custodian", "analyst", "reviewer", "approver", "project_manager")
 RECEIPT_ROLES = ("custodian", "project_manager")
 OPERATIONAL_ROLES = frozenset({"custodian", "analyst", "reviewer", "project_manager"})
 
 
-def effective_roles(user):
-    """Internal work roles, including admin's operational access; no membership changes.
-
-    The approver bundle and explicit release permission are not implied by admin.
-    Superuser status alone grants no application role.
-    """
+def assigned_groups(user):
+    """Recorded group names, before expanding the admin group's operational roles."""
     if not user.is_authenticated or not user.is_active or user.client_id is not None:
-        return set()
-    roles = set(user.groups.values_list("name", flat=True))
+        return []
+    return list(
+        user.groups.filter(assignment_filter(user)).order_by("name").values_list("name", flat=True)
+    )
+
+
+def expand_roles(groups):
+    """Expand the admin role without conferring approval or release authority."""
+    roles = set(groups)
     if "admin" in roles:
         roles.update(OPERATIONAL_ROLES)
     return roles
+
+
+def effective_roles(user):
+    return expand_roles(assigned_groups(user))
 
 
 def has_role(user, *roles):
@@ -32,18 +45,21 @@ def require_staff(user):
     require_role(user, *ROLES)
 
 
+def release_holders():
+    """Account-level grants for administration. Operations also require an assignment."""
+    permission = Permission.objects.filter(
+        codename="authorize_release", content_type__app_label="accounts"
+    )
+    return User.objects.filter(is_active=True, client=None).filter(
+        Q(user_permissions__in=permission) | Q(groups__permissions__in=permission)
+    )
+
+
 def can_authorize_release(user):
-    """Explicit lab capability; Django superuser status alone is insufficient."""
+    """Check the assignment and current grant together. Superuser status grants neither."""
     if not user.is_authenticated or not user.is_active or user.client_id is not None:
         return False
-    permission = {"codename": "authorize_release", "content_type__app_label": "accounts"}
-    return (
-        user.user_permissions.filter(**permission).exists()
-        or user.groups.filter(
-            permissions__codename="authorize_release",
-            permissions__content_type__app_label="accounts",
-        ).exists()
-    )
+    return release_holders().filter(assignment_filter(user), pk=user.pk).exists()
 
 
 def require_release_authority(user):

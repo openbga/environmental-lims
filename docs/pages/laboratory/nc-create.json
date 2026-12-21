@@ -36,6 +36,10 @@
   ],
   "sections": [
     {
+      "title": "Staff choices",
+      "paragraphs": ["In a multi-lab organization, staff choices show active staff assigned to the selected laboratory. Earlier records keep the person originally named."]
+    },
+    {
       "title": "Access and navigation",
       "paragraphs": [
         "Available to active signed-in lab staff with an admin, custodian, analyst, reviewer, approver or project manager role. Client accounts and accounts without a lab role cannot open laboratory pages. Sidebar links open Lab overview, Inventory, Equipment, Training and Nonconformances. Breadcrumbs return to the list or parent record."
@@ -169,6 +173,7 @@
     }
   ],
   "sources": [
+    "core/workspaces.py",
     "laboratory/urls.py",
     "laboratory/forms.py",
     "laboratory/models.py",

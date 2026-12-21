@@ -4,7 +4,7 @@
     "admin:core_lab_changelist"
   ],
   "title": "Laboratory setup record",
-  "purpose": "Open the deployment’s laboratory retention statement.",
+  "purpose": "Open the selected laboratory’s retention statement or add another lab.",
   "summary": "Open the laboratory's setup record to maintain its record-retention statement.",
   "tasks": [
     {
@@ -22,19 +22,19 @@
   ],
   "good_to_know": [
     "Only a superuser who also has the laboratory admin role can open this.",
-    "There is one setup record, and it cannot be added or deleted here.",
+    "Only the selected lab appears here. Switch labs in the application to edit another one.",
     "The retention revision goes up with every saved change."
   ],
   "sections": [
     {
       "title": "Access and columns",
       "paragraphs": [
-        "Requires an active staff superuser who also holds the laboratory admin role. This deployment has at most one laboratory setup record. These are Django administration tables, not operational grids. The server uses 100 records per page, with numbered page links and a total count. Show all appears when the filtered result count is at most 200 and exceeds one page. There is no Rows per page selector or Columns dialog. Linked sortable headings change order; repeated heading clicks change direction or remove that ordering. The sidebar navigation filter only filters module links, not table records."
+        "Requires an active staff superuser who also holds the laboratory admin role. The list shows the current lab. Select Add lab to create another one. Assign staff on the Users page. These are Django administration tables, not operational grids. The server uses 100 records per page, with numbered page links and a total count. Show all appears when the filtered result count is at most 200 and exceeds one page. There is no Rows per page selector or Columns dialog. Linked sortable headings change order; repeated heading clicks change direction or remove that ordering. The sidebar navigation filter only filters module links, not table records."
       ],
       "items": [
         {
           "label": "Name",
-          "description": "Configured organization name; opens the retention maintenance form and supports sorting."
+          "description": "Selected laboratory name; opens the retention maintenance form and supports sorting."
         },
         {
           "label": "Record retention revision",
@@ -45,11 +45,13 @@
     {
       "title": "Available controls",
       "paragraphs": [
-        "The list has no record search, sidebar filters, row checkboxes, bulk actions, creation or deletion controls. A missing record must be created by the supported laboratory setup command. Breadcrumbs and the navigation sidebar move between permitted maintenance modules."
+        "The list has no record search, sidebar filters, row checkboxes, bulk actions or deletion controls. Set up the first laboratory with the setup command. Breadcrumbs and the navigation sidebar move between permitted maintenance modules."
       ]
     }
   ],
   "sources": [
+    "core/lab_access.py",
+    "core/workspaces.py",
     "accounts/admin.py",
     "accounts/models.py",
     "accounts/roles.py",

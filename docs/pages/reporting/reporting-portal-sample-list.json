@@ -35,6 +35,12 @@
   ],
   "sections": [
     {
+      "title": "Links to another laboratory",
+      "paragraphs": [
+        "If a link names a different laboratory, save changes in other tabs before switching. Select Switch to open your samples in that lab with the link’s filters. Stay returns you to the current lab’s home page. Reload other tabs after switching."
+      ]
+    },
+    {
       "title": "Access and navigation",
       "paragraphs": [
         "Only an active signed-in account linked to a client can use these pages. Every project, sample, report and download is limited to that client. Other clients’ records are treated as missing. Internal staff and unrelated accounts cannot use the portal. These reporting views are read-only; drafts never appear here.",
@@ -228,6 +234,9 @@
   "sources": [
     "reporting/portal_urls.py",
     "reporting/portal_views.py",
+    "core/lab_access.py",
+    "reporting/templates/reporting/portal/lab_switch.html",
+    "reporting/tests/test_multi_lab.py",
     "reporting/queries.py",
     "reporting/models.py",
     "reporting/content.py",
