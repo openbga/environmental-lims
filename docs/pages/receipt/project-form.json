@@ -62,7 +62,7 @@
         },
         {
           "label": "Laboratory project manager",
-          "description": "Optional list of active laboratory staff accounts shown by full name or username; Not assigned means none. Client portal accounts are never offered and are refused if submitted. When editing, the recorded manager stays selectable even if that account was later deactivated; a deactivated account cannot be newly assigned."
+          "description": "Optional list of active staff accounts assigned to this laboratory shown by full name or username; Not assigned means none. Client portal accounts are never offered and are refused if submitted. When editing, the recorded manager stays selectable even if that account was later deactivated; a deactivated account cannot be newly assigned."
         },
         {
           "label": "Standard turnaround",
@@ -144,6 +144,8 @@
     }
   ],
   "sources": [
+    "core/lab_access.py",
+    "core/workspaces.py",
     "receipt/urls.py",
     "receipt/views.py",
     "receipt/models.py",

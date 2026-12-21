@@ -13,6 +13,7 @@ from django.utils.http import content_disposition_header
 from django.views.decorators.http import require_http_methods, require_safe
 
 from core.models import Lab
+from core.workspaces import current_lab_id
 from receipt.models import Order
 
 from . import invoices
@@ -32,7 +33,7 @@ from .invoice_pdf import InvoiceRenderError
 from .lists import grid_response
 from .models import InvoiceDraft, IssuedInvoice
 from .permissions import PRICING_ROLES, staff_role_required
-from .selectors import history
+from .selectors import history, issued_invoice_documents
 
 log = logging.getLogger(__name__)
 
@@ -159,7 +160,7 @@ def _draft(pk):
 def _issue_blocked(draft):
     if draft.order.is_cancelled:
         return "This chain of custody is cancelled."
-    if not Lab.objects.filter(pk=1).exists():
+    if not Lab.objects.filter(pk=current_lab_id()).exists():
         return "Set up the laboratory profile before issuing an invoice."
     return ""
 
@@ -397,10 +398,13 @@ def invoice_void(request, pk):
 @require_safe
 def invoice_pdf(request, pk):
     invoice = get_object_or_404(
-        IssuedInvoice.objects.only("number", "pdf", "sha256"),
-        draft_id=pk,
-        draft__status__in=[InvoiceDraft.Status.ISSUED, InvoiceDraft.Status.VOIDED],
+        issued_invoice_documents().only("number", "pdf", "sha256"), draft_id=pk
     )
+    return stored_invoice_pdf(invoice)
+
+
+def stored_invoice_pdf(invoice):
+    """Serve an authorized invoice's original PDF after checking the stored digest."""
     data = bytes(invoice.pdf)
     if hashlib.sha256(data).hexdigest() != invoice.sha256:
         log.error("Stored PDF hash mismatch for invoice %s", invoice.pk)

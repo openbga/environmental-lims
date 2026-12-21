@@ -21,6 +21,7 @@ from .concurrency import protect_form, record_token
 from .grids import GridRequest, active_filters
 from .models import AuditEvent, ClientNotice, Lab
 from .notice_forms import NoticeFilterForm, NoticePreferenceForm, NoticeSettingsForm
+from .workspaces import current_lab_id
 
 COLUMNS = {
     "created": "created_at",
@@ -36,7 +37,7 @@ ERROR_PREVIEW = 40  # characters of an error shown in the Status cell
 
 
 def _lab():
-    return Lab.objects.filter(pk=1).first()
+    return Lab.objects.filter(pk=current_lab_id()).first()
 
 
 def _service_errors(form, exc):
@@ -155,7 +156,9 @@ def client_notice_resend(request, pk):
     except ValidationError as exc:
         messages.error(request, " ".join(exc.messages))
     else:
-        if notice.status == ClientNotice.Status.SENT:
+        if notice.status == ClientNotice.Status.SENDING:
+            messages.info(request, "A new attempt has started. Check the status in the list.")
+        elif notice.status == ClientNotice.Status.SENT:
             messages.success(request, f"Sent the notice to {notice.recipient.email}.")
         elif notice.status == ClientNotice.Status.SKIPPED:
             messages.warning(request, f"The notice was not sent. {notice.last_error}")

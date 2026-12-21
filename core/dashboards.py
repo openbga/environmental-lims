@@ -23,7 +23,7 @@ from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
 
-from accounts.roles import can_authorize_release, effective_roles
+from accounts.roles import assigned_groups, can_authorize_release, expand_roles
 
 from . import dashboard_figures as figures
 
@@ -61,8 +61,12 @@ class Context:
     scope: str = ""
 
     @cached_property
+    def groups(self):
+        return assigned_groups(self.user)
+
+    @cached_property
     def roles(self):
-        return effective_roles(self.user)
+        return expand_roles(self.groups)
 
     @cached_property
     def today(self):
@@ -370,9 +374,13 @@ PAGES = (
                 "bench",
                 _lines("holding_at_risk", "samples_on_hold"),
             ),
-            Section("records", "Quality records", "risk", "lab", _section_of("laboratory_records")),
             Section(
-                "certificates", "Certificates", "risk", "lab", _lines("certificates_attention")
+                "records",
+                "Quality records",
+                "risk",
+                "lab",
+                _section_of("laboratory_records"),
+                table=True,
             ),
             Section(
                 "performance",

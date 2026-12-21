@@ -12,6 +12,7 @@ from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 
 from core.audit import record_event
+from core.workspaces import current_lab_id
 
 from .calibration import (
     failure_tail,
@@ -36,6 +37,8 @@ EQUIPMENT_FIELDS = [
     "location",
     "status",
     "notes",
+    "storage_temperature_min",
+    "storage_temperature_max",
 ]
 EVENT_FIELDS = [
     "equipment",
@@ -344,7 +347,7 @@ def set_use_checks(*, actor, use_checks, expected_revision, reason=""):
     """Turn the batch equipment use check on or off. Returns (setting, changed)."""
     require_role(actor, *SETTING_ROLES)
     EquipmentSetting.ensure()
-    setting = EquipmentSetting.objects.select_for_update().get(pk=1)
+    setting = EquipmentSetting.objects.select_for_update().get(pk=current_lab_id())
     if expected_revision is None or setting.revision != expected_revision:
         raise ValidationError("This setting changed since you opened it. Reload it and try again.")
     use_checks = bool(use_checks)

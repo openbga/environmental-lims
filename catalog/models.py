@@ -4,8 +4,10 @@ from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models.functions import Lower
 
+from core.workspaces import LabRecord
 
-class Method(models.Model):
+
+class Method(LabRecord):
     """One version of a method. reference and technique are descriptors only: they are not part
     of the identity that locks once work depends on the version."""
 
@@ -49,13 +51,17 @@ class Method(models.Model):
     is_active = models.BooleanField(default=True)
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["code", "version"], name="method_version")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["workspace_id", "code", "version"], name="method_version"
+            )
+        ]
 
     def __str__(self):
         return f"{self.code} ({self.version})"
 
 
-class Analyte(models.Model):
+class Analyte(LabRecord):
     """A measured substance. group is a descriptor only, outside the locked identity."""
 
     class Group(models.TextChoices):
@@ -71,18 +77,23 @@ class Analyte(models.Model):
         MICRO = "micro", "Microbiology"
         OTHER = "other", "Other"
 
-    name = models.CharField(max_length=160, unique=True)
+    name = models.CharField(max_length=160)
     cas_number = models.CharField(max_length=30, blank=True)
     # db_default keeps the previous release's inserts valid while this column exists.
     group = models.CharField(
         "Analyte group", max_length=20, choices=Group, blank=True, db_default=""
     )
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["workspace_id", "name"], name="analyte_name_per_lab")
+        ]
+
     def __str__(self):
         return self.name
 
 
-class TestDefinition(models.Model):
+class TestDefinition(LabRecord):
     __test__ = False  # not a pytest class
 
     method = models.ForeignKey(Method, on_delete=models.PROTECT)
@@ -111,7 +122,7 @@ class TestDefinition(models.Model):
         return f"{self.analyte} · {self.method} · {self.get_matrix_display()}"
 
 
-class BottleType(models.Model):
+class BottleType(LabRecord):
     code = models.CharField(max_length=60)
     name = models.CharField(max_length=160)
     container_type = models.CharField(max_length=160)
@@ -126,6 +137,7 @@ class BottleType(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(
+                "workspace_id",
                 Lower("code"),
                 name="bottle_type_code_unique",
                 violation_error_message="A bottle type with this code already exists.",
@@ -139,7 +151,7 @@ class BottleType(models.Model):
         return f"{self.code} · {self.name}"
 
 
-class BottleTypeTest(models.Model):
+class BottleTypeTest(LabRecord):
     """A test the laboratory's tests catalog says this bottle type can serve.
 
     A separate table instead of a many-to-many field so that audit snapshots of the bottle

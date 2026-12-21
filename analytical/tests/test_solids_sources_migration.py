@@ -41,7 +41,9 @@ def test_reversal_is_refused_once_a_result_cites_a_source(
     with pytest.raises(RuntimeError, match="Reversing analytical.0018 would discard"):
         MigrationExecutor(connection).migrate(BEFORE)
     assert "solids_source_id" in _columns()
-    assert ResultRevision.objects.get(pk=rev.pk).solids_source_id == source.pk
+    # The later lab assignment column has been removed at this schema version.
+    stored = ResultRevision.objects.values_list("solids_source_id", flat=True).get(pk=rev.pk)
+    assert stored == source.pk
 
 
 def test_reversal_with_no_citation_works_and_reapplies():

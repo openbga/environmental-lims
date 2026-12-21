@@ -12,9 +12,10 @@ from analytical.models import Batch
 from catalog.models import Method
 from core.lookups import RemoteSelect
 from core.widgets import ListOrOtherField
+from core.workspaces import staff_choices
 from receipt.forms import StyledForm
 from receipt.models import Sample
-from receipt.temperature import signed_number
+from receipt.temperature import plain_number, register_thermometers, signed_number
 
 from .equipment import CORRECTION_LIMIT, CORRECTION_MESSAGE
 from .evidence import EvidenceFileField
@@ -100,6 +101,11 @@ class StaffChoiceField(forms.ModelChoiceField):
         )
         kwargs.setdefault("widget", RemoteSelect("staff"))
         super().__init__(**kwargs)
+
+    def __deepcopy__(self, memo):
+        field = super().__deepcopy__(memo)
+        field.queryset = staff_choices(field.queryset)
+        return field
 
     def label_from_instance(self, user):
         name = user.get_full_name()
@@ -452,6 +458,11 @@ class EquipmentFilter(FilterForm):
             ("review", "Failure review open"),
         ],
     )
+    temperature_state = forms.ChoiceField(
+        required=False,
+        label="Storage temperature",
+        choices=[("", "All"), ("monitoring", "Monitoring"), ("outside", "Out of range")],
+    )
     days = DaysField(label="Due within")
     equipment_type = forms.CharField(required=False, label="Type", max_length=80)
     location = forms.CharField(required=False, max_length=160)
@@ -482,6 +493,17 @@ EQUIPMENT_TYPES = (
 )
 
 
+class StorageBoundField(forms.DecimalField):
+    def __init__(self, **kwargs):
+        super().__init__(
+            required=False,
+            max_digits=7,
+            decimal_places=3,
+            widget=forms.NumberInput(attrs={"unit": "°C", "inputmode": "decimal"}),
+            **kwargs,
+        )
+
+
 class EquipmentForm(GroupedForm, StyledForm, forms.Form):
     asset_id = forms.CharField(max_length=40, label="Asset ID")
     name = forms.CharField(max_length=160)
@@ -501,6 +523,11 @@ class EquipmentForm(GroupedForm, StyledForm, forms.Form):
         widget=forms.Textarea(attrs={"rows": 2}),
         help_text="Required when editing. Kept in the history.",
     )
+    storage_temperature_min = StorageBoundField(
+        label="Minimum temperature",
+        help_text="For sample cold storage. Leave both bounds blank to turn off monitoring.",
+    )
+    storage_temperature_max = StorageBoundField(label="Maximum temperature")
     expected_revision = forms.IntegerField(widget=forms.HiddenInput, required=False)
     groups = (
         (
@@ -508,6 +535,7 @@ class EquipmentForm(GroupedForm, StyledForm, forms.Form):
             ["asset_id", "name", "equipment_type", "manufacturer", "model", "serial_number"],
         ),
         ("Placement", ["location", "notes"]),
+        ("Storage temperature", ["storage_temperature_min", "storage_temperature_max"]),
         ("Change", ["reason"]),
     )
 
@@ -529,6 +557,8 @@ class EquipmentForm(GroupedForm, StyledForm, forms.Form):
                         "notes",
                     )
                 },
+                storage_temperature_min=plain_number(equipment.storage_temperature_min),
+                storage_temperature_max=plain_number(equipment.storage_temperature_max),
                 expected_revision=equipment.revision,
             )
         else:
@@ -538,7 +568,60 @@ class EquipmentForm(GroupedForm, StyledForm, forms.Form):
         data = super().clean()
         if self.equipment and not (data.get("reason") or "").strip():
             self.add_error("reason", "Give the reason for this change.")
+        if {"storage_temperature_min", "storage_temperature_max"} <= data.keys():
+            minimum, maximum = data["storage_temperature_min"], data["storage_temperature_max"]
+            if minimum is None and maximum is not None:
+                self.add_error("storage_temperature_min", "Enter the lower bound.")
+            elif minimum is not None and maximum is None:
+                self.add_error("storage_temperature_max", "Enter the upper bound.")
+            elif minimum is not None and minimum > maximum:
+                self.add_error(
+                    "storage_temperature_max", "The upper bound must be at least the lower bound."
+                )
         return data
+
+
+class StorageReadingForm(GroupedForm, StyledForm, forms.Form):
+    groups = (
+        ("Observation", ["observed_at", "reading_text", "thermometer", "thermometer_name"]),
+        ("Correction", ["reason"]),
+    )
+    observed_at = forms.DateTimeField(widget=DATETIME, label="Read at")
+    reading_text = forms.CharField(
+        label="Temperature",
+        max_length=32,
+        widget=forms.NumberInput(attrs={"unit": "°C", "inputmode": "decimal"}),
+        help_text="Enter the reading exactly as shown on the thermometer.",
+    )
+    thermometer = forms.ModelChoiceField(
+        queryset=Equipment.objects.none(),
+        required=False,
+        label="Register thermometer",
+        widget=RemoteSelect("storage-thermometers"),
+        empty_label="Choose a thermometer",
+    )
+    thermometer_name = forms.CharField(
+        label="Thermometer not in the register",
+        max_length=160,
+        required=False,
+    )
+    reason = forms.CharField(widget=forms.Textarea(attrs={"rows": 2}), label="Correction reason")
+
+    def __init__(self, *args, corrects=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["thermometer"].queryset = register_thermometers(
+            keep=corrects.thermometer_id if corrects else None
+        )
+        if corrects:
+            self.initial.update(
+                observed_at=timezone.localtime(corrects.observed_at),
+                reading_text=corrects.reading_text,
+                thermometer=corrects.thermometer_id,
+                thermometer_name=corrects.thermometer_name if not corrects.thermometer_id else "",
+            )
+        else:
+            self.initial["observed_at"] = now_local()
+            del self.fields["reason"]
 
 
 class StatusForm(GroupedForm, StyledForm, forms.Form):

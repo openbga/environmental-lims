@@ -77,7 +77,9 @@ def test_reversal_is_refused_once_a_calibration_carries_a_correction(db):
     with pytest.raises(RuntimeError, match="Reversing laboratory.0004 would discard"):
         MigrationExecutor(connection).migrate(BEFORE_LABORATORY)
     assert "temperature_correction" in _columns("laboratory_equipmentevent")
-    assert EquipmentEvent.objects.get().temperature_correction == Decimal("0.4")
+    # Later columns, including the lab assignment, have already been removed.
+    correction = EquipmentEvent.objects.values_list("temperature_correction", flat=True).get()
+    assert correction == Decimal("0.4")
 
 
 def test_a_receipt_naming_a_thermometer_without_a_correction_also_refuses(staff, receipt_data):
@@ -85,10 +87,13 @@ def test_a_receipt_naming_a_thermometer_without_a_correction_also_refuses(staff,
     assert sample.temperature_equipment_id and sample.temperature_calibration_id is None
     with pytest.raises(RuntimeError, match="Reversing receipt.0017 would discard"):
         MigrationExecutor(connection).migrate(BEFORE_RECEIPT)
-    assert Sample.objects.get().temperature_equipment_id == sample.temperature_equipment_id
+    stored = Sample.objects.values_list("temperature_equipment_id", flat=True).get()
+    assert stored == sample.temperature_equipment_id
 
 
 def test_receipt_reversal_reports_a_busy_table_and_leaves_the_schema_intact(db):
+    # Arrange contention at the receipt guard, after later table locks are released.
+    MigrationExecutor(connection).migrate([("receipt", "0017_receipt_thermometer_correction")])
     writer = connection.copy()
     try:
         writer.set_autocommit(False)

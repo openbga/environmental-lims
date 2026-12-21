@@ -9,13 +9,15 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.db import models
 from django.db.models import Q
 
+from core.workspaces import LabRecord
+
 MAX_PDF_BYTES = 10 * 1024 * 1024
 MAX_SAMPLES = 100
 MAX_RESULTS = 1000
 MAX_NARRATIVE = 4000
 
 
-class Report(models.Model):
+class Report(LabRecord):
     project = models.ForeignKey("receipt.Project", on_delete=models.PROTECT, related_name="reports")
     title = models.CharField(max_length=160)
     narrative = models.TextField(
@@ -42,7 +44,7 @@ class Report(models.Model):
         return self.number
 
 
-class ReportVersion(models.Model):
+class ReportVersion(LabRecord):
     """One issued version. Never updated or deleted; an amendment is a new version."""
 
     report = models.ForeignKey(Report, on_delete=models.PROTECT, related_name="versions")
@@ -104,7 +106,7 @@ class ReportVersion(models.Model):
         return f"{self.report_id} v{self.number}"
 
 
-class ReportFile(models.Model):
+class ReportFile(LabRecord):
     """Frozen snapshot and PDF bytes of one version. Downloads return these bytes."""
 
     version = models.OneToOneField(
@@ -125,7 +127,7 @@ class ReportFile(models.Model):
 # ------------------------------------------------------------------ recipient EDD exports
 
 
-class NysdecProjectSettings(models.Model):
+class NysdecProjectSettings(LabRecord):
     """NYSDEC EDD codes for one project. The lab enters registered NYSDEC values; none derived."""
 
     MATRIX_FIELDS = {
@@ -159,7 +161,7 @@ class NysdecProjectSettings(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
 
-class NysdecTestMapping(models.Model):
+class NysdecTestMapping(LabRecord):
     """NYSDEC codes for one test definition (method version, analyte, matrix)."""
 
     BASIS = [("WET", "Wet weight"), ("DRY", "Dry weight"), ("NA", "Not applicable")]
@@ -188,7 +190,7 @@ class NysdecTestMapping(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
 
-class NysdecQualifierMapping(models.Model):
+class NysdecQualifierMapping(LabRecord):
     """NYSDEC interpreted qualifier (rt_qualifier) for one laboratory qualifier code."""
 
     qualifier = models.OneToOneField(
@@ -201,7 +203,7 @@ class NysdecQualifierMapping(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
 
-class EddVersionContext(models.Model):
+class EddVersionContext(LabRecord):
     """Export-time facts for one released version that its snapshot does not hold: per-sample
     depth and NYSDEC location code, and the NYSDEC test type of a corrected result. Entered by the
     laboratory, audited, frozen into each export; never written back into the release snapshot."""
@@ -227,7 +229,7 @@ class EddExportManager(models.Manager):
         return super().get_queryset().defer("data")  # lists never load file bytes
 
 
-class EddExport(models.Model):
+class EddExport(LabRecord):
     """One generated recipient file for a released version, with the exact mapping values used.
     Never updated or deleted; mapping changes produce a new export and the old one is kept."""
 

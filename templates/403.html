@@ -2,11 +2,22 @@
 {% block title %}{% if csrf_failure %}Form not submitted{% else %}Access denied{% endif %} · OpenBGA Environmental LIMS{% endblock %}
 {% block page_heading %}{% if csrf_failure %}The form could not be submitted{% else %}You do not have access to this page{% endif %}{% endblock %}
 {% block content %}
-{% if csrf_failure %}
+{% if no_assignment %}
+<p>You have no laboratory assignment. Ask your administrator to assign a laboratory before you start work.</p>
+{% elif lab_changed %}
+<p>Your laboratory assignment changed. Reload the page and check the laboratory before saving. Nothing was changed.</p>
+{% elif csrf_failure %}
 <p>This form could not be verified. Reload the page and try again. Nothing was changed.</p>
 {% else %}
 <p>Your account does not include the role or client access this page needs. Nothing was changed.</p>
 <p class="vr-muted">If you need access, ask a laboratory administrator.</p>
 {% endif %}
-<a class="btn btn-primary" href="/">Go to your home page</a>
+{% if no_assignment %}
+  {% if user.is_staff and user.is_superuser %}
+    <a class="btn btn-primary" href="{% url 'admin:accounts_user_changelist' %}">Manage assignments</a>
+  {% endif %}
+  <a class="btn btn-outline-secondary" href="{% url 'account_logout' %}">Sign out</a>
+{% else %}
+  <a class="btn btn-primary" href="/">Go to your home page</a>
+{% endif %}
 {% endblock %}

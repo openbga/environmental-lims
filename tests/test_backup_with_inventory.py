@@ -561,7 +561,7 @@ def test_a_backup_with_packed_kits_restores_into_an_empty_database_and_verifies(
                     assert cursor.fetchone()[0] == sorted(b.code for b in kit.bottles.all())
                 stdout = StringIO()
                 call_command("verify_paired_restore", "--inventory-dir", str(output), stdout=stdout)
-                assert "All twenty recovery record groups match" in stdout.getvalue()
+                assert "All twenty-one recovery record groups match" in stdout.getvalue()
                 assert "History trigger inventory matches." in stdout.getvalue()
                 # The restored database still seals the kit and refuses an unsealed commit.
                 with pytest.raises(Exception, match="before it is sealed"):
@@ -596,6 +596,7 @@ def test_a_backup_with_calibration_reviews_restores_and_keeps_its_guards(
     )
     # a calibration counted as accepted by the migration, as an upgraded database holds
     from laboratory import equipment as equipment_service
+    from laboratory.storage_temperatures import record_reading
     from laboratory.tests.test_calibration import legacy_acceptance
 
     legacy_acceptance(
@@ -608,8 +609,34 @@ def test_a_backup_with_calibration_reviews_restores_and_keeps_its_guards(
             outcome="acceptable",
         )
     )
+    cooler = equipment_service.save_equipment(
+        actor=staff("bk-equipment-admin", "admin"),
+        asset_id="SYN-BK-COOLER",
+        name="Synthetic cooler",
+        location="Sample storage",
+        storage_temperature_min=0,
+        storage_temperature_max=6,
+    )
+    reading = record_reading(
+        actor=review.opened_by,
+        equipment_id=cooler.pk,
+        observed_at=timezone.now(),
+        reading_text="7.10",
+        thermometer_name="Synthetic thermometer",
+    )
+    correction = record_reading(
+        actor=review.opened_by,
+        equipment_id=cooler.pk,
+        observed_at=reading.observed_at,
+        reading_text="1.70",
+        thermometer_name=reading.thermometer_name,
+        corrects_id=reading.pk,
+        reason="Transcription corrected",
+    )
     output = tmp_path / "backup"
     call_command("backup_with_inventory", "--output", str(output), *jobs)
+    records = json.loads((output / "source-records.json").read_text(encoding="utf-8"))["records"]
+    assert records["storage_temperature_readings"] == {"count": 2, "max_id": str(correction.pk)}
     source = connection.settings_dict
     restored = f"{source['NAME']}_restore"
     endpoint = {"host": source["HOST"], "port": source["PORT"], "user": source["USER"]}
@@ -651,9 +678,14 @@ def test_a_backup_with_calibration_reviews_restores_and_keeps_its_guards(
                     ):
                         cursor.execute(f"SELECT count(*) FROM {table}")
                         assert cursor.fetchone() == (expected,), table
+                    cursor.execute(
+                        "SELECT reading_text, corrects_id, outside_range "
+                        "FROM laboratory_storagetemperaturereading ORDER BY id"
+                    )
+                    assert cursor.fetchall() == [("7.10", None, True), ("1.70", reading.pk, False)]
                 stdout = StringIO()
                 call_command("verify_paired_restore", "--inventory-dir", str(output), stdout=stdout)
-                assert "All twenty recovery record groups match" in stdout.getvalue()
+                assert "All twenty-one recovery record groups match" in stdout.getvalue()
                 assert "History trigger inventory matches." in stdout.getvalue()
                 with pytest.raises(Exception, match="Legacy acceptances were created"):
                     with transaction.atomic(), connection.cursor() as cursor:

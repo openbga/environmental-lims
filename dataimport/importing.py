@@ -39,6 +39,7 @@ from catalog import services as catalog_services
 from catalog.models import Analyte, Method, TestDefinition
 from core.concurrency import record_token
 from core.models import AuditEvent
+from core.workspaces import staff_choices
 from receipt import services as receipt_services
 from receipt.models import Client, Project
 
@@ -270,7 +271,7 @@ def _cell(record_type, column, text):
         seconds = (hours * 3600).quantize(Decimal(1), rounding=ROUND_HALF_UP)
         return timedelta(seconds=int(seconds))
     if column.kind == "user":
-        user = get_user_model().objects.filter(username=text).first()
+        user = staff_choices(get_user_model().objects.filter(username=text)).first()
         if user is None:
             raise RowError(f"{name}: no account with username '{text}'.")
         return user

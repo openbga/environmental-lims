@@ -32,6 +32,13 @@
       "steps": [
         "Select [[Add nonconformance]] in the linked nonconformances panel. The new record is linked to this asset."
       ]
+    },
+    {
+      "title": "Record a storage reading",
+      "steps": [
+        "In [[Storage temperatures]], select [[Record temperature]].",
+        "Enter the time, reading and thermometer, then save."
+      ]
     }
   ],
   "good_to_know": [
@@ -101,6 +108,47 @@
         "Due dates show the latest performed date as Last. Out of service shows a warning. Overdue dates show an alert for non-retired equipment; retired detail still retains due-date facts. Missing dates mean no schedule was recorded, not that an interval is assumed. Not acceptable prompts consideration of a nonconformance; it does not create one or take the asset out of service.",
         "The calibration due date, Last counted and the Overdue notice come from the latest calibration that counts: a failure, or a passing calibration accepted by someone else. A passing calibration awaiting acceptance appears as Calibration of the date awaits acceptance and does not set the due date.",
         "Correction at receipt (thermometers only, assets whose type contains the word thermometer): the correction a receipt with this thermometer applies now, with the date of the calibration it comes from. It is the correction of the calibration that counts for the equipment check when that is an accepted passing calibration. Otherwise it reads None applied with the reason: no accepted calibration, the calibration that counts failed, or it carries no correction; it also says when a newer calibration with a correction awaits acceptance. Receipts keep the correction they applied; a later calibration does not change them."
+      ]
+    },
+    {
+      "title": "Storage temperatures",
+      "items": [
+        {
+          "label": "Acceptable range",
+          "description": "The lab's current inclusive bounds in °C. A reviewer or admin sets them with Edit. Earlier readings keep the range used to judge them."
+        },
+        {
+          "label": "Last read",
+          "description": "The newest observation time among readings that have not been superseded by a correction. The lab decides how often to read the unit."
+        },
+        {
+          "label": "Record temperature",
+          "description": "Custodians and analysts can add a reading when the asset has a range and is not retired. Admins can also act through their operational roles."
+        },
+        {
+          "label": "Read at and Reading (°C)",
+          "description": "The time of the observation in the lab's zone, and the temperature as entered. The newest time sorts first, followed by the newest record when times match."
+        },
+        {
+          "label": "Thermometer and Corrected (°C)",
+          "description": "The thermometer's recorded identity, plus the calibration date, correction and resulting temperature when a correction applied. A thermometer entered by name uses the original reading."
+        },
+        {
+          "label": "Range and Assessment",
+          "description": "The bounds saved with this reading and the comparison with the exact corrected value, or the original when no calibration correction applied. A current out-of-range reading is flagged above the panels."
+        },
+        {
+          "label": "Recorded by",
+          "description": "The staff member who saved the record and when they saved it."
+        },
+        {
+          "label": "Correct",
+          "description": "Authorized staff can add a replacement with a reason to a reading that has not already been corrected. Both records retain their identifiers and stay available in the history. Retired assets take no corrections."
+        },
+        {
+          "label": "Rows per page and pager",
+          "description": "Choose 25, 50 or 100 readings per page. Use the pager to see earlier observations."
+        }
       ]
     },
     {
@@ -243,6 +291,9 @@
     "laboratory/templates/laboratory/failure_review.html",
     "laboratory/tests/test_calibration.py",
     "receipt/temperature.py",
-    "tests/test_thermometer_correction.py"
+    "tests/test_thermometer_correction.py",
+    "laboratory/storage_temperatures.py",
+    "laboratory/templates/laboratory/_storage_temperatures.html",
+    "laboratory/tests/test_storage_temperatures.py"
   ]
 }

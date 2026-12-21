@@ -27,6 +27,7 @@ from core.lookups import RemoteSelect
 from core.project_scope import MANAGER_CHOICES, apply_manager
 from core.record_ids import record_id
 from receipt.models import Client, Order, Project, RequestedTest, Sample
+from receipt.reporting_limits import active_requirements, compare, result_notes
 from receipt.subcontract_models import Subcontract, SubcontractResult
 
 from .content import gate_blocked_reports
@@ -430,3 +431,39 @@ def reports_by_sample(sample_ids):
     for link in links.order_by("report_id"):
         out.setdefault(link.sample_id, []).append(link.report)
     return out
+
+
+def show_reporting_limit_notes(project_id, samples):
+    """Add advisory comparisons to staff draft readiness, outside the report assembly."""
+    requirements = active_requirements([project_id])
+    if not requirements:
+        return
+
+    internal, external = {}, {}
+    for state in samples:
+        if state.sample.order.project_id != project_id:
+            continue
+        for test in state.tests:
+            if test.subcontract_id:
+                external[test.subcontract_id] = (state.sample.matrix, test)
+            elif test.result_id:
+                internal[test.result_id] = test
+
+    for revision in ResultRevision.objects.filter(
+        result_id__in=internal, number=F("result__latest_number")
+    ).select_related("definition"):
+        internal[revision.result_id].limit_notes = result_notes(requirements, project_id, revision)
+
+    external_limits = SubcontractResult.objects.filter(
+        subcontract_id__in=external, number=F("subcontract__latest_number")
+    ).values_list(
+        "subcontract_id",
+        "subcontract__requested_test__definition__analyte_id",
+        "reporting_limit",
+        "unit",
+    )
+    for subcontract_id, analyte_id, limit, unit in external_limits:
+        matrix, test = external[subcontract_id]
+        test.limit_notes = compare(
+            requirements.get((project_id, analyte_id, matrix), ()), limit, unit, ""
+        )

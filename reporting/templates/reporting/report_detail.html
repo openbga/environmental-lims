@@ -6,7 +6,7 @@
 {% block page_meta %}{% page_meta %}
   <li>{% include "reporting/version_status.html" %}</li>
   <li>{{ report.title }}</li>
-  <li>{{ report.project.client }} / {{ report.project.name }}</li>
+  <li>{{ report.project.client }} / <a href="{% url 'receipt:project-requirements' report.project_id %}">{{ report.project.name }}</a></li>
   {% if current %}<li>Released <strong><time datetime="{{ current.released_at|date:'c' }}">{{ current.released_at|date:"Y-m-d H:i T" }}</time></strong> by <strong>{{ current.released_by.get_full_name|default:current.released_by.get_username }}</strong></li>{% endif %}
 {% endpage_meta %}{% endblock %}
 {% block page_actions %}

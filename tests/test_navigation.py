@@ -36,9 +36,10 @@ from receipt.models import Client
 
 pytestmark = pytest.mark.django_db
 
-# allauth pages in the centred entrance layout: no shell, no navigation.
+# Pages in the centred entrance layout: no shell, no navigation.
 ENTRANCE_ROUTES = {
     "account_login",
+    "portal_invitation_accept",
     "account_request_login_code",
     "account_confirm_login_code",
     "account_signup",
@@ -58,11 +59,14 @@ ENTRANCE_ROUTES = {
 NON_PAGE_ROUTES = {
     "announcement-withdraw",
     "client-notice-resend",
+    "switch-lab",
     "lab-logo-remove",
     "lab-logo-image",
     "lab-certificate-remove",
     "receipt:order-cancel",
     "receipt:order-reinstate",
+    "receipt:portal-invite-resend",
+    "receipt:portal-account-deactivate",
     "commercial:invoice-accounting-csv",
     "commercial:invoice-pdf",
     "commercial:quote-issue",
@@ -83,6 +87,7 @@ NON_PAGE_ROUTES = {
     "analytical:batch-run-list-template-example",
     "analytical:mdl-close",
     "reporting:report-release",
+    "client_commercial:invoice-pdf",
     "client_commercial:quote-accept",
     "client_commercial:quote-decline",
     "client_commercial:submission-submit",
@@ -265,7 +270,16 @@ def test_every_staff_destination_has_an_explicit_menu_rule_and_one_section():
 COMMON_MENU = {"dashboard", "training", "nonconformances"}
 ROLE_MENUS = {
     "custodian": COMMON_MENU
-    | {"client-submissions", "kits", "orders", "samples", "storage", "schedule", "subcontracts"},
+    | {
+        "client-submissions",
+        "kits",
+        "orders",
+        "samples",
+        "storage",
+        "schedule",
+        "subcontracts",
+        "equipment",
+    },
     "analyst": COMMON_MENU
     | {
         "worklist",

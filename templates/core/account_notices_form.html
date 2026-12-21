@@ -6,6 +6,7 @@ opened in the form dialog from the Email notices page. Context: page_title, form
 per notice the laboratory currently sends), kinds (those notices), lab, has_email.
 {% endcomment %}
 {% block content %}
+{% if request.multi_lab %}{% notice tone="neutral" label="All laboratories" %}Your choices apply to each laboratory that sends these notices.{% endnotice %}{% endif %}
 {% url 'account_notices' as here %}
 {% if not kinds %}
 {% empty_state title="No email notices" body="The laboratory is not sending email notices to client users at the moment." %}

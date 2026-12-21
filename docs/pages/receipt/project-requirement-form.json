@@ -1,0 +1,95 @@
+{
+  "id": "receipt-project-requirement-form",
+  "routes": [
+    "receipt:project-requirement-add",
+    "receipt:project-requirement-edit"
+  ],
+  "title": "Add or edit requirement",
+  "purpose": "Record a client's required reporting limit and its source for one project.",
+  "summary": "Project managers and administrators use this form to add or change a reporting limit requirement.",
+  "tasks": [
+    {
+      "title": "Add a limit",
+      "steps": [
+        "Choose the [[Analyte]] and [[Matrix]].",
+        "Enter the [[Required reporting limit]] and [[Unit]].",
+        "Enter the [[Source]] and [[Reason]], then select [[Add requirement]]."
+      ]
+    },
+    {
+      "title": "Change a requirement",
+      "steps": [
+        "Edit the values, enter a [[Reason]] and select [[Save requirement]].",
+        "If asked to reload, compare the current values before you save again."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "For soil, pick wet or dry weight in [[Reporting basis]].",
+    "Only one active requirement can use the same analyte, matrix, unit and reporting basis.",
+    "Every change appears in the project's history with your reason."
+  ],
+  "sections": [
+    {
+      "title": "Fields",
+      "items": [
+        {
+          "label": "Analyte",
+          "description": "Required. Search the catalogue for the substance by name or CAS number."
+        },
+        {
+          "label": "Matrix",
+          "description": "Required. Choose water, wastewater or soil."
+        },
+        {
+          "label": "Unit",
+          "description": "Required. Enter the result unit. Matching uses the same spelling except for surrounding spaces and the equivalent micro spellings u, µ and μ. The form saves micro as u."
+        },
+        {
+          "label": "Reporting basis",
+          "description": "Required for soil. Choose wet or dry weight. Leave it empty for water and wastewater."
+        },
+        {
+          "label": "Required reporting limit",
+          "description": "Required. Enter a positive decimal in the chosen unit, with up to ten decimal places."
+        },
+        {
+          "label": "Source",
+          "description": "Required. Enter the reference for the limit, such as a client specification."
+        },
+        {
+          "label": "Reason",
+          "description": "Required. Explain why you are recording or changing the requirement. The project history retains your reason."
+        }
+      ]
+    },
+    {
+      "title": "Actions",
+      "items": [
+        {
+          "label": "Add requirement",
+          "description": "Save the new limit and return to the project requirements."
+        },
+        {
+          "label": "Save requirement",
+          "description": "Save the changed limit and return to the project requirements. A stale form or duplicate requirement is refused and the typed values are kept."
+        },
+        {
+          "label": "Cancel",
+          "description": "Return to the project requirements without saving."
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "receipt/urls.py",
+    "receipt/reporting_limit_views.py",
+    "receipt/reporting_limits.py",
+    "receipt/models.py",
+    "receipt/tests/test_project_reporting_limits.py",
+    "accounts/roles.py",
+    "templates/receipt/reporting_limit_form.html",
+    "core/lookups.py",
+    "analytical/calculations.py"
+  ]
+}

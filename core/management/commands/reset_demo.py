@@ -57,7 +57,8 @@ class Command(BaseCommand):
         parser.add_argument(
             "--announce-accounts",
             action="store_true",
-            help="Post the demo accounts on the sign-in page (seed_demo --announce-accounts).",
+            help="Post the demo accounts and the hosting registration announcements "
+            "(seed_demo --announce-accounts).",
         )
 
     def handle(self, *args, **options):

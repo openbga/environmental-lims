@@ -45,7 +45,7 @@
       "paragraphs": [
         "Only the admin laboratory role can open this page or change announcements; other staff, client portal accounts and superusers without the admin role are refused. The Setup menu shows Announcements to the admin role only.",
         "An announcement is shown in each place chosen for it while its status is Showing. The sign-in page shows it to anyone who opens that page, before signing in. The staff dashboard shows it to signed-in staff with a laboratory role. The client portal home page shows it to every client portal account, whichever client it belongs to. No other page shows announcements, and readers cannot dismiss them.",
-        "Each place lists its current announcements newest Show from first, with the Notice or Important label, the title and the message as plain text."
+        "Each place lists its current announcements newest Show from first, with the Notice or Important label, the title and the message as plain text in which web addresses are links."
       ]
     },
     {

@@ -27,8 +27,10 @@ from analytical.models import PreparationRequirement, Result, ResultRevision
 from analytical.qc import BatchQC
 from analytical.synthetic_dataset import BOD_BOTTLES
 from catalog.models import Method, TestDefinition
-from commercial import submissions
-from commercial.models import Submission
+from commercial import invoices, submissions
+from commercial.invoice_pdf import InvoiceRenderError
+from commercial.management.commands.seed_commercial_demo import PRICE_LIST
+from commercial.models import PriceList, Submission
 from core.models import LabCertificate
 from core.months import Month
 from laboratory import nonconformance as laboratory
@@ -141,9 +143,30 @@ def seed_full_demo(*, stdout, verbosity=1, password):
         seed_receipt_copy(week)  # likewise: a partly received portal submission (receipt copy)
         seed_second_client_account(week, password)  # likewise: SEWER_ACCOUNT and its draft
         seed_second_sampler(password)
-    except (ValidationError, PermissionDenied, ReportRenderError) as exc:
+        seed_invoice(week)
+    except (ValidationError, PermissionDenied, ReportRenderError, InvoiceRenderError) as exc:
         raise _fail(exc) from exc
     return pending
+
+
+def seed_invoice(week):
+    # Use a received order from the synthetic week. The upgrade rehearsal uses DEMO-COC-001
+    # for its own draft. Keep any invoice lifecycle a demonstration user has already started.
+    order = Order.objects.filter(project=week.river, coc_reference=f"{COC_PREFIX}0001").first()
+    if order is None or order.invoice_drafts.exists():
+        return
+    draft = invoices.create_invoice_draft(
+        actor=week.manager,
+        order_id=order.pk,
+        expected_source_state=invoices.source_state(order),
+        price_list_id=PriceList.objects.get(name=PRICE_LIST).pk,
+    )
+    invoices.issue_invoice(
+        actor=week.manager,
+        draft_id=draft.pk,
+        expected_revision=draft.revision,
+        proposed_due_date=invoices.proposed_invoice_due_date(draft, timezone.localdate()),
+    )
 
 
 def seed_kits(week):

@@ -4,15 +4,38 @@ OpenBGA Environmental LIMS is a free, open-source laboratory information managem
 
 ## Working assumptions
 
-Confirmed: lab type (commercial water, wastewater and soil lab) and one lab organization per deployment. Everything else, including first-release program and discipline focus, is a working default that can widen later (see Project decisions).
+One deployment serves one commercial water, wastewater and soil testing organization.
+An organization can have several laboratories. Staff can be assigned to several labs and
+clients are shared. Program and discipline focus remain working assumptions.
 
 | Assumption | Consequence |
 |---|---|
 | Commercial water, wastewater and soil lab | First release works chemistry first (metals, nutrients, solids, BOD; organics later). Drinking water compliance, microbiology and other disciplines are deferred, not excluded, and the model should not block them |
-| One lab organization per deployment | No tenant isolation layer. Clients are records inside the lab, not separate tenants |
+| One lab organization per deployment | A common client directory serves all locations. Staff access to laboratory work depends on both assignment and role |
 | Staff roles plus client access | Roles: admin, sample custodian, analyst, reviewer, project manager. Authorization is a permission a lab grants to qualified staff, which may be the same people as reviewers. Clients see only their own work |
 | Samples come from clients under a chain of custody (COC) | Receipt is a formal, recorded event, not a status flip |
 | Results may feed permit reporting | Records must stand up to a permit or accreditation audit, but see "What this product claims" |
+
+### Working across laboratories
+
+An assignment grants access to one laboratory. It does not grant a role. A staff member works
+in one assigned lab at a time, including for search, imports, files, work queues and exports.
+Removing an assignment ends that access on the next request and preserves the actor on earlier
+records. Existing role and release grants apply to every assigned laboratory. An unassigned
+staff member has no operational access. A deployment owner can still repair assignments.
+
+| Shared within the organization | Kept with the selected laboratory |
+| --- | --- |
+| Client directory, contacts, account holds and client accounts | Projects, submissions, quotes, orders, invoices and field registrations |
+| Staff identity, roles, explicit grants, preferences and announcements | Methods, equipment, training, samples, custody, analysis, review and quality records |
+| Deployment time zone and sign-in | Report identity, certificates, retention statement, issued versions and supporting files |
+
+Clients may select any laboratory and see only their own client’s permitted work there.
+Switching labs never transfers a sample or changes an issued report. Cross-lab custody
+transfers and combined reports require separate decisions. For guidance on keeping custody
+and sample identity together, see [US EPA MARLAP chapter 11](https://www.epa.gov/sites/default/files/2015-05/documents/402-b-04-001b-11-final.pdf)
+(US radiochemistry guidance, 2004, checked 2026-12-19). The sharing choices above are product
+decisions and make no claim of regulatory approval.
 
 ## What this product claims
 
@@ -113,7 +136,7 @@ Rules that follow:
 | 1. Core journey | The 13 acceptance outcomes above: configuration of methods, analytes, units, rules and limits; one worked chemistry method set for water and soil; manual and file result entry; PDF report; read-only client view; audit | Synthetic demo completes receipt to amended report with no manual database edits |
 | 2. Throughput and delivery | Quotes and price lists, client-submitted COC and pre-login, bottle and label printing, two configured instrument-file layouts (long CSV and wide TSV, each mapped explicitly with preview and provenance), control charts, MDL study records (dated observations, calculation and independent adoption, not quarterly-use coverage tracking), one exploratory electronic data deliverable (EDD) export, scheduling by due date, subcontracted tests | Real lab can run a week of routine work |
 | 3. Quality system and operations | Standards, reagents and inventory with expiry, instrument calibration and maintenance, analyst training and demonstrations of capability, nonconformance and corrective action, sample storage and disposal, retention policies, laboratory announcements for staff, client users and the sign-in page | Lab can show equipment and personnel records beside sample data |
-| 4. Programs and breadth | Program certification or accreditation scope register and marking (drinking water first), more deliverable formats (federal and state), permit-reporting exports, additional disciplines such as microbiology, multi-lab | Chosen later by the project |
+| 4. Programs and breadth | Program certification or accreditation scope register and marking (drinking water first), more deliverable formats (federal and state), permit-reporting exports, additional disciplines such as microbiology | Chosen later by the project |
 
 Milestones 1 to 3 are implemented, with the limits in [Workflow rules and limits](workflows.md). What comes after them is the public [roadmap](../website/about/roadmap/index.html), published at <https://openbga.github.io/environmental-lims/roadmap/>. It carries no dates and sorts the remaining work into Next, Later and Exploring. Of calculated results at the bench, seed-control calculations, automatic bottle eligibility, CBOD-specific records and other titrations are not built. The roadmap is the one list of planned work: change it in the same increment when an area ships or the order changes, and keep this document for the requirements and domain rules of work being built. Its order rests on the public rules cited here and on its own page, on public laboratory system requirements and on the gaps recorded in these documents, reviewed 2026-11-15.
 
@@ -340,125 +363,57 @@ starts when the reviewer returns the current revision. Analysts can open the old
 first, read the reviewer's reason and go directly to the result. Saving a correction clears
 that reminder and keeps the earlier decision in the result history.
 
-Account-hold notices, added 2026-11-16, are the first invoicing increment. Project managers
-and administrators can mark a client on hold and record a staff note. Client edits retain the
-actor, reason and old/new values and reject stale changes. Staff see the current notice while
-receiving samples and on the report-release preview. It is informational: the laboratory decides
-what to do, and neither receipt nor release is automatically blocked. The flag is distinct from
-client inactivity, sample disposition, QC holds and explicit release authority. Notes remain
-internal and are excluded from client pages, report snapshots, PDFs and deliverables. Clearing
-the flag retains the note for staff unless explicitly changed. The 500-character note bound and
-notice-only behavior are product choices, not billing or regulatory requirements. There is no
-balance calculation, invoice, automatic payment action or accounting integration in this increment.
+An [account hold](workflows.md#clients-projects-and-chains-of-custody) advises staff at receipt
+and report release. The laboratory decides how to respond. The hold is independent of client
+inactivity, sample disposition, QC holds and release authority. The required staff note is
+private and limited to 500 characters. The hold triggers no payment action.
 
-Draft invoices, added 2026-11-16, let project managers and administrators prepare charges from
-the current requested tests on a received order and an explicitly selected active price list
-or accepted quote version. Every test needs a recorded price. Amounts use exact USD decimals,
-and each draft retains the source test identities, sample dispositions, selected pricing source
-and billing details used to
-prepare it. The order PO takes precedence over the project's standing PO; a blank invoice
-address uses the client's mailing address. Blank invoice contact/email use the primary contact/email.
-Later source changes do not update a draft.
-Staff review the included work and may edit the billing details, descriptions, quantities and
-prices with a reason. Inclusion does not establish that a test is chargeable, completed or
-analytically accepted. One active draft per order and a 200-line limit are product bounds.
-Creation, edits and cancellation retain attributed history and reject stale submissions;
-cancelled drafts remain available internally. Project managers and administrators handle
-issuance and manual delivery. Payments stay in the accounting system. Staff can export the charges after issuance.
+[Draft and issued invoices](workflows.md#draft-and-issued-invoices) cover one received order at a
+time. Staff review whether each test is chargeable. Including a requested test in a draft
+establishes neither completion nor analytical acceptance. Preserve exact USD amounts, billing
+and pricing snapshots, sample dispositions and each line’s origin through reasoned edits and
+cancellation. Reject stale changes and retain the actor and prior values. Use the purchase order
+on the chain of custody in preference to the project’s standing purchase order. For a missing billing
+contact, email or address, use the corresponding primary contact, email or mailing address.
 
-Accepted-quote pricing, added 2026-11-16, is an explicit alternative to a price list. The quote
-must be accepted for this client and either this project or no particular project, and the
-selected issued version must be the accepted version. Its full set of test identities and
-quantities must exactly match the received order, with one quote line per test definition.
-Missing, extra and duplicate test lines are refused; nothing falls back to a list or
-is silently omitted. Each received requested test copies its quoted description and exact unit
-price at quantity one. The draft retains the accepted version, its number/title/acceptance
-snapshot and each source quote line through later edits and cancellation. Billing details and
-PO still come from client/project/order records; quote terms are not copied. The quote's
-valid-until date governs acceptance, not use of an already accepted version.
+To price an order, an accepted quote must match all its received tests and quantities. Expiry
+governs acceptance, so an accepted version remains usable after that date. Keep the accepted
+version and source lines. Each requested test starts at quantity one with its quoted description
+and unit price. Discounts are fixed amounts multiplied by quantity.
+The 200-line limit and price and total bounds are product choices. They do not establish
+contract terms or determine whether the work is billable.
 
-Quote fees and discounts, added 2026-11-16, transfer once per accepted quote line after the
-received-test lines. Their kind, description, positive whole-number quantity, signed USD unit
-price and source quote line are retained; they have no sample or requested-test identity.
-Tests and fees use nonnegative prices; discounts use zero or negative prices, in whole cents.
-The combined draft is limited to 200 lines and a nonnegative total. These sign and size rules
-are product bounds, not tax or accounting requirements. Reasoned edits can change descriptions,
-quantities and prices but preserve every line, its kind and provenance. Discounts are fixed
-amounts multiplied by quantity; percentage discounts are not supported.
-Matching and transfer are per order and do not allocate a quote across multiple orders.
+Quote matching does not reserve quantities or track consumption across orders. Staff review
+whether a quote applies before using it.
+Accepted quotes becoming invoice sources are an established software pattern
+([Stripe quote acceptance](https://docs.stripe.com/api/quotes/accept), checked 2026-11-16).
 
-Manually added fees and discounts, added 2026-11-16, extend an active draft without changing
-its original received-test or quote snapshot. A project manager or administrator chooses the
-kind, description, positive whole-number quantity and signed whole-cent USD price and gives a
-reason. Each added line has a distinct manual origin, without a fabricated sample, test or quote
-link. The same sign rules, combined 200-line bound and nonnegative total apply. Adding a line
-rechecks the locked draft revision and records its actor, reason and before/after state together.
-Every line stays in the draft with its kind and origin fixed; staff correct an unwanted amount
-to zero with a reason or cancel the draft. Cancelled drafts cannot receive more lines. These are
-product choices for retained internal billing preparation, not tax or accounting requirements.
-
-Draft due dates, added 2026-11-17, are optional calendar dates entered by project managers or
-administrators while editing a draft. Existing and new drafts start without one. Setting,
-changing or clearing a date requires a reason and preserves the before/after values with the
-actor and revision; stale and cancelled drafts refuse changes. An entered date takes precedence at issuance. Staff
-can enter a past date to record an earlier agreement. The directory supports inclusive date-range
-filters and date sorting. A date is preparation for billing, not evidence of an issued invoice,
-an outstanding balance, payment or delinquency.
-
-At issuance, a draft with no entered due date and Net 15, 30, 45 or 60 days in its saved billing
-details offers the issuer a proposed date. It counts calendar days from the invoice date in the
-deployment time zone, including weekends and holidays. The issuer can accept the displayed
-date or leave the invoice undated. If the issue date changes before confirmation, the issuer
-must review the new proposal before accepting it. An accepted date is retained on the billing
-record, in the issuance history and on the original invoice PDF. Due on receipt, prepaid and
-unspecified terms have no fixed interval from issue and offer no proposal.
+A due date provides no evidence of payment, balance or delinquency. Allow past dates. Calculate
+proposals from the issue date in the deployment time zone, counting weekends and holidays.
+If that date changes before confirmation, require a fresh review of the proposal. Keep accepted
+dates in the issuance history and on the original PDF.
 
 Net terms measured from the invoice date in calendar days follow established invoicing
 practice. Offering the date for staff confirmation is a product choice. [Customer payment
 terms, Microsoft Learn, checked 2026-11-17](https://learn.microsoft.com/en-us/dynamics365/finance/general-ledger/tasks/establish-customer-payment-terms).
 
-Manually recorded tax lines, added 2026-11-17, retain an externally determined tax amount
-on an internal draft. Staff choose Tax, enter the nonnegative whole-cent USD amount at quantity
-one, describe its basis or assessment source, and give a reason. Separate assessments may use
-separate lines. Each tax line has a manual origin and no sample, test or quote reference. It
-participates in the exact draft total, stays present through corrections and cancellation, and
-uses the same authorization, revision and audit gates as other manual lines. An unwanted amount
-is corrected to zero with a reason; a missing tax line makes no tax determination.
-The application does not determine taxability, jurisdiction, rates, exemptions or a taxable
-base, and changing other charges never recalculates a recorded tax amount. Staff review the
-assessment whenever charges change. These are recordkeeping product choices, not tax advice or
-a qualification of the amount entered. Automatic tax calculation remains separate work.
+Staff supply tax assessments and review them whenever charges change. The assessment source stays
+internal. The product gives no tax advice and does not determine the amount owed in tax.
+Automatic tax calculation remains separate work.
 
-These are deliberately bounded product choices for whole-order draft preparation, not a
-contract interpretation or billing qualification. Quote quantities are matched per order;
-no cumulative consumption, reservation, repeated-use prohibition or ledger is implied. Staff
-review applicability before creating a draft and retain responsibility for reasoned later edits.
-Accepted quotes becoming invoice sources are an established software pattern
-([Stripe quote acceptance](https://docs.stripe.com/api/quotes/accept), checked 2026-11-16).
-
-Invoice issuance, added 2026-11-17, lets a project manager or administrator finalize a
-reviewed draft for manual delivery. The invoice has its own number. It freezes the issuing
-laboratory, billing details, due date if present, itemized USD charges and total.
-The document labels tax amounts as Tax and keeps their assessment references internal.
-Every download returns the PDF stored at issue, including after later source edits or a
-void. An order can have one active draft or issued invoice. A reasoned void retains the
-issuer, original document and history, and permits a new draft from the order's current
-sources. Staff keep responsibility for sending invoices, handling corrections with clients
-and recording payments in their ledger. The application emails no invoice and exposes no
-invoice through the portal.
+Project managers and administrators issue and void invoices. At issue, freeze the invoice
+number, issuing laboratory, billing details, any due date, itemized charges and total. Show tax
+amounts as Tax. Every active portal account for the order’s client must be able to list its
+issued and voided invoices and retrieve each original PDF. Voiding requires a reason, preserves
+the issuer and history and allows a replacement from current sources. Staff handle corrections
+with clients and record payments in their ledger.
 
 Finalization and voiding follow an established invoice workflow. The roles, identifiers,
 document contents and replacement procedure above are product choices. [Invoice lifecycle,
 checked 2026-11-17](https://docs.stripe.com/invoicing/overview).
 
-An issued invoice can supply a CSV for manual accounting import (added 2026-11-18).
-Project managers and administrators can download one row per issued line. Each row identifies
-the invoice and line position, client and client account code, purchase order, source order
-and payment due date when supplied. Discounts keep their signed USD price and amount. Tax
-lines carry the issued display description. The invoice number and line position let staff
-identify repeat downloads. Only an invoice still in Issued status can be exported. Staff map
-the file to their accounting system, check its treatment of discounts and tax, and reconcile
-any subsequent void there.
+The accounting CSV must identify each issued line by invoice number and position so staff
+can spot repeat imports. Preserve signed discounts and use the same tax description as the PDF.
 
 One row per charge with a repeated invoice number supports manual column mapping. The receiving
 system determines the required fields and which charges it accepts. [US invoice import guidance,
@@ -1827,6 +1782,7 @@ quality records are falling behind.
 | Holding time at risk or expired | The Bench figure | Worklist, `holding=at_risk` |
 | Samples on hold at receipt | As on Receipt | Samples, `disposition=hold` |
 | Quality records | Nonconformances overdue; equipment overdue; MDL studies past 13 months; staff training expired or expiring within 30 days | NC list `overdue=yes`; equipment `due=overdue`; MDL `due=overdue`; training `state=attention` |
+| Storage temperatures | Count of monitored units whose latest effective observation is out of its recorded range, plus the last observation for the first five monitored units by asset ID | Equipment, `temperature_state=outside` or `temperature_state=monitoring` |
 | Laboratory certificates | Certificates in the laboratory profile expired or ending within 60 days (the end date itself is included); new reports leave an expired certificate marked for printing off | Laboratory profile, `state=attention` |
 | Performance | Last month's orders delivered on time, with the late and no-target parts, and a link to Laboratory performance | Orders, `delivered=<month>&delivery=on_time` |
 
@@ -1882,12 +1838,12 @@ product decisions.
 
 Each increment extends existing equipment, receipt or QC records and can be verified with
 synthetic records. The thermometer correction at receipt is built (2026-12-15) and updating QC
-limits from a control chart is built (2026-12-14); refrigerator temperatures are planned.
+limits from a control chart is built (2026-12-14). Storage temperature readings are built (2026-12-16).
 
 | Increment | Scope and rules |
 |---|---|
 | [Apply a thermometer’s correction at receipt](../website/about/roadmap/index.html#thermometer-correction) | Built 2026-12-15. A calibration event for a thermometer may carry one exact correction in °C. At receipt the custodian may choose an in-service thermometer from the equipment register. The receipt keeps the reading exactly as typed, the thermometer, the correction taken from the calibration that counts for the equipment check (a newer calibration awaiting acceptance does not replace it), and the corrected temperature (reading plus correction). The preservation screen evaluates the unrounded corrected value and shows both. Without a registered thermometer, or when the calibration that counts is a failure or has no correction, the screen uses the reading as today and says that no correction was applied. New report versions print the reading, the correction and the corrected temperature; issued versions are unchanged. A receipt correction keeps the original reading, thermometer and correction. Earlier receipts are not recalculated. Built: the correction is `EquipmentEvent.temperature_correction` (°C, at most three decimal places, a thermometer’s calibration only; a thermometer is equipment whose type contains the word thermometer); `laboratory.calibration.thermometer_correction` picks the calibration that counts; `receipt/temperature.py` applies it on every receive path and keeps the thermometer, calibration, correction and corrected value on the sample, and PostgreSQL refuses a corrected value other than reading plus correction. Only in-service register thermometers are offered at receipt. A receipt correction that changes the thermometer takes the correction that counts for the new one at that moment; one that keeps it keeps the correction on the receipt (planner’s default, owner to confirm). The client receipt copy keeps its fields and shows the temperature as read (default, owner to confirm). The preservation evidence gains the correction only when one applied, so assessments of earlier receipts stay current. |
-| [Record sample refrigerator temperatures](../website/about/roadmap/index.html#storage-temperatures) | Reviewers and administrators, who manage the equipment register, set an inclusive acceptable range in °C on equipment used to store samples. Custodians and analysts record a reading with its time and thermometer. The reading is kept exactly as typed; a registered thermometer’s correction applies as at receipt. A reading outside the range is flagged on the equipment record and counted on the Laboratory dashboard, which also shows when each unit was last read. Readings are never edited: a correction adds a record with a reason. Staff only. |
+| [Record sample refrigerator temperatures](../website/about/roadmap/index.html#storage-temperatures) | Built 2026-12-16. Reviewers and administrators, who manage the equipment register, set an inclusive acceptable range in °C on equipment used to store samples. Custodians and analysts record a reading with its time and thermometer. The reading is kept exactly as typed; a registered thermometer’s correction applies as at receipt. A reading outside the range is flagged on the equipment record and counted on the Laboratory dashboard, which also shows when each unit was last read. Each reading keeps the range used to assess it. A correction adds a record with a reason and preserves the original reading. The lab decides how often to record readings. Staff only. |
 | [Update QC limits from a control chart](../website/about/roadmap/index.html#qc-limit-updates) | Built 2026-12-14. From a control chart an administrator selects points and sees their count, mean, sample standard deviation and mean ± 3s, with and without points marked as suspect, beside the limits in force. Adoption saves new bounds, a reason, an effective time no earlier than the adoption and the selected points as a new limit version; the adopted bounds may differ from the calculation, and the product does not check them against the method’s. Adoption needs a limit in force and at least two selected points; fewer than 20 points is shown, not refused. It is refused when the limits in force changed after the page showed them. A QC measurement is judged against the version in force at its analysis start (the highest-numbered version whose effective time is at or before it), on the batch page, in review, approval and release, on charts and dashboards and in the QC summary of new report versions, and each evaluation names the version. An adopted version therefore changes nothing for QC analyzed before it takes effect, creates no hold on approved results, and a later adoption replaces a waiting one from its own effective time. Existing limits, and limits added on the configuration form or by the CSV setup import, are version 1, in force from the start. Changes on the form or by import change the version in force now and keep the earlier rule: every current QC measurement that version covers, on open or closed batches, is evaluated again, and a failure holds release of approved results until a reviewer records a corrective action or the QC is corrected. While an adopted version waits for a future effective time, the form and the import change the version in force until then, and the waiting version takes effect as adopted. A version that is no longer in force cannot be changed, so a wrong bound is corrected before adopting. The adoption record cannot be changed or deleted. The limit history lists every version with who adopted it, when, why, its effective time and the points behind it. Approved results and issued reports are unchanged. |
 
 Sources checked 2026-12-14. EPA’s drinking water certification manual
@@ -1911,26 +1867,36 @@ manual and 8000D are guidance; none is a rule for every commercial laboratory. A
 correction to the reading, one correction per calibration, who records and adopts, and the
 effective time on limits are product decisions.
 
-## Next: client access and project requirements
+## Client portal invitations
 
-These increments are planned. Each extends existing portal, invoice, account or result records
-and can be verified with synthetic records.
+Administrators can invite a person from the client record. The invited account becomes active
+when the person uses the emailed link within seven days to set a password. Before activation
+the account cannot sign in, request a usable reset link or sign-in code, or receive client
+notices. An invitation is an account email and goes to the entered address regardless of
+notice settings. Email delivery and a public application address are required.
 
-| Increment | Scope and rules |
-|---|---|
-| [Download issued invoices in the portal](../website/about/roadmap/index.html#portal-invoices) | Every active portal account of a client can list that client’s issued and voided invoices (number, order, issue date, due date if any, total, status) and download the PDF stored at issue, byte for byte. Drafts and cancelled drafts never appear. Edit and void reasons and tax assessment references stay internal. Another client’s invoice is refused like any other client’s record. No email, payment, balance, statement or credit note. The demo seed issues one synthetic invoice for the demo client. |
-| [Invite a client contact to the portal](../website/about/roadmap/index.html#portal-invitations) | From the client page, an administrator (the `admin` role; today only a superuser can create a portal account) enters a name and email; the application creates a portal account for that client that cannot sign in, and emails a single-use link, valid for seven days, to set a password. Until the link is used, password sign-in, password reset and emailed sign-in codes give no access to the account; using the link activates it. A used, expired, cancelled or unknown link gets the same refusal, which reveals nothing about the account. An address that already belongs to any account is refused, and an invitation never changes an existing account. The client page shows Invited, Active or Inactive and who invited. A new link cancels the earlier one; deactivation stops sign-in and keeps the account. Each step is recorded in the client’s history with its actor. Project managers and client users cannot invite. The invitation is an account email, like a password reset, sent to the address entered whether or not client notices are turned on. Without a configured email service the action is unavailable. Staff accounts stay in the administration site. |
-| [Flag a result above a project’s required reporting limit](../website/about/roadmap/index.html#required-reporting-limits) | Project managers record on a project, with a reason, a required reporting limit for an analyte, matrix, unit and reporting basis (wet or dry weight for soil), and its source as text. The result page, technical review and release readiness mark a result whose applied reporting limit exceeds the requirement, compared exactly as decimals; a result whose unit text or reporting basis differs is listed as not compared. A project’s requirements are listed with their earlier values and reasons; a project has no record page today, so the increment adds the place where they are read. The flag is read when a page is shown, never stored, and blocks nothing. Clients, report snapshots and issued reports do not show it. |
+The client record shows Invited, Active or Inactive and the original inviter. An administrator can
+send a new link, which cancels the earlier one. Up to five new links per account can be requested
+in a rolling 24-hour period. Deactivation cancels pending links and stops existing sessions and
+field device access on the next request. The client history records invitation, replacement,
+activation and deactivation with the actor. Staff accounts are managed in Django administration.
+
+## Project reporting limits
+
+Project managers record and maintain a required reporting limit for a project's analyte, matrix,
+unit and soil reporting basis. The project keeps earlier requirements, sources, authors and reasons.
+Staff see advisory flags on result revisions, technical review and draft release readiness. The
+applied and required limits are compared as decimals for matching units and basis. The comparison
+has no effect on approval, release, issued content or client visibility.
+
+[Roadmap](../website/about/roadmap/index.html#required-reporting-limits).
 
 Sources checked 2026-12-15. [40 CFR 122.44](https://www.ecfr.gov/current/title-40/part-122/section-122.44)(i)(1)(iv)
 (eCFR, current text, last amended 2023-11-27) has NPDES permit monitoring use sufficiently
 sensitive approved methods: the method minimum level is at or below the permit’s effluent limit,
 or it is the lowest among approved methods. Comparing the laboratory’s applied reporting limit
 with a recorded project requirement is a product decision and does not decide method
-sensitivity. Portal invoice copies follow the published practice of some commercial laboratories;
-which portal accounts see invoices, the invitation link and its seven-day validity, who invites,
-and sending the invitation as an account email rather than a client notice (decision 12 is
-unchanged) are product decisions.
+sensitivity.
 
 ## Quality bar for implementers
 
@@ -1954,7 +1920,7 @@ The project wants clean, reusable code, standard libraries and components, a pro
 | # | Decision | Status | Effect |
 |---|---|---|---|
 | 1 | Lab type: commercial water, wastewater and soil lab | Confirmed | Sets the product's audience. The owner removed the US-only market scope on 2026-12-13 |
-| 2 | Tenancy: one lab organization per deployment | Confirmed | No multi-lab isolation layer. Clients are records inside the lab |
+| 2 | One organization per deployment | Confirmed 2026-12-19 | Several laboratories can share clients. Staff may work at multiple locations with access restricted to assigned laboratories |
 | 3 | First-release focus: chemistry first, with drinking water compliance, microbiology and other disciplines deferred | Working default, not an exclusion | Contributors may widen scope when it is cheap and does not distort the core. Microbiology (counts, most probable number) and drinking water program reporting would change the result model |
 | 4 | Client access: read-only client view in milestone 1, client-submitted COC in milestone 2 | Working default | Revisit only if client-entered orders are wanted in the first release |
 | 5 | First electronic deliverable: PDF in milestone 1, one exploratory EDD in milestone 2 | Working default | Choosing a real recipient early pulls batch, QC and qualifier detail into the first data model |

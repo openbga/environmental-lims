@@ -34,7 +34,7 @@
     {
       "title": "Access",
       "paragraphs": [
-        "Project managers import clients and projects. Administrators import every record type: the admin role includes project manager work and is the only role that changes the catalog and QC configuration. Other staff and client portal accounts are refused this page. The page lists only the record types your role may import, and each import page, template and starter download checks the same role on the server."
+        "Choose the correct lab first. Client imports affect every laboratory. Projects and configuration apply to the selected lab. Project managers import clients and projects. Administrators import every record type: the admin role includes project manager work and is the only role that changes the catalog and QC configuration. Other staff and client portal accounts are refused this page. The page lists only the record types your role may import, and each import page, template and starter download checks the same role on the server."
       ]
     },
     {
@@ -98,6 +98,8 @@
     }
   ],
   "sources": [
+    "core/lab_access.py",
+    "core/workspaces.py",
     "dataimport/views.py",
     "dataimport/importing.py",
     "dataimport/starter.py",

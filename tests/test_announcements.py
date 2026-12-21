@@ -1,6 +1,7 @@
 """Announcements: each audience sees only its own current notices; only the admin role posts,
 changes and withdraws them, and every change is audited in the same transaction."""
 
+import re
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -140,6 +141,40 @@ def test_each_audience_sees_only_its_own_current_announcements(client, staff, ad
     assert not announcements_for(roleless).exists()
     analyst.is_active = False
     assert not announcements_for(analyst).exists()
+
+
+def test_web_addresses_in_a_message_are_links_and_nothing_else_is_markup(client, admin):
+    post(
+        admin,
+        "Links",
+        "on_sign_in",
+        body=(
+            "Register:\nhttps://example.invalid/register/?product=a&b=1\n"
+            '<a href="javascript:alert(1)">x</a> javascript:alert(2) '
+            '"https://example.invalid/"onmouseover="alert(3)" '
+            'https://example.invalid/x"><img src=x onerror=alert(4)>'
+        ),
+    )
+    text = client.get(reverse("account_login")).content.decode()
+    body = text[text.index('<p class="vr-announcement-body">') :]
+    body = body[: body.index("</p>")]
+    assert (
+        'Register:<br><a href="https://example.invalid/register/?product=a&amp;b=1" '
+        'rel="nofollow">https://example.invalid/register/?product=a&amp;b=1</a><br>'
+    ) in body
+    assert "&lt;a href=&quot;javascript:alert(1)&quot;&gt;x&lt;/a&gt; javascript:alert(2) " in body
+    assert (
+        '&quot;<a href="https://example.invalid/" rel="nofollow">https://example.invalid/</a>'
+        "&quot;onmouseover=&quot;alert(3)&quot;"
+    ) in body
+    assert "</a>&quot;&gt;&lt;img src=x onerror=alert(4)&gt;" in body
+    # Apart from line breaks and closing tags, the only elements are links to the web addresses.
+    assert re.findall(r"<(?!br>|/a>)[^>]*>", body) == [
+        '<p class="vr-announcement-body">',
+        '<a href="https://example.invalid/register/?product=a&amp;b=1" rel="nofollow">',
+        '<a href="https://example.invalid/" rel="nofollow">',
+        '<a href="https://example.invalid/x" rel="nofollow">',
+    ]
 
 
 def test_only_the_admin_role_manages_announcements(client, staff, admin, portal_user):

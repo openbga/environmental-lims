@@ -33,6 +33,10 @@
   ],
   "sections": [
     {
+      "title": "Staff choices",
+      "paragraphs": ["In a multi-lab organization, staff choices show active staff assigned to the selected laboratory. Earlier records keep the person originally named."]
+    },
+    {
       "title": "Access and variants",
       "paragraphs": [
         "Admin, analyst and reviewer roles may record events on In service or Out of service assets. Retired assets reject events; change status first if appropriate. Record calibration and Record maintenance preselect Kind but leave it editable. A generic event link shows Record event. Correct event preloads the original values, fixes Kind and requires Correction reason. An already-corrected event redirects with an error; correct the newer event. The original record stays unchanged."
@@ -136,6 +140,7 @@
     }
   ],
   "sources": [
+    "core/workspaces.py",
     "laboratory/urls.py",
     "laboratory/forms.py",
     "laboratory/models.py",

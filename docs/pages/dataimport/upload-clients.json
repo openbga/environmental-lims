@@ -45,7 +45,7 @@
     {
       "title": "Access",
       "paragraphs": [
-        "Clients can be imported by project managers and administrators (the admin role includes project manager work), the same roles that may create and change them by hand. Every row is saved through the same service as manual entry, which checks the role again. Other staff and client portal accounts are refused this page, its template and its import, whatever links they see."
+        "Clients are shared. An import changes the directory for all laboratories. Clients can be imported by project managers and administrators (the admin role includes project manager work), the same roles that may create and change them by hand. Every row is saved through the same service as manual entry, which checks the role again. Other staff and client portal accounts are refused this page, its template and its import, whatever links they see."
       ]
     },
     {
@@ -224,6 +224,8 @@
     }
   ],
   "sources": [
+    "core/lab_access.py",
+    "core/workspaces.py",
     "dataimport/importing.py",
     "dataimport/views.py",
     "dataimport/forms.py",

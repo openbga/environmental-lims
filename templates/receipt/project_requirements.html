@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% load ui catalog_extras %}
+{% block breadcrumbs %}{% url 'receipt:project-list' as list_url %}{% breadcrumbs section="Projects" section_url=list_url current=page_title %}{% endblock %}
+{% block page_meta %}{% page_meta %}
+  <li>{{ project.client }}</li>
+  {% if project.number %}<li>{{ project.number }}</li>{% endif %}
+  {% if project.is_active %}<li>{% status label="Active project" tone="success" plain=True %}</li>{% else %}<li>{% status label="Inactive project" tone="neutral" plain=True %}</li>{% endif %}
+{% endpage_meta %}{% endblock %}
+{% block page_actions %}
+  {% if can_manage %}
+    <a class="btn btn-outline-secondary" href="{% url 'receipt:project-edit' project.pk %}">Edit project</a>
+    <a class="btn btn-primary" href="{% url 'receipt:project-requirement-add' project.pk %}">Add requirement</a>
+  {% endif %}
+{% endblock %}
+{% block content %}
+{% panel title="Current requirements" table=True flush=True class="mb-3" %}
+  {% list_results items=requirements empty_title="No current requirements" empty_body="Staff see advisory flags after a project manager records a reporting limit requirement." %}
+  <div class="vr-table-wrap">
+    <table class="table vr-table">
+      <caption class="visually-hidden">Current reporting limit requirements</caption>
+      <thead><tr>
+        <th scope="col">Analyte</th><th scope="col">Matrix</th><th scope="col">Reporting basis</th>
+        <th scope="col">Required reporting limit</th><th scope="col">Source</th>
+        {% if can_manage %}<th scope="col">Actions</th>{% endif %}
+      </tr></thead>
+      <tbody>
+        {% for requirement in requirements %}
+        <tr>
+          <th scope="row">{{ requirement.analyte }}</th>
+          <td>{{ requirement.get_matrix_display }}</td>
+          <td>{{ requirement.get_basis_display|default:"—" }}</td>
+          <td class="vr-nowrap">{{ requirement.limit|plain_decimal }} {{ requirement.unit }}</td>
+          <td class="vr-wrap">{{ requirement.source }}</td>
+          {% if can_manage %}<td class="vr-nowrap">
+            <a href="{% url 'receipt:project-requirement-edit' project.pk requirement.pk %}">Edit<span class="visually-hidden"> requirement for {{ requirement.analyte }} in {{ requirement.get_matrix_display }} ({{ requirement.unit }}{% if requirement.basis %}, {{ requirement.get_basis_display }}{% endif %})</span></a>
+            · <a href="{% url 'receipt:project-requirement-end' project.pk requirement.pk %}">End<span class="visually-hidden"> requirement for {{ requirement.analyte }} in {{ requirement.get_matrix_display }} ({{ requirement.unit }}{% if requirement.basis %}, {{ requirement.get_basis_display }}{% endif %})</span></a>
+          </td>{% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% endlist_results %}
+{% endpanel %}
+{% history_panel events=history %}
+  {% for event in history %}
+    {% if event.action == "project_reporting_limit.added" %}{% firstof "Requirement added" as event_title %}
+    {% elif event.action == "project_reporting_limit.ended" %}{% firstof "Requirement ended" as event_title %}
+    {% else %}{% firstof "Requirement changed" as event_title %}{% endif %}
+    {% history_item title=event_title at=event.occurred_at actor=event.actor reason=event.reason extra="receipt/_reporting_limit_history.html" %}
+  {% endfor %}
+{% endhistory_panel %}
+{% endblock %}

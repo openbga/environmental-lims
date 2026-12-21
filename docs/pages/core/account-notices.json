@@ -23,7 +23,7 @@
     {
       "title": "Read what an email contains",
       "steps": [
-        "Each line on this page describes the email. None contains results; they link to this portal, where you sign in."
+        "Each line on this page describes the email. It links to the portal where you sign in to see your records. If a different laboratory is open, confirm the switch before viewing the samples or report."
       ]
     }
   ],
@@ -34,6 +34,12 @@
     "Staff accounts are never emailed, so this page is for client portal accounts only."
   ],
   "sections": [
+    {
+      "title": "Laboratory access",
+      "paragraphs": [
+        "This laboratory decides which notices it offers. Your choice for a type of notice applies in every laboratory that sends it."
+      ]
+    },
     {
       "title": "Fields",
       "items": [
@@ -55,11 +61,16 @@
     }
   ],
   "sources": [
+    "core/lab_access.py",
+    "core/workspaces.py",
+    "reporting/tests/test_multi_lab.py",
     "config/urls.py",
     "core/form_surfaces.py",
     "core/notice_forms.py",
     "core/notice_views.py",
     "core/notices.py",
+    "reporting/portal_views.py",
+    "reporting/templates/reporting/portal/lab_switch.html",
     "core/preferences.py",
     "templates/core/account_notices.html",
     "templates/core/account_notices_form.html",

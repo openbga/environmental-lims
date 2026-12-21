@@ -1,0 +1,76 @@
+{
+  "id": "accounts-portal-invitation",
+  "routes": [
+    "portal_invitation_accept"
+  ],
+  "title": "Set your portal password",
+  "purpose": "Use the laboratory’s emailed invitation to activate a client portal account.",
+  "summary": "Follow the link from the laboratory to choose a password and activate your portal account.",
+  "tasks": [
+    {
+      "title": "Activate your account",
+      "steps": [
+        "Enter [[New password]] and repeat it in [[New password confirmation]].",
+        "Select [[Activate account]], then sign in with your email and password."
+      ]
+    },
+    {
+      "title": "Return to the sign-in page",
+      "steps": [
+        "Follow [[Sign in]]. If your account is still invited, first use its emailed link."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "A link lasts seven days and works once. If the laboratory sent several, use the newest.",
+    "If the page refuses the link, ask the laboratory to send a new one.",
+    "Open the emailed link with JavaScript enabled so the browser can check it."
+  ],
+  "sections": [
+    {
+      "title": "Laboratory access",
+      "paragraphs": [
+        "An activated account belongs to the client shown on the invitation. You can select a laboratory after signing in and see only that client’s permitted records in it."
+      ]
+    },
+    {
+      "title": "Fields and actions",
+      "items": [
+        {
+          "label": "New password",
+          "description": "Choose a password that meets the rules shown with the field."
+        },
+        {
+          "label": "New password confirmation",
+          "description": "Enter the same password again to confirm it."
+        },
+        {
+          "label": "Activate account",
+          "description": "Sets the password and activates the account. If another invitation was opened in this browser while you were filling out the form, reopen the intended link and try again."
+        },
+        {
+          "label": "Sign in",
+          "description": "Opens the regular sign-in page. After activation, use the email address where you received the invitation."
+        }
+      ]
+    },
+    {
+      "title": "Link availability",
+      "paragraphs": [
+        "Expired, replaced, used and unrecognized links show the same refusal. Deactivating an account also cancels an unused link."
+      ]
+    }
+  ],
+  "sources": [
+    "core/lab_access.py",
+    "core/workspaces.py",
+    "reporting/tests/test_multi_lab.py",
+    "accounts/models.py",
+    "accounts/invitations.py",
+    "accounts/invitation_forms.py",
+    "accounts/invitation_views.py",
+    "templates/account/portal_invitation.html",
+    "static/js/portal-invitation.js",
+    "accounts/tests/test_portal_invitations.py"
+  ]
+}

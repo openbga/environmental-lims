@@ -226,6 +226,23 @@ def test_review_issue_download_void_and_find_invoice(
 
     page.context.clear_cookies()
     sign_in(page, "demo_client", demo.password)
+    page.get_by_role("link", name="Invoices", exact=True).click()
+    expect(page.get_by_role("heading", name="Invoices", level=1)).to_be_visible()
+    invoice_link = page.get_by_role("link", name=f"Download invoice {invoice.number} PDF")
+    row = page.get_by_role("row").filter(has=invoice_link)
+    expect(row.get_by_role("cell", name="Voided", exact=True)).to_be_visible()
+    expect(row.get_by_role("cell", name=total, exact=True)).to_be_visible()
+    expect(row.get_by_role("cell", name="2027-01-31", exact=True)).to_be_visible()
+    assert "Synthetic replacement requested" not in page.content()
+    assert "Synthetic internal assessment source" not in page.content()
+    with page.expect_download() as portal:
+        invoice_link.press("Enter")
+    assert portal.value.path().read_bytes() == original.path().read_bytes()
+    page.get_by_role("button", name="Help", exact=True).click()
+    expect(help_panel.get_by_role("heading", name="Invoices", exact=True)).to_be_visible()
+    expect(help_panel.get_by_text("Download an invoice", exact=True)).to_be_visible()
+    assert not page.console_errors
+
     assert page.goto(detail_url).status == 403
     assert page.request.get(reverse("commercial:invoice-pdf", args=[draft.pk])).status == 403
     assert page.request.get(csv_url).status == 403

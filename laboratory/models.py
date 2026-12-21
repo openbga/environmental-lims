@@ -14,6 +14,7 @@ from django.db import connection, models
 from django.db.models import F, Q
 from django.db.models.functions import Lower
 
+from core.workspaces import LabRecord, current_lab_id
 from receipt.models import Sample
 
 MATRICES = Sample.Matrix.choices
@@ -29,7 +30,7 @@ class EvidenceManager(models.Manager):
         return super().get_queryset()
 
 
-class EvidenceMixin(models.Model):
+class EvidenceMixin(LabRecord):
     """Optional attached file (bounded, checksummed); a text `reference` stays separate."""
 
     evidence_name = models.CharField(max_length=255, blank=True, editable=False)
@@ -57,7 +58,7 @@ def _actor(related_name="+"):
 # ------------------------------------------------------------------ inventory
 
 
-class Material(models.Model):
+class Material(LabRecord):
     """A kind of standard, reagent or material. Lots of it carry vendor, dates and quantities."""
 
     class Kind(models.TextChoices):
@@ -83,14 +84,14 @@ class Material(models.Model):
     class Meta:
         ordering = ["name"]
         constraints = [
-            models.UniqueConstraint(Lower("name"), name="lab_material_name_ci"),
+            models.UniqueConstraint("workspace_id", Lower("name"), name="lab_material_name_ci"),
         ]
 
     def __str__(self):
         return self.name
 
 
-class MaterialLot(models.Model):
+class MaterialLot(LabRecord):
     class Source(models.TextChoices):
         PURCHASED = "purchased", "Purchased / supplied"
         PREPARED = "prepared", "Prepared in the lab"
@@ -161,7 +162,7 @@ class MaterialLot(models.Model):
         return f"{self.material.name} lot {self.lot_number}"
 
 
-class StockMovement(models.Model):
+class StockMovement(LabRecord):
     """Signed change to one lot's balance. `balance_after` is the balance the writer saw."""
 
     class Kind(models.TextChoices):
@@ -227,13 +228,13 @@ class StockMovement(models.Model):
 THERMOMETER_TYPE = "thermometer"
 
 
-class Equipment(models.Model):
+class Equipment(LabRecord):
     class Status(models.TextChoices):
         IN_SERVICE = "in_service", "In service"
         OUT_OF_SERVICE = "out_of_service", "Out of service"
         RETIRED = "retired", "Retired"
 
-    asset_id = models.CharField(max_length=40, unique=True)
+    asset_id = models.CharField(max_length=40)
     name = models.CharField(max_length=160)
     equipment_type = models.CharField(
         max_length=80,
@@ -250,9 +251,32 @@ class Equipment(models.Model):
     created_by = _actor()
     created_at = models.DateTimeField(auto_now_add=True)
 
+    storage_temperature_min = models.DecimalField(
+        max_digits=7, decimal_places=3, null=True, blank=True
+    )
+    storage_temperature_max = models.DecimalField(
+        max_digits=7, decimal_places=3, null=True, blank=True
+    )
+
     class Meta:
         ordering = ["asset_id"]
         verbose_name_plural = "equipment"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["workspace_id", "asset_id"], name="equipment_asset_id_per_lab"
+            ),
+            models.CheckConstraint(
+                condition=(
+                    Q(storage_temperature_min__isnull=True, storage_temperature_max__isnull=True)
+                    | Q(
+                        storage_temperature_min__isnull=False,
+                        storage_temperature_max__isnull=False,
+                        storage_temperature_min__lte=F("storage_temperature_max"),
+                    )
+                ),
+                name="lab_storage_temperature_range",
+            ),
+        ]
 
     def __str__(self):
         return f"{self.asset_id} {self.name}"
@@ -334,7 +358,56 @@ class EquipmentEvent(EvidenceMixin):
         ]
 
 
-class EquipmentSetting(models.Model):
+class StorageTemperatureReading(LabRecord):
+    equipment = models.ForeignKey(
+        Equipment, on_delete=models.PROTECT, related_name="storage_readings"
+    )
+    observed_at = models.DateTimeField()
+    reading_text = models.CharField(max_length=32)
+    thermometer_name = models.CharField(max_length=160)
+    thermometer = models.ForeignKey(
+        Equipment, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    calibration = models.ForeignKey(
+        EquipmentEvent, null=True, blank=True, on_delete=models.PROTECT, related_name="+"
+    )
+    evaluated_temperature = models.DecimalField(max_digits=8, decimal_places=3)
+    minimum = models.DecimalField(max_digits=7, decimal_places=3)
+    maximum = models.DecimalField(max_digits=7, decimal_places=3)
+    outside_range = models.GeneratedField(
+        expression=models.Case(
+            models.When(
+                Q(evaluated_temperature__lt=F("minimum"))
+                | Q(evaluated_temperature__gt=F("maximum")),
+                then=True,
+            ),
+            default=False,
+        ),
+        output_field=models.BooleanField(),
+        db_persist=True,
+    )
+    recorded_by = _actor()
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    corrects = models.OneToOneField(
+        "self", null=True, blank=True, on_delete=models.PROTECT, related_name="corrected_by"
+    )
+    reason = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-observed_at", "-pk"]
+        indexes = [models.Index(fields=["equipment", "-observed_at", "-id"])]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(minimum__lte=F("maximum")), name="lab_reading_range"
+            ),
+            models.CheckConstraint(
+                condition=Q(corrects__isnull=True) | ~Q(reason=""),
+                name="lab_reading_correction_reason",
+            ),
+        ]
+
+
+class EquipmentSetting(LabRecord):
     """The laboratory's one equipment setting: whether choosing equipment for a batch is checked.
 
     Off until an admin turns it on. A missing row means off. `revision` rises with each change
@@ -342,7 +415,7 @@ class EquipmentSetting(models.Model):
     was made under.
     """
 
-    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    id = models.PositiveSmallIntegerField(primary_key=True, default=current_lab_id, editable=False)
     use_checks = models.BooleanField(
         "Check equipment when it is chosen for a batch",
         default=False,
@@ -352,12 +425,16 @@ class EquipmentSetting(models.Model):
     revision = models.PositiveIntegerField(default=1)
 
     class Meta:
-        constraints = [models.CheckConstraint(condition=Q(id=1), name="lab_equipment_setting_one")]
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(id=F("workspace_id")), name="equipment_setting_per_lab"
+            )
+        ]
 
     @classmethod
     def current(cls):
         """The stored setting, or the unsaved default (off) when none was ever saved."""
-        return cls.objects.filter(pk=1).first() or cls()
+        return cls.objects.filter(pk=current_lab_id()).first() or cls()
 
     @classmethod
     def ensure(cls):
@@ -365,7 +442,7 @@ class EquipmentSetting(models.Model):
         use check and every change of the setting, so it must exist even after a demonstration
         reset or any other emptying of the table. Concurrent callers wait for an uncommitted
         insert of the other and then find the row."""
-        cls.objects.bulk_create([cls(pk=1)], ignore_conflicts=True)
+        cls.objects.bulk_create([cls(pk=current_lab_id())], ignore_conflicts=True)
 
     @classmethod
     def current_locked(cls):
@@ -377,13 +454,14 @@ class EquipmentSetting(models.Model):
         cls.ensure()
         with connection.cursor() as cursor:
             cursor.execute(
-                f"SELECT use_checks, revision FROM {cls._meta.db_table} WHERE id = 1 FOR SHARE"
+                f"SELECT use_checks, revision FROM {cls._meta.db_table} WHERE id = %s FOR SHARE",
+                [current_lab_id()],
             )
             use_checks, revision = cursor.fetchone()
         return cls(use_checks=use_checks, revision=revision)
 
 
-class CalibrationAcceptance(models.Model):
+class CalibrationAcceptance(LabRecord):
     """A second person's acceptance of a passing calibration. Append-only: an event is never
     updated, so acceptance is its own row, one per event.
 
@@ -415,7 +493,7 @@ class CalibrationAcceptance(models.Model):
         ]
 
 
-class FailureReview(models.Model):
+class FailureReview(LabRecord):
     """The review that follows a failed calibration: which batches used the equipment between
     its last accepted passing calibration before the failure and the failure, each needing a
     recorded decision. Opened by the service that records the failure, in the same transaction.
@@ -449,7 +527,7 @@ class FailureReview(models.Model):
         ]
 
 
-class FailureReviewItem(models.Model):
+class FailureReviewItem(LabRecord):
     """One assignment of the equipment to a batch inside the window, decided on its own. Written
     with its review."""
 
@@ -481,7 +559,7 @@ class FailureReviewItem(models.Model):
         ]
 
 
-class FailureReviewDecision(models.Model):
+class FailureReviewDecision(LabRecord):
     """A recorded decision on one item. Several may be appended for an item before the review
     is closed; the latest stands."""
 
@@ -504,7 +582,7 @@ class FailureReviewDecision(models.Model):
         ]
 
 
-class FailureReviewClosure(models.Model):
+class FailureReviewClosure(LabRecord):
     """The review is closed when every item has a decision. One per review; ends decisions."""
 
     review = models.OneToOneField(FailureReview, on_delete=models.PROTECT, related_name="closure")
@@ -601,7 +679,7 @@ class TrainingRecord(EvidenceMixin):
 # ------------------------------------------------------------------ nonconformance
 
 
-class Nonconformance(models.Model):
+class Nonconformance(LabRecord):
     class Status(models.TextChoices):
         OPEN = "open", "Open"
         INVESTIGATING = "investigating", "Investigating"

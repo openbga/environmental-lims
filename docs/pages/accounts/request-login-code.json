@@ -50,7 +50,8 @@
       "paragraphs": [
         "Staff and client accounts share this flow. The same confirmation page appears for unknown or inactive accounts, without a usable sign-in code. An address without an active account may receive an account-information email instead. Public sign-up is closed; contact your laboratory if you need an account or the recorded address is wrong.",
         "The email-code option is enabled when this deployment uses an email backend other than the disabled dummy backend. Its availability does not confirm successful email delivery. Check your mail folders and contact the laboratory if the code does not arrive. You can request replacements on the confirmation page, subject to its limits and the original expiry time.",
-        "A valid code verifies the account email and continues the normal sign-in checks, including an enrolled second factor when applicable. It does not change laboratory roles or which client records the account may access. Accounts that are already signed in are redirected to their signed-in destination."
+        "A valid code verifies the account email and continues the normal sign-in checks, including an enrolled second factor when applicable. It does not change laboratory roles or which client records the account may access. Accounts that are already signed in are redirected to their signed-in destination.",
+        "An invited portal account can receive a sign-in code after activation. Before that, the address receives the same information as an address without a sign-in account."
       ]
     }
   ],
@@ -61,6 +62,8 @@
     "accounts/adapter.py",
     "accounts/models.py",
     "accounts/tests/test_login.py",
-    "uv.lock"
+    "uv.lock",
+    "accounts/tests/test_portal_invitations.py",
+    "templates/account/email/unknown_account_message.txt"
   ]
 }

@@ -1,0 +1,6 @@
+{% extends "account/email/base_message.txt" %}
+
+{% block content %}No account that can sign in uses this email address.
+
+If the laboratory invited you to its client portal, use the link in your invitation or ask the laboratory to send a new link.
+{% endblock content %}

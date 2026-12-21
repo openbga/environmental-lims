@@ -12,6 +12,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 
 from catalog.models import TestDefinition
+from core.workspaces import LabRecord
 from receipt.models import Client, Order, Project, Sample
 
 MONEY = {"max_digits": 12, "decimal_places": 2}
@@ -20,7 +21,7 @@ MISSING_CLIENT = "Client not recorded"
 MAX_DISPATCH_PHOTO_BYTES = 10 * 1024 * 1024
 
 
-class FieldLabelSheet(models.Model):
+class FieldLabelSheet(LabRecord):
     """A batch of single-use bottle numbers issued before any sample exists."""
 
     request_id = models.UUIDField(unique=True, editable=False)
@@ -46,7 +47,7 @@ class FieldLabelSheet(models.Model):
         ]
 
 
-class FieldLabelClaim(models.Model):
+class FieldLabelClaim(LabRecord):
     """A permanent association with the original collection, even after a return or edit."""
 
     sheet = models.ForeignKey(FieldLabelSheet, on_delete=models.PROTECT, related_name="claims")
@@ -71,7 +72,7 @@ class FieldLabelClaim(models.Model):
         ]
 
 
-class FieldDevice(models.Model):
+class FieldDevice(LabRecord):
     """A browser registration tied to the account and client at enrollment."""
 
     owner = models.ForeignKey(
@@ -90,7 +91,8 @@ class FieldDevice(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["owner", "client", "browser_id"], name="field_device_enrollment_unique"
+                fields=["workspace_id", "owner", "client", "browser_id"],
+                name="field_device_enrollment_unique",
             ),
             models.CheckConstraint(
                 condition=models.Q(
@@ -108,7 +110,7 @@ class FieldDevice(models.Model):
         return self.name
 
 
-class FieldCollectionDelivery(models.Model):
+class FieldCollectionDelivery(LabRecord):
     """Link a registered device's delivery identifier to the collection it recorded."""
 
     device = models.ForeignKey(FieldDevice, on_delete=models.PROTECT)
@@ -131,7 +133,7 @@ class DispatchPhotoManager(models.Manager):
         return super().get_queryset()
 
 
-class DispatchPhoto(models.Model):
+class DispatchPhoto(LabRecord):
     """Original photographic evidence added to a sampler's recorded custody handover."""
 
     class Kind(models.TextChoices):
@@ -160,7 +162,7 @@ class DispatchPhoto(models.Model):
         ]
 
 
-class CollectionPhoto(models.Model):
+class CollectionPhoto(LabRecord):
     """Original photo sent with a field collection or attached by its sampler afterwards.
 
     `uploaded_at` is when the photo reached the laboratory, separate from the collection time.
@@ -200,21 +202,24 @@ class CollectionPhoto(models.Model):
         ]
 
 
-class PriceList(models.Model):
-    name = models.CharField(max_length=120, unique=True)
+class PriceList(LabRecord):
+    name = models.CharField(max_length=120)
     description = models.TextField(blank=True)
     is_active = models.BooleanField(default=True)
     revision = models.PositiveIntegerField(default=1)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["workspace_id", "name"], name="pricelist_name_per_lab")
+        ]
         ordering = ["name"]
 
     def __str__(self):
         return self.name
 
 
-class PriceListItem(models.Model):
+class PriceListItem(LabRecord):
     price_list = models.ForeignKey(PriceList, on_delete=models.PROTECT, related_name="items")
     test = models.ForeignKey(TestDefinition, on_delete=models.PROTECT, related_name="prices")
     unit_price = models.DecimalField(**MONEY, help_text="US dollars per sample.")
@@ -228,7 +233,7 @@ class PriceListItem(models.Model):
         ]
 
 
-class InvoiceDraft(models.Model):
+class InvoiceDraft(LabRecord):
     """Billing worksheet and lifecycle of the invoice for one order."""
 
     class Status(models.TextChoices):
@@ -327,7 +332,7 @@ class InvoiceDraft(models.Model):
         return self.number
 
 
-class IssuedInvoice(models.Model):
+class IssuedInvoice(LabRecord):
     """Frozen bill and the original PDF served on every download, including after a void."""
 
     draft = models.OneToOneField(
@@ -349,7 +354,7 @@ class IssuedInvoice(models.Model):
         raise ValidationError("Issued invoices cannot be deleted.")
 
 
-class InvoiceDraftLine(models.Model):
+class InvoiceDraftLine(LabRecord):
     class Kind(models.TextChoices):
         TEST = "test", "Test"
         FEE = "fee", "Fee"
@@ -450,7 +455,7 @@ class InvoiceDraftLine(models.Model):
         ]
 
 
-class Quote(models.Model):
+class Quote(LabRecord):
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"
         ISSUED = "issued", "Issued"
@@ -488,7 +493,7 @@ class Quote(models.Model):
         return self.number
 
 
-class QuoteVersion(models.Model):
+class QuoteVersion(LabRecord):
     quote = models.ForeignKey(Quote, on_delete=models.PROTECT, related_name="versions")
     number = models.PositiveSmallIntegerField()
     price_list = models.ForeignKey(PriceList, null=True, blank=True, on_delete=models.PROTECT)
@@ -552,7 +557,7 @@ class QuoteVersion(models.Model):
         return self.quote.project.name if self.quote.project_id else ""
 
 
-class QuoteLine(models.Model):
+class QuoteLine(LabRecord):
     class Kind(models.TextChoices):
         TEST = "test", "Test"
         FEE = "fee", "Fee"
@@ -588,7 +593,7 @@ class QuoteLine(models.Model):
         ]
 
 
-class Submission(models.Model):
+class Submission(LabRecord):
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"
         SUBMITTED = "submitted", "Submitted"
@@ -629,7 +634,7 @@ class Submission(models.Model):
         return self.number
 
 
-class SubmissionSample(models.Model):
+class SubmissionSample(LabRecord):
     submission = models.ForeignKey(Submission, on_delete=models.PROTECT, related_name="samples")
     position = models.PositiveSmallIntegerField(default=0)
     client_sample_id = models.CharField(max_length=120)
@@ -690,7 +695,7 @@ class SubmissionSample(models.Model):
         return sum(c.quantity for c in self.containers.all())
 
 
-class SubmissionContainer(models.Model):
+class SubmissionContainer(LabRecord):
     sample = models.ForeignKey(
         SubmissionSample, on_delete=models.CASCADE, related_name="containers"
     )
@@ -706,7 +711,7 @@ class SubmissionContainer(models.Model):
         ]
 
 
-class SubmissionKit(models.Model):
+class SubmissionKit(LabRecord):
     """The packed kit a draft chain of custody was started from. A kit has at most one: the row
     goes when the draft is discarded, which frees the kit, and stays for every other outcome."""
 
@@ -718,7 +723,7 @@ class SubmissionKit(models.Model):
     started_at = models.DateTimeField(auto_now_add=True)
 
 
-class SubmissionBottle(models.Model):
+class SubmissionBottle(LabRecord):
     """One packed bottle assigned to a planned sample. Its code is that bottle's planned code, in
     the order of `position`, spread across the sample's containers by their quantities."""
 
@@ -739,7 +744,7 @@ class SubmissionBottle(models.Model):
         ]
 
 
-class SubmissionSnapshot(models.Model):
+class SubmissionSnapshot(LabRecord):
     """Exactly what the client submitted, frozen, with the laboratory's decision on it."""
 
     class Outcome(models.TextChoices):
@@ -773,7 +778,7 @@ class SubmissionSnapshot(models.Model):
         return self.field_custody_files.only("pk", "snapshot_id", "created_at", "action_count")
 
 
-class FieldCustodyFile(models.Model):
+class FieldCustodyFile(LabRecord):
     """An accepted declaration with the client-visible handovers recorded at download."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -798,7 +803,7 @@ class FieldCustodyFile(models.Model):
         ]
 
 
-class CustodySheetFile(models.Model):
+class CustodySheetFile(LabRecord):
     """The first paper custody PDF prepared for download for a submitted version."""
 
     snapshot = models.OneToOneField(

@@ -63,14 +63,21 @@ attributed before/after history. Every line remains present: correct an unwanted
 with a reason. Staff may also set, change or clear an optional due date with a reason and find
 drafts within an inclusive date range. When a draft has no due date and its payment terms are
 Net 15, 30, 45 or 60 days, the issue preview offers a date calculated from the invoice date.
-Select **Use proposed due date** to include it, or leave the box clear to issue without a date. An entered date always
-carries through. Project managers and administrators can issue the reviewed draft and
-download its numbered PDF for manual delivery. On an issued invoice, **Download accounting CSV**
-exports the saved charges for mapping into the ledger. Check the invoice number before importing a file
-again. If an exported invoice is later voided, reconcile the void in the ledger. The portal has
-no invoice access. One draft or issued invoice can be active per order. To correct an issued invoice, void it with a reason, then
-create a fresh draft from the order. Review the new draft against the current sources.
-The original invoice number, PDF and issue history stay available after a void.
+Select **Use proposed due date** to include it, or leave the box clear to issue without a date.
+An entered date always carries through.
+
+Only one draft or issued invoice can be active per order. Project managers and administrators
+can issue the reviewed draft and download its numbered PDF for manual delivery. As soon as they
+issue it, every active portal user for the client on the chain of custody can find it under
+**Invoices** and download the original PDF. Changing the billing name or email on the draft
+does not change who has access. Drafts and cancelled drafts stay in the staff workspace.
+
+Project managers and administrators can use **Download accounting CSV** only while the invoice
+has **Issued** status. Check the invoice number before importing a file again. To correct
+an issued invoice, void it with a reason, then create a fresh draft from the order and review
+the current sources. Reconcile any earlier export in the ledger. A void closes the CSV download
+and preserves the invoice number, PDF and issue history. The portal shows **Voided** and still
+offers the original PDF. The reason stays with staff.
 
 A manually added Tax line records an externally determined nonnegative whole-cent USD amount
 at quantity one. Describe its basis or assessment source in Description and give a Reason.
@@ -443,8 +450,8 @@ the staff dashboard and the client portal home page. No other page shows them. W
 follows the account, not the page: a visitor who is not signed in sees only sign-in page
 announcements, staff only staff ones, and client users only client ones, which are the same for
 every client. Anything on the sign-in page is public, so keep confidential and client
-information out of it. Messages are shown exactly as typed; formatting, links and HTML are not
-interpreted.
+information out of it. Messages are shown as typed with their line breaks; web addresses become
+links, and other formatting and HTML are not interpreted.
 
 An announcement shows from **Show from** until **Show until**, or until it is withdrawn when no
 end is set. Withdrawing is permanent: the announcement stays in the list with its history and
@@ -453,7 +460,9 @@ step, readers cannot dismiss them, and nothing is emailed. Posting, every change
 are audited with the administrator and the values before and after.
 
 `seed_demo --announce-accounts` posts one sign-in page announcement that lists the demo accounts
-and their shared password, for a public demonstration; see the README. It never lists
+and their shared password, for a public demonstration; see the README. It also posts one on the
+sign-in page and the staff dashboard that links the hosting registration for this product (see
+[Operations](operations.md#public-demonstration)). It never lists
 `demo_admin` and refuses to publish a password that opens that account. The listed accounts
 become shared demonstration accounts: whoever signs in to one cannot open its password, email
 address or two-factor pages, and no password-reset link is mailed for it. Nothing else sets that

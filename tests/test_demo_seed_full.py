@@ -22,7 +22,7 @@ from analytical.models import (
 )
 from analytical.qc import BatchQC
 from catalog.models import TestDefinition
-from commercial.models import Quote, Submission
+from commercial.models import IssuedInvoice, Quote, Submission
 from core.models import AuditEvent, Lab, UserPreference
 from laboratory.models import Material, Nonconformance
 from receipt.models import Client, RequestedTest, Sample
@@ -262,6 +262,9 @@ def test_full_seed_builds_a_working_week_once(password, monkeypatch, client):
 
     # The commercial and laboratory demo records come along.
     assert Quote.objects.count() == 3
+    invoice = IssuedInvoice.objects.get(draft__order__project__client=client)
+    assert invoice.snapshot["due_date"]
+    assert bytes(invoice.pdf).startswith(b"%PDF-")
     # The commercial seed's three, the partly received shipment and the second client's draft.
     assert Submission.objects.exclude(coc_reference__startswith="SYN-ROLE-").count() == 5
     assert Material.objects.filter(name__startswith="Demo ").exists()
@@ -457,14 +460,14 @@ def test_projects_and_portal_pages_show_work_in_every_section_within_the_query_c
     # Upgrade an announced minimal demo without asking to publish a new announcement.
     monkeypatch.setenv("DEMO_ADMIN_PASSWORD", "synthetic-admin-password-only")
     call_command("seed_demo", announce_accounts=True, verbosity=0)
-    notice = Announcement.objects.get()
+    notice = Announcement.objects.get(title="Demo accounts")
     assert not User.objects.filter(username="demo_sewer_client").exists()
     call_command("seed_demo", full=True, verbosity=0)
     assert User.objects.get(username="demo_sewer_client").credentials_locked
     assert User.objects.get(username="demo_sampler").credentials_locked
     assert User.objects.get(username="demo_client").credentials_locked
     assert not User.objects.get(username="demo_admin").credentials_locked
-    assert Announcement.objects.get().body == notice.body
+    assert Announcement.objects.get(title="Demo accounts").body == notice.body
     delivery_orders = Order.objects.filter(coc_reference__startswith="SYN-DELIVERY-").count()
     assert delivery_orders == 6
     call_command("seed_demo", full=True, verbosity=0)  # idempotent: nothing more
@@ -665,7 +668,7 @@ def _check_receipt_copy_and_client_isolation(client):
     second = User.objects.get(username=demo.SEWER_ACCOUNT)
     assert second.client.name == demo.SEWER and second.client_id != first.client_id
     assert second.check_password("synthetic-test-password-only") and second.credentials_locked
-    body = Announcement.objects.get().body
+    body = Announcement.objects.get(title="Demo accounts").body
     assert f"{demo.SEWER_ACCOUNT}: the client portal of a second client" in body
     partner = User.objects.get(username="demo_sampler")
     assert partner.client_id == first.client_id and partner.pk != first.pk

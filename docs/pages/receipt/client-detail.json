@@ -30,20 +30,33 @@
       "steps": [
         "Select [[All chains of custody]]. The record shows only the newest eight."
       ]
+    },
+    {
+      "title": "Give a client contact portal access",
+      "steps": [
+        "As an administrator, select [[Invite to portal]] in Portal accounts.",
+        "Enter a name and email, then select [[Send invitation]]."
+      ]
     }
   ],
   "good_to_know": [
     "Report instructions and Receives reports are information only. Nothing is sent automatically.",
     "An inactive client cannot receive new intake. Its existing work stays readable.",
-    "Portal access is managed by administrators separately. A contact record is not a login.",
+    "An additional contact does not have a login until an administrator invites them and they activate their account.",
     "Recent lists are previews. Use the project or chain of custody links for the full lists.",
     "An account hold is a staff notice only. Check with the project manager; it does not block receipt or report release."
   ],
   "sections": [
     {
+      "title": "Laboratory access",
+      "paragraphs": [
+        "Changes to the client, contacts, account hold and billing details apply across all laboratories. Project and work counts, chains of custody, quotes and submissions belong to the selected laboratory."
+      ]
+    },
+    {
       "title": "Access and actions",
       "paragraphs": [
-        "All laboratory staff can read this record; client portal accounts cannot use this staff page. The header shows the Account code when one is recorded, Active or Inactive, and the number of projects and chains of custody. An inactive banner means no new intake; existing information remains readable. Counts in the header show all projects and chains of custody."
+        "All laboratory staff can read this record; client portal accounts cannot use this staff page. The header shows the Account code when one is recorded, Active or Inactive, and the number of projects and chains of custody. An inactive banner means no new intake; existing information remains readable. Counts in the header show projects and chains of custody at the selected laboratory."
       ],
       "items": [
         {
@@ -56,7 +69,7 @@
         },
         {
           "label": "Add project / project name",
-          "description": "Project managers and administrators create a project prefilled with this client or open an existing project’s edit form."
+          "description": "Project managers and administrators can create a project prefilled with this client. Staff can open a project by name to see its reporting limit requirements and history."
         },
         {
           "label": "All chains of custody",
@@ -96,7 +109,7 @@
       "items": [
         {
           "label": "Projects: Project, Number, Status, Program, Project manager, Turnaround (days), Chains of custody",
-          "description": "All projects, ordered active first then name. Number is the project number. Program shows the regulatory program with the permit or program ID beneath it. Project manager is the assigned laboratory staff member, or a dash. Turnaround is the configured project setting. The chain count opens the full list filtered to that project when nonzero."
+          "description": "All projects for this client in the selected lab, ordered active first then name. Number is the project number. Program shows the regulatory program with the permit or program ID beneath it. Project manager is the assigned laboratory staff member, or a dash. Turnaround is the configured project setting. The chain count opens the full list filtered to that project when nonzero."
         },
         {
           "label": "Recent chains of custody: Chain of custody, Project, Purchase order, Samples, Delivery target",
@@ -119,12 +132,28 @@
       ],
       "items": [
         {
-          "label": "Portal accounts: Name, Email, Status, Last sign-in",
-          "description": "All accounts explicitly associated with this client, active first then email. Never signed in means no login timestamp. Administrators manage invitation-only portal access separately; these accounts see their own client’s projects, samples and issued reports."
+          "label": "Portal accounts: Name, Email, Status, Invited by, Last sign-in",
+          "description": "Accounts associated with this client appear with active accounts first, then by email. Invited means the person still needs to set a password. An expired link leaves the account Invited. Active means the person can sign in. Inactive means access is disabled. Invited by names the original inviter or shows a dash for an account created outside this workflow. Never signed in means no sign-in has been recorded."
+        },
+        {
+          "label": "Invite to portal",
+          "description": "Administrators can open the invitation form when deployment email and the portal address are configured. The email goes to the address entered, independently of the client notice settings."
+        },
+        {
+          "label": "Send new link",
+          "description": "Administrators can replace an invited person's link even after it expires. The earlier link stops working. Up to five new links can be requested for an account in 24 hours. When that limit is reached, the message shows when another link is available. Email must be configured."
+        },
+        {
+          "label": "Deactivate",
+          "description": "Administrators can remove portal access immediately. This keeps the account and history, cancels an open invitation and stops existing portal sessions and registered field browsers at their next request. A deployment owner can reactivate an account in Django administration."
         },
         {
           "label": "History",
-          "description": "The newest eight client audit events, shown oldest first. Each has a readable title, such as Client created or Client updated, with the actor, timestamp and reason. Contact changes have their own history on the contact edit form."
+          "description": "Shows eight client events per page, with the actor and timestamp. The newest page opens first. Events within a page appear oldest first. Invitation, replacement, activation and deactivation entries identify the portal account by email. Contact changes have their own history on the contact edit form."
+        },
+        {
+          "label": "Older changes / Newer changes",
+          "description": "Page through the full client history when there are more than eight events."
         }
       ]
     },
@@ -137,10 +166,14 @@
     }
   ],
   "sources": [
+    "reporting/tests/test_multi_lab.py",
+    "core/lab_access.py",
+    "core/workspaces.py",
     "receipt/urls.py",
     "receipt/views.py",
     "receipt/models.py",
     "receipt/forms.py",
+    "receipt/reporting_limit_views.py",
     "receipt/services.py",
     "accounts/roles.py",
     "receipt/client_views.py",
@@ -151,6 +184,8 @@
     "receipt/vocabulary.py",
     "receipt/tests/test_master_data.py",
     "templates/receipt/_account_hold.html",
-    "receipt/tests/test_account_hold.py"
+    "receipt/tests/test_account_hold.py",
+    "accounts/invitations.py",
+    "accounts/tests/test_portal_invitations.py"
   ]
 }

@@ -28,6 +28,7 @@ from django.views.decorators.http import require_GET
 
 from accounts.roles import require_staff
 from core.record_ids import record_id
+from core.workspaces import staff_choices
 
 MAX_QUERY = 100  # characters of search text considered
 
@@ -96,6 +97,14 @@ CLIENT_SEARCH = ("name", "account_number", "contact_name", "city")
 PROJECT_SEARCH = ("name", "number", "client__name")
 EQUIPMENT_SEARCH = ("asset_id", "name", "manufacturer", "model", "serial_number")
 
+register(
+    Lookup(
+        "analytes",
+        staff(lambda request: model("catalog.Analyte").objects.all()),
+        ("name", "cas_number"),
+        ("name", "pk"),
+    )
+)
 register(
     Lookup(
         "clients",
@@ -174,7 +183,11 @@ register(
 register(
     Lookup(
         "staff",
-        staff(lambda request: get_user_model().objects.filter(is_active=True, client__isnull=True)),
+        staff(
+            lambda request: staff_choices(
+                get_user_model().objects.filter(is_active=True, client__isnull=True)
+            )
+        ),
         ("username", "first_name", "last_name", "email"),
         ("first_name", "last_name", "username"),
         label=staff_label,
@@ -204,6 +217,17 @@ register(
         ("material__name", "lot_number", "pk"),
     )
 )
+
+
+def storage_thermometers(request):
+    from laboratory.permissions import STORAGE_READING_ROLES, require_role
+    from receipt.temperature import register_thermometers
+
+    require_role(request.user, *STORAGE_READING_ROLES)
+    return register_thermometers()
+
+
+register(Lookup("storage-thermometers", storage_thermometers, EQUIPMENT_SEARCH, ("asset_id",)))
 
 
 def invoice_quotes(request):

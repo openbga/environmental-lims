@@ -27,17 +27,72 @@ secrets from it. Keep the same key when recovering unless you intend those effec
 
 **Immutability protection, exactly.** Row triggers named `*_immutable` on the history tables
 (among them audit and custody events, result revisions, issued reports, invoices and files,
-stored custody sheets, EDD exports, subcontract and external results, MDL records and uploaded
-laboratory logos; `verify_history_triggers` inventories all of them) raise an error on
+stored custody sheets, EDD exports, subcontract and external results, MDL records, storage
+temperature readings and uploaded laboratory logos; `verify_history_triggers` inventories all of them) raise an error on
 `UPDATE` or `DELETE`. Three of them reject only an `UPDATE`: one that changes an analytical
 batch's identity columns, a QC measurement's analytical batch, or the test, phase, QC type or
 measure of a QC limit that has versions adopted from a control chart. A fourth, on those adopted
 versions, rejects a `DELETE` and any `UPDATE` other than to the bounds and the active switch, which
 the QC limit form and the setup import correct while the version is in force. They do not block `INSERT`, so `pg_restore` works. They do not block
 `TRUNCATE`, `DROP TABLE` or schema changes, and the table owner or a superuser can disable them
-(`ALTER TABLE ... DISABLE TRIGGER`, `session_replication_role`). Runtime and migration use
-the same database role today. Do not repair history in place; restore into a new database
+(`ALTER TABLE ... DISABLE TRIGGER`, `session_replication_role`). Use a separate runtime login
+for multiple labs. Do not repair history in place. Restore into a new database
 and compare instead. This is not tamper evidence against database administrators.
+
+## Multi-lab operation
+
+Upgrading leaves the original lab, sample identifiers, users, file bytes and issued versions
+in place. A single-lab installation can keep its existing database login. Before adding
+another lab, rehearse the upgrade on a restored copy. Allow a maintenance window for new
+indexes and foreign keys and check space on the target. Take a current paired backup.
+
+1. Run `python manage.py migrate --noinput` as the schema owner. Use the owner for every
+   whole-database backup, restore and inventory check, including after adding labs.
+2. Provision a separate web login on the **same database** with no ownership, owner group
+   membership, schema creation, superuser, `BYPASSRLS` or `TRUNCATE` privilege. Keep the
+   login private. In a database dedicated to this application, the following grants are
+   sufficient for an existing login named `lims_web`. Repeat after migrations add objects.
+
+   ```sql
+   GRANT USAGE ON SCHEMA public TO lims_web;
+   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO lims_web;
+   GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO lims_web;
+   ```
+
+3. Supply that login as `DATABASE_URL` to the web process. When using the packaged
+   Gunicorn service with a shared environment for pre-deploy and runtime, leave the owner
+   in `DATABASE_URL` for commands and set `WEB_DATABASE_URL` to the web login for Gunicorn.
+   The latter override applies only at WSGI startup. Restart all web workers on the same
+   release. Run `python manage.py check_lab_access` with the **web** login as `DATABASE_URL`
+   before expansion and after upgrades. For the packaged service use
+   `DATABASE_URL="$WEB_DATABASE_URL" python manage.py check_lab_access`.
+4. Verify `/ready/` and sign in to the original lab. A staff superuser with the admin role
+   adds a lab under **Setup → Laboratory profile → Add lab**. Verify its empty queues,
+   set up its profile and methods, then choose **Manage access** to assign staff. Review
+   the role and release permissions that will apply at every assigned lab. Test a user
+   assigned to only one lab and a client account with records in both.
+
+The first expansion assigns existing staff to the original laboratory. Each new lab starts
+with its creator. All labs use the deployment time zone. A web login that bypasses row
+security blocks expansion, and on a multi-lab deployment makes `/ready/` return 503 and
+prevents operational access. Check the login and rerun the preflight if this happens.
+Do not run old workers or demo seed/reset jobs against a multi-lab database.
+
+To correct a laboratory name, run `setup_lab` as the database owner with
+`--for-lab "Current name" --update-lab --lab-name "Corrected name" --admin-username owner`.
+Name a staff superuser assigned to that laboratory with the admin role. Omitting
+`--for-lab` selects the original laboratory. Issued reports keep their earlier identity.
+Use the same selector with `--sync-timezone` to align each recorded zone after a
+deployment-wide time zone change. Account roles always apply to all assigned labs.
+
+After restoring a backup, run `ANALYZE;` on the restored database as its owner
+before serving requests. A dump does not include the planner statistics needed
+for report and dashboard queries on laboratory data.
+
+Before expansion, an earlier compatible release can use the original records. **After
+expansion, never roll back to single-lab code.** The isolation migration refuses reversal
+with multiple labs. Recover with a compatible release or restore a verified pre-expansion
+backup into a separate database and reconcile later changes before cutover.
 
 ## Decisions the operator must make
 
@@ -196,8 +251,9 @@ If an older backup contains only some of the inventories, run the individual com
 the references available. For example, `verify_backup_records --compare PATH/source-records.json`
 names groups whose count or greatest identifier changed. Matching these figures can still
 miss edits to individual rows. Compare a complete summary from one version. The comparison
-identifies any groups added later as not recorded. For example, backups before
-`commercial.0021` lack `field_label_sheets` and `field_label_claims`.
+identifies any groups added later as not recorded. Backups before `commercial.0021` lack
+`field_label_sheets` and `field_label_claims`. Backups before `laboratory.0005` lack
+`storage_temperature_readings`. That group includes original readings and their corrections.
 
 For a separately managed backup with writes paused, save the JSON with
 `python manage.py verify_backup_records > source-records.json` on the source. For older backups, compare any
@@ -810,6 +866,14 @@ reopening the submission. Keep the same connection on token rotation. **Check pi
 details even after the ticket closes. There is no background synchronization. Remove
 the pickup token to stop calls and keep it unset on restored test copies.
 
+## Client portal invitations
+
+Administrators send invitations from the client record. Invitations use the configured
+`EMAIL_BACKEND`, `PUBLIC_BASE_URL` and `DEFAULT_FROM_EMAIL` described below. Invitation emails
+are sent independently of client notice switches. Use the console backend only with synthetic
+data. In a live deployment, use a mail backend that delivers to the invitee without printing
+the invitation link to the application log.
+
 ## Client email notices
 
 The laboratory can email client users when samples arrive, a receipt problem needs a decision and
@@ -840,6 +904,10 @@ ten minutes. A notice that could not be handed back stays Sending until the clai
 then delivered by the command (so it can arrive twice). One mail connection serves the request's messages and is closed before any hand-back.
 Everything after a first failure stays Waiting to send. Set it to 0 to turn prompt sending off, so that only the command and Send
 again deliver. A failure never undoes the event; the notice stays Failed with the error.
+
+On a multi-lab installation, the command requires the database owner login. It checks
+each notice against the originating laboratory’s settings. Portal users’ choices apply
+to the same type of notice across all laboratories.
 
 There is no background worker. Schedule `python manage.py send_client_notices` (for example every
 few minutes) to send what is pending or failed; it exits with an error when any notice fails again,
@@ -978,8 +1046,14 @@ state by itself. This is for a deployment that holds only the seed's synthetic r
 do any of it where a laboratory keeps its records.
 
 `seed_demo --announce-accounts` publishes the shared accounts on the sign-in page and stops them
-changing their own credentials (see the README). `reset_demo` then erases every record and runs
-the seed again:
+changing their own credentials (see the README). `DEMO_RESET_NOTE`, if set, ends that
+announcement. The same option posts a second announcement, "Free hosting for small labs", on the
+sign-in page and the staff dashboard but not in the client portal. It links BGASoft's free hosting
+registration for this product (`HOSTING_REGISTRATION_URL` in `seed_demo`). The accounts
+announcement is listed above it on the sign-in page. Each is posted once: a rerun leaves one an
+administrator changed or withdrew as it is. Without `--announce-accounts`, which a laboratory's
+deployment never uses, neither is posted. `reset_demo` then erases every record and runs the seed
+again:
 
 ```sh
 ALLOW_DEMO_RESET=true python manage.py reset_demo --full --announce-accounts

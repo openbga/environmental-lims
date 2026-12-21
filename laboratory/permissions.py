@@ -16,6 +16,7 @@ LEAD_ROLES = ("admin", "reviewer", "approver", "project_manager")
 INVENTORY_ROLES = ("admin", "analyst", "reviewer")  # receive and use stock
 INVENTORY_MANAGER_ROLES = ("admin", "reviewer")  # define materials; adjust, dispose, reverse
 EQUIPMENT_ROLES = ("admin", "analyst", "reviewer")  # record calibration / maintenance
+STORAGE_READING_ROLES = ("custodian", "analyst")
 EQUIPMENT_MANAGER_ROLES = ("admin", "reviewer")  # register assets; change status
 ACCEPTANCE_ROLES = ("admin", "reviewer")  # accept a calibration; decide failure review items
 SETTING_ROLES = ("admin",)  # turn the batch equipment use check on or off
@@ -67,6 +68,7 @@ __all__ = [
     "LEAD_ROLES",
     "SETTING_ROLES",
     "STAFF_ROLES",
+    "STORAGE_READING_ROLES",
     "TRAINING_ROLES",
     "can_manage_nonconformance",
     "can_view_training",

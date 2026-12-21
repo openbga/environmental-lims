@@ -21,7 +21,7 @@ Unresolved laboratory policies remain explicit assumptions; use synthetic data.
 Owner decision 2026-11-16: the product is OpenBGA Environmental LIMS, an open-source project of BGASoft Inc.,
 published in the public repository `openbga/environmental-lims` (renamed from `openbga/smart-roots-lims`;
 the old name no longer appears in product copy). Everything committed is public: see rule 10.
-The coordinator owns main/origin, Git index, commits and pushes. License (2026-11-11):
+The coordinator owns `main` and the `origin` configuration. License (2026-11-11):
 AGPL-3.0-only with the copyright and trademark notice in `NOTICE`; the footer "Source code" link
 (`SOURCE_CODE_URL`) serves AGPL section 13. The canonical GNU LICENSE and dependency notices are
 included; retain them when distributing. Write the name exactly "OpenBGA Environmental LIMS" with the
@@ -32,6 +32,10 @@ and formats an implemented feature supports are fine.
 Owner instruction 2026-11-11: the README "Project and support" section (BGASoft as sponsor,
 best-effort community use, enterprise support via bgasoft.com) is the one permitted business
 notice. Keep exactly one; no prices, service levels, or validation/compliance claims.
+Owner decision 2026-12-17: on the public demonstration, `seed_demo --announce-accounts` also posts
+a sign-in page and staff dashboard announcement linking BGASoft's free hosting registration. It
+never appears on a laboratory's deployment; the README notice stays the only one in the
+repository's own documentation.
 Deployers approve their own paid resources. New spending or access changes require
 authorization; reuse existing authorized resources within the assigned scope.
 
@@ -59,8 +63,8 @@ authorization; reuse existing authorized resources within the assigned scope.
    and caveats. Keep durable decisions in the canonical doc; evidence, screenshots, logs,
    plans and handoffs belong in ignored `.local/`. Never copy another project's domain rules.
 7. Stay in assigned paths. Give shared files, migrations and lockfiles one owner at a time.
-   Never run Git commands that write the shared index/history. Ask the owner for a contract
-   change rather than editing their files. Do not modify reference repositories.
+   Use your own worktree and index. Never change another worker's checkout or rewrite shared
+   history. Ask the owner for contract changes. Do not modify reference repositories.
 8. Use one agent by default. Delegate bounded independent work when worthwhile: Sonnet/Sol
    medium for research, high for implementation/review; Opus/Astra high for difficult shared
    contracts. Use xhigh only with a stated reason. No nested external fleet; external accounts
@@ -101,8 +105,12 @@ change with nothing observable says so in the pull request. How: the
 
 ## Pull requests
 
-Branch from `develop` and open the PR against it. Run affected tests locally and
-report the tested revision, commands and results. For workflow-only edits, lint
-the workflows and verify the triggers locally. GitHub scans for secrets on
-`develop`. Reserve full GitHub verification for promotions to `main` or an
-explicit manual run. See [Contributing](CONTRIBUTING.md).
+Branch from `develop`. The assigned repository agent may commit in its own worktree
+and push only its own branch. Never force-push or push directly to `develop` or `main`.
+
+Run affected tests locally. For workflow-only edits, lint the workflows and verify
+the triggers locally. Open the PR against `develop` and report the tested revision,
+commands and results. The assigned agent may merge its PR into `develop` once the
+final commit has passed independent review, the secret scan and all required checks.
+Reserve full GitHub verification for promotions to `main` or an explicit manual
+run. See [Contributing](CONTRIBUTING.md).

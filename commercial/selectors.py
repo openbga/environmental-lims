@@ -16,7 +16,22 @@ from django.db.models import (
 from django.db.models.functions import Coalesce, NullIf
 from django.utils import timezone
 
-from .models import MISSING_TITLE, DispatchPhoto, PriceList, Quote, QuoteVersion, Submission
+from .models import (
+    MISSING_TITLE,
+    DispatchPhoto,
+    InvoiceDraft,
+    IssuedInvoice,
+    PriceList,
+    Quote,
+    QuoteVersion,
+    Submission,
+)
+
+
+def issued_invoice_documents():
+    return IssuedInvoice.objects.filter(
+        draft__status__in=(InvoiceDraft.Status.ISSUED, InvoiceDraft.Status.VOIDED)
+    )
 
 
 def _frozen(versions, field, live, missing, issued_only):

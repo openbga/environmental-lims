@@ -13,7 +13,8 @@ from core.management.commands._verification_snapshot import add_snapshot_argumen
 
 # One statement gives every aggregate the same snapshot even in autocommit mode.
 _SUMMARY_SQL = """
-    SELECT 'audit', count(*), max(id::text COLLATE "C") FROM core_auditevent
+    SELECT 'restricted', 0, NULL WHERE row_security_active('core_auditevent')
+    UNION ALL SELECT 'audit', count(*), max(id::text COLLATE "C") FROM core_auditevent
     UNION ALL SELECT 'custody', count(*), max(id::text COLLATE "C") FROM receipt_custodyevent
     UNION ALL SELECT 'result_revisions', count(*), max(id)::text FROM analytical_resultrevision
     UNION ALL SELECT 'report_versions', count(*), max(id)::text FROM reporting_reportversion
@@ -39,6 +40,8 @@ _SUMMARY_SQL = """
       FROM commercial_submissionbottle
     UNION ALL SELECT 'field_label_sheets', count(*), max(id)::text FROM commercial_fieldlabelsheet
     UNION ALL SELECT 'field_label_claims', count(*), max(id)::text FROM commercial_fieldlabelclaim
+    UNION ALL SELECT 'storage_temperature_readings', count(*), max(id)::text
+        FROM laboratory_storagetemperaturereading
 """
 _UUID_GROUPS = {"audit", "custody"}
 # Known generations of the version 1 summary, oldest first. A saved summary holds exactly the
@@ -64,8 +67,17 @@ _GENERATIONS += (
 # assigned to its samples.
 _GENERATIONS += (_GENERATIONS[-1] + ("kit_custody_links", "kit_custody_bottles"),)
 _GENERATIONS += (_GENERATIONS[-1] + ("field_label_sheets", "field_label_claims"),)
+_GENERATIONS += (_GENERATIONS[-1] + ("storage_temperature_readings",),)
 _GROUPS = set(_GENERATIONS[-1])
-_NUMBER_WORDS = {6: "six", 9: "nine", 11: "eleven", 16: "sixteen", 18: "eighteen", 20: "twenty"}
+_NUMBER_WORDS = {
+    6: "six",
+    9: "nine",
+    11: "eleven",
+    16: "sixteen",
+    18: "eighteen",
+    20: "twenty",
+    21: "twenty-one",
+}
 _UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 _MAX_BIGINT = 2**63 - 1
 
@@ -142,6 +154,8 @@ class Command(BaseCommand):
         except DatabaseError, ImproperlyConfigured, PsycopgError:
             raise CommandError("Could not read the recovery records from PostgreSQL.") from None
 
+        if "restricted" in records:
+            raise CommandError("Verify all labs using the database owner, not the web login.")
         if expected is None:
             return json.dumps({"version": 1, "records": records}, sort_keys=True, indent=2)
         differences = [

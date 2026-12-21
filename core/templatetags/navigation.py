@@ -24,7 +24,7 @@ from django.urls import NoReverseMatch, reverse
 from accounts.roles import RECEIPT_ROLES, ROLES, can_authorize_release, effective_roles
 from commercial.permissions import PRICING_ROLES, QUOTE_ROLES
 from core.notices import NOTICE_ROLES
-from laboratory.permissions import EQUIPMENT_ROLES, INVENTORY_ROLES
+from laboratory.permissions import EQUIPMENT_ROLES, INVENTORY_ROLES, STORAGE_READING_ROLES
 
 register = template.Library()
 
@@ -117,6 +117,7 @@ STAFF_NAV = (
             "receipt:client-edit",
             "receipt:contact-create",
             "receipt:contact-edit",
+            "receipt:portal-invite",
         ),
     ),
     NavItem(
@@ -124,7 +125,14 @@ STAFF_NAV = (
         "Projects",
         "receipt:project-list",
         "folder2",
-        ("receipt:project-create", "receipt:project-edit"),
+        (
+            "receipt:project-create",
+            "receipt:project-edit",
+            "receipt:project-requirements",
+            "receipt:project-requirement-add",
+            "receipt:project-requirement-edit",
+            "receipt:project-requirement-end",
+        ),
     ),
     NavItem(
         "kits",
@@ -323,6 +331,8 @@ STAFF_NAV = (
             "laboratory:equipment-create",
             "laboratory:equipment-detail",
             "laboratory:equipment-edit",
+            "laboratory:storage-reading-create",
+            "laboratory:storage-reading-correct",
             "laboratory:equipment-status",
             "laboratory:equipment-use-checks",
             "laboratory:event-accept",
@@ -434,6 +444,7 @@ PORTAL_NAV = (
         "",
         ("client_commercial:quote-detail",),
     ),
+    NavItem("portal-invoices", "Invoices", "client_commercial:invoice-list"),
     NavItem(
         "portal-submissions",
         "Submissions",
@@ -539,7 +550,7 @@ STAFF_MENU_ROLES = {
     "client-notices": NOTICE_ROLES,
     "lab-overview": (*INVENTORY_ROLES, *EQUIPMENT_ROLES),
     "inventory": INVENTORY_ROLES,
-    "equipment": EQUIPMENT_ROLES,
+    "equipment": (*EQUIPMENT_ROLES, *STORAGE_READING_ROLES),
     "training": ROLES,  # everyone can read their own training
     "nonconformances": ROLES,  # everyone can open, comment and work on assigned records
     "catalog": ("admin",),

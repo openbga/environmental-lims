@@ -28,8 +28,12 @@ FORM_SURFACES = {
     "receipt:client-edit": "lg",
     "receipt:project-create": "lg",
     "receipt:project-edit": "lg",
+    "receipt:project-requirement-add": "lg",
+    "receipt:project-requirement-edit": "lg",
+    "receipt:project-requirement-end": "lg",
     "receipt:contact-create": "lg",
     "receipt:contact-edit": "lg",
+    "receipt:portal-invite": "lg",
     "receipt:order-create": "lg",
     "receipt:order-edit": "lg",
     "receipt:kit-create": "lg",
@@ -106,6 +110,8 @@ FORM_SURFACES = {
     "laboratory:equipment-create": "lg",
     "laboratory:equipment-edit": "lg",
     "laboratory:equipment-status": "lg",
+    "laboratory:storage-reading-create": "lg",
+    "laboratory:storage-reading-correct": "lg",
     "laboratory:equipment-use-checks": "lg",
     "laboratory:event-accept": "lg",
     "laboratory:failure-review-decide": "lg",
@@ -165,6 +171,7 @@ _CONFIRM = (
 # Routes whose view takes a form but whose page is not a form page, with the reason.
 NOT_FORM_PAGES = {
     "account_login": _SIGN_IN,
+    "portal_invitation_accept": _SIGN_IN,
     "account_signup": _SIGN_IN + "; sign-up is closed",
     "account_request_login_code": _SIGN_IN,
     "account_confirm_login_code": _SIGN_IN,
@@ -191,6 +198,9 @@ NOT_FORM_PAGES = {
     "page (form_page local=)",
     "analytical:chart-adopt": "a worksheet: the administrator ticks chart points and recalculates "
     "their figures beside the limits in force before adopting limits from them",
+    "portal:sample-list": "a list with a one-button confirmation when a link opens another lab",
+    "portal:report-detail": "an issued report with a one-button confirmation when a link opens "
+    "another lab",
     "portal:daily-load": "a worksheet displaying the calculated load beside its issued source "
     "and the flow used in the calculation",
     "portal:monthly-concentrations": "a worksheet displaying the summary and issued sources "

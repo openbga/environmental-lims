@@ -11,7 +11,7 @@
     <div class="px-2 py-2 mb-1 border-bottom">
       <strong>{{ user.get_full_name|default:user.get_username }}</strong>
       {% if user.client %}<span class="vr-user-roles">{{ user.client }}</span>
-      {% else %}<span class="vr-user-roles">{% for group in user.groups.all %}{% if group.name == "project_manager" %}Project manager{% else %}{{ group.name|capfirst }}{% endif %}{% if not forloop.last %}, {% endif %}{% empty %}No lab role assigned{% endfor %}</span>{% endif %}
+      {% else %}<span class="vr-user-roles">{% for group in user_group_names %}{% if group == "project_manager" %}Project manager{% else %}{{ group|capfirst }}{% endif %}{% if not forloop.last %}, {% endif %}{% empty %}No lab role assigned{% endfor %}</span>{% endif %}
     </div>
     {% if user.credentials_locked %}
     <p class="dropdown-item-text vr-muted small mb-0">Shared demonstration account: its password and two-factor settings cannot be changed.</p>

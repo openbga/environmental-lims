@@ -61,7 +61,7 @@
     {
       "title": "Saving rules",
       "paragraphs": [
-        "The statement must actually change after trimming. Statement, incremented revision and attributed retention audit event commit together. Validation failures keep the form open. Lab name/timezone cannot be edited here, and lab creation/deletion are unavailable. Physical sample retain-through dates are a separate workflow."
+        "The statement must actually change after trimming. Statement, incremented revision and attributed retention audit event commit together. Validation failures keep the form open. The name and time zone are read-only. Adding a lab uses a separate form. Deletion is unavailable. Physical sample retain-through dates are a separate workflow."
       ]
     },
     {
@@ -81,7 +81,7 @@
         },
         {
           "label": "Save and add another / Delete",
-          "description": "Not offered: adding and deleting laboratories are disabled."
+          "description": "Save the statement and open the form to add a lab. Deleting a lab is disabled."
         },
         {
           "label": "Home / Core / Labs / View site",
@@ -91,6 +91,8 @@
     }
   ],
   "sources": [
+    "core/lab_access.py",
+    "core/workspaces.py",
     "accounts/admin.py",
     "accounts/models.py",
     "accounts/roles.py",

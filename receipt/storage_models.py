@@ -3,8 +3,10 @@
 from django.conf import settings
 from django.db import models
 
+from core.workspaces import LabRecord
 
-class SampleStorage(models.Model):
+
+class SampleStorage(LabRecord):
     sample = models.OneToOneField(
         "receipt.Sample", on_delete=models.PROTECT, related_name="storage_record"
     )

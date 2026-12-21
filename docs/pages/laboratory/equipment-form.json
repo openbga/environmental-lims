@@ -22,6 +22,13 @@
         "Change the details that are wrong.",
         "Give a [[Reason]] and select [[Save changes]]."
       ]
+    },
+    {
+      "title": "Set a range for sample cold storage",
+      "steps": [
+        "Enter [[Minimum temperature]] and [[Maximum temperature]] in °C.",
+        "Save the asset. When editing, give a [[Reason]]."
+      ]
     }
   ],
   "good_to_know": [
@@ -117,6 +124,23 @@
           "description": "Shown after a failed initial load. Retry loading the form. Save/connection errors keep the current input and show an error so you can retry the submission. Validation errors replace the form with its submitted values and field messages; files may need selecting again."
         }
       ]
+    },
+    {
+      "title": "Storage temperature",
+      "items": [
+        {
+          "label": "Minimum temperature",
+          "description": "The lowest acceptable temperature in °C for the storage unit, including the boundary. Enter it together with the maximum."
+        },
+        {
+          "label": "Maximum temperature",
+          "description": "The highest acceptable temperature in °C, including the boundary. It must be at least the minimum. Both accept negative values and up to three decimal places."
+        },
+        {
+          "label": "Blank bounds",
+          "description": "Leave both blank to take an asset off temperature monitoring. Saved readings and their original ranges stay in the equipment record."
+        }
+      ]
     }
   ],
   "sources": [
@@ -140,6 +164,7 @@
     "core/widgets.py",
     "receipt/forms.py",
     "receipt/tests/test_master_data.py",
-    "receipt/temperature.py"
+    "receipt/temperature.py",
+    "laboratory/tests/test_storage_temperatures.py"
   ]
 }

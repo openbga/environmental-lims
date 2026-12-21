@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% load ui %}
+{% block breadcrumbs %}{% url 'receipt:client-list' as list_url %}{% url 'receipt:client-detail' client.pk as client_url %}{% breadcrumbs section="Clients" section_url=list_url record=client.name record_url=client_url %}{% endblock %}
+{% block content %}
+  {% url 'receipt:client-detail' client.pk as client_url %}
+  {% if invite_problem %}
+    {% notice tone="warning" label="Email not configured" blocking=True %}{{ invite_problem }}{% endnotice %}
+    <a class="btn btn-outline-secondary" href="{{ client_url }}">Back to client</a>
+  {% else %}
+    {% form_page form=form cancel_url=client_url submit_label="Send invitation" %}
+      {% fill note %}Invite this person to the {{ client.name }} client portal. The link expires in seven days.{% if request.multi_lab %} The account can see this client’s portal records in every laboratory.{% endif %}{% endfill %}
+      <fieldset class="vr-form-section">
+        {% for field in form.visible_fields %}{{ field.as_field_group }}{% endfor %}
+      </fieldset>
+    {% endform_page %}
+  {% endif %}
+{% endblock %}

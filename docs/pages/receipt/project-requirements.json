@@ -1,0 +1,106 @@
+{
+  "id": "receipt-project-requirements",
+  "routes": [
+    "receipt:project-requirements"
+  ],
+  "title": "Reporting limits",
+  "purpose": "Read the reporting limits a client needs for this project and their history.",
+  "summary": "Check the current reporting limit requirements for this project and see who recorded earlier values.",
+  "tasks": [
+    {
+      "title": "Check a current requirement",
+      "steps": [
+        "Find the analyte in [[Current requirements]].",
+        "Check its matrix, unit, reporting basis and source."
+      ]
+    },
+    {
+      "title": "Read earlier values",
+      "steps": [
+        "Open [[History]] and find the entry for the analyte.",
+        "Check the recorded value, author and reason."
+      ]
+    },
+    {
+      "title": "Record a requirement",
+      "steps": [
+        "If you manage projects, select [[Add requirement]].",
+        "Enter the client's requirement, its source and your reason, then save it."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "The comparison uses the requirement in force when you open an affected staff page.",
+    "Results above a matching limit get an advisory flag. Review and release still use the usual checks.",
+    "Ending a requirement keeps its earlier values and reasons in [[History]]."
+  ],
+  "sections": [
+    {
+      "title": "Access and record",
+      "paragraphs": [
+        "Staff can read this page. Project managers and administrators can make changes. Client portal accounts have no access.",
+        "The header names the project and its owning client. It shows the project number when recorded and whether the project accepts new intake."
+      ]
+    },
+    {
+      "title": "Current requirements",
+      "paragraphs": [
+        "Requirements are ordered by analyte, matrix, unit and basis. A project with no active requirements shows an empty state."
+      ],
+      "items": [
+        {
+          "label": "Analyte",
+          "description": "Substance the requirement applies to."
+        },
+        {
+          "label": "Matrix",
+          "description": "Water, wastewater or soil. Other matrices use their own requirements."
+        },
+        {
+          "label": "Reporting basis",
+          "description": "Wet or dry weight for soil. A dash indicates an aqueous requirement."
+        },
+        {
+          "label": "Required reporting limit",
+          "description": "The limit the client needs, shown with its recorded unit."
+        },
+        {
+          "label": "Source",
+          "description": "Text identifying the specification or other basis for the limit."
+        },
+        {
+          "label": "Add requirement",
+          "description": "Record a new combination of analyte, matrix, unit and reporting basis with a reason."
+        },
+        {
+          "label": "Edit",
+          "description": "Change a current requirement with a reason. Reload if it has changed since you opened it."
+        },
+        {
+          "label": "End",
+          "description": "Stop applying the requirement and record a reason. You can later add a new requirement for the same combination."
+        },
+        {
+          "label": "Edit project",
+          "description": "Open the existing form for client project details such as its site and turnaround."
+        }
+      ]
+    },
+    {
+      "title": "History",
+      "paragraphs": [
+        "Each entry identifies the action, time and author and shows the value and source recorded at that point, with the reason. Entries are in chronological order."
+      ]
+    }
+  ],
+  "sources": [
+    "receipt/urls.py",
+    "receipt/reporting_limit_views.py",
+    "receipt/reporting_limits.py",
+    "receipt/models.py",
+    "receipt/tests/test_project_reporting_limits.py",
+    "accounts/roles.py",
+    "templates/receipt/project_requirements.html",
+    "templates/receipt/_reporting_limit_history.html"
+  ]
+}

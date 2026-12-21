@@ -1,6 +1,6 @@
 from django.contrib.auth.models import AnonymousUser
 
-from accounts.roles import effective_roles
+from accounts.roles import assigned_groups, expand_roles
 
 from .form_surfaces import form_route_patterns, is_dialog_request, surface_for_request
 from .models import Lab
@@ -22,9 +22,13 @@ def form_presentation(request):
 
 
 def workspace(request):
-    roles = effective_roles(getattr(request, "user", AnonymousUser()))
+    groups = getattr(request, "dashboard_groups", None)
+    if groups is None:
+        groups = assigned_groups(getattr(request, "user", AnonymousUser()))
+    roles = expand_roles(groups)
     return {
-        "lab": Lab.objects.first(),
+        "user_group_names": groups,
+        "lab": request.lab if hasattr(request, "lab") else Lab.objects.filter(pk=1).first(),
         "user_roles": roles,
         "can_receive": bool(roles & {"custodian", "project_manager"}),
         "can_manage_clients": "project_manager" in roles,

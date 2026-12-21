@@ -2,8 +2,9 @@
 
 [![secret scan](https://github.com/openbga/environmental-lims/actions/workflows/secrets.yml/badge.svg)](https://github.com/openbga/environmental-lims/actions/workflows/secrets.yml)
 
-OpenBGA Environmental LIMS is an environmental laboratory LIMS for one commercial water, wastewater and soil
-lab per deployment, and an open-source project of BGASoft Inc. Built with Django, PostgreSQL and
+OpenBGA Environmental LIMS is an open-source project of BGASoft Inc. for commercial water,
+wastewater and soil testing. One organization can run one or several laboratories in a
+deployment. Built with Django, PostgreSQL and
 Bootstrap/HTMX. AGPL-3.0-only. Source: <https://github.com/openbga/environmental-lims>.
 
 Use synthetic data while release validation is in progress. This software supports laboratory
@@ -11,6 +12,9 @@ records; it does not certify compliance or accreditation.
 
 ## What it covers
 
+- **Multiple laboratories.** Staff can work in several labs and switch between their assignments.
+  Clients and contacts are shared. Each lab keeps its own projects, methods, samples, equipment,
+  queues and reports. Portal users see their own client’s work in the selected lab.
 - **Setup:** laboratory, staff roles, clients and projects, methods, analytes, tests, holding-time
   rules, QC requirements, limits and qualifiers. These load one record at a time or from
   spreadsheets saved as CSV, with starter files for common methods that name their public sources.
@@ -193,16 +197,9 @@ records; it does not certify compliance or accreditation.
   In the submission history, intake staff can compare the time a field browser sent a collection
   with the time the server received it. The comparison includes network transit. The declared
   collection time stays separate.
-  Internal draft invoices take received tests and an explicitly selected price list or matching
-  accepted quote, preserve billing details and source identities, and keep reasoned edits and
-  cancellations. Accepted quotes also carry their fees and discounts into the draft once, with
-  their source retained. Staff can add fees and discounts with a reason and a distinct manual
-  origin. Staff can enter an agreed due date on the draft or accept a date calculated from its net
-  payment terms at issue. Staff can filter the invoice directory by due date and record externally
-  determined tax amounts as separate lines, with their basis in the description. Project managers
-  and administrators can issue a numbered invoice and download its original PDF for delivery.
-  While the invoice is issued, they can download its lines as a CSV to map into their accounting software.
-  A reasoned void closes the CSV download, preserves the original PDF and allows a replacement draft.
+- **Invoicing** covers [drafts and issued invoices](docs/workflows.md#draft-and-issued-invoices)
+  based on received tests and a price list or accepted quote. Project managers and administrators
+  can export issued charges for accounting. Clients can download their issued and voided invoices in the portal.
 - **Laboratory records:** materials, lots and stock movements, equipment, training,
   nonconformance, and physical sample retention and disposal.
 
@@ -320,10 +317,18 @@ uv run python manage.py setup_lab --lab-name "Your Lab Name" \
 
 The command prompts privately for the password, or accepts `SETUP_ADMIN_PASSWORD` from the
 environment. It creates the laboratory, role groups and first administrator. Reruns retain
-passwords, existing roles and revoked permissions. `--update-lab` explicitly renames the lab;
+passwords, existing roles and revoked permissions. `--update-lab` explicitly renames the lab.
+Use `--for-lab "Current name"` for an existing lab other than the original one.
 `--sync-timezone` records a changed deployment `TIME_ZONE`. Use the same deployment time zone
 for new input and new reports; changing it does not reinterpret stored timestamps or issued reports.
 Keep demo seeding separate from a real laboratory database.
+
+For another location, first follow [Multi-lab operation](docs/operations.md#multi-lab-operation)
+to separate the web and migration logins. A staff superuser with the admin role can then select
+**Setup → Laboratory profile → Add lab** and assign staff under **Users → Laboratories**.
+The first expansion keeps existing staff in the original lab. Only the creator starts in the
+new one. Role and release grants apply in every assigned lab. Review them before granting access.
+Use the laboratory menu to change location. Each lab needs its own profile and catalog.
 
 CI rehearses each upgrade on a populated synthetic installation. It restores a backup of the
 distribution branch into an empty PostgreSQL database and checks laboratory history and

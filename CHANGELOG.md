@@ -6,9 +6,45 @@ What was added or changed in OpenBGA Environmental LIMS, newest first. Changes a
 grouped by the calendar month they were merged in and ranked from high to low impact.
 The same list is shown in the application under What's new.
 
-## December 2026 (2026-12-01 to 2026-12-15)
+## December 2026 (2026-12-01 to 2026-12-20)
 
 ### High impact
+
+- **Added:** Work in several laboratories with one account (2026-12-19, Laboratory profile)
+
+  Staff can switch between assigned laboratories, each with its own projects, samples, methods, work queues and report identity. The organization shares clients and contacts. Client users can switch laboratories in the portal and see only their own work.
+
+  Technical notes:
+
+  > Run migrations with the database owner. Existing records belong to the original laboratory. Before adding another lab, configure a separate web login subject to PostgreSQL row security and run check_lab_access with that login. Gunicorn accepts WEB_DATABASE_URL when commands use the owner’s DATABASE_URL. Follow Multi-lab operation in docs/operations.md. Use the owner for backups and verification. For setup corrections, --for-lab selects an existing laboratory by name. After adding a second lab, rollback requires a compatible release or a backup restore.
+
+- **Added:** Download issued invoices in the client portal (2026-12-16, Invoices)
+
+  Clients can open Invoices to find their issued bills, check due dates and download the original PDFs. Voided invoices stay in the list with their status and original file.
+
+- **Added:** Flag results above a project’s required reporting limit (2026-12-16, Projects)
+
+  Project managers can record reporting limit requirements and keep a history of changes. Staff see advisory comparisons on results, in technical review and in draft release readiness.
+
+  Technical notes:
+
+  > Migration `receipt.0018_project_reporting_limit` adds the project reporting limit table. Existing results and issued report versions require no data migration.
+
+- **Added:** Invite client contacts to the portal (2026-12-16, Clients)
+
+  Administrators can invite someone from the client record. The emailed link lets the person set a password once within seven days. The client record shows who invited them and lets administrators send a new link or deactivate access.
+
+  Technical notes:
+
+  > Migration `accounts.0005_portalinvitation` adds the invitation history table. Keep the schema on a code rollback after invitations are recorded. Delivery uses the deployment’s existing email settings and public application address.
+
+- **Added:** Record sample refrigerator and freezer temperatures (2026-12-16, Equipment)
+
+  Set an acceptable range in Equipment, then record each reading with its time and thermometer. The Laboratory dashboard flags units whose latest reading is out of range, and each equipment record keeps the original observations and any corrections.
+
+  Technical notes:
+
+  > Apply the additive laboratory migration before starting the new version. Keep the upgraded schema if you roll back the application after recording ranges or temperatures. Backup inventories count storage readings and their corrections. Earlier complete inventories still compare.
 
 - **Security:** Always lock shared accounts added to an announced demonstration (2026-12-15, [#257](https://github.com/openbga/environmental-lims/pull/257))
 
@@ -637,6 +673,18 @@ The same list is shown in the application under What's new.
   When a sample arrives with collection details that differ from the client’s declaration, intake staff record the reason. The submission history shows the declared and received values, the accepted version and who received the sample.
 
 ### Low impact
+
+- **Fixed:** Correct invoice help about client portal access (2026-12-20, Draft invoices)
+
+  Help in Draft invoices now explains that clients can download their own issued and voided invoices in the portal. Drafts, cancelled drafts and staff reasons stay private.
+
+- **Changed:** Web addresses in announcements are links (2026-12-17, Announcements)
+
+  Web addresses and email addresses in an announcement's message now open as links on the sign-in page, the staff dashboard and the client portal home page. Line breaks are kept and any other formatting is still shown exactly as typed.
+
+  Technical notes:
+
+  > Existing announcements whose message contains a web or email address show it as a link from this release, with no data change. For a public demonstration, `seed_demo --announce-accounts` (and so `reset_demo --announce-accounts`) also posts a second announcement on the sign-in page and the staff dashboard, once, listed below the demo accounts; see Public demonstration in `docs/operations.md`. Without that option nothing new is posted.
 
 - **Fixed:** Clearer wording and times for a new field collection sent to the laboratory (2026-12-15, Submissions, [#250](https://github.com/openbga/environmental-lims/pull/250))
 

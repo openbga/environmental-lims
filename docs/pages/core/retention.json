@@ -36,7 +36,7 @@
         },
         {
           "label": "Laboratory name",
-          "description": "The configured organization whose statement is displayed."
+          "description": "The selected laboratory. Each laboratory keeps its own statement, revision and history."
         },
         {
           "label": "History",
@@ -67,6 +67,8 @@
     }
   ],
   "sources": [
+    "core/workspaces.py",
+    "core/lab_access.py",
     "core/views.py",
     "core/admin.py",
     "core/retention.py",

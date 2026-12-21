@@ -11,7 +11,7 @@
       "title": "Find a project",
       "steps": [
         "Type a name, number, client, permit or site in [[Search]], or pick a [[Client]].",
-        "Select [[Apply]]. Project managers and admins select the name to edit it."
+        "Select [[Apply]], then open the project by name to see its reporting limit requirements."
       ]
     },
     {
@@ -31,7 +31,7 @@
     "Turnaround is the agreed standard. It does not set a delivery target or a holding limit.",
     "Program is a grouping label. It is not a compliance or accreditation determination.",
     "New intake needs both an active project and an active client.",
-    "There is no separate project page. The name opens the edit form for those who can edit."
+    "Project managers and administrators can select [[Edit project]] from the project's reporting limits page."
   ],
   "sections": [
     {
@@ -56,7 +56,7 @@
         },
         {
           "label": "Project manager",
-          "description": "More filters: Any project manager or one active laboratory staff account. A deactivated manager is not offered."
+          "description": "More filters: Any project manager or one active staff account assigned to this lab. A deactivated manager is not offered."
         },
         {
           "label": "New project",
@@ -64,7 +64,7 @@
         },
         {
           "label": "Project row link",
-          "description": "Project managers and administrators open the edit form. Other staff see the name as text; there is no separate project detail page."
+          "description": "Staff can open the project’s reporting limits and history. Project managers and administrators can also edit the project from that page."
         },
         {
           "label": "Spreadsheet import",
@@ -173,6 +173,8 @@
     }
   ],
   "sources": [
+    "core/lab_access.py",
+    "core/workspaces.py",
     "receipt/urls.py",
     "receipt/views.py",
     "receipt/models.py",
@@ -180,6 +182,7 @@
     "receipt/services.py",
     "accounts/roles.py",
     "receipt/filters.py",
+    "receipt/reporting_limit_views.py",
     "receipt/lists.py",
     "templates/receipt/project_list.html",
     "tests/test_receipt_grids.py",

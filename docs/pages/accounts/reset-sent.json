@@ -29,7 +29,8 @@
     {
       "title": "State and next action",
       "paragraphs": [
-        "The Reset password page acknowledges a request without confirming that an eligible account exists. Check the mailbox and spam folder; contact the laboratory if delivery is unavailable. No password has changed, and no editable fields, resend button or dedicated Sign in link appear on this acknowledgement. Use the brand to return to the application. Signed-in visitors also see the current-account reminder. Actual email delivery depends on deployment mail configuration; the committed fallback writes outgoing mail to the console."
+        "The Reset password page acknowledges a request without confirming that an eligible account exists. Check the mailbox and spam folder; contact the laboratory if delivery is unavailable. No password has changed, and no editable fields, resend button or dedicated Sign in link appear on this acknowledgement. Use the brand to return to the application. Signed-in visitors also see the current-account reminder. Actual email delivery depends on deployment mail configuration; the committed fallback writes outgoing mail to the console.",
+        "A person still waiting to activate an invited portal account should use the invitation email or ask the laboratory to send a new link."
       ]
     }
   ],
@@ -37,6 +38,8 @@
     "config/settings.py",
     "templates/allauth/layouts/base.html",
     "templates/allauth/layouts/manage.html",
-    "uv.lock"
+    "uv.lock",
+    "accounts/tests/test_portal_invitations.py",
+    "templates/account/email/unknown_account_message.txt"
   ]
 }

@@ -20,6 +20,7 @@ RECORDED_HEADER = "X-Field-Collection-Recorded"
 LOGIN_COOKIE = "field_login_window"
 GRANT_COOKIE = "field_prepared_window"
 _FIELD_SIGN_IN = "field_collection_sign_in"
+_LAB_MARKERS = "field_collection_lab_markers"
 _DAY_MS = 24 * 60 * 60 * 1000
 
 
@@ -41,6 +42,7 @@ def _current_time_ms():
 def remember_field_sign_in(sender, request, user, **kwargs):
     if request is None:
         return
+    request.session.pop(_LAB_MARKERS, None)
     request.field_login_marker = ""
     if user.is_active and user.client_id is not None:
         # A browser-visible nonce for this sign-in. It grants no server access.
@@ -116,7 +118,7 @@ def collection_context(request, device):
 class FieldWindowMiddleware:
     """Bind prepared plans to a sign-in and an independently verified registration.
 
-    Only a real sign-in sets the login cookie. An in-flight preparation response
+    Only a real sign-in starts a window. An in-flight preparation response
     arriving after logout or an account switch cannot recreate that cookie.
     Neither cookie authenticates requests or extends the existing offline window.
     """
@@ -126,6 +128,22 @@ class FieldWindowMiddleware:
 
     def __call__(self, request):
         response = self.get_response(request)
+        destination = getattr(request, "switched_to_lab", None)
+        if destination and request.user.client_id is not None:
+            sign_in = request.session.get(_FIELD_SIGN_IN) or []
+            if (
+                len(sign_in) == 4
+                and sign_in[:2] == [request.user.pk, request.user.client_id]
+                and sign_in[3] == request.COOKIES.get(LOGIN_COOKIE)
+            ):
+                # A delayed response from another lab cannot reopen its plans.
+                # Reuse that lab's window only within the same sign-in, keeping
+                # its verification time and the keys for locally saved work.
+                markers = request.session.get(_LAB_MARKERS, {})
+                markers[str(request.lab.pk)] = sign_in[3]
+                request.session[_LAB_MARKERS] = markers
+                request.field_login_marker = markers.get(str(destination)) or uuid4().hex
+                request.session[_FIELD_SIGN_IN] = [*sign_in[:3], request.field_login_marker]
         if hasattr(request, "field_login_marker"):
             marker = request.field_login_marker
             # Recovery still needs to notice account changes when new offline saves are disabled.

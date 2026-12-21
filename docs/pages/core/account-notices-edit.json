@@ -30,6 +30,12 @@
   ],
   "sections": [
     {
+      "title": "Laboratory access",
+      "paragraphs": [
+        "Your choices apply in every laboratory that sends these types of notice. Saving keeps previous choices for types this laboratory does not offer."
+      ]
+    },
+    {
       "title": "Fields",
       "items": [
         {
@@ -59,6 +65,9 @@
     }
   ],
   "sources": [
+    "core/lab_access.py",
+    "core/workspaces.py",
+    "reporting/tests/test_multi_lab.py",
     "config/urls.py",
     "core/notice_views.py",
     "core/notice_forms.py",
