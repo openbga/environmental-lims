@@ -42,6 +42,8 @@ def capture():
     return stream, handler
 
 
+# Lab selection resolves the supplied session cookie through the session store.
+@pytest.mark.django_db
 @override_settings(ROOT_URLCONF=__name__)
 def test_request_log_has_safe_fields_only_and_correlates_errors():
     stream, handler = capture()

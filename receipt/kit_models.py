@@ -12,6 +12,8 @@ from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models.functions import Lower
 
+from core.workspaces import LabRecord
+
 from .models import Project
 
 MAX_LINE_QUANTITY = 50
@@ -24,7 +26,7 @@ def kit_number(pk):
     return f"{KIT_CODE_PREFIX}{pk:06d}"
 
 
-class KitTemplate(models.Model):
+class KitTemplate(LabRecord):
     project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name="kit_templates")
     name = models.CharField(max_length=120)
     notes = models.TextField(blank=True)
@@ -48,7 +50,7 @@ class KitTemplate(models.Model):
         return f"{self.project.name} · {self.name}"
 
 
-class KitTemplateLine(models.Model):
+class KitTemplateLine(LabRecord):
     template = models.ForeignKey(KitTemplate, on_delete=models.CASCADE, related_name="lines")
     position = models.PositiveSmallIntegerField()
     bottle_type = models.ForeignKey(
@@ -75,7 +77,7 @@ class KitTemplateLine(models.Model):
         ordering = ["position"]
 
 
-class Kit(models.Model):
+class Kit(LabRecord):
     """One packed kit. The identifier is derived from the primary key, so it is unique by
     construction, and the planned bottle codes are built from it."""
 
@@ -104,7 +106,7 @@ class Kit(models.Model):
         return self.number
 
 
-class KitLine(models.Model):
+class KitLine(LabRecord):
     """The kit's own copy of one template line: the bottle specification and tests as packed."""
 
     kit = models.ForeignKey(Kit, on_delete=models.PROTECT, related_name="lines")
@@ -133,7 +135,7 @@ class KitLine(models.Model):
         return [test["label"] for test in self.tests]
 
 
-class KitBottle(models.Model):
+class KitBottle(LabRecord):
     """One planned bottle label. The code is globally unique and printable as a barcode."""
 
     kit = models.ForeignKey(Kit, on_delete=models.PROTECT, related_name="bottles")

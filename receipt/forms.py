@@ -5,6 +5,7 @@ from django.utils import timezone
 from catalog.models import TestDefinition
 from core.lookups import RemoteSelect
 from core.widgets import ListOrOtherField, SuggestInput
+from core.workspaces import staff_choices
 
 from . import photos
 from .models import MAX_RECEIPT_PHOTO_BYTES, Client, ClientContact, Order, Project, Sample
@@ -62,6 +63,11 @@ class StaffChoiceField(forms.ModelChoiceField):
         kwargs.setdefault("empty_label", "Not assigned")
         kwargs.setdefault("widget", RemoteSelect("staff"))
         super().__init__(**kwargs)
+
+    def __deepcopy__(self, memo):
+        field = super().__deepcopy__(memo)
+        field.queryset = staff_choices(field.queryset)
+        return field
 
     def label_from_instance(self, user):
         return user.get_full_name() or user.get_username()

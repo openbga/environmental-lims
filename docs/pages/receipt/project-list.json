@@ -56,7 +56,7 @@
         },
         {
           "label": "Project manager",
-          "description": "More filters: Any project manager or one active laboratory staff account. A deactivated manager is not offered."
+          "description": "More filters: Any project manager or one active staff account assigned to this lab. A deactivated manager is not offered."
         },
         {
           "label": "New project",
@@ -173,6 +173,8 @@
     }
   ],
   "sources": [
+    "core/lab_access.py",
+    "core/workspaces.py",
     "receipt/urls.py",
     "receipt/views.py",
     "receipt/models.py",

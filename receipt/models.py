@@ -6,6 +6,8 @@ from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 
+from core.workspaces import LabRecord
+
 from .vocabulary import US_STATES
 
 
@@ -148,7 +150,7 @@ class ClientContact(models.Model):
         return f"{self.name} ({self.client})"
 
 
-class Project(models.Model):
+class Project(LabRecord):
     client = models.ForeignKey(Client, on_delete=models.PROTECT, related_name="projects")
 
     class RegulatoryProgram(models.TextChoices):
@@ -216,7 +218,7 @@ class Project(models.Model):
         return f"{self.client} / {self.name}"
 
 
-class Order(models.Model):
+class Order(LabRecord):
     class Priority(models.TextChoices):
         STANDARD = "standard", "Standard"
         RUSH = "rush", "Rush"
@@ -306,7 +308,7 @@ class Order(models.Model):
         return self.priority == self.Priority.RUSH
 
 
-class Sample(models.Model):
+class Sample(LabRecord):
     class Matrix(models.TextChoices):
         WATER = "water", "Water"
         WASTEWATER = "wastewater", "Wastewater"
@@ -482,7 +484,7 @@ MATRIX_ICONS = {
 }
 
 
-class Container(models.Model):
+class Container(LabRecord):
     sample = models.ForeignKey(Sample, on_delete=models.PROTECT, related_name="containers")
     label = models.CharField(max_length=120)
     description = models.CharField(max_length=160)
@@ -490,7 +492,7 @@ class Container(models.Model):
     preservation = models.CharField(max_length=200, blank=True)
 
 
-class RequestedTest(models.Model):
+class RequestedTest(LabRecord):
     sample = models.ForeignKey(Sample, on_delete=models.PROTECT, related_name="requested_tests")
     definition = models.ForeignKey("catalog.TestDefinition", on_delete=models.PROTECT)
 
@@ -500,7 +502,7 @@ class RequestedTest(models.Model):
         ]
 
 
-class CustodyEvent(models.Model):
+class CustodyEvent(LabRecord):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     sample = models.ForeignKey(Sample, on_delete=models.PROTECT, related_name="custody_events")
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
@@ -531,7 +533,7 @@ class ReceiptPhotoManager(models.Manager):
         return super().get_queryset()
 
 
-class ReceiptPhoto(models.Model):
+class ReceiptPhoto(LabRecord):
     """The one original photo a custodian attached to a sample's laboratory receipt.
 
     It belongs to the receipt custody event (the original inspection), so a later correction of
@@ -579,7 +581,7 @@ from .storage_models import SampleStorage  # noqa: E402, F401
 from .subcontract_models import Subcontract, SubcontractResult  # noqa: E402, F401
 
 
-class ProjectReportingLimit(models.Model):
+class ProjectReportingLimit(LabRecord):
     """A current or ended reporting limit requirement, with changes in the audit trail."""
 
     project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name="reporting_limits")

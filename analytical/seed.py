@@ -35,7 +35,10 @@ LIMITS = [  # qc_type, measure, lower, upper (None for blank: upper = reporting 
 
 
 def seed_analytical_config(method_codes=None):
-    if not Lab.objects.filter(pk=1, name="Example Environmental Lab").exists():
+    if (
+        not Lab.objects.filter(pk=1, name="Example Environmental Lab").exists()
+        or Lab.objects.exclude(pk=1).exists()
+    ):
         raise ValidationError("Refusing to seed outside the synthetic demo laboratory.")
     for code, description, holding in QUALIFIERS:
         Qualifier.objects.get_or_create(

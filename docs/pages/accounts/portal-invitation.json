@@ -28,6 +28,12 @@
   ],
   "sections": [
     {
+      "title": "Laboratory access",
+      "paragraphs": [
+        "An activated account belongs to the client shown on the invitation. You can select a laboratory after signing in and see only that client’s permitted records in it."
+      ]
+    },
+    {
       "title": "Fields and actions",
       "items": [
         {
@@ -56,6 +62,10 @@
     }
   ],
   "sources": [
+    "core/lab_access.py",
+    "core/workspaces.py",
+    "reporting/tests/test_multi_lab.py",
+    "accounts/models.py",
     "accounts/invitations.py",
     "accounts/invitation_forms.py",
     "accounts/invitation_views.py",

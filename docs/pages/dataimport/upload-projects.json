@@ -113,7 +113,7 @@
         },
         {
           "label": "project_manager",
-          "description": "Optional; blank clears it. Username of an active laboratory staff account. Laboratory project manager. Blank clears it."
+          "description": "Optional; blank clears it. Username of an active staff member assigned to the selected laboratory."
         },
         {
           "label": "turnaround_days",
@@ -135,7 +135,7 @@
         "A row matches the project of the client with account code client_account_code whose name equals name, ignoring case. Projects have no unique key in the application, so if a client has two projects with that name the row is an error until the records are corrected. The client must already exist with that account code. A project's client never changes, and the name in the file identifies the project but never renames it; rename a project on its edit form.",
         "A row whose key matches an existing record changes it; a row whose key matches none creates a record. Records are found by these keys, never by database IDs. A column absent from the file leaves that value of existing records alone. A column present with a blank cell clears an optional value; it is an error for a required one. A new record needs every required column, and an omitted optional column takes the same default as a new record entered by hand (active unless active says no).",
         "A row may refer only to records that already exist in the referenced type; a missing reference is an error naming it, and nothing is created in another record type. Two rows for the same record are an error.",
-        "A new project is checked again against the client's projects when it is saved, so two imports of the same file cannot both create it. project_manager is the username of an active laboratory staff account; a client portal account or an inactive account is refused, except that an unchanged manager who has since been deactivated stays. A new project needs an active client. Changes increase the project's revision, as an edit does."
+        "A new project is checked again against the client's projects when it is saved, so two imports of the same file cannot both create it. project_manager must name a staff member assigned to the selected lab. A client portal account or an inactive account is refused, except that an unchanged manager who has since been deactivated stays. A new project needs an active client. Changes increase the project's revision, as an edit does."
       ]
     },
     {
@@ -200,6 +200,8 @@
     }
   ],
   "sources": [
+    "core/lab_access.py",
+    "core/workspaces.py",
     "dataimport/importing.py",
     "dataimport/views.py",
     "dataimport/forms.py",

@@ -1,0 +1,69 @@
+{
+  "id": "admin-lab-add",
+  "routes": [
+    "admin:core_lab_add"
+  ],
+  "title": "Add lab",
+  "purpose": "Add a laboratory to this organization.",
+  "summary": "Create a separate laboratory for projects, methods, samples and reports. Only a staff superuser with the admin role can add a lab.",
+  "tasks": [
+    {
+      "title": "Open another laboratory",
+      "steps": [
+        "Enter a distinct laboratory [[Name]] as it should appear on reports and invoices.",
+        "Select [[Save]]. The new lab becomes the current laboratory for this session."
+      ]
+    },
+    {
+      "title": "Give staff access",
+      "steps": [
+        "In administration, open [[Users]] and select a staff account.",
+        "Under [[Laboratories]], select every lab the person works in, then select [[Save]]."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "You are the first member of the new lab. Other staff keep their existing access.",
+    "Clients and contacts are shared. Set up the new lab’s profile and test catalog separately.",
+    "If the database login cannot separate lab records, ask the deployment owner to configure it before trying again."
+  ],
+  "sections": [
+    {
+      "title": "Add a laboratory",
+      "items": [
+        {
+          "label": "Name",
+          "description": "Required, up to 160 characters. Choose a name distinct from other laboratories even when capitalization is ignored. Only the deployment owner can correct the name with the setup command. The new lab uses the deployment time zone."
+        },
+        {
+          "label": "Save",
+          "description": "Creates an empty laboratory, assigns you to it, records the change and switches you to it. When adding the second lab, existing internal accounts keep access to the original lab. Adding a laboratory requires a database login subject to row security. There is no delete action."
+        },
+        {
+          "label": "Save and add another",
+          "description": "Save this lab, switch to it and open another blank form."
+        },
+        {
+          "label": "Save and continue editing",
+          "description": "Save the new laboratory and open its retention statement. The administration list shows the current laboratory only."
+        },
+        {
+          "label": "Home / Core / Labs",
+          "description": "Use the breadcrumbs to return to administration without creating a lab."
+        }
+      ]
+    }
+  ],
+  "sources": [
+    "accounts/setup.py",
+    "accounts/management/commands/setup_lab.py",
+    "core/admin.py",
+    "core/models.py",
+    "accounts/admin.py",
+    "accounts/models.py",
+    "core/lab_access.py",
+    "core/workspaces.py",
+    "templates/includes/lab_menu.html",
+    "reporting/tests/test_multi_lab.py"
+  ]
+}

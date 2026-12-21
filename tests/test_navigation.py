@@ -59,6 +59,7 @@ ENTRANCE_ROUTES = {
 NON_PAGE_ROUTES = {
     "announcement-withdraw",
     "client-notice-resend",
+    "switch-lab",
     "lab-logo-remove",
     "lab-logo-image",
     "lab-certificate-remove",

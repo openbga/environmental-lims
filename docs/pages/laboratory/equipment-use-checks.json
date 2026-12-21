@@ -29,6 +29,12 @@
   ],
   "sections": [
     {
+      "title": "Laboratory access",
+      "paragraphs": [
+        "These checks and the equipment register apply to the selected laboratory. Changing a check here leaves other laboratories’ settings unchanged."
+      ]
+    },
+    {
       "title": "Access",
       "paragraphs": [
         "Only the admin laboratory role can open this page or change the setting, and the server refuses everyone else. All staff roles see on the Equipment list whether use checks are on, and the batch and equipment pages show the evidence. A missing setting means off."
@@ -92,6 +98,9 @@
     }
   ],
   "sources": [
+    "core/lab_access.py",
+    "core/workspaces.py",
+    "reporting/tests/test_multi_lab.py",
     "laboratory/urls.py",
     "laboratory/forms.py",
     "laboratory/models.py",

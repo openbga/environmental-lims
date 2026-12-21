@@ -8,6 +8,7 @@ from django.utils import timezone
 from accounts.roles import RECEIPT_ROLES, require_role
 from core import notices
 from core.audit import record_event, snapshot
+from core.workspaces import assigned
 
 from . import photos
 from .models import (
@@ -67,7 +68,9 @@ ORDER_DETAIL_FIELDS = (
 
 
 def _staff_manager(user):
-    if user is not None and (not user.is_active or user.client_id is not None):
+    if user is not None and (
+        not user.is_active or user.client_id is not None or not assigned(user)
+    ):
         raise ValidationError(
             {"project_manager": "Choose an active laboratory staff account as project manager."}
         )

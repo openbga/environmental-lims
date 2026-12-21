@@ -9,6 +9,7 @@ editing returns to the record, or the list where the record has no page.
 {% block breadcrumbs %}{% breadcrumbs crumbs=crumbs %}{% endblock %}
 {% block page_meta %}{% if object.client %}{% page_meta %}<li>Client: {{ object.client }} <span class="small">(fixed for an existing project)</span></li>{% endpage_meta %}{% endif %}{% endblock %}
 {% block content %}
+{% if request.multi_lab and form.fields.account_number %}{% notice tone="neutral" label="Shared client" %}Changes to this account apply to every laboratory.{% endnotice %}{% endif %}
 {% comment %}Stored state comes from form.initial: a failed ModelForm validation has already copied submitted values onto object.{% endcomment %}
 {% if object and form.initial.is_active == False %}
 {% notice tone="neutral" label="Inactive" %}No new intake is accepted for this record. Its history stays readable.{% endnotice %}

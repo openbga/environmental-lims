@@ -36,6 +36,12 @@
   ],
   "sections": [
     {
+      "title": "Laboratory access",
+      "paragraphs": [
+        "These settings apply to the selected laboratory. A client user can turn off a type of notice across all laboratories."
+      ]
+    },
+    {
       "title": "Access",
       "paragraphs": [
         "Only the admin role can open this form. Project managers see the notice list but not the switches. Every change is audited with the values before and after and who made it. The Client notices list shows the most recent changes under Settings history. The form opens in the shared form dialog over the list; Cancel closes it, and a saved change returns to the list with a confirmation."
@@ -70,6 +76,9 @@
     }
   ],
   "sources": [
+    "core/lab_access.py",
+    "core/workspaces.py",
+    "reporting/tests/test_multi_lab.py",
     "config/urls.py",
     "core/notice_views.py",
     "core/notice_forms.py",

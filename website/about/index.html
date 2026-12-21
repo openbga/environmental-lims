@@ -139,11 +139,29 @@
     <section class="section" id="closer-look" aria-labelledby="closer-title">
       <div class="wrap">
         <div class="section-intro">
-          <h2 id="closer-title">Inside the demo lab</h2>
-          <p>The <a href="https://smart-roots-lims.onrender.com/">public demo</a> lists accounts on its sign-in page. Use synthetic data only. The demo resets daily.</p>
+          <h2 id="closer-title">Inside the laboratory</h2>
+          <p>These examples use synthetic records. The <a href="https://smart-roots-lims.onrender.com/">public demo</a> has one lab and lists its accounts on the sign-in page. The demo resets daily.</p>
         </div>
 
         <div class="features">
+        <div class="feature" id="multiple-laboratories">
+          <div class="feature-text">
+            <p class="eyebrow">Multiple laboratories</p>
+            <h3>Work across labs with one account.</h3>
+            <p>An analyst who covers two locations can switch between their sample queues. A colleague assigned to one lab sees only that lab’s work. Both use the same client directory. In the portal, clients choose a lab to see their own projects and reports.</p>
+          </div>
+          <figure class="shot">
+            <div class="window">
+              <picture>
+                <source media="(max-width: 30rem)" srcset="assets/labs-390.webp" width="390" height="460">
+                <img class="screen" src="assets/labs-1280.webp" width="1280" height="800" loading="lazy" decoding="async"
+                     alt="The Samples page with Example Environmental Lab selected and Example Lakeside Laboratory available in the laboratory menu.">
+              </picture>
+            </div>
+            <figcaption>The menu shows which lab is open and where else you can work.</figcaption>
+          </figure>
+        </div>
+
         <div class="feature">
           <div class="feature-text">
             <p class="eyebrow">Review</p>
@@ -190,12 +208,13 @@
       <div class="wrap">
         <div class="section-intro">
           <h2 id="records-title">Where to find a record</h2>
-          <p>One installation serves one laboratory organization. Staff can open their <a href="roadmap/#role-dashboards">role dashboards</a> to see work that needs attention. Each client sees only its own records.</p>
+          <p>One organization can run several labs with a shared client directory. Staff can open their <a href="roadmap/#role-dashboards">role dashboards</a> to see work that needs attention. Each client sees only its own records.</p>
         </div>
         <table>
           <caption>Records managed by OpenBGA Environmental LIMS</caption>
           <thead><tr><th scope="col">Question</th><th scope="col">Where to look</th></tr></thead>
           <tbody>
+            <tr><th scope="row">Which lab handled the work?</th><td>Switch between your <a href="roadmap/#built-labs">assigned laboratories</a> to see each lab’s projects, samples, work queues and reports. Each lab keeps its own methods, equipment and report identity.</td></tr>
             <tr><th scope="row">Who collected the sample?</th><td>The chain of custody names the collector and gives the collection time. At receipt, staff compare the declaration with the bottles and seals in the cooler.</td></tr>
             <tr><th scope="row">How was the result calculated?</th><td>The <a href="roadmap/#built-bench">bench worksheets</a> keep the readings, calculation version and rounding used for a calculated result.</td></tr>
             <tr><th scope="row">What held up approval?</th><td>The batch review shows the QC limits, failures and decisions. The reviewer can also check holding times and qualifiers.</td></tr>

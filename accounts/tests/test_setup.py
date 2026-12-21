@@ -70,6 +70,38 @@ def test_existing_lab_is_not_renamed_without_the_explicit_flag():
     assert AuditEvent.objects.filter(action="setup.lab_updated").count() == 1
 
 
+def test_setup_changes_only_the_named_labs_identity_and_records_its_origin():
+    first_run()
+    owner = User.objects.get(username="owner")
+    west = Lab.objects.create(pk=2, name="West")
+    owner.labs.add(1)
+    options = {"username": "owner", "update_lab": True, "lab_name": "Western Lab"}
+    with pytest.raises(ValidationError, match="exact name"):
+        setup_lab(for_lab="Missing", **options)
+    with pytest.raises(ValidationError, match="assigned to this laboratory"):
+        setup_lab(for_lab="West", **options)
+    owner.labs.add(west)
+    with pytest.raises(ValidationError):
+        setup_lab(for_lab="West", **{**options, "lab_name": "example environmental lab"})
+    call_command(
+        "setup_lab",
+        "--for-lab",
+        "West",
+        "--update-lab",
+        "--lab-name",
+        "Western Lab",
+        "--admin-username",
+        "owner",
+        stdout=StringIO(),
+    )
+    west.refresh_from_db()
+    assert west.name == "Western Lab"
+    assert Lab.objects.get(pk=1).name == "Example Environmental Lab"
+    change = AuditEvent.objects.get(action="setup.lab_updated")
+    assert change.workspace_id == west.pk and change.actor == owner
+    assert change.before["name"] == "West" and change.after["name"] == west.name
+
+
 def test_existing_account_only_gains_explicitly_named_roles(make_user):
     existing = make_user("operator", "analyst", is_superuser=True, is_staff=True)
     setup_lab(lab_name="Lab", username="operator", roles=["reviewer"])

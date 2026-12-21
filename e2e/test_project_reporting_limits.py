@@ -53,7 +53,10 @@ def test_project_requirement_form_and_staff_flags(page, sign_in_as, width, theme
     for action in ("Edit", "End"):
         page.get_by_role("link", name=re.compile(rf"^{action} requirement for ")).click()
         action_dialog = page.get_by_role("dialog", name=f"{action} requirement")
-        expect(action_dialog.get_by_label(re.compile("^Reason"))).to_be_visible()
+        reason = action_dialog.get_by_label(re.compile("^Reason"))
+        expect(reason).to_be_visible()
+        # The form is visible while the dialog is still busy and cannot handle Escape.
+        expect(reason).to_be_enabled()
         capture(page, f"{action.lower()}-requirement-{width}-{theme}")
         page.keyboard.press("Escape")
         expect(action_dialog).not_to_be_visible()

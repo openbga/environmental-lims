@@ -12,6 +12,7 @@ from analytical.models import Batch
 from catalog.models import Method
 from core.lookups import RemoteSelect
 from core.widgets import ListOrOtherField
+from core.workspaces import staff_choices
 from receipt.forms import StyledForm
 from receipt.models import Sample
 from receipt.temperature import plain_number, register_thermometers, signed_number
@@ -100,6 +101,11 @@ class StaffChoiceField(forms.ModelChoiceField):
         )
         kwargs.setdefault("widget", RemoteSelect("staff"))
         super().__init__(**kwargs)
+
+    def __deepcopy__(self, memo):
+        field = super().__deepcopy__(memo)
+        field.queryset = staff_choices(field.queryset)
+        return field
 
     def label_from_instance(self, user):
         name = user.get_full_name()

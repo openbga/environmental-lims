@@ -10,6 +10,14 @@ The same list is shown in the application under What's new.
 
 ### High impact
 
+- **Added:** Work in several laboratories with one account (2026-12-19, Laboratory profile)
+
+  Staff can switch between assigned laboratories, each with its own projects, samples, methods, work queues and report identity. The organization shares clients and contacts. Client users can switch laboratories in the portal and see only their own work.
+
+  Technical notes:
+
+  > Run migrations with the database owner. Existing records belong to the original laboratory. Before adding another lab, configure a separate web login subject to PostgreSQL row security and run check_lab_access with that login. Gunicorn accepts WEB_DATABASE_URL when commands use the owner’s DATABASE_URL. Follow Multi-lab operation in docs/operations.md. Use the owner for backups and verification. For setup corrections, --for-lab selects an existing laboratory by name. After adding a second lab, rollback requires a compatible release or a backup restore.
+
 - **Added:** Download issued invoices in the client portal (2026-12-16, Invoices)
 
   Clients can open Invoices to find their issued bills, check due dates and download the original PDFs. Voided invoices stay in the list with their status and original file.

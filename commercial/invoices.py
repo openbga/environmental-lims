@@ -18,6 +18,7 @@ from django.utils.crypto import constant_time_compare, salted_hmac
 
 from core.audit import record_event, snapshot
 from core.models import Lab
+from core.workspaces import current_lab_id
 from receipt.models import Client, Order, Project, RequestedTest
 
 from .invoice_pdf import render_pdf
@@ -830,7 +831,7 @@ def issue_invoice(*, actor, draft_id, expected_revision, proposed_due_date=None)
         raise ValidationError(
             "The draft total does not match its lines. Review and save the draft."
         )
-    lab = Lab.objects.filter(pk=1).first()
+    lab = Lab.objects.filter(pk=current_lab_id()).first()
     if lab is None:
         raise ValidationError("Set up the laboratory before issuing an invoice.")
     issued_at = timezone.now()

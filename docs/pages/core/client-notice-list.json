@@ -44,6 +44,12 @@
   ],
   "sections": [
     {
+      "title": "Laboratory access",
+      "paragraphs": [
+        "The list and its history cover the selected laboratory. Send again starts a new attempt for that laboratory after the change is saved. Check the list for the outcome."
+      ]
+    },
+    {
       "title": "Access",
       "paragraphs": [
         "The project manager and admin roles can open this page and send a failed notice again. Other staff roles, client portal accounts and visitors who are not signed in are refused. Only the admin role sees Settings.",
@@ -138,6 +144,9 @@
     }
   ],
   "sources": [
+    "core/lab_access.py",
+    "core/workspaces.py",
+    "reporting/tests/test_multi_lab.py",
     "config/urls.py",
     "core/notice_views.py",
     "core/notice_forms.py",

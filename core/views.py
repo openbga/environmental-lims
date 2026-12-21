@@ -1,11 +1,11 @@
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.db import connection
 from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.urls import NoReverseMatch, reverse
 
 from accounts.roles import ROLES, has_role, require_staff
+from core.workspaces import current_lab_id, isolation_ready
 
 from . import changelog, dashboards, preferences
 from .models import AuditEvent, Lab
@@ -17,6 +17,7 @@ def _render_dashboard(request, ctx, pages, page):
     time its figures were calculated."""
     if page.scoped:
         ctx.scope = dashboards.choose_scope(ctx, request.GET.get("scope"))
+    request.dashboard_groups = ctx.groups  # Reuse the same roles for the navigation.
     sections = dashboards.calculate(page, ctx)
     tiers = dashboards.tiers(sections)
     return render(
@@ -85,8 +86,8 @@ def health(request):
 
 def ready(request):
     try:
-        with connection.cursor() as cursor:
-            cursor.execute("SELECT 1")
+        if Lab.objects.exclude(pk=1).exists() and not isolation_ready():
+            return JsonResponse({"status": "unavailable"}, status=503)
     except Exception:
         return JsonResponse({"status": "unavailable"}, status=503)
     return JsonResponse({"status": "ready"})
@@ -95,7 +96,7 @@ def ready(request):
 @login_required
 def record_retention(request):
     require_staff(request.user)
-    lab = Lab.objects.first()
+    lab = Lab.objects.filter(pk=current_lab_id()).first()
     return render(
         request,
         "core/record_retention.html",
@@ -107,7 +108,9 @@ def record_retention(request):
             and request.user.is_superuser
             and has_role(request.user, "admin"),
             "policy_events": AuditEvent.objects.filter(
-                object_type="core.lab", object_id="1", action="lab.record_retention_changed"
+                object_type="core.lab",
+                object_id=str(current_lab_id()),
+                action="lab.record_retention_changed",
             )
             .select_related("actor")
             .order_by("-occurred_at")[:20],

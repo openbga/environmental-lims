@@ -1,0 +1,29 @@
+{% load ui %}
+{% comment %}The active lab for this request. A switch reloads the staff or client home page.{% endcomment %}
+{% if request.lab_choices %}
+<div class="d-flex align-items-center gap-2 mb-3">
+  <span class="vr-muted small d-inline-flex align-items-center gap-1">{% icon name="building" %}<span class="d-none d-sm-inline">Current laboratory</span><span class="d-sm-none">Laboratory</span></span>
+  {% if request.lab_choices|length > 1 and not form_surface %}
+  <div class="dropdown mw-100">
+    <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle text-wrap text-break" data-bs-toggle="dropdown" data-bs-boundary="viewport" aria-expanded="false">
+      <span class="visually-hidden">Switch laboratory, current laboratory </span>{{ request.lab.name }}
+    </button>
+    <div class="dropdown-menu vr-lab-options">
+      <h2 class="dropdown-header">Switch laboratory</h2>
+      {% for choice in request.lab_choices %}
+        {% if choice.pk == request.lab.pk %}
+          <span class="dropdown-item-text text-wrap text-break fw-semibold" aria-current="true">{{ choice.name }} · Current</span>
+        {% else %}
+          <form method="post" action="{% url 'switch-lab' choice.pk %}">
+            {% csrf_token %}
+            <button type="submit" class="dropdown-item text-wrap text-break">{{ choice.name }}</button>
+          </form>
+        {% endif %}
+      {% endfor %}
+    </div>
+  </div>
+  {% else %}
+  <strong class="small text-break">{{ request.lab.name }}</strong>
+  {% endif %}
+</div>
+{% endif %}

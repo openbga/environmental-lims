@@ -29,6 +29,10 @@
   ],
   "sections": [
     {
+      "title": "Staff choices",
+      "paragraphs": ["In a multi-lab organization, staff choices show active staff assigned to the selected laboratory. Earlier records keep the person originally named."]
+    },
+    {
       "title": "Who can change this record",
       "paragraphs": [
         "Any lab staff member can open a nonconformance, read it and add notes/evidence, including after closure. Only its assigned owner or an admin, reviewer, approver or project manager role can edit details or drive workflow. Opening a record does not by itself give the opener management rights. Staff selectors list active non-client accounts, ordered by username, with full name and username when available."
@@ -167,6 +171,7 @@
     }
   ],
   "sources": [
+    "core/workspaces.py",
     "laboratory/urls.py",
     "laboratory/forms.py",
     "laboratory/models.py",

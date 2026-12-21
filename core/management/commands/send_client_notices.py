@@ -1,5 +1,6 @@
 from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
+from django.db import connection
 
 from core import notices
 from core.models import ClientNotice
@@ -20,6 +21,13 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         if options["limit"] < 1:
             raise CommandError("--limit must be at least 1.")
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT row_security_active('core_clientnotice') "
+                "AND EXISTS (SELECT FROM core_lab WHERE id <> 1)"
+            )
+            if cursor.fetchone()[0]:
+                raise CommandError("Use the database owner to process notices for all labs.")
         try:
             counts = notices.send_waiting(limit=options["limit"])
         except ValidationError as error:

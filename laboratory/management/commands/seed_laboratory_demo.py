@@ -30,7 +30,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         # Same guard as seed_demo: synthetic records only ever go into the demo laboratory.
         lab = Lab.objects.filter(pk=1).first()
-        if lab is None or lab.name != DEMO_LAB:
+        if lab is None or lab.name != DEMO_LAB or Lab.objects.exclude(pk=1).exists():
             raise CommandError("Refusing to seed a non-demo laboratory; run seed_demo first.")
         if Material.objects.filter(name__startswith="Demo ").exists():
             self.stdout.write("Laboratory demo records already exist; nothing to do.")

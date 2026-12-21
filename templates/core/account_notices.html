@@ -9,6 +9,7 @@ send to), notices (label, description and on for each notice the laboratory curr
 {% block page_intro %}<p class="vr-page-intro">The emails {{ lab.name|default:"the laboratory" }} sends you about your samples and reports.</p>{% endblock %}
 {% block page_actions %}{% if notices %}<a class="btn btn-primary" href="{% url 'account_notices_edit' %}">{% icon name="envelope" %}Change choices</a>{% endif %}{% endblock %}
 {% block content %}
+{% if request.multi_lab %}{% notice tone="neutral" label="All laboratories" %}Your choices apply to each laboratory that sends these notices.{% endnotice %}{% endif %}
 {% if not notices %}
 {% panel title="Email notices" heading_id="notices-heading" class="vr-narrow" %}
   {% empty_state title="No email notices" body="The laboratory is not sending email notices to client users at the moment." %}

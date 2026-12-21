@@ -13,6 +13,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET, require_POST
 
 from accounts.roles import require_role, require_staff
+from core.workspaces import current_lab_id
 
 from . import lab_profile as service
 from .concurrency import protect_form, record_token
@@ -27,7 +28,7 @@ CERTIFICATE_ACTIONS = (
 
 
 def _lab():
-    return Lab.objects.filter(pk=1).first()
+    return Lab.objects.filter(pk=current_lab_id()).first()
 
 
 def _service_errors(form, exc):
@@ -144,7 +145,7 @@ def lab_profile_edit(request):
         submit_label="Save changes",
         notes=(
             "These details print on reports issued from now on. Issued reports keep what they "
-            "printed. The laboratory name is set when the application is installed and is not "
+            "printed. The laboratory name is set when the lab is added and is not "
             "changed here.",
         ),
     )

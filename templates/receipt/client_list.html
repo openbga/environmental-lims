@@ -6,6 +6,7 @@ per_page, active_filters and the toolbar context (inline, more, more_open, activ
 {% endcomment %}
 {% block page_actions %}{% if can_manage_clients %}<a class="btn btn-primary" href="{% url 'receipt:client-create' %}">{% icon name="plus-lg" %}New client</a>{% endif %}{% endblock %}
 {% block content %}
+{% if request.multi_lab %}{% notice tone="neutral" label="Shared clients" %}All laboratories use this client directory. Open a client to see its work at {{ request.lab.name }}.{% endnotice %}{% endif %}
 {% if can_manage_clients %}{% url 'receipt:client-create' as create_url %}{% endif %}
 {% panel title="Clients" table=True hidden_title=True %}
   {% grid_toolbar label="Filter clients" grid="receipt.clients" invalid=filter_form.errors chips=active_filters sort=sort %}

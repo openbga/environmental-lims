@@ -98,7 +98,7 @@ class Command(BaseCommand):
                 "DEMO_ADMIN_PASSWORD needs at least 12 characters, or leave it unset."
             )
         lab, created = Lab.objects.get_or_create(pk=1, defaults={"name": DEMO_LAB_NAME})
-        if not created and lab.name != DEMO_LAB_NAME:
+        if (not created and lab.name != DEMO_LAB_NAME) or Lab.objects.exclude(pk=1).exists():
             raise CommandError("Refusing to seed a non-demo laboratory.")
         for role in ROLES:
             group, _ = Group.objects.get_or_create(name=role)

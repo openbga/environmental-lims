@@ -48,9 +48,15 @@
   ],
   "sections": [
     {
+      "title": "Laboratory access",
+      "paragraphs": [
+        "Changes to the client, contacts, account hold and billing details apply across all laboratories. Project and work counts, chains of custody, quotes and submissions belong to the selected laboratory."
+      ]
+    },
+    {
       "title": "Access and actions",
       "paragraphs": [
-        "All laboratory staff can read this record; client portal accounts cannot use this staff page. The header shows the Account code when one is recorded, Active or Inactive, and the number of projects and chains of custody. An inactive banner means no new intake; existing information remains readable. Counts in the header show all projects and chains of custody."
+        "All laboratory staff can read this record; client portal accounts cannot use this staff page. The header shows the Account code when one is recorded, Active or Inactive, and the number of projects and chains of custody. An inactive banner means no new intake; existing information remains readable. Counts in the header show projects and chains of custody at the selected laboratory."
       ],
       "items": [
         {
@@ -103,7 +109,7 @@
       "items": [
         {
           "label": "Projects: Project, Number, Status, Program, Project manager, Turnaround (days), Chains of custody",
-          "description": "All projects, ordered active first then name. Number is the project number. Program shows the regulatory program with the permit or program ID beneath it. Project manager is the assigned laboratory staff member, or a dash. Turnaround is the configured project setting. The chain count opens the full list filtered to that project when nonzero."
+          "description": "All projects for this client in the selected lab, ordered active first then name. Number is the project number. Program shows the regulatory program with the permit or program ID beneath it. Project manager is the assigned laboratory staff member, or a dash. Turnaround is the configured project setting. The chain count opens the full list filtered to that project when nonzero."
         },
         {
           "label": "Recent chains of custody: Chain of custody, Project, Purchase order, Samples, Delivery target",
@@ -160,6 +166,9 @@
     }
   ],
   "sources": [
+    "reporting/tests/test_multi_lab.py",
+    "core/lab_access.py",
+    "core/workspaces.py",
     "receipt/urls.py",
     "receipt/views.py",
     "receipt/models.py",

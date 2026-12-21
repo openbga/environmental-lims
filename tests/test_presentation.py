@@ -29,6 +29,8 @@ def test_public_presentation_and_assets_are_served_by_whitenoise(client, setting
         ("/about/assets/site.css", "text/css"),
         ("/about/assets/mark.svg", "image/svg+xml"),
         ("/about/assets/samples-1280.webp", "image/webp"),
+        ("/about/assets/labs-1280.webp", "image/webp"),
+        ("/about/assets/labs-390.webp", "image/webp"),
         ("/about/assets/og.png", "image/png"),
     ):
         asset = client.get(path)
@@ -90,7 +92,8 @@ def test_structured_data_parses_and_repeats_the_visible_description():
 def test_roadmap_page_is_linked_served_and_self_consistent(client):
     """The roadmap is a second static page: it shares the presentation's assets, and its
     in-page links must resolve because a static site reports neither kind of miss."""
-    assert 'href="roadmap/"' in (PRESENTATION / "index.html").read_text()
+    home = (PRESENTATION / "index.html").read_text()
+    assert 'href="roadmap/"' in home and 'href="roadmap/#built-labs"' in home
     response = client.get("/about/roadmap/")
     assert response.status_code == 200
     html = b"".join(response.streaming_content).decode()
@@ -99,6 +102,10 @@ def test_roadmap_page_is_linked_served_and_self_consistent(client):
     assert assets and all((PRESENTATION / asset).is_file() for asset in assets)
     anchors = set(re.findall(r'href="#([^"]+)"', html))
     assert anchors and anchors <= set(re.findall(r'\bid="([^"]+)"', html))
+    assert 'id="built-labs"' in html and 'id="tip-built-labs"' in html
+    assert "explore-multi-site" not in html
+    built = html.count('id="n-built-')
+    assert f"Built · {built} areas" in html
 
 
 def test_presentation_served_by_deployments_loads_no_analytics():

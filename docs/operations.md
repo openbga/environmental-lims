@@ -35,9 +35,64 @@ measure of a QC limit that has versions adopted from a control chart. A fourth, 
 versions, rejects a `DELETE` and any `UPDATE` other than to the bounds and the active switch, which
 the QC limit form and the setup import correct while the version is in force. They do not block `INSERT`, so `pg_restore` works. They do not block
 `TRUNCATE`, `DROP TABLE` or schema changes, and the table owner or a superuser can disable them
-(`ALTER TABLE ... DISABLE TRIGGER`, `session_replication_role`). Runtime and migration use
-the same database role today. Do not repair history in place; restore into a new database
+(`ALTER TABLE ... DISABLE TRIGGER`, `session_replication_role`). Use a separate runtime login
+for multiple labs. Do not repair history in place. Restore into a new database
 and compare instead. This is not tamper evidence against database administrators.
+
+## Multi-lab operation
+
+Upgrading leaves the original lab, sample identifiers, users, file bytes and issued versions
+in place. A single-lab installation can keep its existing database login. Before adding
+another lab, rehearse the upgrade on a restored copy. Allow a maintenance window for new
+indexes and foreign keys and check space on the target. Take a current paired backup.
+
+1. Run `python manage.py migrate --noinput` as the schema owner. Use the owner for every
+   whole-database backup, restore and inventory check, including after adding labs.
+2. Provision a separate web login on the **same database** with no ownership, owner group
+   membership, schema creation, superuser, `BYPASSRLS` or `TRUNCATE` privilege. Keep the
+   login private. In a database dedicated to this application, the following grants are
+   sufficient for an existing login named `lims_web`. Repeat after migrations add objects.
+
+   ```sql
+   GRANT USAGE ON SCHEMA public TO lims_web;
+   GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO lims_web;
+   GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO lims_web;
+   ```
+
+3. Supply that login as `DATABASE_URL` to the web process. When using the packaged
+   Gunicorn service with a shared environment for pre-deploy and runtime, leave the owner
+   in `DATABASE_URL` for commands and set `WEB_DATABASE_URL` to the web login for Gunicorn.
+   The latter override applies only at WSGI startup. Restart all web workers on the same
+   release. Run `python manage.py check_lab_access` with the **web** login as `DATABASE_URL`
+   before expansion and after upgrades. For the packaged service use
+   `DATABASE_URL="$WEB_DATABASE_URL" python manage.py check_lab_access`.
+4. Verify `/ready/` and sign in to the original lab. A staff superuser with the admin role
+   adds a lab under **Setup → Laboratory profile → Add lab**. Verify its empty queues,
+   set up its profile and methods, then choose **Manage access** to assign staff. Review
+   the role and release permissions that will apply at every assigned lab. Test a user
+   assigned to only one lab and a client account with records in both.
+
+The first expansion assigns existing staff to the original laboratory. Each new lab starts
+with its creator. All labs use the deployment time zone. A web login that bypasses row
+security blocks expansion, and on a multi-lab deployment makes `/ready/` return 503 and
+prevents operational access. Check the login and rerun the preflight if this happens.
+Do not run old workers or demo seed/reset jobs against a multi-lab database.
+
+To correct a laboratory name, run `setup_lab` as the database owner with
+`--for-lab "Current name" --update-lab --lab-name "Corrected name" --admin-username owner`.
+Name a staff superuser assigned to that laboratory with the admin role. Omitting
+`--for-lab` selects the original laboratory. Issued reports keep their earlier identity.
+Use the same selector with `--sync-timezone` to align each recorded zone after a
+deployment-wide time zone change. Account roles always apply to all assigned labs.
+
+After restoring a backup, run `ANALYZE;` on the restored database as its owner
+before serving requests. A dump does not include the planner statistics needed
+for report and dashboard queries on laboratory data.
+
+Before expansion, an earlier compatible release can use the original records. **After
+expansion, never roll back to single-lab code.** The isolation migration refuses reversal
+with multiple labs. Recover with a compatible release or restore a verified pre-expansion
+backup into a separate database and reconcile later changes before cutover.
 
 ## Decisions the operator must make
 
@@ -849,6 +904,10 @@ ten minutes. A notice that could not be handed back stays Sending until the clai
 then delivered by the command (so it can arrive twice). One mail connection serves the request's messages and is closed before any hand-back.
 Everything after a first failure stays Waiting to send. Set it to 0 to turn prompt sending off, so that only the command and Send
 again deliver. A failure never undoes the event; the notice stays Failed with the error.
+
+On a multi-lab installation, the command requires the database owner login. It checks
+each notice against the originating laboratory’s settings. Portal users’ choices apply
+to the same type of notice across all laboratories.
 
 There is no background worker. Schedule `python manage.py send_client_notices` (for example every
 few minutes) to send what is pending or failed; it exits with an error when any notice fails again,

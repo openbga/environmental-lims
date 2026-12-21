@@ -1,7 +1,7 @@
 # Architecture
 
 Baseline: 2026-11-08. Product policy: `docs/product.md`; installed versions: manifests/lockfiles.
-Confirmed: commercial water/wastewater and soil lab, one lab organization per deployment.
+Each deployment serves one commercial water, wastewater and soil testing organization with one or more labs.
 Modest volume and online operation are assumptions. No shared tenancy. The one offline
 part is the field chain of custody app (`docs/product.md`, Next): an installable web app served by
 this application that sends append-only records; the server stays the system of record.
@@ -65,11 +65,23 @@ manufacture internal batches/QC. Physical disposal preserves electronic history 
 
 Use Django's user model extensibility from the first migration. Staff permissions use groups
 and explicit capabilities. Client access additionally scopes every query/download to authorized
-client records; one lab deployment still has multiple mutually isolated clients. Account
+client records, including when a client works with several labs. Account
 administration and explicit release permission are distinct; a reviewer may also authorize release.
 Invitation-only access is the initial assumption; never commit bootstrap credentials. Allauth supplies login,
 reset, verification and MFA mechanisms; lab roles and record authorization remain application
 policy. Use CSRF protection, secure sessions, HTTPS and explicit trusted hosts/origins.
+
+Apply laboratory assignment in addition to role and operation checks. This follows the
+subject, resource and operation distinction in [NIST SP 800-162](https://csrc.nist.gov/pubs/sp/800/162/upd2/final).
+Keep each operational request in a transaction with an authorized, [transaction-local
+laboratory selection](https://www.postgresql.org/docs/17/sql-set.html). A pooled connection
+must never carry it to another request. The database login used by a multi-lab web worker
+must be subject to [PostgreSQL row security](https://www.postgresql.org/docs/17/ddl-rowsecurity.html).
+The application validates membership. Database policies scope reads and writes, including
+implicit join tables. Internal foreign keys must also match the laboratory because PostgreSQL
+checks referential integrity outside row policies. Preserve organization-wide identifiers on
+labels and issued documents. Keep owner access for migrations and whole-database recovery.
+Sources checked 2026-12-19. See [Multi-lab operation](operations.md#multi-lab-operation).
 
 Store Decimal values with declared scale/precision, original supplied text, units, qualifiers,
 limits and method version as distinct data. Typed and imported values are stored as supplied and

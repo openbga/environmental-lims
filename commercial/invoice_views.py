@@ -13,6 +13,7 @@ from django.utils.http import content_disposition_header
 from django.views.decorators.http import require_http_methods, require_safe
 
 from core.models import Lab
+from core.workspaces import current_lab_id
 from receipt.models import Order
 
 from . import invoices
@@ -159,7 +160,7 @@ def _draft(pk):
 def _issue_blocked(draft):
     if draft.order.is_cancelled:
         return "This chain of custody is cancelled."
-    if not Lab.objects.filter(pk=1).exists():
+    if not Lab.objects.filter(pk=current_lab_id()).exists():
         return "Set up the laboratory profile before issuing an invoice."
     return ""
 

@@ -31,6 +31,10 @@
   ],
   "sections": [
     {
+      "title": "Laboratory",
+      "paragraphs": ["The figures cover the selected laboratory. If you have several assignments, select the laboratory name to open a different lab’s dashboard. Your roles apply in every assigned lab."]
+    },
+    {
       "title": "Page",
       "items": [
         {
@@ -71,6 +75,9 @@
     }
   ],
   "sources": [
+    "core/lab_access.py",
+    "core/workspaces.py",
+    "templates/includes/lab_menu.html",
     "core/views.py",
     "core/dashboards.py",
     "core/dashboard_figures.py",

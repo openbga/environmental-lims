@@ -434,6 +434,7 @@
   --vr-shell-gutter: 0.5rem; /* keeps the sidebar's scrollbar inside the shell */
   --vr-content-pad-x: 1rem;
   --vr-content-pad-y: 1rem;
+  --vr-lab-menu-width: 21rem;
   --vr-form-width: 48rem;
   --vr-fact-width: 11rem; /* one key-fact track (Record detail) */
   --vr-field-print-measure-width: 6in; /* conservative content width on Letter and A4 */
@@ -1681,6 +1682,18 @@ html:hover::-webkit-scrollbar-thumb,
   .vr-topbar .vr-lookup {
     min-width: 5rem;
   }
+}
+
+/* The switcher and confirmation must fit long laboratory names on a phone. */
+.vr-lab-options {
+  width: min(var(--vr-lab-menu-width), calc(100vw - 2 * var(--vr-space-4)));
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.vr-lab-confirm .btn {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* The laboratory's name: a tonal pill beside the brand. */

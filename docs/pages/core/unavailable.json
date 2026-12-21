@@ -24,7 +24,7 @@
   ],
   "good_to_know": [
     "If a form could not be verified, nothing was saved. Reload the form and try again.",
-    "If access is denied, a laboratory administrator must review your account's role or client.",
+    "If access is denied, a laboratory administrator must review your role, laboratory assignments and client access.",
     "Never send passwords, recovery codes or sample records in an error report."
   ],
   "sections": [
@@ -33,7 +33,11 @@
       "items": [
         {
           "label": "Return to the workspace",
-          "description": "Use the navigation or browser Back to reach an available page. Sign in if the session has ended. If access is denied, a laboratory administrator must review the account’s role or client assignment."
+          "description": "Use the navigation or browser Back to reach an available page. Sign in if the session has ended. If access is denied, a laboratory administrator must review the account’s role, laboratory assignments and client access. If you changed labs in another tab, reload and check the selected lab first."
+        },
+        {
+          "label": "No laboratory assignment",
+          "description": "Sign out opens the sign-out confirmation. Ask an administrator for a laboratory assignment. A staff superuser can use Manage assignments to open Users and repair assignments."
         },
         {
           "label": "Form not submitted",
@@ -47,6 +51,8 @@
     }
   ],
   "sources": [
+    "core/lab_access.py",
+    "core/workspaces.py",
     "templates/400.html",
     "templates/403.html",
     "templates/404.html",

@@ -7,6 +7,7 @@ from django.core.serializers.json import DjangoJSONEncoder
 from django.utils import timezone
 
 from accounts.models import User
+from core.workspaces import assigned
 
 
 def state(obj, fields):
@@ -41,7 +42,7 @@ def active_staff(user_id_or_obj, field, label="person"):
         if isinstance(user_id_or_obj, User)
         else User.objects.filter(pk=user_id_or_obj).first()
     )
-    if user is None or not user.is_active or user.client_id is not None:
+    if user is None or not user.is_active or user.client_id is not None or not assigned(user):
         raise ValidationError({field: f"Choose an active lab staff member as the {label}."})
     return user
 

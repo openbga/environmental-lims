@@ -28,6 +28,7 @@ from django.views.decorators.http import require_GET
 
 from accounts.roles import require_staff
 from core.record_ids import record_id
+from core.workspaces import staff_choices
 
 MAX_QUERY = 100  # characters of search text considered
 
@@ -182,7 +183,11 @@ register(
 register(
     Lookup(
         "staff",
-        staff(lambda request: get_user_model().objects.filter(is_active=True, client__isnull=True)),
+        staff(
+            lambda request: staff_choices(
+                get_user_model().objects.filter(is_active=True, client__isnull=True)
+            )
+        ),
         ("username", "first_name", "last_name", "email"),
         ("first_name", "last_name", "username"),
         label=staff_label,
