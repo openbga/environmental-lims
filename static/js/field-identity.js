@@ -9,10 +9,20 @@
     return values.length === 1 ? values[0].slice(prefix.length) : "";
   }
 
+  // A lab switch replaces the login cookie. A grant arriving late for
+  // another lab cannot select a window, even if it outlives the switch.
+  function loginSuffix() {
+    const names = document.cookie.split("; ").map((part) => part.split("=")[0])
+      .filter((name) => /^field_login_window(?:_[0-9]+)?$/.test(name));
+    return names.length === 1 ? names[0].slice("field_login_window".length) : null;
+  }
+
   function current() {
     try {
-      const [marker, scope, verifiedAt, until, extra] = readCookie("field_prepared_window").split(".");
-      if (extra === undefined && /^[0-9a-f]{32}$/.test(marker) && marker === readCookie("field_login_window") &&
+      const suffix = loginSuffix();
+      if (suffix === null) return null;
+      const [marker, scope, verifiedAt, until, extra] = readCookie("field_prepared_window" + suffix).split(".");
+      if (extra === undefined && /^[0-9a-f]{32}$/.test(marker) && marker === readCookie("field_login_window" + suffix) &&
           /^[0-9a-f]{64}$/.test(scope) && /^[1-9]\d*$/.test(verifiedAt) &&
           Number.isSafeInteger(Number(until)) && Number(until) > Number(verifiedAt)) {
         return { scope, verifiedAt, loginMarker: marker, offlineUntil: Number(until) };
@@ -25,7 +35,8 @@
 
   function signIn() {
     try {
-      return readCookie("field_login_window");
+      const suffix = loginSuffix();
+      return suffix === null ? "" : readCookie("field_login_window" + suffix);
     } catch {
       return "";
     }

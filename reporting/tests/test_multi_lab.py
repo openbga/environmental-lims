@@ -342,29 +342,41 @@ def test_switch_retires_offline_plans_without_renewing_the_sign_in(owner, web_ro
     login = client.post(reverse("account_login"), {"login": user.username, "password": "x"})
     marker = login.cookies[LOGIN_COOKIE].value
 
-    def register(name):
+    def register(name, grant_cookie=GRANT_COOKIE):
         assert client.get(path).status_code == 200
         assert client.post(path, {"name": name}).status_code == 302
-        window = client.get(path).cookies[GRANT_COOKIE].value
+        window = client.get(path).cookies[grant_cookie].value
         return window.split(".")
 
     first = register("Main field device")
     assert first[0] == marker
     changed = switch(client, west)
     assert changed.cookies[GRANT_COOKIE]["max-age"] == 0
-    assert changed.cookies[LOGIN_COOKIE].value != marker
+    assert changed.cookies[f"{LOGIN_COOKIE}_{west.pk}"].value != marker
     assert client.get(path).context["device"] is None
-    second = register("West field device")
-    assert second[0] == changed.cookies[LOGIN_COOKIE].value
+    second = register("West field device", f"{GRANT_COOKIE}_{west.pk}")
+    assert second[0] == changed.cookies[f"{LOGIN_COOKIE}_{west.pk}"].value
     assert first[1] != second[1]
     assert first[2:] == second[2:]  # Verification time and deadline are unchanged.
     assert switch(client, main).status_code == 302
-    restored = client.get(path).cookies[GRANT_COOKIE].value.split(".")
+    restored = client.get(path).cookies[f"{GRANT_COOKIE}_{main.pk}"].value.split(".")
     assert restored == first
-    assert client.post(reverse("account_logout")).status_code == 302
+    # A late West response restored its grant while Main was selected.
+    # Returning must wait for the registration to be checked again.
+    client.cookies[f"{GRANT_COOKIE}_{west.pk}"] = ".".join(second)
+    back = switch(client, west)
+    assert back.cookies[f"{GRANT_COOKIE}_{west.pk}"]["max-age"] == 0
+    assert client.get(path).cookies[f"{GRANT_COOKIE}_{west.pk}"].value.split(".") == second
+    logout = client.post(reverse("account_logout"))
+    assert logout.status_code == 302
+    assert logout.cookies[f"{LOGIN_COOKIE}_{west.pk}"]["max-age"] == 0
+    assert logout.cookies[f"{GRANT_COOKIE}_{west.pk}"]["max-age"] == 0
     client.post(reverse("account_login"), {"login": user.username, "password": "x"})
     client.get(path)
-    assert switch(client, west).cookies[LOGIN_COOKIE].value not in (first[0], second[0])
+    assert switch(client, west).cookies[f"{LOGIN_COOKIE}_{west.pk}"].value not in (
+        first[0],
+        second[0],
+    )
 
 
 def test_revoked_field_registration_does_not_block_another_lab(owner, web_role, client):
@@ -383,24 +395,25 @@ def test_revoked_field_registration_does_not_block_another_lab(owner, web_role, 
     assert switch(client, west).status_code == 302
     assert client.post(path, {"name": "West tablet"}).status_code == 302
     registered = client.get(path)
-    west_marker = registered.cookies[GRANT_COOKIE].value.split(".")[0]
+    west_marker = registered.cookies[f"{GRANT_COOKIE}_{west.pk}"].value.split(".")[0]
     with lab_scope(owner, west.pk):
         revoke_device(actor=owner, pk=registered.context["device"].pk, reason="West work ended")
     denied = client.get(path)
-    assert denied.cookies[GRANT_COOKIE]["max-age"] == 0
-    assert denied.cookies[LOGIN_COOKIE]["max-age"] == 0
-    del client.cookies[LOGIN_COOKIE]  # Browsers drop expired cookies.
+    assert denied.cookies[f"{GRANT_COOKIE}_{west.pk}"]["max-age"] == 0
+    assert denied.cookies[f"{LOGIN_COOKIE}_{west.pk}"]["max-age"] == 0
+    del client.cookies[f"{LOGIN_COOKIE}_{west.pk}"]  # Browsers drop expired cookies.
 
     # Returning to Main must recover the same prepared work and original deadline.
     assert switch(client, main).status_code == 302
-    assert client.get(path).cookies[GRANT_COOKIE].value == original
+    assert client.get(path).cookies[f"{GRANT_COOKIE}_{main.pk}"].value == original
     # A late preparation response from West must never match its login marker again.
-    assert switch(client, west).cookies[LOGIN_COOKIE].value != west_marker
-    assert client.get(path).cookies[GRANT_COOKIE]["max-age"] == 0
+    assert switch(client, west).cookies[f"{LOGIN_COOKIE}_{west.pk}"].value != west_marker
+    assert client.get(path).cookies[f"{GRANT_COOKIE}_{west.pk}"]["max-age"] == 0
 
 
 def test_late_revocation_response_cannot_undo_a_lab_switch(owner, web_role, client, monkeypatch):
     from commercial import field_device_views, field_devices
+    from commercial.field_collection_access import GRANT_COOKIE, LOGIN_COOKIE
 
     main = Lab.objects.create(name="Main")
     user = make_user("field-user", client=Client.objects.create(name="Shared client"))
@@ -410,6 +423,11 @@ def test_late_revocation_response_cannot_undo_a_lab_switch(owner, web_role, clie
     client.get(path)
     assert client.post(path, {"name": "Main tablet"}).status_code == 302
     pk = client.get(path).context["device"].pk
+    assert switch(client, west).status_code == 302
+    assert client.post(path, {"name": "West tablet"}).status_code == 302
+    original = client.get(path).cookies[f"{GRANT_COOKIE}_{west.pk}"].value
+    assert switch(client, main).status_code == 302
+    main_marker = client.cookies[f"{LOGIN_COOKIE}_{main.pk}"].value
     with lab_scope(owner, main.pk):
         field_devices.revoke_device(actor=owner, pk=pk, reason="Retired")
 
@@ -423,8 +441,41 @@ def test_late_revocation_response_cannot_undo_a_lab_switch(owner, web_role, clie
         return device
 
     monkeypatch.setattr(field_device_views, "_current_device", switch_during_field_check)
-    assert client.get(path).context["device"].revoked_at
+    late = client.get(path)
+    assert late.context["device"].revoked_at
+    monkeypatch.setattr(field_device_views, "_current_device", current_device)
     assert other_tab.get(reverse("dashboard")).wsgi_request.lab == west
+    assert other_tab.get(path).cookies[f"{GRANT_COOKIE}_{west.pk}"].value == original
+
+    # The tabs share a cookie jar. Apply the older response last, as a browser would.
+    other_tab.cookies.update(late.cookies)
+    assert other_tab.cookies[f"{LOGIN_COOKIE}_{west.pk}"].value == original.split(".")[0]
+    assert other_tab.cookies[f"{GRANT_COOKIE}_{west.pk}"].value == original
+    # Reload to renew the form token after the older page response.
+    assert other_tab.get(path).wsgi_request.lab == west
+    assert switch(other_tab, main).cookies[f"{LOGIN_COOKIE}_{main.pk}"].value != main_marker
+
+
+def test_explicit_switch_clears_overlapping_lab_markers(owner, web_role, client):
+    from commercial.field_collection_access import GRANT_COOKIE, LOGIN_COOKIE
+
+    main = Lab.objects.create(name="Main")
+    user = make_user("field-user", client=Client.objects.create(name="Shared client"))
+    west = add_lab(actor=owner, lab=Lab(name="West"))
+    with lab_scope(owner, main.pk):
+        east = add_lab(actor=owner, lab=Lab(name="East"))
+    path = reverse("field:device")
+    client.post(reverse("account_login"), {"login": user.username, "password": "x"})
+    client.get(path)
+    assert client.post(path, {"name": "Main tablet"}).status_code == 302
+    original = client.get(path).cookies[GRANT_COOKIE].value
+    assert switch(client, west).status_code == 302
+    # Another switch from the original tab left its marker alongside West's.
+    client.cookies[f"{LOGIN_COOKIE}_{east.pk}"] = uuid4().hex
+    back = switch(client, main)
+    for lab in (west, east):
+        assert back.cookies[f"{LOGIN_COOKIE}_{lab.pk}"]["max-age"] == 0
+    assert client.get(path).cookies[f"{GRANT_COOKIE}_{main.pk}"].value == original
 
 
 def test_lab_switch_cannot_replace_a_missing_field_cookie_without_revocation(
@@ -439,7 +490,8 @@ def test_lab_switch_cannot_replace_a_missing_field_cookie_without_revocation(
     client.get(reverse("field:device"))
     del client.cookies[LOGIN_COOKIE]
     changed = switch(client, west)
-    assert changed.status_code == 302 and LOGIN_COOKIE not in changed.cookies
+    assert changed.status_code == 302
+    assert not any(key.startswith(LOGIN_COOKIE) for key in changed.cookies)
 
 
 def test_preflight_and_backup_logins_are_separate(owner, web_role, client):
