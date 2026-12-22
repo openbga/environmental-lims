@@ -134,7 +134,7 @@ class FieldWindowMiddleware:
             if (
                 len(sign_in) == 4
                 and sign_in[:2] == [request.user.pk, request.user.client_id]
-                and sign_in[3] == request.COOKIES.get(LOGIN_COOKIE)
+                and sign_in[3] == request.COOKIES.get(LOGIN_COOKIE, "")
             ):
                 # A delayed response from another lab cannot reopen its plans.
                 # Reuse that lab's window only within the same sign-in, keeping
@@ -183,6 +183,11 @@ class FieldWindowMiddleware:
             if device is None or device.revoked_at:
                 response.delete_cookie(GRANT_COOKIE, path=field_path, samesite="Lax")
                 if device is not None:
+                    if request.multi_lab:
+                        # Retire this lab's marker along with its cookie. Only this
+                        # explicit empty state matches a missing cookie on switch.
+                        # Other labs keep their markers and the original sign-in time.
+                        request.session[_FIELD_SIGN_IN] = [*sign_in[:3], ""]
                     response.delete_cookie(LOGIN_COOKIE, path="/", samesite="Lax")
             elif response.headers.get(STATE_HEADER) == OFFLINE_WINDOW_EXPIRED:
                 response.delete_cookie(GRANT_COOKIE, path=field_path, samesite="Lax")

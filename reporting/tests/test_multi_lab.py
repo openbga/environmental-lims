@@ -367,6 +367,52 @@ def test_switch_retires_offline_plans_without_renewing_the_sign_in(owner, web_ro
     assert switch(client, west).cookies[LOGIN_COOKIE].value not in (first[0], second[0])
 
 
+def test_revoked_field_registration_does_not_block_another_lab(owner, web_role, client):
+    from commercial.field_collection_access import GRANT_COOKIE, LOGIN_COOKIE
+    from commercial.field_devices import revoke_device
+
+    main = Lab.objects.create(name="Main")
+    user = make_user("field-user", client=Client.objects.create(name="Shared client"))
+    west = add_lab(actor=owner, lab=Lab(name="West"))
+    path = reverse("field:device")
+    client.post(reverse("account_login"), {"login": user.username, "password": "x"})
+    client.get(path)
+    assert client.post(path, {"name": "Main tablet"}).status_code == 302
+    original = client.get(path).cookies[GRANT_COOKIE].value
+
+    assert switch(client, west).status_code == 302
+    assert client.post(path, {"name": "West tablet"}).status_code == 302
+    registered = client.get(path)
+    west_marker = registered.cookies[GRANT_COOKIE].value.split(".")[0]
+    with lab_scope(owner, west.pk):
+        revoke_device(actor=owner, pk=registered.context["device"].pk, reason="West work ended")
+    denied = client.get(path)
+    assert denied.cookies[GRANT_COOKIE]["max-age"] == 0
+    assert denied.cookies[LOGIN_COOKIE]["max-age"] == 0
+    del client.cookies[LOGIN_COOKIE]  # Browsers drop expired cookies.
+
+    # Returning to Main must recover the same prepared work and original deadline.
+    assert switch(client, main).status_code == 302
+    assert client.get(path).cookies[GRANT_COOKIE].value == original
+    # A late preparation response from West must never match its login marker again.
+    assert switch(client, west).cookies[LOGIN_COOKIE].value != west_marker
+    assert client.get(path).cookies[GRANT_COOKIE]["max-age"] == 0
+
+
+def test_lab_switch_cannot_replace_a_missing_field_cookie_without_revocation(
+    owner, web_role, client
+):
+    from commercial.field_collection_access import LOGIN_COOKIE
+
+    Lab.objects.create(name="Main")
+    user = make_user("field-user", client=Client.objects.create(name="Shared client"))
+    west = add_lab(actor=owner, lab=Lab(name="West"))
+    client.post(reverse("account_login"), {"login": user.username, "password": "x"})
+    client.get(reverse("field:device"))
+    del client.cookies[LOGIN_COOKIE]
+    assert LOGIN_COOKIE not in switch(client, west).cookies
+
+
 def test_preflight_and_backup_logins_are_separate(owner, web_role, client):
     Lab.objects.create(name="Main")
     call_command("check_lab_access")

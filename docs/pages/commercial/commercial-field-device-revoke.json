@@ -15,16 +15,16 @@
   ],
   "good_to_know": [
     "Once this browser learns of revocation, it deletes locally saved collections, sampler transfers and handovers for this registration. The laboratory can recover only the entries it has received.",
-    "Revocation applies to the selected registration. Other browsers or people using the same tablet can have their own registrations.",
+    "Revocation applies to the selected registration. Other laboratories, browsers or people using the same tablet can have separate registrations.",
     "If two people submit a revocation, the first recorded decision supplies the actor, time and reason. Check the record for the outcome."
   ],
   "sections": [
     {"title": "Confirm the decision", "items": [
       {"label": "Permanent revocation", "description": "Identifies the registration by device name, username and client. Check all three before proceeding. Revocation immediately blocks delivery. When the browser checks its registration again, it clears the collections, carrier handovers and direct handovers saved under that registration. Custodians, project managers and laboratory administrators can revoke active registrations. Opening the form for a registration already revoked returns you to the record."},
       {"label": "Reason", "description": "Required text. Describe why this registration should end, for example because the sampler reported a lost tablet. A blank reason shows a field error."},
-      {"label": "Revoke device", "description": "Saves the first revocation time, staff account, reason and audit event together. The registration stays available for staff to inspect. In that browser the sampler sees Revoked on the field page and loses access to planned samples and field collection, including a collection form they already opened. A lost browser can still hold original photos and their embedded details with saved collections or handovers until it reconnects and learns of revocation."},
+      {"label": "Revoke device", "description": "Saves the first revocation time, staff account, reason and audit event together. The registration stays available for staff to inspect. In that browser the sampler sees Revoked on the field page and loses access to planned samples and field collection, including a collection form they already opened. Other laboratories’ registrations for the same browser stay active. A lost browser can still hold original photos and their embedded details with saved collections or handovers until it reconnects and learns of revocation."},
       {"label": "Cancel / Close form", "description": "Leave the form without submitting. On the full page, the device name leads back to the registration and Field devices leads to the register."}
     ]}
   ],
-  "sources": ["static/js/field-collections.js", "commercial/urls.py", "commercial/field_device_views.py", "commercial/field_device_forms.py", "commercial/field_devices.py", "commercial/models.py", "commercial/permissions.py", "core/form_surfaces.py", "commercial/templates/commercial/field_device_revoke.html", "commercial/tests/test_field_devices.py", "commercial/tests/test_field_device_views.py", "static/js/field-collection-photo.js", "e2e/test_offline_collection_photo.py"]
+  "sources": ["commercial/field_collection_access.py", "reporting/tests/test_multi_lab.py", "static/js/field-collections.js", "commercial/urls.py", "commercial/field_device_views.py", "commercial/field_device_forms.py", "commercial/field_devices.py", "commercial/models.py", "commercial/permissions.py", "core/form_surfaces.py", "commercial/templates/commercial/field_device_revoke.html", "commercial/tests/test_field_devices.py", "commercial/tests/test_field_device_views.py", "static/js/field-collection-photo.js", "e2e/test_offline_collection_photo.py"]
 }
