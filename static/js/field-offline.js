@@ -236,17 +236,17 @@ window.vrPreparedWork = function (database) {
       cursor.onsuccess = () => {
         if (!cursor.result) return;
         const grant = cursor.result.value;
-        const sameSignIn = marker === window.vrFieldIdentity.signIn();
-        const superseded = binding?.scope === grant.scope && binding.loginMarker === marker && sameSignIn &&
+        const current = binding && binding.loginMarker === marker && window.vrFieldIdentity.sameSignIn(marker);
+        const superseded = current && binding.scope === grant.scope &&
           (binding.verifiedAt !== grant.verifiedAt || tag !== grant.windowKey);
         const elapsed = Date.now() - grant.wall;
         if (superseded || !grant.expired && (elapsed < 0 || grant.server + elapsed >= grant.until)) {
           deleteMatching(prepared, grant.scope, (row) => recordVerifiedAt(row) === grant.verifiedAt);
           if (superseded) cursor.result.delete();
           else cursor.result.update({ ...grant, expired: true });
-        } else if (sameSignIn && tag !== grant.windowKey) {
-          // A prepared copy from a prior sign-in cannot reopen. Saved handovers
-          // remain in their own store for authenticated recovery.
+        } else if (current && Number(binding.verifiedAt) > Number(grant.verifiedAt)) {
+          // Labs have different markers during one sign-in. Only a later verified
+          // sign-in retires another registration’s blank handovers and transfers.
           deleteMatching(prepared, grant.scope, (row) => isDirect(row.sample_id) || row.sample_id === TRANSFER);
         }
         cursor.result.continue();
