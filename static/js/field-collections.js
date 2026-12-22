@@ -862,9 +862,9 @@
         declarationReady = false;
         declarationPanel?.dispatchEvent(new Event("vr:field-shipment-changed"));
         if (forgetShipment) forget({ submissionId: declarationEntry.submission_id }, shipmentRevision);
-      } else if (message === PREPARATION_UNVERIFIED) {
-        forget();
       }
+      // A lab switch in another tab also makes this page unverified. Block
+      // the tab, but leave stored plans to the registration and revision checks.
       available.clear();
       if (active) {
         remove(active.item, message, preserve);
