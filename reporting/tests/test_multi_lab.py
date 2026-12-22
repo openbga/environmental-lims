@@ -399,6 +399,34 @@ def test_revoked_field_registration_does_not_block_another_lab(owner, web_role, 
     assert client.get(path).cookies[GRANT_COOKIE]["max-age"] == 0
 
 
+def test_late_revocation_response_cannot_undo_a_lab_switch(owner, web_role, client, monkeypatch):
+    from commercial import field_device_views, field_devices
+
+    main = Lab.objects.create(name="Main")
+    user = make_user("field-user", client=Client.objects.create(name="Shared client"))
+    west = add_lab(actor=owner, lab=Lab(name="West"))
+    path = reverse("field:device")
+    client.post(reverse("account_login"), {"login": user.username, "password": "x"})
+    client.get(path)
+    assert client.post(path, {"name": "Main tablet"}).status_code == 302
+    pk = client.get(path).context["device"].pk
+    with lab_scope(owner, main.pk):
+        field_devices.revoke_device(actor=owner, pk=pk, reason="Retired")
+
+    other_tab = Browser()
+    other_tab.cookies.update(client.cookies)
+    current_device = field_device_views._current_device
+
+    def switch_during_field_check(request):
+        device = current_device(request)
+        assert switch(other_tab, west).status_code == 302
+        return device
+
+    monkeypatch.setattr(field_device_views, "_current_device", switch_during_field_check)
+    assert client.get(path).context["device"].revoked_at
+    assert other_tab.get(reverse("dashboard")).wsgi_request.lab == west
+
+
 def test_lab_switch_cannot_replace_a_missing_field_cookie_without_revocation(
     owner, web_role, client
 ):
@@ -410,7 +438,8 @@ def test_lab_switch_cannot_replace_a_missing_field_cookie_without_revocation(
     client.post(reverse("account_login"), {"login": user.username, "password": "x"})
     client.get(reverse("field:device"))
     del client.cookies[LOGIN_COOKIE]
-    assert LOGIN_COOKIE not in switch(client, west).cookies
+    changed = switch(client, west)
+    assert changed.status_code == 302 and LOGIN_COOKIE not in changed.cookies
 
 
 def test_preflight_and_backup_logins_are_separate(owner, web_role, client):
