@@ -93,7 +93,9 @@
   const POSITION_NUMBER = /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
   const POSITION_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
   const PREPARATION_EXPIRED = "Offline access has expired. Sign in again and prepare your field work again.";
-  const PREPARATION_UNVERIFIED = "This browser registration could not be verified. Sign in again and reload this page.";
+  const LAB_RECOVERY = document.querySelector("[data-field-preparation]") && document.querySelector(".vr-lab-options") ?
+    "This browser registration could not be verified. If you switched labs, switch back in the other tab and open Field device while connected. Otherwise, sign in again and reload this page." : "";
+  const PREPARATION_UNVERIFIED = LAB_RECOVERY || "This browser registration could not be verified. Sign in again and reload this page.";
   const PREPARATION_REVOKED = "This browser registration was revoked. Contact the laboratory.";
   const PREPARATION_STALE = "The prepared collection plan changed. Reconnect and reopen the sample to see the current plan.";
   const PREPARATION_MISSING = "This sample was not prepared for offline use. Reconnect to open it.";
@@ -862,9 +864,9 @@
         declarationReady = false;
         declarationPanel?.dispatchEvent(new Event("vr:field-shipment-changed"));
         if (forgetShipment) forget({ submissionId: declarationEntry.submission_id }, shipmentRevision);
-      } else if (message === PREPARATION_UNVERIFIED) {
-        forget();
       }
+      // A lab switch in another tab also makes this page unverified. Block
+      // the tab, but leave stored plans to the registration and revision checks.
       available.clear();
       if (active) {
         remove(active.item, message, preserve);
@@ -3240,7 +3242,7 @@
       const hadFocus = list.contains(document.activeElement);
       list.replaceChildren();
       list.hidden = true;
-      status.textContent = state === REVOKED ? PREPARATION_REVOKED : RECONNECT;
+      status.textContent = state === REVOKED ? PREPARATION_REVOKED : LAB_RECOVERY || RECONNECT;
       if (hadFocus) focusStatus();
     }
 
