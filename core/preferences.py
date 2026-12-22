@@ -84,18 +84,21 @@ def clean(key, value):
 SESSION_KEY = "vr_preferences"
 
 
-def for_request(request):
-    """All valid preferences of the signed-in user.
+def _preference_session(request):
+    # Django saves the whole session. Even a list GET that remembers a new page size
+    # could overwrite a later lab switch and its field sign-in marker in another tab.
+    if getattr(request, "multi_lab", False):
+        return None
+    return getattr(request, "session", None)
 
-    Read from the database once per sign-in and kept in the session, which every request loads
-    anyway, so pages make no extra query. save() updates both. Another session of the same user
-    sees a change made elsewhere from its next sign-in.
-    """
+
+def for_request(request):
+    """Read preferences once per request, also caching them per sign-in in a single lab."""
     if hasattr(request, "_vr_preferences"):
         return request._vr_preferences
     prefs = {}
     user = getattr(request, "user", None)
-    session = getattr(request, "session", None)
+    session = _preference_session(request)
     if user is not None and user.is_authenticated:
         cached = session.get(SESSION_KEY) if session is not None else None
         if isinstance(cached, dict) and cached.get("user") == user.pk:
@@ -112,8 +115,8 @@ def for_request(request):
 
 
 def _remember(request, prefs):
-    if getattr(request, "session", None) is not None:
-        request.session[SESSION_KEY] = {"user": request.user.pk, "prefs": dict(prefs)}
+    if (session := _preference_session(request)) is not None:
+        session[SESSION_KEY] = {"user": request.user.pk, "prefs": dict(prefs)}
 
 
 def _store(user, key, value):

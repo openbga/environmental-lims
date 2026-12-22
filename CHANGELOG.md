@@ -344,6 +344,10 @@ The same list is shown in the application under What's new.
 
   After you switch laboratories and open Field device, a delayed revocation notice from the previous laboratory no longer interrupts offline access at the current one. The original offline deadline still applies.
 
+- **Fixed:** Keep the selected laboratory when another tab saves list settings (2026-12-22)
+
+  Changing the sort order or page size in one tab could undo a laboratory switch in another tab and interrupt access to prepared field work. Your list settings now follow you to the selected laboratory without switching you back.
+
 - **Fixed:** Keep field work available at other laboratories after a device revocation (2026-12-21, Field devices)
 
   If one laboratory revokes a browser registration, the sampler can switch to another laboratory where the browser is still registered and open Field device to resume prepared work. The original offline deadline still applies.

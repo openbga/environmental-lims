@@ -11,7 +11,7 @@
       "items": [
         {
           "label": "Current laboratory / Laboratory",
-          "description": "Finish or close open forms before switching. The name above the page identifies the current laboratory. With several choices, select the name and choose another lab to open its home page. Save your work first. The selection applies to all tabs in this session. Reload older forms before submitting."
+          "description": "Save your work before switching. Select the laboratory name above the page and choose another lab to open its home page. Your choice applies to all tabs in this session. A list that finishes loading in another tab can still show the previous lab. Reload older tabs and check the laboratory name before entering data."
         },
         {
           "label": "Staff access",
