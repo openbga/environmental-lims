@@ -107,9 +107,11 @@ def test_switch_in_another_tab_keeps_offline_plans(
     device = page.context.new_page()
     device.goto(reverse("field:device"))
     switch_lab(device, west)
-    expect(page.locator("[data-field-preparation-status]")).to_contain_text(
-        "registration could not be verified"
-    )
+    guidance = "switch back in the other tab and open Field device while connected"
+    expect(page.locator("[data-field-preparation-status]")).to_contain_text(guidance)
+    expect(page.locator("[data-field-recovery-status]")).to_contain_text(guidance)
+    if whole_shipment:
+        expect(page.locator("[data-field-declaration-status]")).to_contain_text(guidance)
     expect(page.locator("[data-field-plan-ready]:visible")).to_have_count(0)
     page.close()
 
