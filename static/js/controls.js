@@ -224,6 +224,12 @@
 
   function remoteSettings(select) {
     var base = select.getAttribute("data-vr-lookup");
+    // Use the same lab check as the page's HTMX requests. A switch in
+    // another tab must not put that lab's options under this page's heading.
+    var headers = { Accept: "application/json" };
+    var lab = JSON.parse(document.body.getAttribute("hx-headers") || "{}")["X-VR-Lab"];
+    if (lab) headers["X-VR-Lab"] = lab;
+
     function url(query, page) {
       return base + (base.indexOf("?") === -1 ? "?" : "&") + "q=" + encodeURIComponent(query) + "&page=" + page;
     }
@@ -238,8 +244,26 @@
       load: function (query, callback) {
         var picker = this;
         var address = picker.getUrl(query);
-        fetch(address, { credentials: "same-origin", headers: { Accept: "application/json" } })
-          .then(function (response) { return response.ok ? response.json() : Promise.reject(response.status); })
+        fetch(address, { credentials: "same-origin", headers: headers })
+          .then(function (response) {
+            if (response.status === 403 && response.headers.get("HX-Refresh") === "true" && !picker.isReadOnly) {
+              // An automatic reload would discard unsaved input.
+              picker.setReadOnly(true);
+              picker.close();
+              var error = document.createElement("div");
+              error.id = select.id + "_lab_changed";
+              error.className = "vr-field-errors";
+              error.setAttribute("role", "alert");
+              error.textContent = "The laboratory changed. Copy unsaved entries, then reload and check the lab name.";
+              picker.wrapper.after(error);
+              var node = picker.focus_node;
+              node.setAttribute("aria-readonly", "true");
+              node.setAttribute("aria-describedby", ((node.getAttribute("aria-describedby") || "") + " " + error.id).trim());
+              var clear = picker.wrapper.querySelector(".vr-ts-clear");
+              if (clear) clear.hidden = true;
+            }
+            return response.ok ? response.json() : Promise.reject(response.status);
+          })
           .then(function (data) {
             if (data.more) {
               var page = Number(new URL(address, window.location.href).searchParams.get("page")) || 1;
@@ -248,7 +272,8 @@
             callback(data.results);
           })
           .catch(function () {
-            callback();
+            // Virtual scroll expects an array even when a later page fails.
+            callback([]);
           });
       },
     };
@@ -320,6 +345,7 @@
       button.hidden = !hasValue() || picker.isDisabled;
     }
     function clear() {
+      if (picker.isReadOnly) return;
       picker.close();
       picker.setValue(multiple ? [] : ""); // not silent: the native select fires "change"
       picker.focus_node.focus();
