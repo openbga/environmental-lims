@@ -125,6 +125,38 @@ def _window_cookies(request, name):
     ]
 
 
+def _grant_cookie(login_cookie):
+    return GRANT_COOKIE + login_cookie[len(LOGIN_COOKIE) :]
+
+
+def _switch_window(request, destination, logins):
+    sign_in = request.session.get(_FIELD_SIGN_IN) or []
+    if len(sign_in) != 4 or sign_in[:2] != [request.user.pk, request.user.client_id]:
+        return
+    # Two tabs switching at once can leave two cookies. Only an explicit
+    # switch can reconcile them against the marker saved in the session.
+    previous = sign_in[3]
+    revoked = {
+        request.get_signed_cookie(name, default=None)
+        for name in _window_cookies(request, _REVOKED_COOKIE)
+    }
+    if logins:
+        if sum(request.COOKIES[name] == previous for name in logins) != 1:
+            return
+    elif previous not in revoked:
+        # Only a signed revocation receipt can replace a missing login marker.
+        return
+
+    # Retire revoked markers even when the response arrived after leaving
+    # that lab. Preserve the sign-in time and other labs' prepared work.
+    markers = request.session.get(_LAB_MARKERS, {})
+    markers[str(request.lab.pk)] = previous
+    markers = {lab: key for lab, key in markers.items() if key not in revoked}
+    request.session[_LAB_MARKERS] = markers
+    request.field_login_marker = markers.get(str(destination)) or uuid4().hex
+    request.session[_FIELD_SIGN_IN] = [*sign_in[:3], request.field_login_marker]
+
+
 class FieldWindowMiddleware:
     """Bind prepared plans to a sign-in and an independently verified registration.
 
@@ -139,37 +171,9 @@ class FieldWindowMiddleware:
     def __call__(self, request):
         response = self.get_response(request)
         destination = getattr(request, "switched_to_lab", None)
-        # Only one login marker may select a grant. A late preparation
-        # response can leave a grant for another lab, but never a login.
         logins = _window_cookies(request, LOGIN_COOKIE)
-        login_cookie = logins[0] if len(logins) == 1 else None
-        marker = request.COOKIES.get(login_cookie)
         if destination and request.user.client_id is not None:
-            sign_in = request.session.get(_FIELD_SIGN_IN) or []
-            # A revocation removes the visible cookie. Only its signed receipt
-            # can stand in for that exact marker during an explicit lab switch.
-            revoked = {
-                request.get_signed_cookie(name, default=None)
-                for name in _window_cookies(request, _REVOKED_COOKIE)
-            }
-            if (
-                len(sign_in) == 4
-                and sign_in[:2] == [request.user.pk, request.user.client_id]
-                and (sign_in[3] == marker or (not logins and sign_in[3] in revoked))
-            ):
-                # A delayed response from another lab cannot reopen its plans.
-                # Reuse that lab's window only within the same sign-in, keeping
-                # its verification time and the keys for locally saved work.
-                markers = request.session.get(_LAB_MARKERS, {})
-                if marker:
-                    markers[str(request.lab.pk)] = marker
-                else:
-                    markers.pop(str(request.lab.pk), None)
-                # A revocation from a previous lab can arrive after we left it.
-                markers = {lab: key for lab, key in markers.items() if key not in revoked}
-                request.session[_LAB_MARKERS] = markers
-                request.field_login_marker = markers.get(str(destination)) or uuid4().hex
-                request.session[_FIELD_SIGN_IN] = [*sign_in[:3], request.field_login_marker]
+            _switch_window(request, destination, logins)
         if hasattr(request, "field_login_marker"):
             for receipt in _window_cookies(request, _REVOKED_COOKIE):
                 response.delete_cookie(receipt, path="/", samesite="Lax")
@@ -178,11 +182,14 @@ class FieldWindowMiddleware:
             field_path = reverse("field:device")
             marker = request.field_login_marker
             new_login = f"{LOGIN_COOKIE}_{destination}" if destination else LOGIN_COOKIE
-            for old in logins or [LOGIN_COOKIE]:
+            # A late preparation may have restored a grant while we were
+            # away. Clear it even though /field/ cookies don't reach /lab/.
+            response.delete_cookie(_grant_cookie(new_login), path=field_path, samesite="Lax")
+            for old in logins:
                 if not marker or old != new_login:
                     response.delete_cookie(old, path="/", samesite="Lax")
-                old_grant = GRANT_COOKIE + old[len(LOGIN_COOKIE) :]
-                response.delete_cookie(old_grant, path=field_path, samesite="Lax")
+                if old != new_login:
+                    response.delete_cookie(_grant_cookie(old), path=field_path, samesite="Lax")
             # Recovery still needs to notice account changes when new offline saves are disabled.
             if marker:
                 response.set_cookie(
@@ -197,9 +204,11 @@ class FieldWindowMiddleware:
                 )
             return response
 
-        if not marker or not request.session.accessed:
+        if len(logins) != 1 or not request.session.accessed:
             return response
-        grant_cookie = GRANT_COOKIE + login_cookie[len(LOGIN_COOKIE) :]
+        login_cookie = logins[0]
+        marker = request.COOKIES[login_cookie]
+        grant_cookie = _grant_cookie(login_cookie)
         field_path = reverse("field:device")
         user = request.user
         sign_in = request.session.get(_FIELD_SIGN_IN) or []
