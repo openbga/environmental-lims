@@ -6,7 +6,7 @@ What was added or changed in OpenBGA Environmental LIMS, newest first. Changes a
 grouped by the calendar month they were merged in and ranked from high to low impact.
 The same list is shown in the application under What's new.
 
-## December 2026 (2026-12-01 to 2026-12-21)
+## December 2026 (2026-12-01 to 2026-12-22)
 
 ### High impact
 
@@ -339,6 +339,10 @@ The same list is shown in the application under What's new.
   > The PDF renders on request. Each sheet supports up to 1 MiB of frozen declaration data and 3,000 test and container entries combined. Shipment instructions and field notes share a limit of 64 KiB and 2,000 line breaks. A download that exceeds these limits or the 10 MiB PDF limit returns a message to arrange a paper copy with the laboratory.
 
 ### Medium impact
+
+- **Fixed:** Keep prepared field work available when another tab reports a revocation (2026-12-22, Field devices)
+
+  After you switch laboratories and open Field device, a delayed revocation notice from the previous laboratory no longer interrupts offline access at the current one. The original offline deadline still applies.
 
 - **Fixed:** Keep field work available at other laboratories after a device revocation (2026-12-21, Field devices)
 
