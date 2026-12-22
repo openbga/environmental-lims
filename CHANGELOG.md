@@ -340,6 +340,10 @@ The same list is shown in the application under What's new.
 
 ### Medium impact
 
+- **Fixed:** Keep forms usable after switching laboratories (2026-12-22)
+
+  A page from your previous laboratory could finish loading in another tab and block a save in the new laboratory. You can now submit the new form without reloading it. Reload older tabs before entering more data.
+
 - **Fixed:** Keep prepared field work available when another tab reports a revocation (2026-12-22, Field devices)
 
   After you switch laboratories and open Field device, a delayed revocation notice from the previous laboratory no longer interrupts offline access at the current one. The original offline deadline still applies.
