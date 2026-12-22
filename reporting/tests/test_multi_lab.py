@@ -332,6 +332,50 @@ def test_switch_invalidates_open_forms(owner, web_role):
     assert browser.get(reverse("dashboard")).wsgi_request.lab == west
 
 
+@pytest.mark.parametrize("portal", [False, True])
+def test_late_page_size_save_preserves_lab_switch(owner, web_role, client, monkeypatch, portal):
+    from django.contrib.sessions.middleware import SessionMiddleware
+
+    from commercial.field_collection_access import GRANT_COOKIE, LOGIN_COOKIE
+
+    main = Lab.objects.create(name="Main")
+    west = add_lab(actor=owner, lab=Lab(name="West"))
+    if portal:
+        user = make_user("sampler", client=Client.objects.create(name="Shared client"))
+        client.post(reverse("account_login"), {"login": user.username, "password": "x"})
+        url = reverse("portal:sample-list")
+    else:
+        client.force_login(owner)
+        url = reverse("receipt:sample-list")
+    assert client.get(url).wsgi_request.lab == main
+
+    # The list has saved its preference, but Django hasn't written its session yet.
+    other_tab = Browser()
+    other_tab.cookies.update(client.cookies)
+    finish = SessionMiddleware.process_response
+
+    def switch_before_session_save(middleware, request, response):
+        if request.path == url:
+            assert switch(other_tab, west).status_code == 302
+        return finish(middleware, request, response)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(SessionMiddleware, "process_response", switch_before_session_save)
+        late = client.get(url, {"per_page": 50})
+    assert late.status_code == 200
+    other_tab.cookies.update(late.cookies)
+    current = other_tab.get(url)
+    assert current.wsgi_request.lab == west
+    assert current.context["page_obj"].paginator.per_page == 50
+    if portal:
+        marker = other_tab.cookies[f"{LOGIN_COOKIE}_{west.pk}"].value
+        path = reverse("field:device")
+        other_tab.get(path)
+        assert other_tab.post(path, {"name": "West tablet"}).status_code == 302
+        grant = other_tab.get(path).cookies[f"{GRANT_COOKIE}_{west.pk}"].value
+        assert marker and grant.split(".")[0] == marker
+
+
 def test_switch_retires_offline_plans_without_renewing_the_sign_in(owner, web_role, client):
     from commercial.field_collection_access import GRANT_COOKIE, LOGIN_COOKIE
 
