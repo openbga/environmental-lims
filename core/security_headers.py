@@ -19,6 +19,14 @@ class SecurityHeadersMiddleware:
 
     def __call__(self, request):
         response = self.get_response(request)
+        if getattr(request, "multi_lab", False):
+            # Django renews the CSRF cookie when a page renders a form. A late
+            # response could overwrite the new lab's rotated cookie and block
+            # its forms. Keep new and rotated cookies and Django's Vary header.
+            name = settings.CSRF_COOKIE_NAME
+            cookie = response.cookies.get(name)
+            if cookie and cookie.value and cookie.value == request.COOKIES.get(name):
+                del response.cookies[name]
         policy = getattr(settings, "CONTENT_SECURITY_POLICY", DEFAULT_CONTENT_SECURITY_POLICY)
         match = getattr(request, "resolver_match", None)
         if (

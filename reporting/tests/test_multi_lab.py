@@ -318,8 +318,8 @@ def test_switch_invalidates_open_forms(owner, web_role):
     assert (
         browser.post(reverse("receipt:project-create"), HTTP_X_CSRFTOKEN=token).status_code == 403
     )
-    # A slower page response from the original lab might renew its old
-    # cookie after the switch. A normal HTML form carries no X-VR-Lab header.
+    # Even if an old cookie is restored, a normal HTML form without an
+    # X-VR-Lab header must still be refused.
     browser.cookies["csrftoken"] = token
     url = reverse("receipt:project-create")
     assert browser.post(url, {"csrfmiddlewaretoken": token}).status_code == 403
@@ -330,6 +330,41 @@ def test_switch_invalidates_open_forms(owner, web_role):
     stale = browser.get(reverse("receipt:project-create"), HTTP_X_VR_LAB="1", HTTP_X_VR_FORM="1")
     assert stale.status_code == 403 and stale["HX-Refresh"] == "true"
     assert browser.get(reverse("dashboard")).wsgi_request.lab == west
+
+
+@pytest.mark.parametrize("portal", [False, True])
+def test_late_page_does_not_block_a_current_lab_form(owner, web_role, portal):
+    main = Lab.objects.create(name="Main")
+    west = add_lab(actor=owner, lab=Lab(name="West"))
+    shared = Client.objects.create(name="Shared client")
+    browser = Browser(enforce_csrf_checks=True)
+    if portal:
+        browser.force_login(make_user("sampler", client=shared))
+        url = reverse("field:device")
+        data = {"name": "West tablet"}
+    else:
+        browser.force_login(owner)
+        url = reverse("receipt:project-create")
+        data = {"name": "West project", "client": shared.pk, "turnaround_days": 10}
+
+    browser.get(reverse("dashboard"))
+    old_token = browser.cookies["csrftoken"].value
+    other_tab = Browser()
+    other_tab.cookies.update(browser.cookies)
+    late = other_tab.get(reverse("portal:sample-list" if portal else "receipt:sample-list"))
+    assert late.status_code == 200 and late.wsgi_request.lab == main
+    assert (
+        browser.post(reverse("switch-lab", args=[west.pk]), HTTP_X_CSRFTOKEN=old_token).status_code
+        == 302
+    )
+    form = browser.get(url)
+    assert form.status_code == 200 and form.wsgi_request.lab == west
+
+    # The first tab's response arrives after the browser has opened the West form.
+    browser.cookies.update(late.cookies)
+    saved = browser.post(url, {**data, "csrfmiddlewaretoken": str(form.context["csrf_token"])})
+    assert saved.status_code == 302 and saved.wsgi_request.lab == west
+    assert browser.post(url, data, HTTP_X_CSRFTOKEN=old_token).status_code == 403
 
 
 @pytest.mark.parametrize("portal", [False, True])
@@ -495,7 +530,7 @@ def test_late_revocation_response_cannot_undo_a_lab_switch(owner, web_role, clie
     other_tab.cookies.update(late.cookies)
     assert other_tab.cookies[f"{LOGIN_COOKIE}_{west.pk}"].value == original.split(".")[0]
     assert other_tab.cookies[f"{GRANT_COOKIE}_{west.pk}"].value == original
-    # Reload to renew the form token after the older page response.
+    assert "csrftoken" not in late.cookies
     assert other_tab.get(path).wsgi_request.lab == west
     assert switch(other_tab, main).cookies[f"{LOGIN_COOKIE}_{main.pk}"].value != main_marker
 

@@ -11,7 +11,7 @@
       "items": [
         {
           "label": "Current laboratory / Laboratory",
-          "description": "Save your work before switching. Select the laboratory name above the page and choose another lab to open its home page. Your choice applies to all tabs in this session. A list that finishes loading in another tab can still show the previous lab. Reload older tabs and check the laboratory name before entering data."
+          "description": "Save your work before switching. Select the laboratory name above the page and choose another lab to open its home page. Your choice applies to all tabs in this session. A list from the previous lab can finish loading in another tab without blocking your new form. You cannot save changes from a form opened in the previous lab. Reload older tabs and check the lab name before entering data."
         },
         {
           "label": "Staff access",
@@ -185,6 +185,7 @@
     "static/js/preferences.js",
     "core/preferences.py",
     "core/lab_access.py",
+    "core/security_headers.py",
     "core/workspaces.py",
     "templates/includes/lab_menu.html",
     "reporting/tests/test_multi_lab.py",
