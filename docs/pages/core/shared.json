@@ -14,6 +14,10 @@
           "description": "Save your work before switching. Select the laboratory name above the page and choose another lab to open its home page. Your choice applies to all tabs in this session. A list from the previous lab can finish loading in another tab without blocking your new form. You cannot save changes from a form opened in the previous lab. Reload older tabs and check the lab name before entering data."
         },
         {
+          "label": "Searchable lists",
+          "description": "If you switch labs in another tab, a list that loads choices as you search closes with a warning instead of showing the other lab’s records. Your entries stay on screen. Copy any unsaved work before reloading, then check the laboratory name."
+        },
+        {
           "label": "Staff access",
           "description": "Your roles and any explicit release permission apply only in assigned laboratories. Check the name before entering data or importing files. The original lab opens first when assigned, otherwise the first assigned name alphabetically. If access changes, reload and check the lab. Ask an administrator for missing assignments."
         },
@@ -185,6 +189,8 @@
     "static/js/preferences.js",
     "core/preferences.py",
     "core/lab_access.py",
+    "core/lookups.py",
+    "e2e/test_lab_lookups.py",
     "core/security_headers.py",
     "core/workspaces.py",
     "templates/includes/lab_menu.html",

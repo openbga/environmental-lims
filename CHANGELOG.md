@@ -356,6 +356,10 @@ The same list is shown in the application under What's new.
 
   Leaving Planned samples or Prepare shipment open while switching labs no longer removes forms and declarations saved for offline use. Switch back and open Field device while connected during the same sign-in to use them again before the original offline period ends.
 
+- **Fixed:** Keep searchable lists with the laboratory shown on the page (2026-12-22)
+
+  If you switch laboratories in another tab, a project search on the old form now warns you to reload instead of offering the other laboratory’s projects. Your entries stay on screen so you can copy them first.
+
 - **Fixed:** Keep the selected laboratory when another tab saves list settings (2026-12-22)
 
   Changing the sort order or page size in one tab could undo a laboratory switch in another tab and interrupt access to prepared field work. Your list settings now follow you to the selected laboratory without switching you back.
