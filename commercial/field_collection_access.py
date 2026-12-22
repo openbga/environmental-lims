@@ -19,6 +19,7 @@ OFFLINE_WINDOW_EXPIRED = "offline-window-expired"
 RECORDED_HEADER = "X-Field-Collection-Recorded"
 LOGIN_COOKIE = "field_login_window"
 GRANT_COOKIE = "field_prepared_window"
+_REVOKED_COOKIE = "field_revoked_window"
 _FIELD_SIGN_IN = "field_collection_sign_in"
 _LAB_MARKERS = "field_collection_lab_markers"
 _DAY_MS = 24 * 60 * 60 * 1000
@@ -131,20 +132,29 @@ class FieldWindowMiddleware:
         destination = getattr(request, "switched_to_lab", None)
         if destination and request.user.client_id is not None:
             sign_in = request.session.get(_FIELD_SIGN_IN) or []
+            marker = request.COOKIES.get(LOGIN_COOKIE)
+            # A revocation removes the visible cookie. Only its signed receipt
+            # can stand in for that exact marker during an explicit lab switch.
+            previous = marker or request.get_signed_cookie(_REVOKED_COOKIE, default=None)
             if (
                 len(sign_in) == 4
                 and sign_in[:2] == [request.user.pk, request.user.client_id]
-                and sign_in[3] == request.COOKIES.get(LOGIN_COOKIE)
+                and sign_in[3] == previous
             ):
                 # A delayed response from another lab cannot reopen its plans.
                 # Reuse that lab's window only within the same sign-in, keeping
                 # its verification time and the keys for locally saved work.
                 markers = request.session.get(_LAB_MARKERS, {})
-                markers[str(request.lab.pk)] = sign_in[3]
+                if marker:
+                    markers[str(request.lab.pk)] = marker
+                else:
+                    markers.pop(str(request.lab.pk), None)
                 request.session[_LAB_MARKERS] = markers
                 request.field_login_marker = markers.get(str(destination)) or uuid4().hex
                 request.session[_FIELD_SIGN_IN] = [*sign_in[:3], request.field_login_marker]
         if hasattr(request, "field_login_marker"):
+            if _REVOKED_COOKIE in request.COOKIES:
+                response.delete_cookie(_REVOKED_COOKIE, path="/", samesite="Lax")
             marker = request.field_login_marker
             # Recovery still needs to notice account changes when new offline saves are disabled.
             if marker:
@@ -183,6 +193,16 @@ class FieldWindowMiddleware:
             if device is None or device.revoked_at:
                 response.delete_cookie(GRANT_COOKIE, path=field_path, samesite="Lax")
                 if device is not None:
+                    if request.multi_lab:
+                        # Keep this response read-only on the session. Another tab
+                        # may already have switched labs while we checked the device.
+                        response.set_signed_cookie(
+                            _REVOKED_COOKIE,
+                            marker,
+                            secure=settings.SESSION_COOKIE_SECURE,
+                            httponly=True,
+                            samesite="Lax",
+                        )
                     response.delete_cookie(LOGIN_COOKIE, path="/", samesite="Lax")
             elif response.headers.get(STATE_HEADER) == OFFLINE_WINDOW_EXPIRED:
                 response.delete_cookie(GRANT_COOKIE, path=field_path, samesite="Lax")
