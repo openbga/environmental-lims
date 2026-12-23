@@ -9,6 +9,7 @@ from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import URLValidator
 from django.db import transaction
+from django.urls import reverse
 
 from .workspaces import lab_scope, selected_lab_id
 
@@ -20,6 +21,12 @@ MAX_RESPONSE = 128 * 1024
 
 class Unavailable(Exception):
     """No usable answer. Do not surface request, response or connection details."""
+
+
+def staff_path(view, pk):
+    """Freeze the originating lab in new multi-lab links, before any delivery or retry."""
+    lab_id = selected_lab_id()
+    return reverse(view, args=[pk], query={"laboratory": lab_id} if lab_id else None)
 
 
 def send_after_commit(send, report):

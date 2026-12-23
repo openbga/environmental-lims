@@ -13,7 +13,6 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import CharField, Exists, OuterRef
 from django.db.models.functions import Cast
-from django.urls import reverse
 from django.utils import timezone
 
 from accounts.roles import require_role
@@ -354,7 +353,7 @@ def check(*, actor, browser_id, submission_id, option=None):
                     "identifier_scheme": "submission",
                     "identifier": shipment.number,
                     "url": settings.PUBLIC_BASE_URL
-                    + reverse("commercial:submission-detail", args=[shipment.pk]),
+                    + lab_ops.staff_path("commercial:submission-detail", shipment.pk),
                 },
                 key=str(uuid4()),
             )

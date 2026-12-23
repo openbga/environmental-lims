@@ -5,6 +5,7 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Q
+from django.http import Http404
 from django.middleware.csrf import rotate_token
 from django.shortcuts import redirect, render
 from django.utils.cache import add_never_cache_headers
@@ -78,6 +79,32 @@ def switch_lab(request, pk):
         raise PermissionDenied
     select_lab(request, pk)
     return redirect("dashboard")
+
+
+def confirm_link_lab(request):
+    """After role checks, offer a switch only to a laboratory available to this user."""
+    target = request.GET.get("laboratory")
+    if target is None or (request.lab and str(request.lab.pk) == target):
+        return None
+    destination = next((lab for lab in request.lab_choices if str(lab.pk) == target), None)
+    if destination is None:
+        raise Http404
+    if request.method == "POST":
+        if request.POST.get("switch_to") != target:
+            raise PermissionDenied
+        select_lab(request, destination.pk)
+        return redirect(request.get_full_path())
+    portal = request.user.client_id is not None
+    return render(
+        request,
+        "core/lab_switch.html",
+        {
+            "page_title": "Switch laboratory",
+            "destination": destination,
+            "layout": "layouts/portal.html" if portal else "base.html",
+            "home": "portal:home" if portal else "dashboard",
+        },
+    )
 
 
 class LabMiddleware:

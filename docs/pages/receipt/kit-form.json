@@ -89,7 +89,7 @@
         },
         {
           "label": "Confirm and pack",
-          "description": "Only after a successful check. The same person must confirm the same number and template within 20 minutes. A change to the checked details requires a new check. Only the template supplies bottles and tests. The laboratory sends the link to Lab Ops only after saving the kit and its order match. If packing fails, no link goes out. If you lose access before the link goes out, the saved match stays pending for staff to retry. A repeated confirmation of the same check returns the same kit."
+          "description": "Only after a successful check. The same person must confirm the same number and template within 20 minutes. A change to the checked details requires a new check. Only the template supplies bottles and tests. The laboratory sends the link to Lab Ops only after saving the kit and its order match. On installations with several laboratories, the link identifies the laboratory that packed the kit. If packing fails, no link goes out. If you lose access before the link goes out, the saved match stays pending for staff to retry. A repeated confirmation of the same check returns the same kit."
         },
         {
           "label": "Pack without match",

@@ -33,7 +33,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_http_methods
 
 from core.grids import GridRequest, active_filters
-from core.lab_access import select_lab
+from core.lab_access import confirm_link_lab
 from receipt.models import Order, Project, RequestedTest, Sample
 
 from .content import synthetic_notice
@@ -339,29 +339,9 @@ def project_list(request):
     )
 
 
-def confirm_portal_lab(request):
-    """A link can name a laboratory. Only the client's confirmation may switch it."""
-    target = request.GET.get("laboratory")
-    if target is None or (request.lab and str(request.lab.pk) == target):
-        return None
-    destination = next((lab for lab in request.lab_choices if str(lab.pk) == target), None)
-    if destination is None:
-        raise Http404
-    if request.method == "POST":
-        if request.POST.get("switch_to") != target:
-            raise PermissionDenied
-        select_lab(request, destination.pk)
-        return redirect(request.get_full_path())
-    return render(
-        request,
-        "reporting/portal/lab_switch.html",
-        _context(request, "Switch laboratory", destination=destination),
-    )
-
-
 @client_required
 def sample_list(request):
-    if confirmation := confirm_portal_lab(request):
+    if confirmation := confirm_link_lab(request):
         return confirmation
 
     def apply(queryset, data):
@@ -585,7 +565,7 @@ def location_history(request, pk, number, position, result_position=None):
 
 @client_required
 def report_detail(request, pk):
-    if confirmation := confirm_portal_lab(request):
+    if confirmation := confirm_link_lab(request):
         return confirmation
 
     report = get_object_or_404(client_reports(request.user).select_related("project"), pk=pk)

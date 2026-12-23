@@ -40,7 +40,7 @@
       {"label": "Ticket status / Site", "description": "For a checked request, compare the last known ticket status and site with your paperwork. A ticket can change after you check it."},
       {"label": "Ready at / Containers / Picked up at", "description": "These are the requested ready time, container count and recorded pickup time when supplied. Read both times as local times from Lab Ops. They do not set the laboratory receipt time."},
       {"label": "Checked by / Last checked", "description": "The account and laboratory time of the last successful check. A failed check keeps the earlier values."},
-      {"label": "Custody link pending / Custody link confirmed", "description": "The pickup is saved even while the link is pending. Intake staff can retry the same link until Lab Ops confirms it."},
+      {"label": "Custody link pending / Custody link confirmed", "description": "The link is for intake staff. On installations with several laboratories, new links identify the laboratory handling the shipment. The pickup is saved even while the link is pending. Intake staff can retry the same link until Lab Ops confirms it."},
       {"label": "Check pickup again", "description": "Refresh the status and optional details of the matched request. The last check stays visible when Lab Ops is unreachable."},
       {"label": "Cancel / Close form", "description": "Leave without recording a new reference or match."}
     ]}

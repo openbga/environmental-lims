@@ -1,4 +1,4 @@
-{% extends "layouts/portal.html" %}
+{% extends layout %}
 {% load ui %}
 {% block content %}
 {% panel title="This link opens another laboratory" heading_id="switch-heading" class="vr-narrow" %}
@@ -6,7 +6,7 @@
   <p>Save your changes in other tabs first. Reload those tabs after switching.</p>
   <div class="vr-lab-confirm d-flex flex-wrap gap-2">
     {% post_button action=request.get_full_path label="Switch to "|add:destination.name variant="primary" name="switch_to" value=destination.pk %}
-    <a class="btn btn-outline-secondary" href="{% url 'portal:home' %}">Stay in {{ lab.name }}</a>
+    <a class="btn btn-outline-secondary" href="{% url home %}">Stay in {{ lab.name }}</a>
   </div>
 {% endpanel %}
 {% endblock %}

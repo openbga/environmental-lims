@@ -41,13 +41,15 @@
     "A kit cannot be edited. Its lines and codes stay exactly as packed, even if the template or catalog changes.",
     "Labels say PLANNED and are not laboratory IDs. They do not show that anything was received, collected or preserved.",
     "Label codes are unique across all kits and can be read as barcodes.",
+    "If a Lab Ops link opens another laboratory, check the name before you switch.",
     "A pending order link never blocks printing. You do not need to pack a second kit."
   ],
   "sections": [
     {
       "title": "Access and navigation",
       "paragraphs": [
-        "Active staff with a laboratory role can read this page. Client portal accounts cannot open it. Pack another is for custodians, project managers and admin."
+        "Active staff with a laboratory role can read this page. Client portal accounts cannot open it. Pack another is for custodians, project managers and admin.",
+        "A new Lab Ops link can name another laboratory assigned to you. Save work in other tabs first. Switch to opens the kit in that laboratory. Reload your other tabs after switching. Stay in returns to your current dashboard. For an older link, select the correct laboratory before opening it."
       ],
       "items": [
         {
@@ -165,6 +167,8 @@
     }
   ],
   "sources": [
+    "core/lab_access.py",
+    "templates/core/lab_switch.html",
     "receipt/urls.py",
     "receipt/kit_views.py",
     "receipt/kit_labels.py",
