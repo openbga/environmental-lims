@@ -339,7 +339,7 @@ def project_list(request):
     )
 
 
-def _laboratory_link(request):
+def confirm_portal_lab(request):
     """A link can name a laboratory. Only the client's confirmation may switch it."""
     target = request.GET.get("laboratory")
     if target is None or (request.lab and str(request.lab.pk) == target):
@@ -361,7 +361,7 @@ def _laboratory_link(request):
 
 @client_required
 def sample_list(request):
-    if confirmation := _laboratory_link(request):
+    if confirmation := confirm_portal_lab(request):
         return confirmation
 
     def apply(queryset, data):
@@ -585,7 +585,7 @@ def location_history(request, pk, number, position, result_position=None):
 
 @client_required
 def report_detail(request, pk):
-    if confirmation := _laboratory_link(request):
+    if confirmation := confirm_portal_lab(request):
         return confirmation
 
     report = get_object_or_404(client_reports(request.user).select_related("project"), pk=pk)

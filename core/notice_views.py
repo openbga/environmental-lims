@@ -14,6 +14,7 @@ from django.utils.text import Truncator
 from django.views.decorators.http import require_POST
 
 from accounts.roles import require_role
+from reporting.portal_views import confirm_portal_lab
 
 from . import notices as service
 from . import preferences
@@ -221,6 +222,8 @@ def account_notices(request):
     """A client user's own notices as they stand. Staff are never emailed, so the page is for
     client accounts. The change opens in the dialog (account_notices_edit)."""
     lab, kinds, off = _own_notice_state(request)
+    if confirmation := confirm_portal_lab(request):
+        return confirmation
     return render(
         request,
         "core/account_notices.html",

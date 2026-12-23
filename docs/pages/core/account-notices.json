@@ -10,6 +10,7 @@
     {
       "title": "Stop an email",
       "steps": [
+        "Open the link to [[Email notices]] in the email. If another laboratory is open, save your work in other tabs and confirm the switch.",
         "Select [[Change choices]].",
         "Untick it under [[Email me when]] and select [[Save choices]]."
       ]
@@ -28,7 +29,7 @@
     }
   ],
   "good_to_know": [
-    "Your choice applies to you only, not to others at your organization.",
+    "Changing a notice affects only your account, across all laboratories that send that type of notice.",
     "Emails go to the address on your account. If it has none, nothing can be sent and the page says so.",
     "If the laboratory turns a notice off, it disappears from this page and your earlier choice for it is kept.",
     "Staff accounts are never emailed, so this page is for client portal accounts only."
@@ -37,7 +38,8 @@
     {
       "title": "Laboratory access",
       "paragraphs": [
-        "This laboratory decides which notices it offers. Your choice for a type of notice applies in every laboratory that sends it."
+        "This laboratory decides which notices it offers. Your choice for a type of notice applies in every laboratory that sends it.",
+        "If another laboratory is open, select Switch to followed by the sender’s name to see its email choices. Reload other tabs after switching. Select Stay in followed by the current laboratory’s name to return to its home page. Neither action changes which emails you receive."
       ]
     },
     {

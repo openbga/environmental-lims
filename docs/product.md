@@ -532,8 +532,9 @@ laboratory's email provider and operating policy remain its own choice.
   filters them, and sends a failed one again as an attributed action; `manage.py send_client_notices`
   sends what is pending or failed so a deployer can schedule it. There is no background worker.
 - **Content.** The laboratory's name, the client's own identifiers (order reference, client sample
-  IDs, report number and version), what happened and when in the laboratory's time zone, and a link
-  to a portal page that needs sign-in and applies the client ownership rules. Never a result, limit,
+  IDs, report number and version), what happened and when in the laboratory's time zone, and links
+  to the relevant portal page and email choices. Both require sign-in and ask the client to confirm
+  a switch if a different laboratory is open. Client ownership rules apply. Never a result, limit,
   amendment reason, discrepancy text or attachment. Plain text only: the project has no email
   template pattern to follow.
 - **Recipients (assumption, no owner policy).** The active portal users of the client who have an

@@ -198,6 +198,8 @@ NOT_FORM_PAGES = {
     "page (form_page local=)",
     "analytical:chart-adopt": "a worksheet: the administrator ticks chart points and recalculates "
     "their figures beside the limits in force before adopting limits from them",
+    "account_notices": "a list with a one-button lab switch confirmation; Change choices opens "
+    "in its own dialog",
     "portal:sample-list": "a list with a one-button confirmation when a link opens another lab",
     "portal:report-detail": "an issued report with a one-button confirmation when a link opens "
     "another lab",

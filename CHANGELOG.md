@@ -6,7 +6,7 @@ What was added or changed in OpenBGA Environmental LIMS, newest first. Changes a
 grouped by the calendar month they were merged in and ranked from high to low impact.
 The same list is shown in the application under What's new.
 
-## December 2026 (2026-12-01 to 2026-12-22)
+## December 2026 (2026-12-01 to 2026-12-23)
 
 ### High impact
 
@@ -701,6 +701,10 @@ The same list is shown in the application under What's new.
   When a sample arrives with collection details that differ from the client’s declaration, intake staff record the reason. The submission history shows the declared and received values, the accepted version and who received the sample.
 
 ### Low impact
+
+- **Fixed:** Open email choices for the laboratory that sent the notice (2026-12-23, Email notices)
+
+  If another laboratory is open, the Email notices link in a message now asks you to switch to the laboratory that sent it. You can then change your choice for that type of notice across all laboratories.
 
 - **Fixed:** Correct invoice help about client portal access (2026-12-20, Draft invoices)
 
