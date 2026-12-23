@@ -302,6 +302,7 @@ window.vrNewCollections = function (field) {
     const loginMarker = offlineForm?.loginMarker ||
       (window.vrFieldIdentity?.matches(scope, verifiedAt) ? identity.loginMarker : "");
     const setters = new Map();
+    let blocked = false;
     let saved = null;
     let busy = false;
     let expiryTimer;
@@ -314,8 +315,8 @@ window.vrNewCollections = function (field) {
     };
     entry.addEventListener("input", noteEdit);
     entry.addEventListener("change", noteEdit);
-    const photo = photos.capture(entry, field, () => photo.render(saved, busy));
-    const print = printButton(() => saved, (error) => showStatus(error, "warning"), denial);
+    const photo = photos.capture(entry, field, () => photo.render(saved, busy || blocked));
+    const print = printButton(() => current() && saved, (error) => showStatus(error, "warning"), denial);
     print.hidden = true;
     save.before(print);
 
@@ -337,6 +338,7 @@ window.vrNewCollections = function (field) {
     const fieldLabels = fieldLabelEditor(entry, offlineForm, () => containerRows(new FormData(entry)));
 
     function showStatus(message, tone = "info") {
+      if (blocked) return;
       statusText.textContent = message;
       status.hidden = !message;
       status.classList.toggle("alert-info", tone === "info");
@@ -478,12 +480,20 @@ window.vrNewCollections = function (field) {
       return !(now() < offlineUntil);
     }
 
-    // The same sign-in and registration may still start work, and offline the prepared copy is current.
-    async function denial() {
+    // Recheck inside each storage transaction too. Another tab can switch labs
+    // before the browser reports the cookie change.
+    function current() {
+      if (blocked || !root.isConnected) return false;
       if (!window.vrFieldIdentity?.matches(scope, verifiedAt) || !window.vrFieldIdentity.sameSignIn(loginMarker)) {
-        return PREPARATION_UNVERIFIED;
+        block(PREPARATION_UNVERIFIED);
+      } else if (expired()) {
+        block(PROJECT_EXPIRED);
       }
-      if (expired()) return PROJECT_EXPIRED;
+      return !blocked;
+    }
+
+    async function denial() {
+      if (!current()) return PREPARATION_UNVERIFIED;
       if (offlineForm && !await preparedWork.canUse(offlineForm, offlineForm.key).catch(() => false)) {
         return expired() ? PROJECT_EXPIRED : "The prepared project choices are no longer available on this device. " +
           "Your entries were not saved.";
@@ -492,13 +502,21 @@ window.vrNewCollections = function (field) {
     }
 
     function block(message) {
+      if (blocked) return;
+      const focused = entry.contains(document.activeElement);
       clearTimeout(expiryTimer);
+      dismissDiscard();
+      discard.disabled = true;
       save.disabled = true;
       print.disabled = true;
       photo.render(saved, true);
       fieldLabels?.stop();
-      const hint = saved ? " The saved copy stays on this device." : " Copy any unsaved details.";
-      showStatus(entry.hidden ? message : message + hint, "warning");
+      showStatus(entry.hidden ? message : message + " Copy any unsaved details before closing this form.", "warning");
+      blocked = true;
+      if (focused) {
+        status.tabIndex = -1;
+        status.focus();
+      }
     }
 
     function watchExpiry() {
@@ -518,6 +536,15 @@ window.vrNewCollections = function (field) {
       photo.render(saved, busy);
       save.disabled = false;
       showStatus(`Saved on this device ${labTime(record.savedAt, labZone)}. ${NOT_RECEIVED}`);
+    }
+
+    async function updateSaved(id, record) {
+      const result = await replace(scope, id, saved, record, current);
+      if (result === "ok") notify(scope);
+      if (!current()) return false;
+      if (result === REVOKED) block(PREPARATION_REVOKED);
+      if (result === "conflict") showStatus(CHANGED_ELSEWHERE, "warning");
+      return result === "ok";
     }
 
     async function onSave() {
@@ -560,12 +587,7 @@ window.vrNewCollections = function (field) {
           signInKey: offlineForm?.windowKey || await preparedWork.signInKey(loginMarker),
           savedAt: new Date().toISOString(), version: version(), fields, labels: labels(fields), ...image,
         };
-        const result = await replace(scope, fields.delivery_id, saved, record);
-        if (result === REVOKED) {
-          block(PREPARATION_REVOKED);
-        } else if (result === "conflict") {
-          showStatus(CHANGED_ELSEWHERE, "warning");
-        } else {
+        if (await updateSaved(fields.delivery_id, record)) {
           const unchanged = capturedEdits === edits && snapshot === JSON.stringify(read());
           photo.saved();
           showSaved(record);
@@ -575,7 +597,6 @@ window.vrNewCollections = function (field) {
             showStatus("The earlier entry was saved. You have newer changes in the form. Save again to keep them.", "warning");
             entry.dispatchEvent(new Event("change", { bubbles: true }));
           }
-          notify(scope);
         }
       } catch {
         showStatus(photo.hasSelection() ? photos.SAVE_FAILED : STORAGE_UNAVAILABLE + " Your entries were not saved.", "warning");
@@ -651,15 +672,11 @@ window.vrNewCollections = function (field) {
     save.hidden = false;
     photo.render(saved, false);
     save.addEventListener("click", onSave);
-    confirmDiscard(discard, async () => {
-      if (!saved || busy) return;
+    const dismissDiscard = confirmDiscard(discard, async () => {
+      if (!saved || busy || !current()) return;
       busy = true;
       try {
-        const result = await replace(scope, saved.delivery_id, saved, undefined);
-        if (result === "conflict") {
-          showStatus(CHANGED_ELSEWHERE, "warning");
-          return;
-        }
+        if (!await updateSaved(saved.delivery_id, undefined)) return;
         saved = null;
         photo.saved();
         photo.render(null, false);
@@ -669,7 +686,6 @@ window.vrNewCollections = function (field) {
         delivery.value = newDeliveryId();
         showStatus("Saved collection discarded from this device. The entries in this form are not saved.", "warning");
         save.focus();
-        notify(scope);
       } catch {
         showStatus(STORAGE_UNAVAILABLE + " The saved collection was kept.", "warning");
       } finally {
@@ -678,7 +694,9 @@ window.vrNewCollections = function (field) {
     });
     applyType();
     watchExpiry();
-    if (!loginMarker) block(PREPARATION_UNVERIFIED);
+    // The offline shell already closes its own forms on an identity change.
+    if (!offlineForm) document.addEventListener("vr:field-identity-changed", current);
+    if (!current()) return;
     if (offlineForm?.savedId) {
       // A blank editor would accept edits that the pending read then replaces.
       entry.hidden = true;
@@ -693,9 +711,9 @@ window.vrNewCollections = function (field) {
           return;
         }
         const denied = await denial();
-        if (!root.isConnected) return;
-        if (denied || expired()) {
-          block(denied || PROJECT_EXPIRED);
+        if (!current()) return;
+        if (denied) {
+          block(denied);
           return;
         }
         restore(record);
@@ -957,7 +975,7 @@ window.vrNewCollections = function (field) {
       } catch {
         fail("Could not print this saved collection. The saved copy was kept.");
       } finally {
-        button.disabled = false;
+        if (button.isConnected && current()) button.disabled = false;
       }
     });
     return button;

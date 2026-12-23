@@ -93,7 +93,8 @@
   const POSITION_NUMBER = /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
   const POSITION_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
   const PREPARATION_EXPIRED = "Offline access has expired. Sign in again and prepare your field work again.";
-  const LAB_RECOVERY = document.querySelector("[data-field-preparation], [data-field-new-recovery]") && document.querySelector(".vr-lab-options") ?
+  const LAB_RECOVERY = document.querySelector(".vr-lab-options") &&
+    document.querySelector("[data-field-preparation], [data-field-new-recovery], [data-field-new-collection]") ?
     "This browser registration could not be verified. If you switched labs, switch back in the other tab and open Field device while connected. Otherwise, sign in again and reload this page." : "";
   const PREPARATION_UNVERIFIED = LAB_RECOVERY || "This browser registration could not be verified. Sign in again and reload this page.";
   const PREPARATION_REVOKED = "This browser registration was revoked. Contact the laboratory.";
@@ -2419,6 +2420,7 @@
   }
 
   function confirmDiscard(button, discard, noun = "collection", prompt = `Discard this ${noun} from this browser?`) {
+    let dismiss;
     button.addEventListener("click", () => {
       if (button.getAttribute("aria-expanded") === "true") {
         button.nextElementSibling.querySelector("button").focus();
@@ -2431,9 +2433,13 @@
       message.textContent = prompt;
       const keep = window.vrUi.button(`Keep saved ${noun}`, "secondary", true);
       const remove = window.vrUi.button("Discard", "destructive", true);
-      const close = () => {
+      dismiss = () => {
+        dismiss = undefined;
         confirmation.remove();
         button.setAttribute("aria-expanded", "false");
+      };
+      const close = () => {
+        dismiss();
         button.focus();
       };
       keep.addEventListener("click", close);
@@ -2452,6 +2458,7 @@
       button.after(confirmation);
       keep.focus();
     });
+    return () => dismiss?.();
   }
 
   // A send from the open form posts the prepared text too, as a saved copy does. This listens on the
