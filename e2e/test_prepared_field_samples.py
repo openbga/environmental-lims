@@ -22,7 +22,7 @@ from test_field_collection import (
 
 from accounts.models import User
 from commercial import field_devices, submissions
-from commercial.field_collection_access import collection_scope
+from commercial.field_collection_access import GRANT_COOKIE, collection_scope
 from commercial.labels import planned_labels
 from commercial.models import FieldCollectionDelivery, FieldDevice, Submission
 from commercial.pricing import test_label as requested_test_label
@@ -913,6 +913,37 @@ def test_offline_field_restart_keeps_plans_and_drafts_private_after_account_chan
     dialog = device.get_by_role("dialog", name="Record collection")
     expect(field(dialog, "Collection location")).to_have_value(location)
     assert not FieldCollectionDelivery.objects.exists()
+
+
+@pytest.mark.only_browser("chromium")
+def test_expired_offline_grant_keeps_unsaved_observations_visible_for_copying(
+    page: Page, demo: Lab, planned_samples, settings
+):
+    sample = planned_samples[0]
+    settings.FIELD_OFFLINE_CAPTURE_DAYS = 1
+    open_planned_samples(page, demo)
+    prepare_samples(page, sample)
+    wait_for_field_launch(page)
+    launch = launch_field_offline(page)
+    form = open_reopened_sample(launch, sample)
+    location = field(form, "Collection location")
+    location.fill("Unsaved creek observation")
+
+    # The browser expires the grant independently of the app's offline timer.
+    launch.evaluate(
+        """cookie => {
+            const expired = Date.now() + 86_401_000;
+            Date.now = () => expired;
+            document.cookie = cookie + '=; Max-Age=0; Path=/field/';
+            window.dispatchEvent(new Event('focus'));
+        }""",
+        GRANT_COOKIE,
+    )
+    assert launch.evaluate("vrFieldIdentity.current() === null && !!vrFieldIdentity.signIn()")
+    expect(form).to_contain_text("Copy any unsaved details before closing this form.")
+    expect(location).to_be_visible()
+    expect(location).to_have_value("Unsaved creek observation")
+    expect(location).not_to_be_editable()
 
 
 @pytest.mark.only_browser("chromium")

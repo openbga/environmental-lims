@@ -70,7 +70,8 @@
   </section>
 {% endpanel %}
 {% if plan.tests or form.is_bound %}
-  <div data-field-collection data-scope="{{ field_scope }}"
+  <div data-field-collection data-scope="{{ field_scope }}" data-sign-in="{{ field_collection_login }}"
+       {% if request.multi_lab %}data-multi-lab{% endif %}
        data-collection-check-url="{{ field_collection_check_url }}"
        data-submission-id="{{ sample.submission_id|unlocalize }}" data-sample-id="{{ sample.pk|unlocalize }}"
        data-client-sample-id="{{ sample.client_sample_id }}" data-submission-number="{{ sample.submission.number }}"

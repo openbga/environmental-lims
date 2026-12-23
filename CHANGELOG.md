@@ -340,6 +340,10 @@ The same list is shown in the application under What's new.
 
 ### Medium impact
 
+- **Fixed:** Keep a planned sample’s saved observations when switching labs (2026-12-23, Field device)
+
+  If you switch laboratories in another tab, the old Record collection form now hides your entries and can no longer overwrite or discard the saved copy. Save before switching. To recover a saved sample, switch back and open Saved collections on Field device while connected.
+
 - **Fixed:** Keep saved new collections with their original laboratory (2026-12-23, Field device)
 
   If you switch laboratories in another tab, Saved new collections now hides the previous laboratory’s entries and closes any discard confirmation. Switch back and open Field device while connected to review and send your saved entries.
