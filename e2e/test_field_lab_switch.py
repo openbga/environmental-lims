@@ -9,8 +9,12 @@ from test_field_collection import open_planned_samples
 from test_field_dispatch import _register_browser
 from test_field_dispatch import accepted_shipment as accepted_shipment
 from test_field_new_collection import (
+    PROJECT,
     SAMPLE_ID,
+    fill_grab,
     intercept_saved_read,
+    prepare_project,
+    save,
     stored_collections,
     water_test,
 )
@@ -130,11 +134,17 @@ def test_switch_in_another_tab_keeps_offline_plans(
 
 
 @pytest.fixture
-def saved_new_collection(page, demo, owner, web_role, monkeypatch):
+def collection_labs(owner, web_role, monkeypatch):
     main = Lab.objects.get(pk=1)
     test = water_test()
     west = add_lab(actor=owner, lab=Lab(name="West laboratory"))
     monkeypatch.setitem(connection.settings_dict["OPTIONS"], "assume_role", web_role)
+    return main, west, test
+
+
+@pytest.fixture
+def saved_new_collection(page, demo, collection_labs):
+    main, west, test = collection_labs
     device = open_field_connected(save_offline(page, demo, test))
     return device, main, west
 
@@ -207,19 +217,23 @@ def test_missing_field_marker_requires_sign_in_to_recover_new_collections(
     expect(send_button(saved_panel(device))).to_be_enabled()
 
 
+def delay_identity_change(page):
+    # Simulate the interval before a polling browser reports the cookie change.
+    page.evaluate("""() => {
+        document.addEventListener("vr:field-identity-changed", event => {
+            event.stopImmediatePropagation();
+        }, true);
+    }""")
+
+
 @pytest.mark.django_db(transaction=True)
 def test_print_rechecks_the_lab_after_reading_a_saved_new_collection(saved_new_collection):
     device, _, west = saved_new_collection
     other = device.context.new_page()
     other.goto(reverse("field:device"))
     panel = saved_panel(device)
-    # Simulate the interval before a polling browser reports the cookie change.
-    device.evaluate("""() => {
-        document.addEventListener("vr:field-identity-changed", event => {
-            event.stopImmediatePropagation();
-        }, true);
-        window.print = () => { window.printInvoked = true; };
-    }""")
+    delay_identity_change(device)
+    device.evaluate("() => { window.print = () => { window.printInvoked = true; }; }")
     intercept_saved_read(device, abort=False)
     panel.get_by_role("button", name="Print saved copy").click()
     expect(device.locator("body")).to_have_attribute("data-read-held", "yes")
@@ -227,3 +241,78 @@ def test_print_rechecks_the_lab_after_reading_a_saved_new_collection(saved_new_c
     device.evaluate("() => window.finishReadingCollection()")
     expect(panel.get_by_role("status")).to_contain_text("switch back")
     assert not device.evaluate("Boolean(window.printInvoked)")
+
+
+@pytest.fixture
+def new_collection_form(page, demo, collection_labs):
+    main, west, test = collection_labs
+    row = prepare_project(page, demo)
+    row.get_by_role("link", name=PROJECT, exact=True).click()
+    form = page.locator("[data-field-new-collection]")
+    fill_grab(form, test)
+    save(form)
+    expect(form.get_by_role("button", name="Discard saved collection")).to_be_visible()
+    device = page.context.new_page()
+    device.goto(reverse("field:device"))
+    return form, device, main, west
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("delayed", [False, True])
+def test_switch_before_confirming_discard_keeps_new_collection(new_collection_form, delayed):
+    form, device, main, west = new_collection_form
+    saved = stored_collections(device)
+    field(form, "Collection location").fill("Unsaved field location")
+    form.get_by_role("button", name="Discard saved collection").click()
+    discard = form.get_by_role("button", name="Discard", exact=True)
+    expect(discard).to_be_visible()
+    if delayed:
+        delay_identity_change(form.page)
+    switch_lab(device, west)
+    if delayed:
+        discard.click()
+    expect(form.locator("[data-field-new-collection-status]")).to_contain_text("switch back")
+    expect(discard).to_be_hidden()
+    expect(form.get_by_role("button", name="Discard saved collection")).to_be_disabled()
+    expect(form.get_by_role("button", name="Save on this device")).to_be_disabled()
+    expect(form.get_by_role("button", name="Print saved copy")).to_be_disabled()
+    expect(field(form, "Collection location")).to_have_value("Unsaved field location")
+    assert stored_collections(device) == saved
+    switch_lab(device, main)
+    expect(send_button(saved_panel(device))).to_be_enabled()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_new_collection_form_rechecks_lab_before_printing(new_collection_form):
+    form, device, _, west = new_collection_form
+    page = form.page
+    delay_identity_change(page)
+    page.evaluate("() => { window.print = () => { window.printInvoked = true; }; }")
+    intercept_saved_read(page, abort=False)
+    form.get_by_role("button", name="Print saved copy").click()
+    expect(page.locator("body")).to_have_attribute("data-read-held", "yes")
+    switch_lab(device, west)
+    page.evaluate("() => window.finishReadingCollection()")
+    expect(form.locator("[data-field-new-collection-status]")).to_contain_text("switch back")
+    assert not page.evaluate("Boolean(window.printInvoked)")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_new_save_can_print_after_discard_during_a_print_read(new_collection_form):
+    form, *_ = new_collection_form
+    page = form.page
+    page.evaluate("() => { window.print = () => { window.printInvoked = true; }; }")
+    intercept_saved_read(page, abort=False)
+    print_copy = form.get_by_role("button", name="Print saved copy")
+    print_copy.click()
+    expect(page.locator("body")).to_have_attribute("data-read-held", "yes")
+    form.get_by_role("button", name="Discard saved collection").click()
+    form.get_by_role("button", name="Discard", exact=True).click()
+    expect(print_copy).to_be_hidden()
+    page.evaluate("() => window.finishReadingCollection()")
+    save(form)
+    expect(print_copy).to_be_enabled()
+    assert not page.evaluate("Boolean(window.printInvoked)")
+    print_copy.click()
+    expect(page.locator("[data-field-print-sheet]")).to_contain_text(SAMPLE_ID)
+    assert page.evaluate("Boolean(window.printInvoked)")

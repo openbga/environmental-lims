@@ -348,6 +348,10 @@ The same list is shown in the application under What's new.
 
   New links from Lab Ops supply orders and pickups ask you to switch laboratories if you have another one open. Confirm the switch to see the packed kit or shipment. For older links, select the correct laboratory first.
 
+- **Fixed:** Protect a saved sample when another tab switches laboratories (2026-12-23, Field device)
+
+  Start new collection now closes any open discard confirmation and stops saving, printing and discarding when you switch laboratories in another tab. Copy any unsaved changes, then switch back and open Field device while connected to review your saved sample.
+
 - **Fixed:** Send Lab Ops links only after saving the match (2026-12-23)
 
   On installations with several laboratories, a failed save could leave a supply order or pickup ticket with a broken link. The laboratory now saves the packed kit or shipment match before sending the link to Lab Ops.
