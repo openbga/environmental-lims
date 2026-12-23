@@ -304,6 +304,28 @@ def test_portal_link_waits_for_a_switch_and_keeps_its_filter(owner, web_role, cl
     assert client.get(url).status_code == 403
 
 
+def test_notice_preferences_link_requires_client_confirmation(owner, web_role, client):
+    main = Lab.objects.create(name="Main")
+    west = add_lab(actor=owner, lab=Lab(name="West", notify_samples_received=True))
+    url = reverse("account_notices", query={"laboratory": west.pk})
+    client.force_login(owner)
+    assert client.get(url).status_code == 403
+    assert client.post(url, {"switch_to": west.pk}).status_code == 403
+
+    client.force_login(make_user("customer", client=Client.objects.create(name="Shared client")))
+    confirmation = client.get(url)
+    assert confirmation.wsgi_request.lab == main
+    assert b"Switch to West" in confirmation.content and b"Stay in Main" in confirmation.content
+    assert client.post(url, {"switch_to": main.pk}).status_code == 403
+    assert client.get(reverse("account_notices")).context["notices"] == []
+    assert client.post(url, {"switch_to": west.pk}).url == url
+    page = client.get(url)
+    assert page.wsgi_request.lab == west
+    assert [(row["label"], row["on"]) for row in page.context["notices"]] == [
+        ("Samples received", True)
+    ]
+
+
 def test_switch_invalidates_open_forms(owner, web_role):
     Lab.objects.create(name="Main")
     west = add_lab(actor=owner, lab=Lab(name="West"))
@@ -819,6 +841,7 @@ def test_notice_creation_and_retry_reopen_only_the_originating_lab_after_commit(
     assert len(mailoutbox) == 1 and mailoutbox[0].to == [portal.email]
     assert "West" in mailoutbox[0].subject
     assert reverse("portal:sample-list", query={"laboratory": west.pk}) in mailoutbox[0].body
+    assert reverse("account_notices", query={"laboratory": west.pk}) in mailoutbox[0].body
     with lab_scope(owner, 1):
         assert not ClientNotice.objects.exists()
     with django_capture_on_commit_callbacks(execute=True):

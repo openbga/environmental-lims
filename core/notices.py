@@ -417,7 +417,7 @@ def build_message(notice, lab, address):
         f"You receive this because you have an account for {_clean_line(notice.client.name)} "
         "in the laboratory's client portal. It holds no results. To stop these messages, "
         "turn this notice off under Email notices in the portal:",
-        _portal_url("account_notices"),
+        _portal_url("account_notices", query=selection),
     ]
     return EmailMessage(
         subject=_clean_line(subject)[:200],

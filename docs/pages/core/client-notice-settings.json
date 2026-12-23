@@ -71,7 +71,7 @@
     {
       "title": "Content of every email",
       "paragraphs": [
-        "The laboratory's name, the client's own identifiers (order, client sample IDs, report number and version), what happened and when in the laboratory's time zone, and a link to a portal page. The portal requires sign-in and shows only the client's own records. There are no results, limits, attachments or free-text notes."
+        "The laboratory's name, the client's own identifiers (order, client sample IDs, report number and version), what happened and when in the laboratory's time zone, and links to the relevant portal page and email choices. Both links ask the client to confirm a switch if another laboratory is open. The portal requires sign-in and shows only the client's own records. There are no results, limits, attachments or free-text notes."
       ]
     }
   ],
@@ -83,6 +83,7 @@
     "core/notice_views.py",
     "core/notice_forms.py",
     "core/notices.py",
+    "reporting/portal_views.py",
     "core/concurrency.py",
     "templates/core/client_notice_settings.html",
     "tests/test_client_notices.py",

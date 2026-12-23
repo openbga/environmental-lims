@@ -37,7 +37,7 @@
   ],
   "good_to_know": [
     "Every notice is off until the admin role turns it on in the settings, and nothing is recorded while the deployment has no email backend or public web address.",
-    "Emails carry no results, limits, amendment reasons or attachments: only the laboratory name, the client's own identifiers, what happened and a sign-in link to the portal.",
+    "Emails name the laboratory and the event, with links to the portal and email choices. They contain no results, limits, amendment reasons or attachments.",
     "The recipient list is checked again when a message is sent, so a deactivated user, a user who switched the notice off, or a user who left the client gets nothing and the row shows Not sent.",
     "A mail failure never undoes a receipt or release. Delivery is at least once: a send that died midway, or whose outcome could not be saved within two seconds, is sent again after ten minutes.",
     "Staff and addresses typed on client or contact records are never emailed."
@@ -46,7 +46,8 @@
     {
       "title": "Laboratory access",
       "paragraphs": [
-        "The list and its history cover the selected laboratory. Send again starts a new attempt for that laboratory after the change is saved. Check the list for the outcome."
+        "The list and its history cover the selected laboratory. Send again starts a new attempt for that laboratory after the change is saved. Check the list for the outcome.",
+        "Both links in the message point to the sending laboratory. If another laboratory is open, the portal asks the client to confirm the switch before viewing the records or email choices."
       ]
     },
     {
@@ -151,6 +152,7 @@
     "core/notice_views.py",
     "core/notice_forms.py",
     "core/notices.py",
+    "reporting/portal_views.py",
     "core/models.py",
     "core/grids.py",
     "templates/core/client_notice_list.html",
