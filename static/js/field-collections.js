@@ -2633,8 +2633,10 @@
     }
 
     function update() {
-      const focusNotice = !unverified && (form.contains(document.activeElement) || print === document.activeElement);
-      if (lostIdentity()) {
+      // The offline shell keeps unsaved notes available to copy when only the grant expires.
+      let focusNotice = false;
+      if (!localOnly && lostIdentity()) {
+        focusNotice = form.contains(document.activeElement) || print === document.activeElement;
         unverified = true;
         form.hidden = true;
         print.hidden = true;
@@ -2677,7 +2679,7 @@
         text.textContent = state;
       }
       notice.hidden = !state;
-      if (unverified && focusNotice) {
+      if (focusNotice) {
         notice.tabIndex = -1;
         notice.focus();
       }
