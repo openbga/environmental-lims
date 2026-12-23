@@ -44,6 +44,7 @@ from .field_collection_access import (
     allow_field_capture,
     collection_access,
     collection_context,
+    collection_login_marker,
     collection_scope,
     scope_error,
 )
@@ -840,6 +841,7 @@ def collect_sample(request, submission_id, sample_id):
         "commercial/portal/field_collect_sample.html",
         {
             "page_title": "Record collection",
+            "field_collection_login": collection_login_marker(request, device),
             "photo_form": SavedCollectionPhotoForm(),
             "sample": sample,
             "form": form,

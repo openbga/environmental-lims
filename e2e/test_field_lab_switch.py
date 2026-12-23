@@ -5,7 +5,8 @@ from django.db import connection
 from django.urls import reverse
 from helpers import field, sign_in, sign_out
 from playwright.sync_api import expect
-from test_field_collection import open_planned_samples
+from test_field_collection import open_planned_samples, save_collection_on_device
+from test_field_collection_recovery import _saved_rows, open_collection
 from test_field_dispatch import _register_browser
 from test_field_dispatch import accepted_shipment as accepted_shipment
 from test_field_new_collection import (
@@ -224,6 +225,91 @@ def delay_identity_change(page):
             event.stopImmediatePropagation();
         }, true);
     }""")
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("surface", ["page", "dialog"])
+def test_switch_keeps_saved_planned_collection(
+    page, demo, planned_samples, collection_labs, surface
+):
+    main, west, _ = collection_labs
+    sample = planned_samples[0]
+    open_planned_samples(page, demo)
+    if surface == "dialog":
+        open_collection(page, sample)
+    else:
+        page.goto(reverse("field:collect-sample", args=[sample.submission_id, sample.pk]))
+    form = page.locator("[data-field-collection][data-scope]")
+    field(form, "Collection location").fill("Original field location")
+    save_collection_on_device(form)
+    saved = _saved_rows(page)
+    device = page.context.new_page()
+    device.goto(reverse("field:device"))
+    field(form, "Collection location").fill("Unsaved change")
+    if surface == "page":
+        delay_identity_change(page)
+    switch_lab(device, west)
+    if surface == "page":
+        form.get_by_role("button", name="Save on this device").click()
+    expect(form.locator("[data-field-collection-status]")).to_contain_text("switch back")
+    expect(form.locator("form")).to_be_hidden()
+    expect(form.locator("[data-field-print]")).to_be_hidden()
+    assert _saved_rows(device) == saved
+    switch_lab(device, main)
+    device.get_by_role("region", name="Saved collections").get_by_role(
+        "link", name=sample.client_sample_id, exact=True
+    ).click()
+    expect(field(device, "Collection location")).to_have_value("Original field location")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_switch_during_planned_collection_discard_keeps_the_draft(
+    page, demo, planned_samples, collection_labs
+):
+    _, west, _ = collection_labs
+    sample = planned_samples[0]
+    open_planned_samples(page, demo)
+    page.goto(reverse("field:collect-sample", args=[sample.submission_id, sample.pk]))
+    form = page.locator("[data-field-collection][data-scope]")
+    save_collection_on_device(form)
+    saved = _saved_rows(page)
+    device = page.context.new_page()
+    device.goto(reverse("field:device"))
+    delay_identity_change(page)
+
+    def switch_before_discard(route):
+        response = route.fetch()
+        assert response.ok
+        switch_lab(device, west)
+        route.fulfill(response=response)
+
+    form.get_by_role("button", name="Discard saved collection").click()
+    page.route(f"**{reverse('field:collection-status')}", switch_before_discard, times=1)
+    form.get_by_role("button", name="Discard", exact=True).click()
+    expect(form.locator("[data-field-collection-status]")).to_contain_text("switch back")
+    assert _saved_rows(device) == saved
+
+
+@pytest.mark.django_db(transaction=True)
+def test_late_planned_collection_form_cannot_adopt_the_new_lab(
+    page, demo, planned_samples, collection_labs
+):
+    _, west, _ = collection_labs
+    sample = planned_samples[0]
+    open_planned_samples(page, demo)
+    device = page.context.new_page()
+    device.goto(reverse("field:device"))
+    url = reverse("field:collect-sample", args=[sample.submission_id, sample.pk])
+
+    def switch_before_opening(route):
+        response = route.fetch()
+        switch_lab(device, west)
+        route.fulfill(response=response)
+
+    page.route(f"**{url}", switch_before_opening, times=1)
+    page.goto(url)
+    expect(page.locator("[data-field-collection-status]")).to_contain_text("switch back")
+    expect(page.locator("[data-field-collection] form")).to_be_hidden()
 
 
 @pytest.mark.django_db(transaction=True)

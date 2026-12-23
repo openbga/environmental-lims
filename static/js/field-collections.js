@@ -93,9 +93,10 @@
   const POSITION_NUMBER = /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
   const POSITION_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
   const PREPARATION_EXPIRED = "Offline access has expired. Sign in again and prepare your field work again.";
+  const LAB_SWITCH_GUIDANCE = "This browser registration could not be verified. If you switched labs, switch back in the other tab and open Field device while connected. Otherwise, sign in again and reload this page.";
   const LAB_RECOVERY = document.querySelector(".vr-lab-options") &&
     document.querySelector("[data-field-preparation], [data-field-new-recovery], [data-field-new-collection]") ?
-    "This browser registration could not be verified. If you switched labs, switch back in the other tab and open Field device while connected. Otherwise, sign in again and reload this page." : "";
+    LAB_SWITCH_GUIDANCE : "";
   const PREPARATION_UNVERIFIED = LAB_RECOVERY || "This browser registration could not be verified. Sign in again and reload this page.";
   const PREPARATION_REVOKED = "This browser registration was revoked. Contact the laboratory.";
   const PREPARATION_STALE = "The prepared collection plan changed. Reconnect and reopen the sample to see the current plan.";
@@ -311,7 +312,7 @@
     });
   }
 
-  async function replace(entryKey, before, after, offlineForm, queuedBySampler = false) {
+  async function replace(entryKey, before, after, { offlineForm, queuedBySampler, lostIdentity } = {}) {
     if (after?.photo && plannedVersion < 3) {
       const old = await database();
       if (old.version < 3 && plannedVersion < 3) {
@@ -327,8 +328,7 @@
         read.onsuccess = () => {
           if (read.result?.version !== before?.version) {
             done("conflict");
-          } else if (offlineForm && (!window.vrFieldIdentity?.matches(offlineForm.scope, offlineForm.verifiedAt) ||
-              !window.vrFieldIdentity.sameSignIn(offlineForm.loginMarker))) {
+          } else if (lostIdentity?.()) {
             done(UNVERIFIED);
           } else {
             if (after) drafts.put(after);
@@ -1012,6 +1012,8 @@
           clockProof.removeAttribute("data-field-clock-server-now");
         }
         collection.querySelector("[data-field-collection-clock]")?.remove();
+        // Reopened forms use the offline shell's verified identity.
+        delete collection.dataset.signIn;
         plan.form.setAttribute("method", "dialog");
         plan.form.removeAttribute("action");
         plan.form.querySelector("button[type=submit]")?.remove();
@@ -2514,8 +2516,11 @@
     const clockReady = clockStatus?.textContent;
     const clockSupported = supportsClockCheck();
     const scope = root.dataset.scope;
-    const formSignIn = offlineForm?.loginMarker || window.vrFieldIdentity?.signIn();
+    // A form response can arrive after another tab has switched laboratories.
+    const formSignIn = offlineForm?.loginMarker || root.dataset.signIn || window.vrFieldIdentity?.signIn();
     const sameFormSignIn = () => window.vrFieldIdentity?.sameSignIn(formSignIn);
+    const recoveryMessage = root.hasAttribute("data-multi-lab") ? LAB_SWITCH_GUIDANCE :
+      "Sign in again with the account that opened this collection, then reopen the form.";
     const entryKey = [scope, root.dataset.submissionId, root.dataset.sampleId];
     const planIdentity = {
       sample: root.dataset.clientSampleId,
@@ -2557,12 +2562,12 @@
     let clockRequest;
     let clockMessage = "";
     const localOnly = root.hasAttribute("data-field-local-only");
-    if (!localOnly && !root.hasAttribute("data-field-prepared") && +root.dataset.revision > 1) {
+    const lostIdentity = () => unverified || (formSignIn && !sameFormSignIn()) ||
+      (localOnly && !window.vrFieldIdentity?.matches(scope, verifiedAt));
+    if (!localOnly && !lostIdentity() && !root.hasAttribute("data-field-prepared") && +root.dataset.revision > 1) {
       preparedWork?.forget(scope, root.dataset.verifiedAt, root.dataset.submissionId, root.dataset.sampleId,
         Number(root.dataset.revision) - 1, true).catch(() => {});
     }
-    const lostIdentity = () => localOnly && (!window.vrFieldIdentity?.matches(scope, verifiedAt) ||
-      !window.vrFieldIdentity.sameSignIn(offlineForm.loginMarker));
     const prepared = root.hasAttribute("data-field-prepared");
     let preparedOnline = !prepared;
     const isOffline = () => localOnly || !navigator.onLine || !preparedOnline;
@@ -2628,6 +2633,12 @@
     }
 
     function update() {
+      const focusNotice = !unverified && (form.contains(document.activeElement) || print === document.activeElement);
+      if (lostIdentity()) {
+        unverified = true;
+        form.hidden = true;
+        print.hidden = true;
+      }
       if (root.closest("[inert]") || form.hasAttribute("data-field-transcription")) {
         position?.update();
         return;
@@ -2644,7 +2655,7 @@
       const savedQueued = isQueuedForDelivery(current) && preparedWork?.canQueue && sameFormSignIn() &&
         current.queuedFor.verifiedAt === root.dataset.verifiedAt;
       const state = revoked ? "This browser registration was revoked. Contact the laboratory." :
-        unverified ? "Sign in again with the account that opened this collection, then reopen the form." :
+        unverified ? recoveryMessage :
         conflicting ? "The saved collection changed in another tab. Reopen this form to review it." :
         printMessage ? printMessage :
         needsPlanCheck() ? (checking ? "Checking the saved collection plan…" :
@@ -2666,6 +2677,10 @@
         text.textContent = state;
       }
       notice.hidden = !state;
+      if (unverified && focusNotice) {
+        notice.tabIndex = -1;
+        notice.focus();
+      }
       save.hidden = !ready || !send && !localOnly;
       save.disabled = working || verifying || revoked || unverified || unavailable || conflicting || Boolean(needsPlanCheck()) || captureExpired;
       photo.render(current, Boolean(save.disabled || pending), unavailable || save.hidden);
@@ -2711,7 +2726,8 @@
         current.clockCheck === clockCheck && current.photoBlob === image.photoBlob &&
         current.photo === image.photo && sameFields(current.fields, fields) ? current :
         { ...rowFor(entryKey, fields, { attempted, readyToSend, queuedFor, identity, optionalFields, clockCheck }), ...image };
-      if (outcome(await replace(entryKey, current, next, offlineForm, Boolean(queuedFor)))) {
+      const options = { offlineForm, queuedBySampler: Boolean(queuedFor), lostIdentity };
+      if (outcome(await replace(entryKey, current, next, options))) {
         current = next;
         return true;
       }
@@ -2727,7 +2743,6 @@
 
     function unverifiedHere() {
       unverified = true;
-      form.hidden = true;
       update();
     }
 
@@ -2853,7 +2868,8 @@
     }
 
     clockButton?.addEventListener("click", async () => {
-      if (clockBlocked()) {
+      if (clockBlocked() || lostIdentity()) {
+        update();
         return;
       }
       const [, submission_id, sample_id] = entryKey;
@@ -2986,6 +3002,7 @@
 
     print.addEventListener("click", async () => {
       if (print.hidden || print.disabled || lostIdentity()) {
+        update();
         return;
       }
       if (typeof window.print !== "function") {
@@ -3034,7 +3051,7 @@
     });
 
     confirmDiscard(discard, async () => {
-      if (busy || clockRequest || position?.pending || isOffline()) {
+      if (busy || clockRequest || position?.pending || isOffline() || lostIdentity()) {
         update();
         return;
       }
@@ -3050,7 +3067,7 @@
           unverifiedHere();
           return;
         }
-        if (outcome(await replace(entryKey, current, undefined))) {
+        if (outcome(await replace(entryKey, current, undefined, { lostIdentity }))) {
           current = undefined;
           markClean();
           // Date and choice widgets also have their own visible controls. Reopen
@@ -3066,9 +3083,10 @@
     });
 
     form.addEventListener("submit", async (event) => {
-      if (form.hasAttribute("data-field-transcription")) {
+      if (form.hasAttribute("data-field-transcription") || lostIdentity()) {
         event.preventDefault();
         event.stopImmediatePropagation();
+        update();
         return;
       }
       if (event.defaultPrevented || resubmitting) {
@@ -3132,7 +3150,7 @@
 
     update();
     lookup(scope, entryKey).then(async (saved) => {
-      if (localOnly && (lostIdentity() || !root.isConnected)) return;
+      if (lostIdentity() || !root.isConnected) return;
       if (saved === REVOKED) {
         revoked = true;
       } else if (saved) {
@@ -4061,6 +4079,7 @@
     init();
   });
   document.addEventListener("vr:field-identity-changed", () => {
+    refreshForms();
     preparedWork?.prune().catch(() => {});
   });
   document.addEventListener("hidden.bs.modal", (event) => {
