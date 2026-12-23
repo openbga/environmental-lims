@@ -943,7 +943,7 @@ window.vrNewCollections = function (field) {
         const copy = await readSaved(record.scope, record.delivery_id);
         if (!button.isConnected || button.closest("[inert]")) return;
         if (copy === REVOKED) return fail(PREPARATION_REVOKED);
-        if (copy?.version !== record.version) return fail(CHANGED_ELSEWHERE);
+        if (copy?.version !== record.version || current()?.version !== record.version) return fail(CHANGED_ELSEWHERE);
         const sheet = document.createElement("article");
         sheet.className = "d-none d-print-block";
         sheet.dataset.fieldPrintSheet = "";
@@ -995,7 +995,7 @@ window.vrNewCollections = function (field) {
     const sentList = root.querySelector("[data-field-new-sent-list]");
     const refusalTemplate = root.querySelector("template[data-field-new-refusal]");
     const csrf = root.querySelector("[name=csrfmiddlewaretoken]").value;
-    const signIn = window.vrFieldIdentity.signIn();
+    const signIn = window.vrFieldIdentity?.signIn();
     let request = 0;
     let denied = "";
     let sending = false;
@@ -1022,7 +1022,7 @@ window.vrNewCollections = function (field) {
     // A switch changes the login marker even when both labs have registered
     // this browser. Recovery can still run after the offline grant expires.
     function current() {
-      if (!denied && window.vrFieldIdentity.signIn() !== signIn) deny(PREPARATION_UNVERIFIED);
+      if (!denied && !window.vrFieldIdentity?.sameSignIn(signIn)) deny(PREPARATION_UNVERIFIED);
       return !denied;
     }
 
