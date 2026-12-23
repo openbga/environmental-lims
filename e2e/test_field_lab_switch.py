@@ -8,6 +8,8 @@ from playwright.sync_api import expect
 from test_field_collection import open_planned_samples
 from test_field_dispatch import _register_browser
 from test_field_dispatch import accepted_shipment as accepted_shipment
+from test_field_new_collection import SAMPLE_ID, stored_collections, water_test
+from test_field_new_collection_send import SEND_URL, save_offline, saved_panel, send_button
 from test_field_shipment_submission import shipment_entry
 from test_offline_sampler_transfers import prepare
 from test_prepared_direct_handover import (
@@ -119,3 +121,61 @@ def test_switch_in_another_tab_keeps_offline_plans(
     if whole_shipment:
         expect(shipment_entry(back, shipment)).to_be_visible()
     open_reopened_sample(back, sample)
+
+
+@pytest.fixture
+def saved_new_collection(page, demo, owner, web_role, monkeypatch):
+    main = Lab.objects.get(pk=1)
+    test = water_test()
+    west = add_lab(actor=owner, lab=Lab(name="West laboratory"))
+    monkeypatch.setitem(connection.settings_dict["OPTIONS"], "assume_role", web_role)
+    device = open_field_connected(save_offline(page, demo, test))
+    return device, main, west
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("route", ["field:device", "field:new-collections"])
+def test_switch_in_another_tab_closes_saved_new_collections(saved_new_collection, route):
+    device, main, west = saved_new_collection
+    saved = stored_collections(device)
+    review = device.context.new_page()
+    review.goto(reverse(route))
+    panel = saved_panel(review)
+    panel.get_by_role("button", name="Discard saved collection").click()
+    expect(panel.get_by_role("button", name="Discard", exact=True)).to_be_visible()
+
+    switch_lab(device, west)
+    expect(panel).not_to_contain_text(SAMPLE_ID)
+    expect(panel.get_by_role("button")).to_have_count(0)
+    expect(panel.get_by_role("status")).to_contain_text("switch back")
+    assert stored_collections(device) == saved
+
+    switch_lab(device, main)
+    send_button(saved_panel(device)).click()
+    expect(device.locator("[data-field-new-sent-list]")).to_contain_text(SAMPLE_ID)
+    assert stored_collections(device) == []
+
+
+@pytest.mark.django_db(transaction=True)
+def test_late_confirmation_clears_the_copy_without_reopening_the_old_lab(saved_new_collection):
+    device, _, west = saved_new_collection
+    panel = saved_panel(device)
+    other = device.context.new_page()
+    other.goto(reverse("field:device"))
+
+    def switch_before_reply(route):
+        response = route.fetch()
+        assert response.ok
+        switch_lab(other, west)
+        expect(panel.get_by_role("status")).to_contain_text("switch back")
+        route.fulfill(response=response)
+
+    device.route("**" + SEND_URL, switch_before_reply)
+    device.evaluate("""() => {
+        document.addEventListener("vr:field-drafts-changed", () => window.copyChanged = true);
+    }""")
+    send_button(panel).click()
+    device.wait_for_function("window.copyChanged")
+    assert stored_collections(device) == []
+    expect(panel).not_to_contain_text(SAMPLE_ID)
+    expect(panel.get_by_role("link")).to_have_count(0)

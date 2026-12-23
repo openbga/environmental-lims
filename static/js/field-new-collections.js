@@ -75,11 +75,13 @@ window.vrNewCollections = function (field) {
   }
 
   // Replace the copy this form last read, or refuse when another tab changed it since.
-  function replace(scope, deliveryId, before, after) {
+  function replace(scope, deliveryId, before, after, allowed = () => true) {
     return accessNewCollections(scope, "readwrite", (collections, done) => {
       const request = collections.get([scope, deliveryId]);
       request.onsuccess = () => {
-        if (request.result?.version !== before?.version) {
+        if (!allowed()) {
+          done(UNVERIFIED);
+        } else if (request.result?.version !== before?.version) {
           done("conflict");
         } else {
           if (after) collections.put(after);
@@ -993,6 +995,7 @@ window.vrNewCollections = function (field) {
     const sentList = root.querySelector("[data-field-new-sent-list]");
     const refusalTemplate = root.querySelector("template[data-field-new-refusal]");
     const csrf = root.querySelector("[name=csrfmiddlewaretoken]").value;
+    const signIn = window.vrFieldIdentity.signIn();
     let request = 0;
     let denied = "";
     let sending = false;
@@ -1000,11 +1003,27 @@ window.vrNewCollections = function (field) {
     root.hidden = false;
 
     function show(message, rows = []) {
-      const focused = list.contains(document.activeElement);
+      const focused = list.contains(document.activeElement) || (denied && sentList.contains(document.activeElement));
       list.replaceChildren(...rows);
       list.hidden = !rows.length;
       status.textContent = message;
       if (focused) status.focus();
+    }
+
+    function deny(message) {
+      clearTimeout(fallback);
+      ++request;
+      if (!denied || message === PREPARATION_REVOKED) denied = message;
+      show(denied);
+      sentList.replaceChildren();
+      sentList.hidden = true;
+    }
+
+    // A switch changes the login marker even when both labs have registered
+    // this browser. Recovery can still run after the offline grant expires.
+    function current() {
+      if (!denied && window.vrFieldIdentity.signIn() !== signIn) deny(PREPARATION_UNVERIFIED);
+      return !denied;
     }
 
     function refusal(record) {
@@ -1030,7 +1049,7 @@ window.vrNewCollections = function (field) {
 
     // One saved entry goes to the laboratory. The copy stays until the laboratory confirms it.
     async function send(record, button) {
-      if (sending || denied || !navigator.onLine) return;
+      if (sending || !current() || !navigator.onLine) return;
       if (!intactLabels(record.fields)) {
         status.textContent = "Cannot read the saved field labels. Keep this collection and contact intake.";
         return;
@@ -1047,12 +1066,12 @@ window.vrNewCollections = function (field) {
       try {
         // Claim this copy so an edit in another tab is not lost behind the send.
         const attempt = { ...record, sendAttemptedAt: new Date().toISOString(), version: version() };
-        const claim = await replace(scope, record.delivery_id, record, attempt);
+        const claim = await replace(scope, record.delivery_id, record, attempt, current);
         if (claim === REVOKED) {
-          denied = PREPARATION_REVOKED;
-          outcome = PREPARATION_REVOKED;
+          deny(PREPARATION_REVOKED);
           return;
         }
+        if (!current()) return;
         if (claim !== "ok") {
           outcome = CHANGED_ELSEWHERE;
           return;
@@ -1071,13 +1090,13 @@ window.vrNewCollections = function (field) {
         }
         const state = response.headers.get(STATE_HEADER) || result?.state;
         if (response.type === "opaqueredirect" || response.status === 401 || response.status === 403) {
-          denied = state === REVOKED ? PREPARATION_REVOKED : RECONNECT;
-          outcome = denied;
           await denyAccess(scope, state === REVOKED ? REVOKED : UNVERIFIED);
           return;
         }
         if (response.ok && result?.submission && response.headers.get(RECORDED_HEADER) === attempt.delivery_id) {
           const removed = await replace(scope, record.delivery_id, attempt, undefined);
+          if (removed === "ok") notify(scope);
+          if (!current()) return;
           const message = `${label} was sent to the laboratory as ${result.submission}.`;
           // The status line says it once; the list keeps a link to each record sent from here.
           const item = document.createElement("li");
@@ -1090,7 +1109,6 @@ window.vrNewCollections = function (field) {
           sentList.hidden = false;
           outcome = removed === "ok" ? message :
             `${message} The saved copy on this device changed in another tab and was kept.`;
-          if (removed === "ok") notify(scope);
           return;
         }
         if ([404, 409, 422].includes(response.status) && result?.error) {
@@ -1135,15 +1153,16 @@ window.vrNewCollections = function (field) {
       confirmDiscard(remove, async () => {
         remove.disabled = true;
         try {
-          const result = await replace(scope, record.delivery_id, record, undefined);
+          const result = await replace(scope, record.delivery_id, record, undefined, current);
           if (result === "ok") notify(scope);
           await refresh(result === "ok" ? "Saved collection discarded from this device." : CHANGED_ELSEWHERE);
         } catch {
+          if (!current()) return;
           status.textContent = STORAGE_UNAVAILABLE + " The saved collection was kept.";
           remove.disabled = false;
         }
       });
-      const print = printButton(() => record, (message) => { status.textContent = message; }, async () => {
+      const print = printButton(() => current() && record, (message) => { status.textContent = denied || message; }, async () => {
         // This check also announces confirmation to all panels. Keep the print
         // button and its focus target attached until we compare the saved version.
         checkingPrint = true;
@@ -1169,9 +1188,9 @@ window.vrNewCollections = function (field) {
         if (run === request) show(STORAGE_UNAVAILABLE);
         return;
       }
-      if (run !== request || denied) return;
+      if (run !== request || !current()) return;
       if (rows === REVOKED) {
-        show(PREPARATION_REVOKED);
+        deny(PREPARATION_REVOKED);
         return;
       }
       rows.sort((a, b) => a.savedAt.localeCompare(b.savedAt));
@@ -1193,7 +1212,7 @@ window.vrNewCollections = function (field) {
     let confirmed = false;
 
     async function refresh(outcome = "") {
-      if (denied) return;
+      if (!current()) return;
       if (!navigator.onLine) {
         confirmed = false;
         ++request;
@@ -1222,11 +1241,7 @@ window.vrNewCollections = function (field) {
         return;
       }
       if (run !== request) return;
-      if (check === REVOKED || check === UNVERIFIED) {
-        denied = check === REVOKED ? PREPARATION_REVOKED : RECONNECT;
-        show(denied);
-        return;
-      }
+      if (check === REVOKED || check === UNVERIFIED) return;
       confirmed = true;
       await render(outcome);
     }
@@ -1238,12 +1253,9 @@ window.vrNewCollections = function (field) {
         render();
       }
     });
+    document.addEventListener("vr:field-identity-changed", current);
     document.addEventListener("vr:field-access-denied", (event) => {
-      if (event.detail.scope === scope) {
-        clearTimeout(fallback);
-        denied = event.detail.state === REVOKED ? PREPARATION_REVOKED : RECONNECT;
-        show(denied);
-      }
+      if (event.detail.scope === scope) deny(event.detail.state === REVOKED ? PREPARATION_REVOKED : RECONNECT);
     });
     document.addEventListener("vr:field-drafts-changed", (event) => {
       if (event.detail?.scope === scope && !sending) refresh();
