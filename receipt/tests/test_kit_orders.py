@@ -10,6 +10,7 @@ from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.urls import reverse
 
+from accounts.models import User
 from core import lab_ops
 from core.lab_access import add_lab
 from core.models import AuditEvent, Lab
@@ -355,3 +356,38 @@ def test_multi_lab_kit_link_waits_for_commit(client, world, template, remote, ow
     with lab_scope(actor, main.pk):
         assert AuditEvent.objects.get(action=kit_orders.LINKED).actor == actor
     assert len(links) == 1
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("during_lookup", [False, True])
+def test_kit_link_rechecks_active_packer(
+    client, world, template, remote, owner, web_role, monkeypatch, during_lookup
+):
+    _, calls, links = remote
+    main = Lab.objects.create(name="Main")
+    add_lab(actor=owner, lab=Lab(name="West"))
+    actor = world["custodian"]
+    client.force_login(actor)
+    create = reverse("receipt:kit-create")
+    client.get(create)
+    data = checked(client, template)
+    read_order = lab_ops.read_order
+
+    def deactivate(*args):
+        order = read_order(*args)
+        User.objects.filter(pk=actor.pk).update(is_active=False)
+        return order
+
+    with transaction.atomic():
+        assert client.post(create, data).status_code == 302
+        calls.clear()
+        if during_lookup:
+            monkeypatch.setattr(lab_ops, "read_order", deactivate)
+        else:
+            User.objects.filter(pk=actor.pk).update(is_active=False)
+    assert [method for method, *_ in calls] == (["GET"] if during_lookup else [])
+    assert not links
+    with lab_scope(owner, main.pk):
+        assert Kit.objects.count() == 1
+        assert AuditEvent.objects.filter(action=kit_orders.MATCHED).exists()
+        assert not AuditEvent.objects.filter(action=kit_orders.LINKED).exists()

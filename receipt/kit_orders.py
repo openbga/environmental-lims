@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from django.conf import settings
 from django.core import signing
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
@@ -14,6 +14,7 @@ from accounts.roles import require_role
 from core import lab_ops
 from core.audit import record_event
 from core.models import AuditEvent
+from core.workspaces import assigned
 
 from .kit_models import Kit, KitTemplate
 from .kits import PACK_ROLES, STALE, pack_kit
@@ -167,10 +168,17 @@ def _same_client(kit, match):
     ).exists()
 
 
+def _require_link_access(actor):
+    # The request's user can outlive a deactivation during commit or the order lookup.
+    if not assigned(actor):
+        raise PermissionDenied
+    require_role(actor, *PACK_ROLES)
+
+
 def send_link(*, actor, kit, lab_id=None):
     """Send only after packing commits. Concurrent retries use exactly the same request."""
     with lab_ops.link_transaction(actor, lab_id):
-        require_role(actor, *PACK_ROLES)
+        _require_link_access(actor)
         history = AuditEvent.objects.filter(object_type="receipt.kit", object_id=str(kit.pk))
         if history.filter(action=LINKED).exists():
             return True
@@ -189,7 +197,7 @@ def send_link(*, actor, kit, lab_id=None):
         if not lab_ops.read_order(settings.LAB_OPS_SUPPLY_TOKEN, match["account"], match["number"]):
             return False
         with lab_ops.link_transaction(actor, lab_id):
-            require_role(actor, *PACK_ROLES)
+            _require_link_access(actor)
             if not _same_client(kit, match):
                 return False
         lab_ops.link(settings.LAB_OPS_SUPPLY_TOKEN, match["reference"], match["key"])

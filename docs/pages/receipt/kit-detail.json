@@ -113,7 +113,7 @@
         },
         {
           "label": "Retry kit link",
-          "description": "Custodians, project managers and administrators can retry a pending link. The system checks the same client and ticket and sends the same reference again, without creating another kit or link. Ask the administrator to check an unavailable connection or changed account or address."
+          "description": "Custodians, project managers and administrators can retry a pending link. The laboratory rechecks your access, the client and the ticket before sending the original reference. Retrying keeps the same kit and link. Ask the administrator to check an unavailable connection or changed account or address."
         },
         {
           "label": "Lab Ops confirmed the kit link",
