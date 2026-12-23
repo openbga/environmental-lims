@@ -93,7 +93,7 @@
   const POSITION_NUMBER = /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
   const POSITION_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
   const PREPARATION_EXPIRED = "Offline access has expired. Sign in again and prepare your field work again.";
-  const LAB_RECOVERY = document.querySelector("[data-field-preparation]") && document.querySelector(".vr-lab-options") ?
+  const LAB_RECOVERY = document.querySelector("[data-field-preparation], [data-field-new-recovery]") && document.querySelector(".vr-lab-options") ?
     "This browser registration could not be verified. If you switched labs, switch back in the other tab and open Field device while connected. Otherwise, sign in again and reload this page." : "";
   const PREPARATION_UNVERIFIED = LAB_RECOVERY || "This browser registration could not be verified. Sign in again and reload this page.";
   const PREPARATION_REVOKED = "This browser registration was revoked. Contact the laboratory.";

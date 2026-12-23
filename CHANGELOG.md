@@ -340,6 +340,10 @@ The same list is shown in the application under What's new.
 
 ### Medium impact
 
+- **Fixed:** Keep saved new collections with their original laboratory (2026-12-23, Field device)
+
+  If you switch laboratories in another tab, Saved new collections now hides the previous laboratory’s entries and closes any discard confirmation. Switch back and open Field device while connected to review and send your saved entries.
+
 - **Fixed:** Open Lab Ops links in the correct laboratory (2026-12-23)
 
   New links from Lab Ops supply orders and pickups ask you to switch laboratories if you have another one open. Confirm the switch to see the packed kit or shipment. For older links, select the correct laboratory first.
