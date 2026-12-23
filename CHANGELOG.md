@@ -356,6 +356,10 @@ The same list is shown in the application under What's new.
 
   Start new collection now closes any open discard confirmation and stops saving, printing and discarding when you switch laboratories in another tab. Copy any unsaved changes, then switch back and open Field device while connected to review your saved sample.
 
+- **Fixed:** Protect saved collections when switching labs during a print or discard (2026-12-23, Field device)
+
+  If you switch labs in another tab while Saved collections checks a print or discard request, the old tab stops the action and keeps the saved copy. Switch back and open Field device while connected to review it.
+
 - **Fixed:** Send Lab Ops links only after saving the match (2026-12-23)
 
   On installations with several laboratories, a failed save could leave a supply order or pickup ticket with a broken link. The laboratory now saves the packed kit or shipment match before sending the link to Lab Ops.

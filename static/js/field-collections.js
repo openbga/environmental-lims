@@ -3200,7 +3200,7 @@
     const positionTemplate = root.querySelector("[data-field-recovery-position]");
     const initialSignIn = window.vrFieldIdentity?.signIn();
     const signInKey = initialSignIn && preparedWork?.canQueue && preparedWork.signInKey(initialSignIn).catch(() => undefined);
-    const signInChanged = () => initialSignIn && !window.vrFieldIdentity.sameSignIn(initialSignIn);
+    const signInChanged = () => !window.vrFieldIdentity?.sameSignIn(initialSignIn);
     let queueRequested = true;
     let queueUnavailable = !signInKey;
     let drainingQueue = false;
@@ -3271,6 +3271,12 @@
       list.hidden = true;
       status.textContent = state === REVOKED ? PREPARATION_REVOKED : LAB_RECOVERY || RECONNECT;
       if (hadFocus) focusStatus();
+    }
+
+    // Another tab can switch labs before the browser delivers its cookie change event.
+    function currentSignIn() {
+      if (!denied && signInChanged()) showDenial(UNVERIFIED);
+      return !denied;
     }
 
     function focusStatus() {
@@ -3431,8 +3437,7 @@
         if (!reloading) {
           sending = undefined;
           button?.removeAttribute("aria-disabled");
-          if (signInChanged() && !denied) showDenial(UNVERIFIED);
-          if (!denied && root.isConnected) {
+          if (currentSignIn() && root.isConnected) {
             if (automatic) {
               if (message) status.textContent = outcomeMessage = message;
             } else if (refreshNeeded || !navigator.onLine) {
@@ -3448,7 +3453,7 @@
     }
 
     async function printEntry(button, item, entry) {
-      if (printing || sending || denied || !navigator.onLine) {
+      if (printing || sending || !currentSignIn() || !navigator.onLine) {
         return;
       }
       if (typeof window.print !== "function") {
@@ -3460,7 +3465,7 @@
       const restoreFocus = printFocus(button);
       const previousMessage = status.textContent;
       const checkingPrint = "Checking access to the saved collection…";
-      const canContinue = () => !denied && button.isConnected && !button.closest("[inert]") && navigator.onLine;
+      const canContinue = () => currentSignIn() && button.isConnected && !button.closest("[inert]") && navigator.onLine;
       printing = true;
       button.disabled = true;
       status.textContent = checkingPrint;
@@ -3500,7 +3505,7 @@
           printCollection(root, saved, { state: remote.state, restoreFocus });
         }
       } catch (error) {
-        status.textContent = PRINT_FAILED;
+        if (currentSignIn()) status.textContent = PRINT_FAILED;
       } finally {
         printing = false;
         button.disabled = false;
@@ -3605,17 +3610,20 @@
       discard.dataset.fieldRecoveryFocus = "discard";
       discard.setAttribute("aria-label", "Discard saved collection for " + label);
       confirmDiscard(discard, async () => {
-        if (!navigator.onLine || printing || sending || denied) {
+        if (!navigator.onLine || printing || sending || !currentSignIn()) {
           return;
         }
         discard.disabled = true;
         discarding.add(entry.version);
         try {
           const registration = await checkRegistration(root, csrf, []);
-          if (registration === REVOKED || registration === UNVERIFIED || denied) {
+          if (registration === REVOKED || registration === UNVERIFIED || !currentSignIn()) {
             return;
           }
-          const result = await replace(key(entry), entry, undefined);
+          const result = await replace(key(entry), entry, undefined, {
+            lostIdentity: () => denied || signInChanged(),
+          });
+          if (!currentSignIn()) return;
           if (result === "ok") {
             status.textContent = "Saved collection discarded from this device.";
             item.remove();
@@ -3625,6 +3633,7 @@
             await refresh();
           }
         } catch (error) {
+          if (!currentSignIn()) return;
           status.textContent = RECONNECT + " The saved collection was kept.";
           discard.disabled = false;
         } finally {
@@ -3677,11 +3686,7 @@
         if (!navigator.onLine || signInChanged()) sending.abort();
         return;
       }
-      if (denied || checking || printing || drainingQueue) {
-        return;
-      }
-      if (signInChanged()) {
-        showDenial(UNVERIFIED);
+      if (!currentSignIn() || checking || printing || drainingQueue) {
         return;
       }
       readinessRefreshPending = false;
@@ -3734,8 +3739,7 @@
             entry.attempted && !directSendPending(entry) ? recoveryPayload(entry) : collectionMetadata(entry));
           const signal = window.AbortSignal?.timeout?.(CONNECTION_TIMEOUT);
           const states = await checkRegistration(root, csrf, payload, signal, declarations);
-          if (signInChanged() && !denied) showDenial(UNVERIFIED);
-          if (states === REVOKED || states === UNVERIFIED || denied || !navigator.onLine) {
+          if (!currentSignIn() || states === REVOKED || states === UNVERIFIED || !navigator.onLine) {
             return;
           }
           const localBatch = entries.slice(start, end);
@@ -3747,8 +3751,7 @@
           });
           const receipts = receiptChecks.length ? await checkRegistration(root, csrf,
             receiptChecks.map(recoveryPayload), window.AbortSignal?.timeout?.(CONNECTION_TIMEOUT)).catch(() => []) : [];
-          if (signInChanged() && !denied) showDenial(UNVERIFIED);
-          if (denied || !navigator.onLine) return;
+          if (!currentSignIn() || !navigator.onLine) return;
           for (const entry of localBatch) {
             const metadata = collectionStatus(states, entry);
             const receipt = collectionStatus(receipts, entry);
@@ -3766,8 +3769,7 @@
           }
         }
         const currentSignInKey = await signInKey;
-        if (signInChanged() && !denied) showDenial(UNVERIFIED);
-        if (denied || !navigator.onLine || readinessRefreshPending) {
+        if (!currentSignIn() || !navigator.onLine || readinessRefreshPending) {
           return;
         }
         let needsReview = false;
@@ -3811,7 +3813,7 @@
       }
     });
     document.addEventListener("vr:field-identity-changed", () => {
-      if (root.isConnected && signInChanged() && !denied) showDenial(UNVERIFIED);
+      if (root.isConnected) currentSignIn();
     });
     document.addEventListener("vr:field-drafts-changed", (event) => {
       const change = event.detail;

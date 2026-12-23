@@ -262,6 +262,18 @@ def test_switch_keeps_saved_planned_collection(
     expect(field(device, "Collection location")).to_have_value("Original field location")
 
 
+def switch_during_status_check(page, device, west):
+    delay_identity_change(page)
+
+    def switch_before_reply(route):
+        response = route.fetch()
+        assert response.ok
+        switch_lab(device, west)
+        route.fulfill(response=response)
+
+    page.route(f"**{reverse('field:collection-status')}", switch_before_reply, times=1)
+
+
 @pytest.mark.django_db(transaction=True)
 def test_switch_during_planned_collection_discard_keeps_the_draft(
     page, demo, planned_samples, collection_labs
@@ -275,19 +287,63 @@ def test_switch_during_planned_collection_discard_keeps_the_draft(
     saved = _saved_rows(page)
     device = page.context.new_page()
     device.goto(reverse("field:device"))
-    delay_identity_change(page)
-
-    def switch_before_discard(route):
-        response = route.fetch()
-        assert response.ok
-        switch_lab(device, west)
-        route.fulfill(response=response)
-
     form.get_by_role("button", name="Discard saved collection").click()
-    page.route(f"**{reverse('field:collection-status')}", switch_before_discard, times=1)
+    switch_during_status_check(page, device, west)
     form.get_by_role("button", name="Discard", exact=True).click()
     expect(form.locator("[data-field-collection-status]")).to_contain_text("switch back")
     assert _saved_rows(device) == saved
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("action", ["discard", "print"])
+def test_switch_during_saved_collection_check_keeps_the_draft(
+    page, demo, planned_samples, collection_labs, action
+):
+    main, west, _ = collection_labs
+    sample = planned_samples[0]
+    open_planned_samples(page, demo)
+    save_collection_on_device(open_collection(page, sample))
+    saved = _saved_rows(page)
+    page.goto(reverse("field:device"))
+    panel = page.get_by_role("region", name="Saved collections")
+    expect(panel).to_contain_text(sample.client_sample_id)
+    device = page.context.new_page()
+    device.goto(reverse("field:device"))
+    page.evaluate("() => { window.print = () => { window.printInvoked = true; }; }")
+    switch_during_status_check(page, device, west)
+    if action == "discard":
+        panel.get_by_role("button", name="Discard saved collection").click()
+        panel.get_by_role("button", name="Discard", exact=True).click()
+    else:
+        panel.get_by_role("button", name="Print saved collection").click()
+    expect(panel.get_by_role("status")).to_contain_text("switch back")
+    expect(panel).not_to_contain_text(sample.client_sample_id)
+    assert not page.evaluate("Boolean(window.printInvoked)")
+    assert _saved_rows(device) == saved
+    switch_lab(device, main)
+    expect(device.get_by_role("region", name="Saved collections")).to_contain_text(
+        sample.client_sample_id
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_missing_field_marker_keeps_saved_planned_collection_hidden(
+    page, demo, planned_samples, collection_labs
+):
+    sample = planned_samples[0]
+    open_planned_samples(page, demo)
+    save_collection_on_device(open_collection(page, sample))
+    saved = _saved_rows(page)
+    page.context.clear_cookies(name=LOGIN_COOKIE)
+    page.goto(reverse("field:planned-samples"))
+    panel = page.get_by_role("region", name="Saved collections")
+    expect(panel.get_by_role("status")).to_contain_text("sign in again")
+    expect(panel).not_to_contain_text(sample.client_sample_id)
+    assert _saved_rows(page) == saved
+    sign_out(page, "^demo_client")
+    sign_in(page, "demo_client", demo.password)
+    page.goto(reverse("field:device"))
+    expect(panel).to_contain_text(sample.client_sample_id)
 
 
 @pytest.mark.django_db(transaction=True)
