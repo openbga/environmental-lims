@@ -361,9 +361,9 @@ def check(*, actor, browser_id, submission_id, option=None):
         record_event(actor=actor, action=UPDATED if match else MATCHED, obj=shipment, after=after)
 
 
-def send_link(*, actor, browser_id, submission_id):
+def send_link(*, actor, browser_id, submission_id, lab_id=None):
     """Only after local commit. A retry sends the original link with the original key."""
-    with transaction.atomic():
+    with lab_ops.link_transaction(actor, lab_id):
         actor, device, shipment = _locked(actor, browser_id, submission_id, retry=True)
         events = history(shipment)
         if events.filter(action=LINKED).exists():
@@ -377,14 +377,14 @@ def send_link(*, actor, browser_id, submission_id):
     try:
         if not lab_ops.read_order(settings.LAB_OPS_PICKUP_TOKEN, match["account"], match["number"]):
             return False
-        with transaction.atomic():
+        with lab_ops.link_transaction(actor, lab_id):
             actor, device, shipment = _locked(actor, browser_id, submission_id, retry=True)
             if not _same_account(shipment, match):
                 return False
         lab_ops.link(settings.LAB_OPS_PICKUP_TOKEN, match["reference"], match["key"])
     except lab_ops.Unavailable:
         return False
-    with transaction.atomic():
+    with lab_ops.link_transaction(actor, lab_id):
         shipment = Submission.objects.select_for_update().get(pk=submission_id)
         if not history(shipment).filter(action=LINKED).exists():
             record_event(

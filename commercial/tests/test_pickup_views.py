@@ -1,9 +1,15 @@
 import pytest
+from django.db import transaction
 from django.urls import reverse
 
 from commercial import direct_handover, field_devices, pickups, submissions
 from commercial.models import Submission
 from commercial.selectors import history
+from core.lab_access import add_lab
+from core.models import Lab
+from core.workspaces import lab_scope
+from reporting.tests.test_multi_lab import owner as owner
+from reporting.tests.test_multi_lab import web_role as web_role
 
 from .test_field_device_views import _register_browser
 from .test_pickups import COURIER, NUMBER, lookup, staff
@@ -254,3 +260,49 @@ def test_last_checked_time_belongs_to_lab_ops_read_not_the_later_audit_insert(
         checked = event.occurred_at - timedelta(minutes=3)
         event.after["checked_at"] = checked.isoformat()
         assert pickups.details(shipment, events=[event])["at"] == checked
+
+
+@pytest.mark.django_db(transaction=True)
+def test_multi_lab_pickup_link_waits_for_commit(client, lab, shipment, remote, owner, web_role):
+    main = Lab.objects.create(name="Main")
+    add_lab(actor=owner, lab=Lab(name="West"))
+    actor = lab["custodian"]
+    client.force_login(actor)
+    path = reverse("commercial:submission-pickup", args=[shipment.pk])
+    token = client.get(path).context["form"]["state"].value()
+    result = client.post(path, {"action": "check", "reference": NUMBER, "state": token})
+    data = {"confirm": result.context["options"][0]["token"]}
+    with transaction.atomic():
+        assert client.post(path, data).status_code == 302
+        transaction.set_rollback(True)
+    assert not remote["links"]
+    with lab_scope(actor, main.pk):
+        assert not pickups.details(shipment)
+
+    page = client.post(path, data, follow=True)
+    assert b"Custody link pending" in page.content and len(remote["links"]) == 1
+    page = client.post(path, {"action": "retry"}, follow=True)
+    assert b"Custody link confirmed" in page.content
+    with lab_scope(actor, main.pk):
+        assert history(shipment).get(action=pickups.LINKED).actor == actor
+    assert len(remote["links"]) == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_sampler_revoked_before_commit_leaves_pickup_pending(
+    client, lab, shipment, remote, owner, web_role
+):
+    main = Lab.objects.create(name="Main")
+    add_lab(actor=owner, lab=Lab(name="West"))
+    device = _register_browser(client, lab["a"]["user"])
+    path = reverse("field:pickup", args=[shipment.pk])
+    token = client.get(path).context["form"]["state"].value()
+    result = client.post(path, {"action": "check", "reference": NUMBER, "state": token})
+    with transaction.atomic():
+        option = result.context["options"][0]["token"]
+        assert client.post(path, {"confirm": option}).status_code == 302
+        with lab_scope(owner, main.pk):
+            field_devices.revoke_device(actor=owner, pk=device.pk, reason="Tablet retired")
+    assert not remote["links"]
+    with lab_scope(owner, main.pk):
+        assert pickups.pending(pickups.details(shipment))

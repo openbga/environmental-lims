@@ -7,16 +7,21 @@ from uuid import UUID
 
 import pytest
 from django.core.exceptions import PermissionDenied
+from django.db import transaction
 from django.urls import reverse
 
 from core import lab_ops
-from core.models import AuditEvent
+from core.lab_access import add_lab
+from core.models import AuditEvent, Lab
+from core.workspaces import lab_scope
 from receipt import kit_orders
 from receipt.kit_models import Kit
 from receipt.kits import save_kit_template
 from receipt.tests.test_kits import lines
 from receipt.tests.test_kits import template as template
 from receipt.tests.test_kits import world as world
+from reporting.tests.test_multi_lab import owner as owner
+from reporting.tests.test_multi_lab import web_role as web_role
 
 pytestmark = pytest.mark.django_db
 NUMBER = "REQ-000123"
@@ -322,3 +327,31 @@ def test_failed_audit_rolls_back_packing_before_any_link(
         client.post(reverse("receipt:kit-create"), data)
     assert not links and not Kit.objects.exists()
     assert not AuditEvent.objects.filter(action="receipt.kit.packed").exists()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_multi_lab_kit_link_waits_for_commit(client, world, template, remote, owner, web_role):
+    _, _, links = remote
+    main = Lab.objects.create(name="Main")
+    add_lab(actor=owner, lab=Lab(name="West"))
+    actor = world["custodian"]
+    client.force_login(actor)
+    create = reverse("receipt:kit-create")
+    client.get(create)
+    data = checked(client, template)
+    with transaction.atomic():
+        assert client.post(create, data).status_code == 302
+        transaction.set_rollback(True)
+    assert not links
+    with lab_scope(actor, main.pk):
+        assert not Kit.objects.exists()
+
+    page = client.post(create, data, follow=True)
+    assert b"Kit link pending" in page.content and len(links) == 1
+    with lab_scope(actor, main.pk):
+        kit = Kit.objects.get()
+    retry = reverse("receipt:kit-order-link", args=[kit.pk])
+    assert b"Lab Ops confirmed the kit link" in client.post(retry, follow=True).content
+    with lab_scope(actor, main.pk):
+        assert AuditEvent.objects.get(action=kit_orders.LINKED).actor == actor
+    assert len(links) == 1

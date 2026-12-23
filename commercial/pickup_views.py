@@ -1,5 +1,7 @@
 """Connected pickup actions for intake and the registered sampler, on the same shipment."""
 
+from functools import partial
+
 from django import forms
 from django.contrib import messages
 from django.core.exceptions import ValidationError
@@ -9,6 +11,7 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods
 
+from core import lab_ops
 from receipt.forms import StyledForm
 
 from . import pickups
@@ -47,6 +50,15 @@ def sampler(request, pk):
 def intake(request, pk):
     shipment = get_object_or_404(Submission.objects.exclude(status=Submission.Status.DRAFT), pk=pk)
     return _page(request, shipment, None)
+
+
+def _report_link(request, linked):
+    if linked:
+        messages.success(request, "Pickup matched and custody link confirmed.")
+    else:
+        messages.warning(
+            request, "Pickup matched. Custody link pending. Intake staff can retry here."
+        )
 
 
 def _page(request, shipment, device):
@@ -96,16 +108,13 @@ def _page(request, shipment, device):
                 pickups.check(**args)
                 messages.success(request, "Pickup details checked.")
                 return redirect(back)
-            if (action == "retry" and staff) or "confirm" in post:
+            if (action == "retry" and staff and matched) or "confirm" in post:
                 if "confirm" in post:
                     pickups.check(**args, option=post["confirm"])
-                if pickups.send_link(**args):
-                    messages.success(request, "Pickup matched and custody link confirmed.")
-                else:
-                    messages.warning(
-                        request,
-                        "Pickup matched. Custody link pending. Intake staff can retry here.",
-                    )
+                lab_ops.send_after_commit(
+                    partial(pickups.send_link, **args),
+                    partial(_report_link, request),
+                )
                 return redirect(back)
             if action not in ("browse", "check") and "cursor" not in post:
                 raise ValidationError("Choose how to record the pickup.")

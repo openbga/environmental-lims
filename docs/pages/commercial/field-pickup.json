@@ -22,7 +22,7 @@
   ],
   "good_to_know": [
     "A checked match uses the client’s exact account code and a pickup connection. If either is missing, keep a typed reference instead.",
-    "Confirming sends only the shipment number and a link to its laboratory page. The matched ticket stays with the shipment. You cannot replace it here.",
+    "The laboratory saves the match before sending the shipment number and link to Lab Ops. If the match cannot be saved, no link goes out. You cannot replace a saved match here.",
     "If no open pickup is listed, follow the request link when available and request a pickup in Lab Ops. Then check again here."
   ],
   "sections": [
@@ -33,7 +33,7 @@
       {"label": "Pickup reference / Save typed reference", "description": "Type up to 80 characters to save an unverified reference without a connection to Lab Ops. If someone changed the shipment or pickup, reopen this form and compare the saved details before trying again."},
       {"label": "Check number / Show open pickups", "description": "Check an exact ticket number or list the client’s open requests, including those waiting for a client or third party. Closed requests cannot be matched."},
       {"label": "Next requests / Request a pickup in Lab Ops", "description": "Continue even if a page lists no open requests. On an empty final page, a configured request link opens the Lab Ops form in a new tab."},
-      {"label": "Confirm pickup", "description": "Check the number on this button. The laboratory checks availability and details again. If they changed, reopen the form and check again before confirming."}
+      {"label": "Confirm pickup", "description": "Check the number on this button. The laboratory checks availability and details again. If they changed, reopen the form and check again before confirming. Only a saved match can send a link to Lab Ops."}
     ]},
     {"title": "Read the saved details", "items": [
       {"label": "Pickup reference / Source", "description": "A typed reference identifies the request as entered. It has no Lab Ops verification. Check the name and time under Recorded by and Recorded at."},

@@ -109,7 +109,7 @@
         },
         {
           "label": "Kit link pending",
-          "description": "Lab Ops has not confirmed the link. The kit and the details from packing are saved."
+          "description": "Lab Ops has not confirmed the link. The laboratory saves the kit and order match before sending the link. You can print labels while you wait."
         },
         {
           "label": "Retry kit link",

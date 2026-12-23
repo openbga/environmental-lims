@@ -1,5 +1,7 @@
 """Pages for kit templates and packed kits. Staff read; the roles in receipt.kits act."""
 
+from functools import partial
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import ValidationError
@@ -11,6 +13,7 @@ from django.urls import reverse
 from django.views.decorators.http import require_POST
 
 from accounts.roles import has_role, require_role, require_staff
+from core import lab_ops
 from core.models import AuditEvent
 
 from . import kit_orders
@@ -241,11 +244,7 @@ def kit_create(request):
 
 
 def _send_kit_link(request, kit):
-    try:
-        linked = kit_orders.send_link(actor=request.user, kit=kit)
-    except ValidationError as exc:
-        messages.error(request, " ".join(exc.messages))
-    else:
+    def report(linked):
         if linked:
             messages.success(request, "Lab Ops confirmed the kit link.")
         else:
@@ -253,13 +252,25 @@ def _send_kit_link(request, kit):
                 request, "Kit link pending. Retry from this kit when Lab Ops is available."
             )
 
+    try:
+        lab_ops.send_after_commit(
+            partial(kit_orders.send_link, actor=request.user, kit=kit), report
+        )
+    except ValidationError as exc:
+        messages.error(request, " ".join(exc.messages))
+
 
 @login_required
 @require_POST
 def kit_order_link(request, pk):
     require_role(request.user, *PACK_ROLES)
     kit = get_object_or_404(Kit, pk=pk)
-    _send_kit_link(request, kit)
+    if not AuditEvent.objects.filter(
+        object_type="receipt.kit", object_id=str(pk), action=kit_orders.MATCHED
+    ).exists():
+        messages.error(request, "This kit has no matched supply order.")
+    else:
+        _send_kit_link(request, kit)
     return redirect("receipt:kit-detail", pk=pk)
 
 

@@ -167,32 +167,35 @@ def _same_client(kit, match):
     ).exists()
 
 
-def send_link(*, actor, kit):
+def send_link(*, actor, kit, lab_id=None):
     """Send only after packing commits. Concurrent retries use exactly the same request."""
-    require_role(actor, *PACK_ROLES)
-    history = AuditEvent.objects.filter(object_type="receipt.kit", object_id=str(kit.pk))
-    if history.filter(action=LINKED).exists():
-        return True
-    event = history.filter(action=MATCHED).first()
-    if not event:
-        raise ValidationError("This kit has no matched supply order.")
-    match = event.after
-    if (
-        match["server"] != settings.LAB_OPS_URL
-        or match["public_url"] != settings.PUBLIC_BASE_URL
-        or not _same_client(kit, match)
-    ):
-        return False
+    with lab_ops.link_transaction(actor, lab_id):
+        require_role(actor, *PACK_ROLES)
+        history = AuditEvent.objects.filter(object_type="receipt.kit", object_id=str(kit.pk))
+        if history.filter(action=LINKED).exists():
+            return True
+        event = history.filter(action=MATCHED).first()
+        if not event:
+            raise ValidationError("This kit has no matched supply order.")
+        match = event.after
+        if (
+            match["server"] != settings.LAB_OPS_URL
+            or match["public_url"] != settings.PUBLIC_BASE_URL
+            or not _same_client(kit, match)
+        ):
+            return False
     try:
         # The write endpoint accepts no account code. Recheck membership before each attempt.
         if not lab_ops.read_order(settings.LAB_OPS_SUPPLY_TOKEN, match["account"], match["number"]):
             return False
-        if not _same_client(kit, match):
-            return False
+        with lab_ops.link_transaction(actor, lab_id):
+            require_role(actor, *PACK_ROLES)
+            if not _same_client(kit, match):
+                return False
         lab_ops.link(settings.LAB_OPS_SUPPLY_TOKEN, match["reference"], match["key"])
     except lab_ops.Unavailable:
         return False
-    with transaction.atomic():
+    with lab_ops.link_transaction(actor, lab_id):
         Kit.objects.select_for_update().get(pk=kit.pk)
         if not history.filter(action=LINKED).exists():
             record_event(actor=actor, action=LINKED, obj=kit, after={"number": match["number"]})

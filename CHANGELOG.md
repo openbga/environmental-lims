@@ -340,6 +340,10 @@ The same list is shown in the application under What's new.
 
 ### Medium impact
 
+- **Fixed:** Send Lab Ops links only after saving the match (2026-12-23)
+
+  On installations with several laboratories, a failed save could leave a supply order or pickup ticket with a broken link. The laboratory now saves the packed kit or shipment match before sending the link to Lab Ops.
+
 - **Fixed:** Keep forms usable after switching laboratories (2026-12-22)
 
   A page from your previous laboratory could finish loading in another tab and block a save in the new laboratory. You can now submit the new form without reloading it. Reload older tabs before entering more data.

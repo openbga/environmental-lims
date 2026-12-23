@@ -6,8 +6,11 @@ from http.client import HTTPException, HTTPSConnection
 from urllib.parse import urlencode, urlsplit
 
 from django.conf import settings
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import URLValidator
+from django.db import transaction
+
+from .workspaces import lab_scope, selected_lab_id
 
 OPEN = {"open", "waiting_client", "waiting_third_party"}
 STATUSES = OPEN | {"resolved", "closed"}
@@ -17,6 +20,30 @@ MAX_RESPONSE = 128 * 1024
 
 class Unavailable(Exception):
     """No usable answer. Do not surface request, response or connection details."""
+
+
+def send_after_commit(send, report):
+    """Only multi-lab requests have an outer transaction around the match and its audit."""
+    lab_id = selected_lab_id()
+    if not lab_id:
+        report(send())
+        return
+
+    def deliver():
+        try:
+            linked = send(lab_id=lab_id)
+        except PermissionDenied, ValidationError:
+            # Assignment, registration or shipment eligibility changed after the match.
+            # The match is committed. Leave its original link pending for staff.
+            linked = False
+        report(linked)
+
+    transaction.on_commit(deliver)
+
+
+def link_transaction(actor, lab_id):
+    """Recheck the originating assignment for each database step, outside network calls."""
+    return lab_scope(actor, lab_id) if lab_id else transaction.atomic()
 
 
 def origin(url):
