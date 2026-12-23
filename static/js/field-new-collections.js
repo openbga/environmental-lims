@@ -530,6 +530,8 @@ window.vrNewCollections = function (field) {
     }
 
     function showSaved(record) {
+      // A discarded copy may still have had a print read in progress.
+      if (!saved) print.disabled = false;
       saved = record;
       discard.hidden = false;
       print.hidden = false;

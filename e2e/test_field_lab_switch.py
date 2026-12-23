@@ -295,3 +295,24 @@ def test_new_collection_form_rechecks_lab_before_printing(new_collection_form):
     page.evaluate("() => window.finishReadingCollection()")
     expect(form.locator("[data-field-new-collection-status]")).to_contain_text("switch back")
     assert not page.evaluate("Boolean(window.printInvoked)")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_new_save_can_print_after_discard_during_a_print_read(new_collection_form):
+    form, *_ = new_collection_form
+    page = form.page
+    page.evaluate("() => { window.print = () => { window.printInvoked = true; }; }")
+    intercept_saved_read(page, abort=False)
+    print_copy = form.get_by_role("button", name="Print saved copy")
+    print_copy.click()
+    expect(page.locator("body")).to_have_attribute("data-read-held", "yes")
+    form.get_by_role("button", name="Discard saved collection").click()
+    form.get_by_role("button", name="Discard", exact=True).click()
+    expect(print_copy).to_be_hidden()
+    page.evaluate("() => window.finishReadingCollection()")
+    save(form)
+    expect(print_copy).to_be_enabled()
+    assert not page.evaluate("Boolean(window.printInvoked)")
+    print_copy.click()
+    expect(page.locator("[data-field-print-sheet]")).to_contain_text(SAMPLE_ID)
+    assert page.evaluate("Boolean(window.printInvoked)")
