@@ -340,6 +340,10 @@ The same list is shown in the application under What's new.
 
 ### Medium impact
 
+- **Fixed:** Open Lab Ops links in the correct laboratory (2026-12-23)
+
+  New links from Lab Ops supply orders and pickups ask you to switch laboratories if you have another one open. Confirm the switch to see the packed kit or shipment. For older links, select the correct laboratory first.
+
 - **Fixed:** Send Lab Ops links only after saving the match (2026-12-23)
 
   On installations with several laboratories, a failed save could leave a supply order or pickup ticket with a broken link. The laboratory now saves the packed kit or shipment match before sending the link to Lab Ops.

@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from django.db import transaction
 from django.urls import reverse
@@ -265,7 +267,7 @@ def test_last_checked_time_belongs_to_lab_ops_read_not_the_later_audit_insert(
 @pytest.mark.django_db(transaction=True)
 def test_multi_lab_pickup_link_waits_for_commit(client, lab, shipment, remote, owner, web_role):
     main = Lab.objects.create(name="Main")
-    add_lab(actor=owner, lab=Lab(name="West"))
+    west = add_lab(actor=owner, lab=Lab(name="West"))
     actor = lab["custodian"]
     client.force_login(actor)
     path = reverse("commercial:submission-pickup", args=[shipment.pk])
@@ -286,6 +288,21 @@ def test_multi_lab_pickup_link_waits_for_commit(client, lab, shipment, remote, o
     with lab_scope(actor, main.pk):
         assert history(shipment).get(action=pickups.LINKED).actor == actor
     assert len(remote["links"]) == 1
+
+    url = json.loads(next(iter(remote["links"].values())))["url"]
+    link = url.removeprefix("https://lab.example.invalid")
+    west.members.add(actor)
+    assert client.post(reverse("switch-lab", args=[west.pk])).status_code == 302
+    confirmation = client.get(link)
+    assert confirmation.status_code == 200 and confirmation.wsgi_request.lab == west
+    assert b"Switch to Main" in confirmation.content
+    assert shipment.number.encode() not in confirmation.content
+    main.members.remove(actor)
+    assert client.post(link, {"switch_to": main.pk}).status_code == 404
+    assert client.get(link).status_code == 404
+    main.members.add(actor)
+    assert client.post(link, {"switch_to": main.pk}).url == link
+    assert client.get(link).context["submission"] == shipment
 
 
 @pytest.mark.django_db(transaction=True)

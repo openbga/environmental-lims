@@ -7,7 +7,6 @@ from django.conf import settings
 from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
-from django.urls import reverse
 from django.utils import timezone
 
 from accounts.roles import require_role
@@ -132,7 +131,7 @@ def pack_matched(*, actor, template, number, token):
             "record_type": "other",
             "identifier_scheme": "bottle-kit",
             "identifier": kit.number,
-            "url": order["public_url"] + reverse("receipt:kit-detail", args=[kit.pk]),
+            "url": order["public_url"] + lab_ops.staff_path("receipt:kit-detail", kit.pk),
         }
         record_event(
             actor=actor,

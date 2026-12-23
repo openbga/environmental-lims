@@ -200,6 +200,8 @@ NOT_FORM_PAGES = {
     "their figures beside the limits in force before adopting limits from them",
     "account_notices": "a list with a one-button lab switch confirmation; Change choices opens "
     "in its own dialog",
+    "receipt:kit-detail": "a packed kit with a one-button confirmation for another lab",
+    "commercial:submission-detail": "a shipment with a one-button confirmation for another lab",
     "portal:sample-list": "a list with a one-button confirmation when a link opens another lab",
     "portal:report-detail": "an issued report with a one-button confirmation when a link opens "
     "another lab",

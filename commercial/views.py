@@ -15,6 +15,7 @@ from django.views.decorators.http import require_POST
 
 from accounts.roles import has_role
 from catalog.models import TestDefinition
+from core.lab_access import confirm_link_lab
 from core.project_scope import apply_manager
 from core.security_headers import BOTTLE_CAMERA_POLICY
 from receipt.models import Project, Sample
@@ -667,6 +668,8 @@ def _receipt_clock_confirmation(confirmation):
 
 @staff_role_required(*INTAKE_ROLES)
 def submission_detail(request, pk):
+    if confirmation := confirm_link_lab(request):
+        return confirmation
     submission = _staff_submission(pk)
     if submission.status == Submission.Status.DRAFT:
         raise Http404("This submission has not been sent to the laboratory.")

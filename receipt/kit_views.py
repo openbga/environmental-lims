@@ -14,6 +14,7 @@ from django.views.decorators.http import require_POST
 
 from accounts.roles import has_role, require_role, require_staff
 from core import lab_ops
+from core.lab_access import confirm_link_lab
 from core.models import AuditEvent
 
 from . import kit_orders
@@ -134,6 +135,8 @@ def kit_list(request):
 @login_required
 def kit_detail(request, pk):
     require_staff(request.user)
+    if confirmation := confirm_link_lab(request):
+        return confirmation
     kit = get_object_or_404(
         Kit.objects.select_related(
             "project__client",

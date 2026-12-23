@@ -2,7 +2,7 @@
 
 import json
 from email.message import Message
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 from uuid import UUID
 
 import pytest
@@ -334,7 +334,7 @@ def test_failed_audit_rolls_back_packing_before_any_link(
 def test_multi_lab_kit_link_waits_for_commit(client, world, template, remote, owner, web_role):
     _, _, links = remote
     main = Lab.objects.create(name="Main")
-    add_lab(actor=owner, lab=Lab(name="West"))
+    west = add_lab(actor=owner, lab=Lab(name="West"))
     actor = world["custodian"]
     client.force_login(actor)
     create = reverse("receipt:kit-create")
@@ -356,6 +356,23 @@ def test_multi_lab_kit_link_waits_for_commit(client, world, template, remote, ow
     with lab_scope(actor, main.pk):
         assert AuditEvent.objects.get(action=kit_orders.LINKED).actor == actor
     assert len(links) == 1
+
+    url = json.loads(next(iter(links.values())))["url"]
+    link = url.removeprefix("https://lab.example.invalid")
+    west.members.add(actor)
+    assert client.post(reverse("switch-lab", args=[west.pk])).status_code == 302
+    confirmation = client.get(link)
+    assert confirmation.status_code == 200 and confirmation.wsgi_request.lab == west
+    assert (
+        b"Switch to Main" in confirmation.content
+        and kit.number.encode() not in confirmation.content
+    )
+    assert client.post(link, {"switch_to": west.pk}).status_code == 403
+    assert client.get(urlsplit(link).path).status_code == 404
+    assert client.post(link, {"switch_to": main.pk}).url == link
+    assert client.get(link).context["kit"] == kit
+    client.force_login(world["portal"])
+    assert client.get(link).status_code == 403
 
 
 @pytest.mark.django_db(transaction=True)

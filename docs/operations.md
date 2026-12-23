@@ -830,6 +830,11 @@ exactly. The LIMS sends the number and account code for lookup. For the link it 
 ticket, kit number, reference type and scheme, and the staff kit URL. Access at that URL still
 requires staff sign-in.
 
+On multi-lab installations, new kit and pickup links include the originating laboratory
+number in the `laboratory` query parameter. Staff assigned to that lab can confirm a
+switch before opening the record. Retrying a pending link sends its original URL.
+For older links without a lab number, select the correct lab before following the link.
+
 First try a synthetic order. Check the order, confirm packing, and open the kit from Lab Ops.
 If Lab Ops does not confirm the link, the kit still exists. Find it under **Bottle kits**
 with **More filters** and **Order link** set to **Link pending**. Check the connection, original client and account

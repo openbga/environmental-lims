@@ -72,7 +72,7 @@
     "core/notice_views.py",
     "core/notices.py",
     "reporting/portal_views.py",
-    "reporting/templates/reporting/portal/lab_switch.html",
+    "templates/core/lab_switch.html",
     "core/preferences.py",
     "templates/core/account_notices.html",
     "templates/core/account_notices_form.html",

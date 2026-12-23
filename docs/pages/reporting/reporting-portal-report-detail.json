@@ -249,7 +249,7 @@
     "reporting/portal_urls.py",
     "reporting/portal_views.py",
     "core/lab_access.py",
-    "reporting/templates/reporting/portal/lab_switch.html",
+    "templates/core/lab_switch.html",
     "reporting/tests/test_multi_lab.py",
     "reporting/queries.py",
     "reporting/models.py",

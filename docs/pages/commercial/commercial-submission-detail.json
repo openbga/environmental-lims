@@ -87,7 +87,8 @@
     {
       "title": "Access",
       "paragraphs": [
-        "Custodians and project managers can review submissions and receive samples. Admins inherit these operational roles. Client accounts cannot use staff intake pages."
+        "Custodians and project managers can review submissions and receive samples. Admins inherit these operational roles. Client accounts cannot use staff intake pages.",
+        "A new Lab Ops link can name another laboratory assigned to you. Save work in other tabs first. Switch to opens the shipment in that laboratory. Reload your other tabs after switching. Stay in returns to your current dashboard. For an older link, select the correct laboratory before opening it."
       ]
     },
     {
@@ -349,6 +350,8 @@
     }
   ],
   "sources": [
+    "core/lab_access.py",
+    "templates/core/lab_switch.html",
     "commercial/collection_photos.py",
     "commercial/collection_photo_views.py",
     "commercial/templates/commercial/_field_collection_history.html",
