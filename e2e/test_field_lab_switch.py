@@ -287,6 +287,45 @@ def switch_during_status_check(page, device, west):
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("review", ["collection", "shipment"])
+def test_lab_switch_stops_online_review_from_prepared_work(
+    page, demo, planned_samples, collection_labs, review
+):
+    main, west, _ = collection_labs
+    sample = planned_samples[0]
+    shipment = sample.submission
+    open_shipment(page, demo, shipment).click()
+    expect(page.locator("[data-field-preparation-status]")).to_contain_text(
+        "3 of 3 eligible samples ready offline."
+    )
+    offline = launch_field_offline(page)
+    if review == "shipment":
+        shipment_entry(offline, shipment).click()
+    else:
+        open_reopened_sample(offline, sample)
+    offline.context.set_offline(False)
+    link = offline.get_by_role("link", name=f"Review current {review} online")
+    expect(link).to_be_visible()
+    device = offline.context.new_page()
+    device.goto(reverse("field:device"))
+    if review == "shipment":
+        switch_during_status_check(offline, device, west)
+    else:
+        delay_identity_change(offline)
+        switch_lab(device, west)
+    link.press("Enter")
+    status = offline.locator("[data-field-offline-status]")
+    expect(status).to_contain_text("switch back")
+    expect(status).to_be_focused()
+    expect(link).to_be_hidden()
+    expect(offline.locator("[data-field-offline-form]")).to_be_empty()
+    switch_lab(device, main)
+    offline.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(shipment_entry(offline, shipment)).to_be_visible()
+    open_reopened_sample(offline, sample)
+
+
+@pytest.mark.django_db(transaction=True)
 def test_switch_during_planned_collection_discard_keeps_the_draft(
     page, demo, planned_samples, collection_labs
 ):

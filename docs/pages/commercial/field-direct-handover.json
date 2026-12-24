@@ -52,7 +52,7 @@
     {"title": "Prepare and reopen the form", "items": [
       {"label": "Prepare handover for offline use", "description": "While connected, prepare this sample on its active registered browser. Wait for confirmation that it is ready offline. Preparing keeps a blank form even if you have started typing. Save or record any actual observations before you leave the open form."},
       {"label": "Prepared direct handovers", "description": "If you switched laboratories, switch back and open Field device while connected. Reopen Field work offline during the same sign-in and offline period. Choose the sample by client sample ID, shipment and accepted version. The displayed time tells you when the bottle list was available. Match the bottles in hand before saving. The laboratory checks eligibility again when you send. If the sample became unavailable, check its current submission with intake."},
-      {"label": "Back to prepared work / Review current handover online", "description": "Save your observations before returning to the prepared list or opening this sample’s current form while connected."}
+      {"label": "Back to prepared work / Review current handover online", "description": "Save your observations before returning to the prepared list or opening this sample’s current form while connected. Switching labs in another tab closes the prepared form and its review link."}
     ]},
     {"title": "Record observations", "items": [
       {"label": "Bottle condition", "description": "Required. Describe the condition you see for this group of bottles, in up to 160 characters."},

@@ -558,7 +558,7 @@ window.vrPreparedWork = function (database) {
     const submit = lookupForm.querySelector("button[type=submit]");
     const bottleStatus = lookup.querySelector("#prepared-bottle-status");
     const camera = bottleCamera(lookup, lookupForm, bottle, submit);
-    let timer, active, selection, switchedTransferMarker, request = 0, dirty = false;
+    let timer, active, selection, switchedMarker, request = 0, dirty = false;
 
     function bottleError(message) {
       bottleStatus.textContent = message;
@@ -628,7 +628,7 @@ window.vrPreparedWork = function (database) {
     }
 
     function refuse(message, canRetain) {
-      const restoreFocus = body.contains(document.activeElement);
+      const restoreFocus = body.contains(document.activeElement) || document.activeElement === online;
       if (dirty && active && canRetain && body.querySelector("form")) {
         if (!active.retained) {
           body.replaceChildren(preserve(body.querySelector("form")));
@@ -961,8 +961,18 @@ window.vrPreparedWork = function (database) {
     });
 
     async function reviewOnline(event) {
-      if (!active?.declaration || event.type === "auxclick" && event.button !== 1) return;
-      const verify = () => checkShipment(active.key[0], active.key[1], active.revision);
+      if (event.type === "auxclick" && event.button !== 1) return;
+      // The lab can change before the cookie event or while the shipment check is in flight.
+      const review = active;
+      const current = () => review && window.vrFieldIdentity.sameSignIn(review.loginMarker) &&
+        matches(review.key[0], review.verifiedAt);
+      if (!current()) {
+        event.preventDefault();
+        recheck();
+        return;
+      }
+      if (!review.declaration) return;
+      const verify = () => checkShipment(review.key[0], review.key[1], review.revision);
       if (event.type === "auxclick" || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
         // The original tab stays open when the browser opens a separate review.
         await verify();
@@ -976,7 +986,8 @@ window.vrPreparedWork = function (database) {
         await verify();
       } finally {
         online.removeAttribute("aria-busy");
-        location.assign(href);
+        if (current()) location.assign(href);
+        else recheck();
       }
     }
     online.addEventListener("click", reviewOnline);
@@ -1008,17 +1019,17 @@ window.vrPreparedWork = function (database) {
       if (dirty) event.preventDefault();
     });
     function recheck() {
-      if (active?.handover === TRANSFER && !window.vrFieldIdentity.sameSignIn(active.loginMarker)) {
-        switchedTransferMarker = window.vrFieldIdentity.signIn();
+      if (active && !window.vrFieldIdentity.sameSignIn(active.loginMarker)) {
+        switchedMarker = window.vrFieldIdentity.signIn();
       }
       // A focus event can follow the cookie change before the new lab has a grant.
-      if (switchedTransferMarker && window.vrFieldIdentity.sameSignIn(switchedTransferMarker) &&
+      if (switchedMarker && window.vrFieldIdentity.sameSignIn(switchedMarker) &&
           (active || !identity())) {
         ++request;
         refuse("If you switched labs, switch back and open Field device while connected. Otherwise, reopen Field work under your own sign-in.");
         return;
       }
-      switchedTransferMarker = null;
+      switchedMarker = null;
       if (active && (!window.vrFieldIdentity.sameSignIn(active.loginMarker) ||
           !matches(active.key[0], active.verifiedAt) && !expiredHere())) clear();
       refresh();
