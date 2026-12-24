@@ -24,7 +24,7 @@
       "Without signal, open the Field work icon or the Field device address ending in /field/ using the same browser profile.",
       "Choose the sample and shipment under [[Prepared samples]] or select [[Scan with camera]] to find it by bottle label.",
       "If you are using a label, check its revision and container against the plan. Enter observations and select [[Save on this device]].",
-      "When you reconnect, save any changes first. Select [[Review current collection online]] to review the current plan and send the entry."
+      "Reconnect in the same lab and save any changes. Select [[Review current collection online]] to review the current plan and send the entry."
     ]},
     {"title": "Return to a locally saved entry", "steps": [
       "Open [[Planned samples]] online with the account and registered browser you used to collect.",
