@@ -139,7 +139,11 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
     const camera = bottleCamera(form, bottles, available, Boolean(codesFrom));
     const controls = OBSERVATIONS.map((name) => form.elements.namedItem(name));
     const elapsed = field.elapsedTimer();
-    const signIn = window.vrFieldIdentity.signIn();
+    // A connected form can arrive after another tab has switched laboratories.
+    const signIn = root.dataset.signIn || window.vrFieldIdentity.signIn();
+    const signInChanged = () => signIn && !window.vrFieldIdentity.sameSignIn(signIn);
+    const recoveryMessage = root.hasAttribute("data-multi-lab") ?
+      "If you switched labs, switch back and reopen the dispatch from the accepted shipment. Otherwise, sign in again on this registered browser." : SIGN_IN;
     const preparedKey = [scope, submissionId, "dispatch"];
     const preparedBinding = {
       scope, verifiedAt, revision: snapshotNumber, loadedAt: Number(root.dataset.loadedAt),
@@ -201,6 +205,7 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
 
     function update(message = "") {
       clearTimeout(expiryTimer);
+      if (signInChanged()) return deny(field.UNVERIFIED);
       if (!active()) return;
       const reason = blocked();
       save.disabled = busy || saved || Boolean(reason);
@@ -217,7 +222,7 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
     }
 
     function deny(state) {
-      denied = state === field.REVOKED ? REVOKED : denied || SIGN_IN;
+      denied = state === field.REVOKED ? REVOKED : denied || recoveryMessage;
       const restoreFocus = root.contains(document.activeElement);
       dispose();
       form.dispatchEvent(new CustomEvent("vr:form-saved", { bubbles: true }));
@@ -231,11 +236,6 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
         status.tabIndex = -1;
         status.focus();
       }
-    }
-
-    function identityChanged() {
-      if (signIn && !window.vrFieldIdentity.sameSignIn(signIn)) deny(field.UNVERIFIED);
-      else if (!denied) update();
     }
 
     async function readDispatch(method) {
@@ -297,12 +297,12 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
         return PREPARE_TAB_ONLY;
       }
       const binding = window.vrFieldIdentity.current();
-      if (fresh.dataset.scope !== scope || fresh.dataset.verifiedAt !== verifiedAt ||
+      if (fresh.dataset.scope !== scope || fresh.dataset.signIn !== signIn || fresh.dataset.verifiedAt !== verifiedAt ||
           Number(fresh.dataset.offlineUntil) !== ends || !binding || blocked()) return SIGN_IN;
       const loadedAt = Number(fresh.dataset.serverNow);
       if (!Number.isSafeInteger(loadedAt) || loadedAt < Number(verifiedAt)) return PREPARE_TAB_ONLY;
       // The launch shell supplies the active clock. This copy can only save to this device.
-      for (const name of ["collectionCheckUrl", "dispatchUrl", "bound", "serverNow", "offlineUntil", "verifiedAt"]) {
+      for (const name of ["signIn", "collectionCheckUrl", "dispatchUrl", "bound", "serverNow", "offlineUntil", "verifiedAt"]) {
         delete fresh.dataset[name];
       }
       fresh.dataset.fieldLocalOnly = "";
@@ -327,7 +327,7 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
     }
 
     prepare?.addEventListener("click", async () => {
-      if (prepare.disabled || !active() || blocked()) return;
+      if (prepare.disabled || !active() || blocked()) return update();
       preparing = true;
       updatePreparation("");
       try {
@@ -475,9 +475,10 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
       }
     }, options);
     form.addEventListener("submit", (event) => {
-      if (localOnly) {
+      if (localOnly || signInChanged()) {
         event.preventDefault();
         event.stopImmediatePropagation();
+        update();
         return;
       }
       const hint = !busy && !saved && photoControls.recordingHint();
@@ -493,7 +494,7 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
     document.addEventListener("vr:field-access-denied", (event) => {
       if (event.detail.scope === scope) deny(event.detail.state);
     }, options);
-    document.addEventListener("vr:field-identity-changed", identityChanged, options);
+    document.addEventListener("vr:field-identity-changed", () => update(), options);
     window.addEventListener("focus", verify, options);
     window.addEventListener("online", () => {
       verify();
@@ -503,7 +504,7 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
     window.addEventListener("pagehide", () => { leaving = true; }, options);
     window.addEventListener("pageshow", () => {
       leaving = false;
-      identityChanged();
+      update();
     }, options);
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) verify();

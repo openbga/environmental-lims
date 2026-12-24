@@ -434,6 +434,7 @@ def carrier_dispatch(request, submission_id, snapshot_number):
             "snapshot": snapshot,
             "device": device,
             "form": form,
+            "field_dispatch_login": collection_login_marker(request, device),
             "field_dispatch_max_bytes": _MAX_DISPATCH_BODY_BYTES,
             "last_receivers": sampler_transfers.last_receivers(
                 sampler_transfers.transfers(shipment, snapshot.pk), form.available_codes()

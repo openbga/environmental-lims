@@ -22,6 +22,13 @@ from test_field_new_collection import (
 from test_field_new_collection_send import SEND_URL, save_offline, saved_panel, send_button
 from test_field_shipment_submission import shipment_entry
 from test_offline_sampler_transfers import prepare
+from test_prepared_carrier_dispatch import (
+    ACTION,
+    SAVE,
+    fill_handover,
+    open_connected_dispatch,
+    saved_handovers,
+)
 from test_prepared_direct_handover import (
     open_connected_handover,
     open_prepared_handover,
@@ -40,6 +47,7 @@ from commercial.field_collection_access import LOGIN_COOKIE
 from core.lab_access import add_lab
 from core.management.commands._demo_full import seed_second_sampler
 from core.models import Lab
+from core.workspaces import lab_scope
 from reporting.tests.test_multi_lab import owner as owner
 from reporting.tests.test_multi_lab import web_role as web_role
 
@@ -346,6 +354,58 @@ def test_missing_field_marker_keeps_saved_planned_collection_hidden(
     expect(panel).to_contain_text(sample.client_sample_id)
 
 
+def open_after_switch(page, url, device, west):
+    def switch_before_opening(route):
+        response = route.fetch()
+        assert response.ok
+        switch_lab(device, west)
+        route.fulfill(response=response)
+
+    page.route(f"**{url}", switch_before_opening, times=1)
+    page.goto(url)
+
+
+@pytest.fixture
+def dispatch_tabs(page, demo, accepted_shipment, collection_labs):
+    main, west, _ = collection_labs
+    with lab_scope(accepted_shipment.created_by, main.pk):
+        snapshot = accepted_shipment.snapshots.get()
+    _register_browser(page, demo.password, "Main tablet")
+    device = page.context.new_page()
+    device.goto(reverse("field:device"))
+    return device, main, west, snapshot
+
+
+@pytest.mark.django_db(transaction=True)
+def test_late_carrier_dispatch_cannot_adopt_the_new_lab(page, dispatch_tabs):
+    device, _, west, snapshot = dispatch_tabs
+    url = reverse("field:carrier-dispatch", args=[snapshot.submission_id, snapshot.number])
+    open_after_switch(page, url, device, west)
+    expect(page.locator("[data-field-handover] form")).to_be_hidden()
+    expect(page.locator("[data-field-handover-status]")).to_contain_text("switch back")
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("action", [ACTION, SAVE])
+def test_carrier_dispatch_rechecks_lab_before_recording(
+    page, accepted_shipment, dispatch_tabs, action
+):
+    device, main, west, snapshot = dispatch_tabs
+    code = snapshot.data["samples"][0]["containers"][0]["bottle_codes"][0]
+    dialog = open_connected_dispatch(page, accepted_shipment)
+    fill_handover(dialog, [code])
+    delay_identity_change(page)
+    switch_lab(device, west)
+    posts = []
+    page.on("request", lambda req: posts.append(req.url) if req.method == "POST" else None)
+    dialog.get_by_role("button", name=action, exact=True).click()
+    expect(dialog.locator("[data-field-handover-status]")).to_contain_text("switch back")
+    expect(dialog.locator("form")).to_be_hidden()
+    assert not posts
+    switch_lab(device, main)
+    expect(saved_handovers(device)).to_contain_text("No carrier handovers are saved")
+
+
 @pytest.mark.django_db(transaction=True)
 def test_late_planned_collection_form_cannot_adopt_the_new_lab(
     page, demo, planned_samples, collection_labs
@@ -357,13 +417,7 @@ def test_late_planned_collection_form_cannot_adopt_the_new_lab(
     device.goto(reverse("field:device"))
     url = reverse("field:collect-sample", args=[sample.submission_id, sample.pk])
 
-    def switch_before_opening(route):
-        response = route.fetch()
-        switch_lab(device, west)
-        route.fulfill(response=response)
-
-    page.route(f"**{url}", switch_before_opening, times=1)
-    page.goto(url)
+    open_after_switch(page, url, device, west)
     expect(page.locator("[data-field-collection-status]")).to_contain_text("switch back")
     expect(page.locator("[data-field-collection] form")).to_be_hidden()
 
