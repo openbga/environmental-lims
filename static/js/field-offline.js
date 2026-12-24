@@ -599,6 +599,7 @@ window.vrPreparedWork = function (database) {
       document.querySelector("body > [data-field-print-sheet]")?.remove();
       back.hidden = online.hidden = true;
       online.removeAttribute("href");
+      online.removeAttribute("aria-busy");
       status.textContent = "";
       active = selection = null;
       dirty = false;
@@ -985,9 +986,12 @@ window.vrPreparedWork = function (database) {
       try {
         await verify();
       } finally {
-        online.removeAttribute("aria-busy");
-        if (current()) location.assign(href);
-        else recheck();
+        // Switching back restores the original sign-in, but the link can now belong to another form.
+        if (active === review) {
+          online.removeAttribute("aria-busy");
+          if (current()) location.assign(href);
+          else recheck();
+        }
       }
     }
     online.addEventListener("click", reviewOnline);
