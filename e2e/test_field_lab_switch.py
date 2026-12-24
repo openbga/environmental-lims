@@ -44,6 +44,7 @@ from test_prepared_field_samples import (
     prepare_samples,
 )
 from test_prepared_field_samples import planned_samples as planned_samples
+from test_print_carrier_handover import stored_handover
 
 from commercial.field_collection_access import LOGIN_COOKIE
 from core.lab_access import add_lab
@@ -432,6 +433,71 @@ def test_direct_handover_rechecks_lab_before_acting(page, accepted_shipment, dis
         expect(saved).to_contain_text(sample["client_sample_id"])
     else:
         expect(saved).to_contain_text("No direct handovers are saved")
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "action", ["View saved handover", "Send handover", HANDOVER_PRINT, "Discard"]
+)
+def test_saved_handover_rechecks_lab_before_acting(page, accepted_shipment, dispatch_tabs, action):
+    device, main, west, snapshot = dispatch_tabs
+    code = snapshot.data["samples"][0]["containers"][0]["bottle_codes"][0]
+    dialog = open_connected_dispatch(page, accepted_shipment)
+    fill_handover(dialog, [code])
+    dialog.get_by_role("button", name=SAVE, exact=True).click()
+    expect(dialog).to_contain_text("Handover saved on this device.")
+    page.goto(reverse("field:device"))
+    panel = saved_handovers(page)
+    expect(panel).to_contain_text(accepted_shipment.number)
+    saved = stored_handover(page)
+    if action == "Discard":
+        panel.get_by_role("button", name="Discard saved handover").click()
+    page.evaluate("() => { window.print = () => { window.printInvoked = true; }; }")
+    delay_identity_change(page)
+    switch_lab(device, west)
+    posts = []
+    page.on("request", lambda req: posts.append(req.url) if req.method == "POST" else None)
+    panel.get_by_text(action, exact=True).press("Enter")
+    status = panel.get_by_role("status")
+    expect(status).to_contain_text("switch back")
+    expect(status).to_be_focused()
+    expect(panel).not_to_contain_text(accepted_shipment.number)
+    assert not posts
+    assert not page.evaluate("Boolean(window.printInvoked)")
+    assert stored_handover(page) == saved
+    switch_lab(device, main)
+    expect(saved_handovers(device)).to_contain_text(accepted_shipment.number)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_switch_during_saved_direct_handover_print_check(page, accepted_shipment, dispatch_tabs):
+    device, main, west, snapshot = dispatch_tabs
+    sample = snapshot.data["samples"][0]
+    dialog = open_connected_handover(page, accepted_shipment, snapshot, sample)
+    field(dialog, "Bottle condition").fill("Caps intact")
+    dialog.get_by_role("button", name=DIRECT_SAVE, exact=True).click()
+    expect(dialog).to_contain_text("Handover saved on this device.")
+    page.goto(reverse("field:device"))
+    panel = page.get_by_role("region", name="Saved direct handovers")
+    expect(panel).to_contain_text(sample["client_sample_id"])
+    delay_identity_change(page)
+    page.evaluate("() => { window.print = () => { window.printInvoked = true; }; }")
+
+    def switch_before_reply(route):
+        response = route.fetch()
+        assert response.status == 204
+        switch_lab(device, west)
+        route.fulfill(response=response)
+
+    page.route("**/handover/?delivery_id=*", switch_before_reply, times=1)
+    panel.get_by_role("button", name=HANDOVER_PRINT).click()
+    expect(panel.get_by_role("status")).to_contain_text("switch back")
+    expect(panel).not_to_contain_text(sample["client_sample_id"])
+    assert not page.evaluate("Boolean(window.printInvoked)")
+    switch_lab(device, main)
+    expect(device.get_by_role("region", name="Saved direct handovers")).to_contain_text(
+        sample["client_sample_id"]
+    )
 
 
 @pytest.mark.django_db(transaction=True)
