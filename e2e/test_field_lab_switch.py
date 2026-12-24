@@ -3,7 +3,7 @@
 import pytest
 from django.db import connection
 from django.urls import reverse
-from helpers import HANDOVER_PRINT, field, sign_in, sign_out
+from helpers import HANDOVER_PRINT, field, pick, sign_in, sign_out
 from playwright.sync_api import expect
 from test_field_collection import open_planned_samples, save_collection_on_device
 from test_field_collection_recovery import _saved_rows, open_collection
@@ -22,6 +22,7 @@ from test_field_new_collection import (
 from test_field_new_collection_send import SEND_URL, save_offline, saved_panel, send_button
 from test_field_shipment_submission import shipment_entry
 from test_offline_direct_handover import SAVE as DIRECT_SAVE
+from test_offline_sampler_transfers import capture as capture_transfer
 from test_offline_sampler_transfers import prepare
 from test_prepared_carrier_dispatch import (
     ACTION,
@@ -377,6 +378,76 @@ def dispatch_tabs(page, demo, accepted_shipment, collection_labs):
     device = page.context.new_page()
     device.goto(reverse("field:device"))
     return device, main, west, snapshot
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "action", ["Prepare transfer for offline use", "Save transfer on device", "View saved transfer"]
+)
+def test_prepare_transfer_rechecks_lab_before_acting(
+    page, demo, accepted_shipment, dispatch_tabs, action
+):
+    device, main, west, snapshot = dispatch_tabs
+    other = seed_second_sampler(demo.password)
+    if action == "Prepare transfer for offline use":
+        page.goto(reverse("field:prepare-transfer", args=[accepted_shipment.pk, snapshot.number]))
+    else:
+        prepare(page, accepted_shipment)
+        code = snapshot.data["samples"][0]["containers"][0]["bottle_codes"][0]
+        pick(field(page, "Your part in the transfer"), "sender")
+        pick(field(page, "Other sampler"), str(other.pk))
+        pick(field(page, "Bottles transferred"), [code])
+        field(page, "Bottle condition").fill("Caps closed")
+        if action == "View saved transfer":
+            page.get_by_role("button", name="Save transfer on device").click()
+            expect(page.locator("[data-transfer-saved]")).to_be_visible()
+
+    target = page.get_by_text(action, exact=True)
+    expect(target).to_be_enabled()
+    delay_identity_change(page)
+    switch_lab(device, west)
+    target.press("Enter")
+    status = page.locator("#transfer-status")
+    expect(status).to_contain_text("switch back")
+    expect(status).to_be_focused()
+    expect(page.locator("[data-field-transfer]")).to_have_count(0)
+    expect(page.get_by_role("button", name="Prepare transfer for offline use")).to_be_disabled()
+    switch_lab(device, main)
+    saved = device.locator("[data-transfer-recovery]")
+    if action == "View saved transfer":
+        saved.get_by_text(action, exact=True).click()
+        expect(saved).to_contain_text("Caps closed")
+    else:
+        expect(saved).to_contain_text("No transfers are saved")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_reopened_transfer_rechecks_lab_before_showing_saved_details(
+    page, demo, accepted_shipment, dispatch_tabs
+):
+    device, main, west, snapshot = dispatch_tabs
+    other = seed_second_sampler(demo.password)
+    code = snapshot.data["samples"][0]["containers"][0]["bottle_codes"][0]
+    prepare(page, accepted_shipment)
+    offline = capture_transfer(page, "sender", other, [code], "Caps closed")
+    details = offline.get_by_text("View saved transfer", exact=True)
+    details.click()  # Close the details opened by capture_transfer.
+    delay_identity_change(offline)
+    offline.context.set_offline(False)
+    switch_lab(device, west)
+    details.press("Enter")
+    expect(offline.locator("[data-field-transfer]")).to_have_count(0)
+    status = offline.locator("[data-field-offline-status]")
+    expect(status).to_contain_text("switch back")
+    expect(status).to_be_focused()
+    offline.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(status).to_contain_text("switch back")
+    switch_lab(device, main)
+    offline.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(offline.locator("[data-field-offline-transfer]")).to_be_visible()
+    saved = device.locator("[data-transfer-recovery]")
+    saved.get_by_text("View saved transfer", exact=True).click()
+    expect(saved).to_contain_text("Caps closed")
 
 
 @pytest.mark.django_db(transaction=True)

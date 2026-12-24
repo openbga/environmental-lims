@@ -25,13 +25,14 @@
     "Use the connected Transfer bottles and Confirm receiving bottles actions together, or have both samplers send saved entries. The two workflows do not pair with each other.",
     "Keep a lost device in mind. It can hold names, sample and bottle identifiers and saved observations. Tell the laboratory so it can revoke the registration.",
     "If offline access expires while you are entering details, copy them from the read-only form before you close it or sign out. They are not saved.",
-    "A new sign-in requires fresh preparation. Saved observations remain available for delivery from the same registration unless revoked."
+    "If another tab switches labs, the form closes. Switch back and open [[Field device]] while connected. Check [[Saved transfers]] before recording the transfer again."
   ],
   "sections": [
     {"title": "Check the preparation", "items": [
       {"label": "Shipment / COC / Accepted version", "description": "Identify the accepted declaration and chain of custody. Use Back to submission to check the declaration or choose a different shipment."},
       {"label": "Your account / Field device", "description": "Check the signed-in sampler and the registered browser. Each person uses a different account and browser."},
       {"label": "Prepare transfer for offline use", "description": "Store a fresh blank copy with the eligible bottles and other sampler names. Preparation requires a connection and does not reserve bottles or send a transfer."},
+      {"label": "Switching labs", "description": "The form closes and hides saved details when you switch labs. Unsaved changes are lost. Switch back in the other tab and open Field device while connected. Check Saved transfers for any entry you tried to save. A new sign-in requires fresh preparation, but you can still send saved transfers from the original registration unless it was revoked."},
       {"label": "Field work", "description": "While connected, open Field device. If you switched laboratories, switch back first. You can reopen Prepared transfers offline on this browser during the same sign-in until the original deadline. The list shows the shipment and version. It counts unsent entries separately from entries awaiting delivery confirmation."}
     ]},
     {"title": "Transfer observations", "items": [

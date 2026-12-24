@@ -32,13 +32,14 @@ window.vrSamplerTransfers = function (field, handoverPrint) {
     function update(message) {
       clearTimeout(timer);
       const allowed = active();
+      const focused = document.activeElement;
       button.disabled = busy || Boolean(form) || !allowed || !navigator.onLine;
       if (allowed) {
         timer = setTimeout(update, Math.min(remaining(), 2147483647));
       } else {
         // Like the reopened Field work form, keep unsaved input for transcription
         // on expiry. Signing out or revoking the registration clears it.
-        const focused = form?.contains(document.activeElement);
+        const restoreFocus = focused === button || focused === link || form?.contains(focused);
         if (form && dirty && !denied && remaining() <= 0 && identity.sameSignIn(marker)) {
           const input = form.querySelector("form");
           if (!input.hasAttribute("data-field-transcription")) {
@@ -50,8 +51,11 @@ window.vrSamplerTransfers = function (field, handoverPrint) {
           dirty = false;
         }
         link.hidden = true;
-        status.textContent = denied || EXPIRED;
-        if (focused) status.focus({ preventScroll: true });
+        status.textContent = denied || (remaining() > 0 && field.LAB_RECOVERY) || EXPIRED;
+        if (restoreFocus) {
+          status.tabIndex = -1;
+          status.focus();
+        }
         return;
       }
       if (message) status.textContent = message;
@@ -104,13 +108,14 @@ window.vrSamplerTransfers = function (field, handoverPrint) {
       form.querySelector("[data-transfer-account]").remove();
       root.append(form);
       window.vrControls?.init(form);
-      capture(form);
+      capture(form, update);
       link.hidden = false;
       return "Transfer ready offline. Use this form or reopen it from Prepared transfers in Field work.";
     }
 
     button.addEventListener("click", async () => {
-      if (busy || button.disabled || !active()) return;
+      if (busy || button.disabled) return;
+      if (!active()) return update();
       busy = true;
       update("Preparing transfer…");
       let message;
@@ -134,7 +139,7 @@ window.vrSamplerTransfers = function (field, handoverPrint) {
     document.addEventListener("vr:field-access-denied", (event) => {
       if (event.detail.scope !== scope) return;
       if (event.detail.state === field.REVOKED) denied = REVOKED;
-      else denied ||= EXPIRED;
+      else denied ||= field.LAB_RECOVERY || EXPIRED;
       update();
     });
     window.addEventListener("pagehide", () => {
@@ -172,7 +177,7 @@ window.vrSamplerTransfers = function (field, handoverPrint) {
     return "Saved on this device · " + counts.join(" · ");
   }
 
-  function capture(root) {
+  function capture(root, recheck) {
     const { scope, verifiedAt, submissionId, snapshotNumber, windowKey, shipmentNumber, cocReference,
       offlineUntil, serverNow, deliveryMaxBytes, samplerName, deviceName } = root.dataset;
     const marker = identity.signIn();
@@ -202,6 +207,17 @@ window.vrSamplerTransfers = function (field, handoverPrint) {
     }
     const active = () => root.isConnected && matches(scope, verifiedAt, marker) &&
       Number(serverNow) + elapsed() < Number(offlineUntil);
+
+    // Another tab can switch labs before the browser announces the cookie change.
+    function canAct() {
+      if (active()) return true;
+      if (root.isConnected) recheck();
+      return false;
+    }
+
+    root.addEventListener("click", (event) => {
+      if (event.target.closest("summary") && !canAct()) event.preventDefault();
+    });
 
     function observations() {
       const selected = codes ? bottles.value.split(/\r?\n/).map((v) => v.trim()).filter(Boolean) :
@@ -277,10 +293,7 @@ window.vrSamplerTransfers = function (field, handoverPrint) {
     }
 
     save.addEventListener("click", async () => {
-      if (save.disabled || !active()) {
-        status.textContent = EXPIRED;
-        return;
-      }
+      if (save.disabled || !canAct()) return;
       const values = observations();
       if (!values) {
         status.textContent = "Review the highlighted fields before saving.";
@@ -296,22 +309,24 @@ window.vrSamplerTransfers = function (field, handoverPrint) {
       lock(true);
       status.textContent = "Saving transfer…";
       const error = await access(entry).catch(() => field.STORAGE_UNAVAILABLE);
+      if (!error) field.notifyHandovers(scope, field.transferChangeKey);
+      if (!canAct()) return;
       if (!error) {
-        field.notifyHandovers(scope, field.transferChangeKey);
         status.textContent = "Transfer saved on this device. Send it from Field device when connected.";
         form.dispatchEvent(new CustomEvent("vr:form-saved", { bubbles: true }));
       } else {
-        if (active()) lock(false);
+        lock(false);
         status.textContent = error;
       }
       status.focus();
     });
     lock(true);
     status.textContent = "Checking saved transfers…";
-    access().then((error) => {
+    access().catch(() => field.STORAGE_UNAVAILABLE).then((error) => {
+      if (!canAct()) return;
       status.textContent = error;
-      if (!error && active()) lock(false);
-    }).catch(() => { status.textContent = field.STORAGE_UNAVAILABLE; });
+      if (!error) lock(false);
+    });
   }
 
   return { list, summary, capture, init() {
