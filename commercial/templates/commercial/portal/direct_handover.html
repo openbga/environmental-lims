@@ -26,6 +26,7 @@
          data-sampler-name="{{ sampler_name }}" data-device-name="{{ device.name }}"
          data-server-now="{{ field_server_now|unlocalize }}" data-verified-at="{{ field_verified_at|unlocalize }}"
          data-offline-until="{{ field_offline_until|unlocalize }}"
+         {% if request.multi_lab %}data-multi-lab{% endif %}
          data-sign-in="{{ field_direct_handover_login }}" data-capture-window="{{ field_direct_handover_window }}"
     {% endif %}>
       {% if field_direct_handover_login %}

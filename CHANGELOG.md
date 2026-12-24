@@ -6,7 +6,7 @@ What was added or changed in OpenBGA Environmental LIMS, newest first. Changes a
 grouped by the calendar month they were merged in and ranked from high to low impact.
 The same list is shown in the application under What's new.
 
-## December 2026 (2026-12-01 to 2026-12-23)
+## December 2026 (2026-12-01 to 2026-12-24)
 
 ### High impact
 
@@ -729,6 +729,10 @@ The same list is shown in the application under What's new.
   When a sample arrives with collection details that differ from the client’s declaration, intake staff record the reason. The submission history shows the declared and received values, the accepted version and who received the sample.
 
 ### Low impact
+
+- **Fixed:** Show how to resume a direct handover after switching labs (2026-12-24, Field device)
+
+  If another tab switches labs, trying to prepare, save or print a direct handover now replaces the old form with instructions. Switch back to the original lab and reopen the handover, or check Saved direct handovers on Field device for a copy you already saved.
 
 - **Fixed:** Open email choices for the laboratory that sent the notice (2026-12-23, Email notices)
 
