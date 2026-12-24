@@ -32,6 +32,7 @@
     ]}
   ],
   "good_to_know": [
+    "Save before switching labs. Unsaved observations disappear when the form closes. To find a saved handover, switch back to the original lab and open [[Field device]].",
     "Preparation keeps the bottle list and a blank form. Enter the condition and seals when you give the bottles to intake.",
     "The handover covers every declared bottle for one collected sample. Check the printed codes before handing any bottles over.",
     "The custodian records their own observations. Their confirmation is a separate action at physical receipt."
@@ -66,6 +67,7 @@
       {"label": "Cancel / Close form / Back to submission", "description": "Leave the form and return to the submission. To keep your observations, record or save the handover before leaving."}
     ]},
     {"title": "When the form is unavailable", "paragraphs": [
+      "If another tab switches laboratories, the open form stops accepting actions. Switch back and reopen the handover from the accepted submission. For a handover you already saved, check Saved direct handovers on Field device in the original laboratory.",
       "If preparation is available only in this tab, keep the form open until you save the handover. If offline capture is unavailable for your sign-in, record the handover while connected. Sign in again online to start a new offline period if the laboratory allows one.",
       "If the laboratory already recorded this delivery, check Direct handovers on the submission and use Send handover on Field device to confirm delivery. If the sample or version is unavailable, reconnect and check access before printing.",
       "If this sample has a handover saved on this browser, open Field device to review it. If another tab sent or discarded it, reopen the submission and check the laboratory record before recording another handover.",

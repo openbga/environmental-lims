@@ -3,7 +3,7 @@
 import pytest
 from django.db import connection
 from django.urls import reverse
-from helpers import field, sign_in, sign_out
+from helpers import HANDOVER_PRINT, field, sign_in, sign_out
 from playwright.sync_api import expect
 from test_field_collection import open_planned_samples, save_collection_on_device
 from test_field_collection_recovery import _saved_rows, open_collection
@@ -21,6 +21,7 @@ from test_field_new_collection import (
 )
 from test_field_new_collection_send import SEND_URL, save_offline, saved_panel, send_button
 from test_field_shipment_submission import shipment_entry
+from test_offline_direct_handover import SAVE as DIRECT_SAVE
 from test_offline_sampler_transfers import prepare
 from test_prepared_carrier_dispatch import (
     ACTION,
@@ -30,6 +31,7 @@ from test_prepared_carrier_dispatch import (
     saved_handovers,
 )
 from test_prepared_direct_handover import (
+    PREPARE,
     open_connected_handover,
     open_prepared_handover,
     prepare_handover,
@@ -404,6 +406,32 @@ def test_carrier_dispatch_rechecks_lab_before_recording(
     assert not posts
     switch_lab(device, main)
     expect(saved_handovers(device)).to_contain_text("No carrier handovers are saved")
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("action", [PREPARE, DIRECT_SAVE, HANDOVER_PRINT])
+def test_direct_handover_rechecks_lab_before_acting(page, accepted_shipment, dispatch_tabs, action):
+    device, main, west, snapshot = dispatch_tabs
+    sample = snapshot.data["samples"][0]
+    dialog = open_connected_handover(page, accepted_shipment, snapshot, sample)
+    field(dialog, "Bottle condition").fill("Caps intact")
+    button = dialog.get_by_role("button", name=action, exact=True)
+    if action == HANDOVER_PRINT:
+        dialog.get_by_role("button", name=DIRECT_SAVE, exact=True).click()
+    expect(button).to_be_enabled()
+    page.evaluate("() => { window.print = () => { window.printInvoked = true; }; }")
+    delay_identity_change(page)
+    switch_lab(device, west)
+    button.click()
+    expect(dialog.locator("form")).to_be_hidden()
+    expect(dialog.locator("[data-direct-handover-status]")).to_contain_text("switch back")
+    assert not page.evaluate("Boolean(window.printInvoked)")
+    switch_lab(device, main)
+    saved = device.get_by_role("region", name="Saved direct handovers")
+    if action == HANDOVER_PRINT:
+        expect(saved).to_contain_text(sample["client_sample_id"])
+    else:
+        expect(saved).to_contain_text("No direct handovers are saved")
 
 
 @pytest.mark.django_db(transaction=True)

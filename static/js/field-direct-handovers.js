@@ -28,6 +28,8 @@ window.vrDirectHandovers = function (field, handoverPrint) {
     } = root.dataset;
     const localOnly = root.hasAttribute("data-field-local-only");
     const signIn = localOnly ? window.vrFieldIdentity.signIn() : root.dataset.signIn;
+    const recoveryMessage = root.hasAttribute("data-multi-lab") ?
+      "If you switched labs, switch back and reopen the handover from the accepted submission. Otherwise, sign in again on this registered browser." : SIGN_IN;
     const preparedId = `direct:${sampleId}`;
     const preparedKey = [scope, submissionId, preparedId];
     const preparedBinding = {
@@ -100,7 +102,7 @@ window.vrDirectHandovers = function (field, handoverPrint) {
       form.dispatchEvent(new CustomEvent("vr:form-saved", { bubbles: true }));
       root.replaceChildren(status);
       status.hidden = false;
-      status.textContent = state === field.REVOKED ? REVOKED : SIGN_IN;
+      status.textContent = state === field.REVOKED ? REVOKED : recoveryMessage;
       if (restoreFocus) {
         status.tabIndex = -1;
         status.focus();
@@ -155,9 +157,17 @@ window.vrDirectHandovers = function (field, handoverPrint) {
       };
     }
 
+    function canAct(printing = false) {
+      if (!active()) return false;
+      if (!refusal(printing)) return true;
+      // Another tab can switch labs before the browser reports the cookie change.
+      update();
+      return false;
+    }
+
     function addPrint() {
       print = handoverPrint.printButton(printTemplate, savedKey(), {
-        allowed: () => active() && !refusal(true) && !printRefused && saved.message !== REMOVED,
+        allowed: () => canAct(true) && !printRefused && saved.message !== REMOVED,
         describePhoto: photoControls.describe,
         checkPreparation: localOnly ? async () => {
           if (await field.preparedWork?.canUse(preparedBinding, preparedKey)) return true;
@@ -396,7 +406,7 @@ window.vrDirectHandovers = function (field, handoverPrint) {
     }
 
     prepare?.addEventListener("click", async () => {
-      if (prepare.disabled || !active() || refusal()) return;
+      if (prepare.disabled || !canAct()) return;
       preparing = true;
       update();
       try {
@@ -410,7 +420,7 @@ window.vrDirectHandovers = function (field, handoverPrint) {
     }, options);
 
     save.addEventListener("click", async () => {
-      if (!active() || save.disabled || refusal()) return;
+      if (save.disabled || !canAct()) return;
       const capturedAt = new Date();
       const photo = photoControls.selected();
       const invalid = new Map();
