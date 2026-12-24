@@ -734,6 +734,10 @@ The same list is shown in the application under What's new.
 
   If another tab switches labs, Field device now hides the previous lab’s saved handovers and transfers and tells you how to reopen them. Switch back and open Field device while connected to review your unsent entries.
 
+- **Fixed:** Resume a sampler transfer after switching labs (2026-12-24, Field device)
+
+  If another tab switches labs, Prepare transfer now closes the form and explains how to return to the original lab. Switch back and open Field device while connected to check Saved transfers before recording the transfer again.
+
 - **Fixed:** Show how to resume a direct handover after switching labs (2026-12-24, Field device)
 
   If another tab switches labs, trying to prepare, save or print a direct handover now replaces the old form with instructions. Switch back to the original lab and reopen the handover, or check Saved direct handovers on Field device for a copy you already saved.

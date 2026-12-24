@@ -95,7 +95,7 @@
   const PREPARATION_EXPIRED = "Offline access has expired. Sign in again and prepare your field work again.";
   const LAB_SWITCH_GUIDANCE = "This browser registration could not be verified. If you switched labs, switch back in the other tab and open Field device while connected. Otherwise, sign in again and reload this page.";
   const LAB_RECOVERY = document.querySelector(".vr-lab-options") &&
-    document.querySelector("[data-field-preparation], [data-field-new-recovery], [data-field-new-collection]") ?
+    document.querySelector("[data-field-preparation], [data-field-new-recovery], [data-field-new-collection], [data-prepare-transfer]") ?
     LAB_SWITCH_GUIDANCE : "";
   const PREPARATION_UNVERIFIED = LAB_RECOVERY || "This browser registration could not be verified. Sign in again and reload this page.";
   const PREPARATION_REVOKED = "This browser registration was revoked. Contact the laboratory.";
@@ -3941,7 +3941,7 @@
         } else if (root.hasAttribute("data-field-direct-handover")) {
           initDirectHandovers();
         } else if (root.hasAttribute("data-field-transfer")) {
-          transfers.capture(root);
+          transfers.capture(root, offlineForm.recheck);
         } else if (root.hasAttribute("data-field-new-collection")) {
           root.dataset.fieldReady = "";
           newCollections?.form(root, offlineForm);

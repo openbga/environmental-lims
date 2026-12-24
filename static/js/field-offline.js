@@ -558,7 +558,7 @@ window.vrPreparedWork = function (database) {
     const submit = lookupForm.querySelector("button[type=submit]");
     const bottleStatus = lookup.querySelector("#prepared-bottle-status");
     const camera = bottleCamera(lookup, lookupForm, bottle, submit);
-    let timer, active, selection, request = 0, dirty = false;
+    let timer, active, selection, switchedTransferMarker, request = 0, dirty = false;
 
     function bottleError(message) {
       bottleStatus.textContent = message;
@@ -770,7 +770,7 @@ window.vrPreparedWork = function (database) {
           };
           dirty = false;
           if (active.handover) {
-            initForm(handover);
+            initForm(handover, { recheck });
           } else if (newCollection) {
             const start = body.querySelector("[data-field-new-collection]");
             initForm(start, {
@@ -1008,6 +1008,17 @@ window.vrPreparedWork = function (database) {
       if (dirty) event.preventDefault();
     });
     function recheck() {
+      if (active?.handover === TRANSFER && !window.vrFieldIdentity.sameSignIn(active.loginMarker)) {
+        switchedTransferMarker = window.vrFieldIdentity.signIn();
+      }
+      // A focus event can follow the cookie change before the new lab has a grant.
+      if (switchedTransferMarker && window.vrFieldIdentity.sameSignIn(switchedTransferMarker) &&
+          (active || !identity())) {
+        ++request;
+        refuse("If you switched labs, switch back and open Field device while connected. Otherwise, reopen Field work under your own sign-in.");
+        return;
+      }
+      switchedTransferMarker = null;
       if (active && (!window.vrFieldIdentity.sameSignIn(active.loginMarker) ||
           !matches(active.key[0], active.verifiedAt) && !expiredHere())) clear();
       refresh();
