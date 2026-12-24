@@ -3913,7 +3913,7 @@
     accessHandovers, notifyHandovers, preparedWork, elapsedTimer, readRegistration, denyAccess, confirmDiscard, localSaveError,
     printFocus, printSheet, preserveObservations,
     REVOKED, UNVERIFIED, STORAGE_UNAVAILABLE, SCOPE_HEADER, STATE_HEADER, CONNECTION_TIMEOUT,
-    PHOTO_DELIVERY_TIMEOUT,
+    PHOTO_DELIVERY_TIMEOUT, LAB_RECOVERY,
     directChangeKey: "vr-field-direct-handover-changed",
     transferChangeKey: "vr-field-sampler-transfer-changed",
   };

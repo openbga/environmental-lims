@@ -544,8 +544,13 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
     let outcome = "";
     let connected = false;
 
-    const active = () => !denied && !leaving && root.isConnected && navigator.onLine && identity.sameSignIn(signIn);
+    const active = () => currentSignIn() && !leaving && root.isConnected && navigator.onLine;
     const focusStatus = () => status.focus({ preventScroll: true });
+
+    function currentSignIn() {
+      if (!denied && !identity.sameSignIn(signIn)) deny(field.UNVERIFIED);
+      return !denied;
+    }
 
     function hide(message) {
       connected = false;
@@ -562,9 +567,11 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
         // A revocation response can clear the sign-in cookie before fetch exposes
         // its scope-checked refusal. Hide observations now and let the request
         // finish so that definitive revocation can still purge this scope.
-        denied ||= SIGN_IN;
+        denied ||= field.LAB_RECOVERY || SIGN_IN;
       }
+      const focused = list.contains(document.activeElement);
       hide(denied);
+      if (focused) focusStatus();
     }
 
     function setBusy(busy) {
@@ -671,11 +678,7 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
     }
 
     async function refresh() {
-      if (!identity.sameSignIn(signIn)) {
-        deny(field.UNVERIFIED);
-        return;
-      }
-      if (denied || leaving) return;
+      if (!currentSignIn() || leaving) return;
       if (request) {
         refreshPending = true;
         return;
@@ -836,9 +839,15 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
     document.addEventListener("vr:field-access-denied", (event) => {
       if (event.detail.scope === scope) deny(event.detail.state);
     });
-    document.addEventListener("vr:field-identity-changed", () => {
-      if (!identity.sameSignIn(signIn)) deny(field.UNVERIFIED);
-    });
+    document.addEventListener("vr:field-identity-changed", currentSignIn);
+    // A lab switch can precede its cookie event. Check before native details
+    // expand or a button opens a discard confirmation.
+    list.addEventListener("click", (event) => {
+      if (!currentSignIn()) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }, true);
     window.addEventListener("online", refresh);
     window.addEventListener("focus", refresh);
     window.addEventListener("storage", (event) => {
