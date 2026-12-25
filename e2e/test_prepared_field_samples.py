@@ -1468,7 +1468,11 @@ def test_connected_shipment_bottle_lookup_rechecks_the_plan(
     expect(dialog.get_by_role("region", name="Collection plan")).to_have_count(0)
     dialog.press("Escape")
     expect(page).to_have_url(shipment_url)
-    expect(bottle).to_be_disabled()
+    if change == "revoked":
+        expect(bottle).to_have_count(0)
+        expect(page.locator("#field-samples-closed")).to_contain_text(status)
+    else:
+        expect(bottle).to_be_disabled()
     expect(page.get_by_text("Ready offline", exact=True).first).to_be_hidden()
 
 

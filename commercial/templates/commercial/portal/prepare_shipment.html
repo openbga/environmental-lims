@@ -18,6 +18,10 @@
 {% endblock %}
 {% block content %}
 <noscript>{% notice tone="info" %}Enable JavaScript to read the shipment or prepare samples offline. You can review the shipment and open samples while connected.{% endnotice %}</noscript>
+{% notice tone="warning" label="Sample list closed" blocking=True focus=True hidden=True id="field-samples-closed" %}
+  <span data-vr-notice-text>If you switched labs, switch back and reopen this shipment. Otherwise, sign in again and reload this page.</span>
+{% endnotice %}
+<div data-field-shipment-details>
 {% if declaration %}
 <div class="mb-3" data-field-shipment-declaration hidden data-scope="{{ field_scope }}"
      data-server-now="{{ field_server_now|unlocalize }}" data-verified-at="{{ field_verified_at|unlocalize }}"
@@ -51,9 +55,10 @@
 {% notice tone="info" %}{{ declaration_unavailable }}{% endnotice %}
 {% endif %}
 {% if samples %}{% notice tone="info" %}For samples marked Ready offline, you can close this tab and look up a bottle code in Field work while disconnected.{% endnotice %}{% endif %}
+</div>
 {% include "commercial/portal/_field_saved_collections.html" with field_scope=field_scope field_collection_check_url=field_collection_check_url csrf_token=csrf_token panel_class="mb-3" only %}
 {% panel title="Uncollected samples" heading_id="shipment-samples-heading" count=samples|length table=True %}
-  {% include "commercial/portal/_field_preparation.html" with shipment=shipment field_server_now=field_server_now field_verified_at=field_verified_at field_offline_until=field_offline_until only %}
+  {% include "commercial/portal/_field_preparation.html" with shipment=shipment field_search_login=field_review_login field_server_now=field_server_now field_verified_at=field_verified_at field_offline_until=field_offline_until only %}
   {% if samples %}
   {# form: filter — look up a prepared form in this shipment #}<form class="vr-bulkbar" role="search" aria-label="Find a prepared sample by bottle code" data-field-shipment-lookup hidden novalidate>
     {% field field=bottle_lookup_form.bottle_code %}
