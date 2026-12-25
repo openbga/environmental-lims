@@ -263,6 +263,7 @@ def prepare_shipment(request, submission_id):
             "declaration": declaration,
             "declaration_unavailable": declaration_unavailable,
             "declaration_expired": _DECLARATION_EXPIRED,
+            "field_review_login": collection_login_marker(request, device),
             "browser_name": device.name,
             "loaded_at": loaded_at,
             "bottle_lookup_form": FieldPreparedBottleLookupForm(),

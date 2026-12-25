@@ -12,8 +12,9 @@
 {% block page_intro %}<p class="vr-page-intro">Prepare this shipment while connected to reopen its declaration and eligible sample forms in Field work offline.</p>{% endblock %}
 {% block page_actions %}
   {% url 'field:review-shipment' shipment.pk as review_url %}
-  <a class="btn {% if declaration or samples %}btn-outline-secondary{% else %}btn-primary{% endif %}" href="{{ review_url }}" data-field-review-url="{{ review_url }}" role="link" tabindex="0">Review shipment</a>
-  <p class="vr-form-note mb-0" id="field-review-offline" data-field-review-offline role="status" hidden>Reconnect to review the latest draft.</p>
+  <a class="btn {% if declaration or samples %}btn-outline-secondary{% else %}btn-primary{% endif %}" href="{{ review_url }}" data-field-review-url="{{ review_url }}"
+     data-sign-in="{{ field_review_login }}" role="link" tabindex="0">Review shipment</a>
+  <p class="vr-form-note mb-0" id="field-review-offline" data-field-review-offline role="status" hidden></p>
 {% endblock %}
 {% block content %}
 <noscript>{% notice tone="info" %}Enable JavaScript to read the shipment or prepare samples offline. You can review the shipment and open samples while connected.{% endnotice %}</noscript>

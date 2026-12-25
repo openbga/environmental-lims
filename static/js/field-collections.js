@@ -3832,21 +3832,28 @@
     refresh({ message: focusConfirmation ? SEND_DONE : undefined, focusConfirmation });
   }
 
-  function updateShipmentReview() {
+  function updateShipmentReview(event) {
     const link = document.querySelector("[data-field-review-url]");
     const note = document.querySelector("[data-field-review-offline]");
     if (!link || !note) return;
-    const offline = !navigator.onLine;
-    if (offline) {
+    // The preparation page can arrive after another tab switches labs.
+    const signIn = link.dataset.signIn;
+    const changed = signIn && !window.vrFieldIdentity?.sameSignIn(signIn);
+    const disabled = !navigator.onLine || Boolean(changed);
+    if (disabled) {
+      event?.preventDefault();
+      note.textContent = changed ?
+        "If you switched labs, switch back to review this shipment. Otherwise, sign in again and reopen it." :
+        "Reconnect to review the latest draft.";
       link.removeAttribute("href");
       link.setAttribute("aria-describedby", note.id);
     } else {
       link.setAttribute("href", link.dataset.fieldReviewUrl);
       link.removeAttribute("aria-describedby");
     }
-    link.classList.toggle("disabled", offline);
-    link.setAttribute("aria-disabled", String(offline));
-    note.hidden = !offline;
+    link.classList.toggle("disabled", disabled);
+    link.setAttribute("aria-disabled", String(disabled));
+    note.hidden = !disabled;
   }
 
   function preparedShipmentDeclaration(root) {
@@ -4080,9 +4087,13 @@
   });
   document.addEventListener("DOMContentLoaded", () => {
     preparedWork?.prune().catch(() => {});
+    const review = document.querySelector("[data-field-review-url]");
+    review?.addEventListener("click", updateShipmentReview);
+    review?.addEventListener("auxclick", updateShipmentReview);
     init();
   });
   document.addEventListener("vr:field-identity-changed", () => {
+    updateShipmentReview();
     refreshForms();
     preparedWork?.prune().catch(() => {});
   });
