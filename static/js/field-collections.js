@@ -685,6 +685,8 @@
     const csrf = recovery.querySelector("[name=csrfmiddlewaretoken]").value;
     const scope = recovery.dataset.scope;
     const shipmentRevision = root.dataset.fieldShipmentRevision;
+    const shipmentDetails = document.querySelector("[data-field-shipment-details]");
+    const shipmentHeader = shipmentDetails?.closest("main").querySelector(".vr-page-header");
     const declarationPanel = document.querySelector("[data-field-shipment-declaration] details");
     const declarationStatus = root.querySelector("[data-field-declaration-preparation-status]");
     const declarationEntry = { submission_id: root.dataset.submissionId, expected_revision: shipmentRevision };
@@ -901,7 +903,12 @@
       // The registration denial can arrive after the login cookie disappears.
       if (state === REVOKED) closedNotice.querySelector("[data-vr-notice-text]").textContent = PREPARATION_REVOKED;
       if (!panel.isConnected) return;
-      const focused = panel.contains(document.activeElement);
+      const focused = [panel, shipmentHeader, shipmentDetails].some(part => part?.contains(document.activeElement));
+      if (shipmentHeader) {
+        shipmentHeader.querySelectorAll("nav, .vr-page-meta, .vr-page-intro").forEach(part => part.remove());
+        shipmentDetails.remove();
+        updateShipmentReview();
+      }
       panel.remove();
       closedNotice.hidden = false;
       // A dialog can no longer return focus to the row or Columns button.
@@ -1160,7 +1167,8 @@
       // Catch row links before the document's form dialog, even if the
       // browser has not yet reported a cookie change in the other tab.
       function guardList(event) {
-        if (!panel.contains(event.target) || !searchSignInChanged()) return;
+        const shipmentLink = shipmentHeader?.contains(event.target) && event.target.closest("a");
+        if (!(shipmentLink || panel.contains(event.target)) || !searchSignInChanged()) return;
         event.preventDefault();
         event.stopPropagation();
         accessFailure(UNVERIFIED);
@@ -3300,7 +3308,8 @@
     const csrf = root.querySelector("[name=csrfmiddlewaretoken]").value;
     const printTemplate = root.querySelector("[data-field-print-template]");
     const positionTemplate = root.querySelector("[data-field-recovery-position]");
-    const initialSignIn = window.vrFieldIdentity?.signIn();
+    // A late shipment page must not check saved entries in the newly selected lab.
+    const initialSignIn = document.querySelector("[data-field-review-url]")?.dataset.signIn || window.vrFieldIdentity?.signIn();
     const signInKey = initialSignIn && preparedWork?.canQueue && preparedWork.signInKey(initialSignIn).catch(() => undefined);
     const signInChanged = () => !window.vrFieldIdentity?.sameSignIn(initialSignIn);
     let queueRequested = true;

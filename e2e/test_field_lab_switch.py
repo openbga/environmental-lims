@@ -137,16 +137,17 @@ def test_switch_in_another_tab_keeps_offline_plans(
 
     device = page.context.new_page()
     device.goto(reverse("field:device"))
+    if whole_shipment:
+        page.locator("[data-field-shipment-declaration] summary").focus()
     switch_lab(device, west)
     guidance = "switch back in the other tab and open Field device while connected"
-    if whole_shipment:
-        expect(page.locator("[data-field-preparation-status]")).to_contain_text(guidance)
-    else:
-        expect(page.locator("#field-samples-closed")).to_contain_text("switch back")
-        expect(page.get_by_role("table", name="Planned samples")).to_have_count(0)
+    expect(page.locator("#field-samples-closed")).to_contain_text("switch back")
+    name = "Uncollected samples" if whole_shipment else "Planned samples"
+    expect(page.get_by_role("table", name=name)).to_have_count(0)
     expect(page.locator("[data-field-recovery-status]")).to_contain_text(guidance)
     if whole_shipment:
-        expect(page.locator("[data-field-declaration-status]")).to_contain_text(guidance)
+        expect(page.locator("[data-field-shipment-declaration]")).to_have_count(0)
+        expect(page.locator("#field-samples-closed")).to_be_focused()
     expect(page.locator("[data-field-plan-ready]:visible")).to_have_count(0)
     page.close()
 
@@ -721,6 +722,56 @@ def test_connected_search_survives_loss_of_only_the_offline_grant(
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("action", ["sample", "prepare", "bottle", "retry", "shipment"])
+def test_shipment_sample_list_rechecks_lab_before_acting(
+    page, demo, planned_samples, collection_labs, action
+):
+    _, west, _ = collection_labs
+    sample = planned_samples[0]
+    prepare = open_shipment(page, demo, sample.submission)
+    device = page.context.new_page()
+    device.goto(reverse("field:device"))
+    table = page.get_by_role("table", name="Uncollected samples")
+    link = table.get_by_role("link", name=sample.client_sample_id, exact=True)
+    if action == "bottle":
+        prepare.click()
+        bottle = page.get_by_label("Planned bottle code", exact=True)
+        bottle.fill(f"PLN-{sample.submission_id}-{sample.pk}-01")
+    elif action == "retry":
+        disconnect(page)
+        link.click()
+        dialog = page.get_by_role("dialog", name="Form unavailable")
+        expect(dialog).to_be_visible()
+        page.context.set_offline(False)
+        page.wait_for_function("navigator.onLine")
+
+    delay_identity_change(page)
+    switch_lab(device, west)
+    requests = []
+    page.on("request", lambda request: requests.append(request.url))
+    if action == "prepare":
+        prepare.click()
+    elif action == "bottle":
+        bottle.press("Enter")
+    elif action == "retry":
+        dialog.get_by_role("button", name="Try again").click()
+        expect(dialog).to_contain_text("switch back")
+        dialog.get_by_role("button", name="Close form", exact=True).click()
+    elif action == "shipment":
+        page.get_by_role("link", name=sample.submission.number, exact=True).press("Enter")
+    else:
+        link.press("Enter")
+    notice = page.get_by_role("alert").filter(has_text="Sample list closed")
+    expect(notice).to_be_focused()
+    expect(notice).to_contain_text("switch back")
+    expect(table).to_have_count(0)
+    expect(page.get_by_role("main")).not_to_contain_text(sample.client_sample_id)
+    assert not any("/planned-samples/" in url or "/submissions/" in url for url in requests)
+    if action == "prepare":
+        assert not any(url.endswith(reverse("field:collection-status")) for url in requests)
+
+
+@pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("late_page", [False, True])
 def test_prepare_shipment_review_stays_in_the_original_lab(
     page, demo, planned_samples, collection_labs, late_page
@@ -733,7 +784,11 @@ def test_prepare_shipment_review_stays_in_the_original_lab(
     url = reverse("field:prepare-shipment", args=[shipment.pk])
     review = page.get_by_role("link", name="Review shipment", exact=True)
     if late_page:
+        requests = []
+        page.on("request", lambda request: requests.append(request.url))
         open_after_switch(page, url, device, west)
+        expect(page.locator("[data-field-recovery-status]")).to_contain_text("switch back")
+        assert not any(url.endswith(reverse("field:collection-status")) for url in requests)
     else:
         page.goto(url)
         expect(review).to_be_enabled()
@@ -742,6 +797,8 @@ def test_prepare_shipment_review_stays_in_the_original_lab(
         review.press("Enter")
 
     expect(review).to_be_disabled()
+    expect(page.locator("#field-samples-closed")).to_contain_text("switch back")
+    expect(page.get_by_role("main")).not_to_contain_text(shipment.number)
     expect(page.locator("[data-field-review-offline]")).to_contain_text("switch back")
     switch_lab(device, main)
     page.bring_to_front()
