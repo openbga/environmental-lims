@@ -740,7 +740,13 @@ window.vrNewCollections = function (field) {
       projects.remove();
       const notice = document.getElementById("field-projects-closed");
       notice.hidden = false;
-      if (focused) notice.focus();
+      // The Columns dialog can no longer return focus to its opener.
+      const columns = document.querySelector("#vr-columns-dialog[aria-modal=true]");
+      if (columns) {
+        columns.addEventListener("hidden.bs.modal", () => notice.focus(), { once: true });
+      } else if (focused) {
+        notice.focus();
+      }
     }
     return false;
   }

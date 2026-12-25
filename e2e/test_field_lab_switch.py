@@ -537,7 +537,7 @@ def open_after_switch(page, url, device, west):
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("action", ["search", "open", "prepare", "late"])
+@pytest.mark.parametrize("action", ["search", "open", "prepare", "late", "columns"])
 def test_new_collection_projects_stay_in_the_original_lab(page, demo, collection_labs, action):
     main, west, _ = collection_labs
     row = prepare_project(page, demo)
@@ -547,6 +547,14 @@ def test_new_collection_projects_stay_in_the_original_lab(page, demo, collection
     search = page.get_by_role("search", name="Filter projects").get_by_role("searchbox")
     if action == "late":
         open_after_switch(page, f"{url}?q=Creek", device, west)
+    elif action == "columns":
+        page.get_by_role("button", name="Columns", exact=True).click()
+        dialog = page.get_by_role("dialog", name="Columns")
+        expect(dialog).to_be_visible()
+        switch_lab(device, west)
+        expect(search).to_have_count(0)
+        dialog.get_by_role("button", name="Done").click()
+        expect(dialog).to_be_hidden()
     else:
         search.fill("Creek")
         delay_identity_change(page)
@@ -563,7 +571,7 @@ def test_new_collection_projects_stay_in_the_original_lab(page, demo, collection
 
     notice = page.get_by_role("alert").filter(has_text="Project list closed")
     expect(notice).to_contain_text("switch back")
-    if action == "search":
+    if action in {"search", "columns"}:
         expect(notice).to_be_focused()
     expect(search).to_have_count(0)
     expect(page.get_by_role("main")).not_to_contain_text(PROJECT)
