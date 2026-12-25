@@ -327,6 +327,7 @@ def review_shipment(request, submission_id):
         "commercial/portal/review_shipment.html",
         {
             "page_title": "Review shipment",
+            "field_review_login": collection_login_marker(request, device),
             # Load the collection handlers before the first dialog can open.
             "field_scope": collection_scope(device) if can_collect else "",
             "shipment": shipment,

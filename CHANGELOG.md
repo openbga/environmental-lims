@@ -730,6 +730,10 @@ The same list is shown in the application under What's new.
 
 ### Low impact
 
+- **Fixed:** Close the shipment review when you switch labs (2026-12-25, Review shipment)
+
+  If you switch labs in another tab, Review shipment now hides the previous lab’s draft and edit links and disables Submit to laboratory. Switch back in the other tab and reload the review to check the latest draft.
+
 - **Fixed:** Hide the collection plan when you switch laboratories (2026-12-25, Planned samples)
 
   If you switch labs in another tab, Record collection now hides the original lab’s bottle codes, field notes and shipment instructions along with the entry form. Switch back and open Field device while connected to resume work.

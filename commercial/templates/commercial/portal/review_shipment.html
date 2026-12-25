@@ -1,5 +1,5 @@
 {% extends "layouts/portal.html" %}
-{% load ui l10n %}
+{% load ui l10n static %}
 {% block breadcrumbs %}
   {% url 'client_commercial:submission-list' as list_url %}{% url 'client_commercial:submission-detail' shipment.pk as detail_url %}
   {% breadcrumbs section="Submissions" section_url=list_url record=shipment.number record_url=detail_url current=page_title %}
@@ -20,6 +20,10 @@
   {% endif %}
 {% endblock %}
 {% block content %}
+  {% notice tone="warning" label="Review closed" id="shipment-review-closed" blocking=True hidden=True focus=True %}
+    If you switched labs, switch back in the other tab. Otherwise, sign in again. Reload this page to check the latest draft.
+  {% endnotice %}
+  <div data-field-shipment-review data-sign-in="{{ field_review_login }}">
   {% if submit_blocker %}{% notice tone="warning" label="Submission blocked" blocking=True id="shipment-submit-blocker" %}{{ submit_blocker }}{% endnotice %}{% endif %}
   {% panel title="Shipment" class="mb-3" %}
     {% fill actions %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'client_commercial:submission-edit' shipment.pk %}">Edit shipment</a>{% endfill %}
@@ -43,4 +47,8 @@
       {% empty_state title="No samples yet" body="Add the samples you want to send to the laboratory." action_url=add_url action_label="Add sample" %}
     {% endfor %}
   {% endpanel %}
+  </div>
+{% endblock %}
+{% block extra_js %}{{ block.super }}
+  <script src="{% static 'js/field-shipment-review.js' %}" defer></script>
 {% endblock %}
