@@ -1050,7 +1050,7 @@ window.vrNewCollections = function (field) {
     const sentList = root.querySelector("[data-field-new-sent-list]");
     const refusalTemplate = root.querySelector("template[data-field-new-refusal]");
     const csrf = root.querySelector("[name=csrfmiddlewaretoken]").value;
-    const signIn = projectSignIn || window.vrFieldIdentity?.signIn();
+    const signIn = root.dataset.signIn;
     let request = 0;
     let denied = "";
     let sending = false;

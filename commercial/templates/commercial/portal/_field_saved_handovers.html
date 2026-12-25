@@ -2,7 +2,7 @@
 {% if transfer %}{% url 'field:deliver-transfer' 0 0 as handover_delivery_url %}
 {% elif direct %}{% url 'field:deliver-direct-handover' 0 0 0 as handover_delivery_url %}
 {% else %}{% url 'field:deliver-carrier-dispatch' 0 0 as handover_delivery_url %}{% endif %}
-<div data-field-handover-recovery data-scope="{{ field_scope }}" data-collection-check-url="{{ field_collection_check_url }}" data-delivery-url="{{ handover_delivery_url }}" data-photo-max-bytes="{{ handover_photo_max_bytes|unlocalize }}"{% if direct %} data-direct-handover-recovery{% elif transfer %} data-transfer-recovery{% endif %} hidden>
+<div data-field-handover-recovery data-scope="{{ field_scope }}" data-sign-in="{{ sign_in }}" data-collection-check-url="{{ field_collection_check_url }}" data-delivery-url="{{ handover_delivery_url }}" data-photo-max-bytes="{{ handover_photo_max_bytes|unlocalize }}"{% if direct %} data-direct-handover-recovery{% elif transfer %} data-transfer-recovery{% endif %} hidden>
   {% panel title=panel_title %}
     {% csrf_token %}
     <p data-field-handover-recovery-status role="status" tabindex="-1"></p>

@@ -545,6 +545,38 @@ def open_after_switch(page, url, device, west):
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("route", ["field:device", "field:planned-samples"])
+def test_late_page_skips_saved_work_checks_in_another_lab(
+    page, demo, planned_samples, collection_labs, route
+):
+    main, west, _ = collection_labs
+    sample = planned_samples[0]
+    open_planned_samples(page, demo)
+    save_collection_on_device(open_collection(page, sample))
+    saved = _saved_rows(page)
+    device = page.context.new_page()
+    device.goto(reverse("field:device"))
+    late = page.context.new_page()
+    requests = []
+    late.on("request", lambda request: requests.append(request.url))
+    # The service worker handles the exact /field/ launch URL before page routing.
+    open_after_switch(late, f"{reverse(route)}?review=1", device, west)
+
+    expect(late.locator("[data-field-recovery-status]")).to_contain_text("switch back")
+    assert not any(url.endswith(reverse("field:collection-status")) for url in requests)
+    if route == "field:device":
+        expect(late.locator("[data-field-new-recovery-status]")).to_contain_text("switch back")
+        expect(late.locator("[data-field-handover-recovery-status]")).to_contain_text(
+            ["switch back"] * 3
+        )
+    assert _saved_rows(late) == saved
+    switch_lab(device, main)
+    expect(device.get_by_role("region", name="Saved collections")).to_contain_text(
+        sample.client_sample_id
+    )
+
+
+@pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("action", ["search", "open", "prepare", "late", "columns"])
 def test_new_collection_projects_stay_in_the_original_lab(page, demo, collection_labs, action):
     main, west, _ = collection_labs
