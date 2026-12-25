@@ -511,9 +511,10 @@ def test_revocation_seen_in_another_tab_stops_an_open_camera(
             })"""
         )
     # The camera and its status must update even while this tab has no focus.
-    expect(page.locator("[data-field-preparation-status]")).to_contain_text(
-        "This browser registration was revoked."
-    )
+    notice = page.locator("#field-samples-closed")
+    expect(notice).to_be_visible()
+    expect(notice).to_contain_text("This browser registration was revoked.")
+    expect(notice).not_to_contain_text("sign in again")
     expect(preview).to_be_hidden()
-    expect(scan).to_be_disabled()
+    expect(scan).to_have_count(0)
     assert page.evaluate("window.bottleCamera.tracks[0].readyState") == "ended"

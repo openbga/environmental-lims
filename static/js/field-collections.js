@@ -897,7 +897,10 @@
       }
     }
 
-    function closeSampleList() {
+    function closeSampleList(state) {
+      // The registration denial can arrive after the login cookie disappears.
+      if (state === REVOKED) closedNotice.querySelector("[data-vr-notice-text]").textContent = PREPARATION_REVOKED;
+      if (!panel.isConnected) return;
       const focused = panel.contains(document.activeElement);
       panel.remove();
       closedNotice.hidden = false;
@@ -911,9 +914,8 @@
     }
 
     function accessFailure(state) {
-      const changed = searchSignInChanged();
-      if (changed && closedNotice && panel.isConnected) closeSampleList();
-      searchBlocked ||= state === REVOKED || changed;
+      searchBlocked ||= state === REVOKED || searchSignInChanged();
+      if (searchBlocked && closedNotice) closeSampleList(state);
       // The cookie can disappear first. The private form is already gone, but its
       // exact error can still receive the server's more specific reason.
       if (state === REVOKED && identityError?.isConnected) identityError.data = PREPARATION_REVOKED;
@@ -1263,9 +1265,10 @@
       const { url, source, transportFailed, show, fail } = event.detail;
       const item = items.get(url);
       const scan = scanned?.item === item ? scanned : null;
-      if (!item || item.link !== source || navigator.onLine && !transportFailed && !scan) {
-        return;
-      }
+      if (!item || item.link !== source) return;
+      // Try again lives in the dialog, outside the list that opened it.
+      if (searchSignInChanged()) accessFailure(UNVERIFIED);
+      if (!searchBlocked && navigator.onLine && !transportFailed && !scan) return;
       event.preventDefault();
       watchExpiry();
       const record = available.get(item);

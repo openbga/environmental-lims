@@ -39,6 +39,7 @@ from test_prepared_direct_handover import (
     prepare_handover,
 )
 from test_prepared_field_samples import (
+    disconnect,
     launch_field_offline,
     open_field_connected,
     open_reopened_sample,
@@ -611,7 +612,9 @@ def test_project_search_needs_the_original_sign_in_but_not_the_offline_grant(
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("action", ["sample", "submission", "prepare", "columns", "dialog"])
+@pytest.mark.parametrize(
+    "action", ["sample", "submission", "prepare", "columns", "dialog", "retry"]
+)
 def test_planned_sample_list_closes_on_lab_switch(
     page, demo, planned_samples, collection_labs, action
 ):
@@ -633,13 +636,25 @@ def test_planned_sample_list_closes_on_lab_switch(
         expect(dialog).to_contain_text("switch back")
         dialog.get_by_role("button", name="Close form", exact=True).click()
     else:
-        select_sample(page, sample).check()
+        if action == "retry":
+            disconnect(page)
+            row.get_by_role("link", name=sample.client_sample_id, exact=True).click()
+            dialog = page.get_by_role("dialog", name="Form unavailable")
+            expect(dialog).to_be_visible()
+            page.context.set_offline(False)
+            page.wait_for_function("navigator.onLine")
+        elif action == "prepare":
+            select_sample(page, sample).check()
         delay_identity_change(page)
         switch_lab(device, west)
         requests = []
         page.on("request", lambda request: requests.append(request.url))
         if action == "prepare":
             page.get_by_role("button", name="Prepare for offline use").click()
+        elif action == "retry":
+            dialog.get_by_role("button", name="Try again").click()
+            expect(dialog).to_contain_text("switch back")
+            dialog.get_by_role("button", name="Close form", exact=True).click()
         else:
             label = sample.client_sample_id if action == "sample" else sample.submission.number
             row.get_by_role("link", name=label, exact=True).press("Enter")
