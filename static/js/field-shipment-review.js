@@ -5,22 +5,31 @@
   const review = document.querySelector("[data-field-shipment-review]");
   const signIn = review?.dataset.signIn;
   if (!signIn) return;
-  const header = review.closest("main").querySelector(".vr-page-header");
+  const main = review.closest("main");
+  const header = main.querySelector(".vr-page-header");
   const submit = header.querySelector(".vr-page-actions button");
-  const notice = document.getElementById("shipment-review-closed");
+  const noticeId = "shipment-review-closed";
+  const notice = document.getElementById(noticeId);
 
   function closeIfChanged(event) {
     // Switching back restores the field marker but the old form token has expired.
     if (notice.hidden && window.vrFieldIdentity?.sameSignIn(signIn)) return;
     event?.preventDefault();
     if (!notice.hidden) return;
-    const focused = header.contains(document.activeElement) || review.contains(document.activeElement);
+    const messages = main.querySelector(":scope > .vr-messages");
+    const focused = [header, review, messages].some(part => part?.contains(document.activeElement));
     header.querySelectorAll("nav, .vr-page-meta, .vr-page-intro").forEach(part => part.remove());
+    messages?.remove();
     review.remove();
     submit.disabled = true;
-    submit.setAttribute("aria-describedby", notice.id);
+    // The form dialog temporarily renames background IDs. Its opener is now gone.
+    submit.setAttribute("aria-describedby", noticeId);
     notice.hidden = false;
-    if (focused) notice.focus();
+    if (notice.closest("[inert]")) {
+      document.getElementById("vr-form-dialog").addEventListener("hidden.bs.modal", () => notice.focus(), { once: true });
+    } else if (focused) {
+      notice.focus();
+    }
   }
 
   // A keyboard or pointer action can precede the browser's cookie notification.

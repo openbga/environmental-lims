@@ -281,7 +281,11 @@ def test_switch_keeps_saved_planned_collection(
     expect(plan).to_be_hidden()
     expect(shipment).to_be_hidden()
     if surface == "review":
-        expect(page.locator("#shipment-review-closed")).to_be_visible()
+        page.get_by_role("button", name="Close form", exact=True).click()
+        page.get_by_role("button", name="Discard changes", exact=True).click()
+        expect(page.locator("#shipment-review-closed")).to_be_focused()
+        submit = page.get_by_role("button", name="Submit to laboratory")
+        expect(submit).to_have_attribute("aria-describedby", "shipment-review-closed")
         expect(page.locator("#shipment-submit-blocker")).to_have_count(0)
     assert _saved_rows(device) == saved
     switch_lab(device, main)
@@ -671,6 +675,26 @@ def test_switch_closes_shipment_review(page, demo, ready_shipment, collection_la
     expect(page.get_by_text("Shipment submitted for laboratory review.")).to_be_visible()
     with lab_scope(ready_shipment.created_by, main.pk):
         assert ready_shipment.snapshots.count() == 1
+
+
+@pytest.mark.django_db(transaction=True)
+def test_switch_clears_shipment_error(page, demo, ready_shipment, collection_labs):
+    main, west, _ = collection_labs
+    _register_browser(page, demo.password, "Main tablet")
+    page.goto(reverse("field:review-shipment", args=[ready_shipment.pk]))
+    # A test becomes unavailable after the review page loads.
+    with lab_scope(ready_shipment.created_by, main.pk):
+        sample = ready_shipment.samples.first()
+        test = sample.tests.first()
+        test.is_active = False
+        test.save(update_fields=["is_active"])
+    page.get_by_role("button", name="Submit to laboratory").click()
+    expect(page.locator(".vr-messages")).to_contain_text(sample.client_sample_id)
+    device = page.context.new_page()
+    device.goto(reverse("field:device"))
+    switch_lab(device, west)
+    expect(page.get_by_role("alert").filter(has_text="switch back")).to_be_visible()
+    expect(page.get_by_role("main")).not_to_contain_text(sample.client_sample_id)
 
 
 @pytest.fixture
