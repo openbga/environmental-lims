@@ -536,7 +536,7 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
     const photoKinds = photos.kindsFromTemplates(root);
     const photoMaxBytes = Number(root.dataset.photoMaxBytes);
     const identity = window.vrFieldIdentity;
-    const signIn = identity.signIn();
+    const signIn = root.dataset.signIn;
     let request;
     let refreshPending = false;
     let denied;

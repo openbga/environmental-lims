@@ -188,6 +188,9 @@ def client_device(request):
             "page_title": "Field device",
             "device": device,
             "form": form,
+            "field_recovery_login": collection_login_marker(request, device)
+            if device and not device.revoked_at
+            else "",
             "handover_photo_kinds": DispatchPhoto.Kind.choices,
             "handover_photo_max_bytes": MAX_DISPATCH_PHOTO_BYTES,
             **collection_context(request, device),

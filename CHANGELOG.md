@@ -754,6 +754,10 @@ The same list is shown in the application under What's new.
 
   If you switch labs in another tab, Planned samples now stops searches and bottle lookups in the old tab. Switch back and reopen Planned samples to search the original lab.
 
+- **Fixed:** Keep saved field work in the original lab while pages load (2026-12-25, Field device)
+
+  If another tab switches labs while Field device or Planned samples is loading, the page now skips checks for saved collections, handovers and transfers. Switch back and reopen Field device while connected to review your saved entries.
+
 - **Fixed:** Keep online review in the lab that prepared the field work (2026-12-24, Field device)
 
   If another tab switches labs, Field work offline now stops online review and explains how to return to the original lab. Save your observations before switching labs. Switch back and open Field device while connected to recover your prepared work during the same sign-in.

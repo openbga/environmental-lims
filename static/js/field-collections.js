@@ -3319,8 +3319,8 @@
     const csrf = root.querySelector("[name=csrfmiddlewaretoken]").value;
     const printTemplate = root.querySelector("[data-field-print-template]");
     const positionTemplate = root.querySelector("[data-field-recovery-position]");
-    // A late shipment page must not check saved entries in the newly selected lab.
-    const initialSignIn = document.querySelector("[data-field-review-url]")?.dataset.signIn || window.vrFieldIdentity?.signIn();
+    // A late page must not check saved entries in the newly selected lab.
+    const initialSignIn = root.dataset.signIn;
     const signInKey = initialSignIn && preparedWork?.canQueue && preparedWork.signInKey(initialSignIn).catch(() => undefined);
     const signInChanged = () => !window.vrFieldIdentity?.sameSignIn(initialSignIn);
     let queueRequested = true;

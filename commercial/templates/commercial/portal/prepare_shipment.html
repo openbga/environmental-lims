@@ -56,7 +56,7 @@
 {% endif %}
 {% if samples %}{% notice tone="info" %}For samples marked Ready offline, you can close this tab and look up a bottle code in Field work while disconnected.{% endnotice %}{% endif %}
 </div>
-{% include "commercial/portal/_field_saved_collections.html" with field_scope=field_scope field_collection_check_url=field_collection_check_url csrf_token=csrf_token panel_class="mb-3" only %}
+{% include "commercial/portal/_field_saved_collections.html" with field_scope=field_scope sign_in=field_review_login field_collection_check_url=field_collection_check_url csrf_token=csrf_token panel_class="mb-3" only %}
 {% panel title="Uncollected samples" heading_id="shipment-samples-heading" count=samples|length table=True %}
   {% include "commercial/portal/_field_preparation.html" with shipment=shipment field_search_login=field_review_login field_server_now=field_server_now field_verified_at=field_verified_at field_offline_until=field_offline_until only %}
   {% if samples %}

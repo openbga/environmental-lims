@@ -12,7 +12,7 @@ cannot prepare new work, or "").
 <a class="btn btn-outline-secondary" href="{% url 'field:device' %}">Field device</a>
 {% endblock %}
 {% block content %}
-{% include "commercial/portal/_field_saved_new_collections.html" with field_scope=field_scope field_collection_check_url=field_collection_check_url csrf_token=csrf_token panel_class="mb-3" only %}
+{% include "commercial/portal/_field_saved_new_collections.html" with field_scope=field_scope sign_in=field_search_login field_collection_check_url=field_collection_check_url csrf_token=csrf_token panel_class="mb-3" only %}
 {% notice tone="warning" label="Project list closed" blocking=True focus=True hidden=True id="field-projects-closed" %}
   If you switched labs, switch back and reopen New collections. Otherwise, sign in again and reopen this page.
 {% endnotice %}
