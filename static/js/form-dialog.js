@@ -521,7 +521,14 @@
       event.preventDefault();
       event.stopPropagation();
       var cancel = inside && (link.hasAttribute("data-vr-form-close") || link.textContent.trim() === "Cancel");
+      var deferred = dirty;
       confirmLeave(function () {
+        // A pending destination can disappear or become unavailable while
+        // the discard confirmation is open. Recheck before following it.
+        if (deferred && (!link.isConnected ||
+            !link.dispatchEvent(new Event("vr:form-follow", { bubbles: true, cancelable: true })))) {
+          return;
+        }
         dirty = false;
         if (cancel) {
           if (directDestination) {

@@ -2477,6 +2477,11 @@
     if (!(form instanceof HTMLFormElement) || !form.closest("[data-field-collection]")) {
       return;
     }
+    if (blockUnmanagedPlan(form.closest("[data-field-collection-fallback]"))) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     for (const name of PREPARED_FIELDS) {
       const control = form.elements.namedItem(name);
       if (control && !control.length && control.value !== prepared(control.value)) {
@@ -2502,31 +2507,43 @@
     return hadFocus;
   }
 
-  function checkReadOnlyPlan() {
-    const root = document.querySelector("[data-field-plan-only]");
-    if (!root?.dataset.signIn || window.vrFieldIdentity?.sameSignIn(root.dataset.signIn)) return;
+  function collectionSignInChanged(root) {
+    return root?.dataset.signIn && !window.vrFieldIdentity?.sameSignIn(root.dataset.signIn);
+  }
+
+  // Plans without tests and legacy validation responses have no delivery ID,
+  // so neither installs the local save and recovery handlers.
+  function blockUnmanagedPlan(root) {
+    if (!collectionSignInChanged(root)) return false;
     const notice = root.querySelector("[data-field-collection-status]");
-    if (!notice.hidden) return;
-    const focused = hideCollectionPlan(root);
+    if (!notice.hidden) return true;
+    const form = root.querySelector("form");
+    const focused = hideCollectionPlan(root) || form?.contains(document.activeElement);
+    if (form) form.hidden = true;
     notice.querySelector("[data-vr-notice-text]").textContent = collectionRecoveryMessage(root);
     notice.hidden = false;
-    if (focused) notice.focus();
+    if (focused) {
+      notice.tabIndex = -1;
+      notice.focus();
+    }
+    return true;
   }
 
   // Check before the dialog handles a shipment or Edit sample link. A polling
   // browser may not have reported the switch in the other tab yet.
   function guardPlanLink(event) {
-    const link = event.target.closest(".vr-page-meta a, [data-field-no-tests] a");
+    const link = event.target.closest?.(".vr-page-meta a, [data-field-no-tests] a");
     const root = link?.closest("[data-vr-form-page]")?.querySelector(
-      "[data-field-plan-only], [data-field-collection][data-sign-in]"
+      "[data-field-collection-fallback], [data-field-collection][data-sign-in]"
     );
-    if (!root?.dataset.signIn || window.vrFieldIdentity?.sameSignIn(root.dataset.signIn)) return;
+    if (!collectionSignInChanged(root)) return;
     event.preventDefault();
     event.stopPropagation();
     refreshForms();
   }
   window.addEventListener("click", guardPlanLink, true);
   window.addEventListener("auxclick", guardPlanLink, true);
+  window.addEventListener("vr:form-follow", guardPlanLink, true);
 
   function collection(root, offlineForm) {
     const form = root.querySelector("form");
@@ -4032,6 +4049,8 @@
         const delivery = root.querySelector("input[name=delivery_id]");
         if (UUID.test(delivery?.value)) {
           collection(root);
+        } else {
+          root.dataset.fieldCollectionFallback = "";
         }
       }
     });
@@ -4113,7 +4132,7 @@
   });
 
   function refreshForms(verify = false) {
-    checkReadOnlyPlan();
+    blockUnmanagedPlan(document.querySelector("[data-field-collection-fallback]"));
     document.querySelectorAll("[data-field-collection] form").forEach((form) => {
       const state = forms.get(form);
       state?.update();
@@ -4141,7 +4160,7 @@
     review?.addEventListener("click", updateShipmentReview);
     review?.addEventListener("auxclick", updateShipmentReview);
     init();
-    checkReadOnlyPlan();
+    blockUnmanagedPlan(document.querySelector("[data-field-collection-fallback]"));
   });
   document.addEventListener("vr:field-identity-changed", () => {
     updateShipmentReview();

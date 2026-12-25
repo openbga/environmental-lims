@@ -6,7 +6,7 @@ from django.urls import reverse
 from helpers import HANDOVER_PRINT, field, pick, sign_in, sign_out
 from playwright.sync_api import expect
 from test_field_collection import open_planned_samples, save_collection_on_device
-from test_field_collection_recovery import _saved_rows, open_collection
+from test_field_collection_recovery import _saved_rows, open_collection, open_legacy_validation
 from test_field_dispatch import _register_browser
 from test_field_dispatch import accepted_shipment as accepted_shipment
 from test_field_new_collection import (
@@ -240,7 +240,7 @@ def delay_identity_change(page):
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("surface", ["page", "dialog"])
+@pytest.mark.parametrize("surface", ["page", "dialog", "review"])
 def test_switch_keeps_saved_planned_collection(
     page, demo, planned_samples, collection_labs, surface
 ):
@@ -249,9 +249,14 @@ def test_switch_keeps_saved_planned_collection(
     open_planned_samples(page, demo)
     if surface == "dialog":
         open_collection(page, sample)
+    elif surface == "review":
+        page.goto(reverse("field:review-shipment", args=[sample.submission_id]))
+        # The dialog must work even when its own script arrives too late for form setup.
+        page.route("**/field-collections.js", lambda route: route.abort())
+        page.get_by_role("link", name=f"Record collection for {sample.client_sample_id}").click()
     else:
         page.goto(reverse("field:collect-sample", args=[sample.submission_id, sample.pk]))
-    plan = page.get_by_role("region", name="Collection plan")
+    plan = page.get_by_role("dialog").get_by_role("region", name="Collection plan")
     expect(plan).to_be_visible()
     shipment = page.get_by_role("dialog").get_by_role("link", name=sample.submission.number)
     expect(shipment).to_be_visible()
@@ -309,6 +314,53 @@ def test_switch_hides_collection_plan_without_requested_tests(
     expect(dialog).to_contain_text("switch back")
     expect(dialog.locator("[data-field-collection-status]")).to_be_focused()
     assert not any(url.endswith(edit_url) for url in requests)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_switch_hides_legacy_collection_after_validation(
+    page, demo, planned_samples, collection_labs
+):
+    _, west, _ = collection_labs
+    dialog = open_legacy_validation(page, demo, planned_samples[0])
+    location = field(dialog, "Collection location")
+    location.fill("Synthetic correction")
+    device = page.context.new_page()
+    device.goto(reverse("field:device"))
+    switch_lab(device, west)
+    expect(dialog).to_contain_text("switch back")
+    expect(location).to_be_hidden()
+    expect(dialog.get_by_role("region", name="Collection plan")).to_be_hidden()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("change", ["same lab", "switch", "delayed notification"])
+def test_lab_while_confirming_collection_navigation(
+    page, demo, planned_samples, collection_labs, change
+):
+    _, west, _ = collection_labs
+    sample = planned_samples[0]
+    open_planned_samples(page, demo)
+    device = page.context.new_page()
+    device.goto(reverse("field:device"))
+    dialog = open_collection(page, sample)
+    field(dialog, "Collection location").fill("Unsaved location")
+    dialog.get_by_role("link", name=sample.submission.number).click()
+    discard = page.get_by_role("button", name="Discard changes", exact=True)
+    expect(discard).to_be_visible()
+    if change == "same lab":
+        discard.click()
+        expect(page).to_have_url(
+            reverse("client_commercial:submission-detail", args=[sample.submission_id])
+        )
+        return
+    if change == "delayed notification":
+        delay_identity_change(page)
+    switch_lab(device, west)
+    discard.click()
+    expect(discard).to_be_hidden()
+    expect(dialog).to_contain_text("switch back")
+    expect(dialog.get_by_role("region", name="Collection plan")).to_be_hidden()
+    expect(page).to_have_url(reverse("field:planned-samples"))
 
 
 def switch_during_status_check(page, device, west):

@@ -126,8 +126,8 @@
     {% include "commercial/portal/_field_print_sheet.html" only %}
   </div>
 {% else %}
-  <div data-field-plan-only data-sign-in="{{ field_collection_login }}" {% if request.multi_lab %}data-multi-lab{% endif %}>
-    {% notice tone="info" label="On this device" hook="field-collection-status" hidden=True focus=True %}<span data-vr-notice-text></span>{% endnotice %}
+  <div data-field-collection-fallback data-sign-in="{{ field_collection_login }}" {% if request.multi_lab %}data-multi-lab{% endif %}>
+    {% notice tone="info" label="On this device" hook="field-collection-status" hidden=True %}<span data-vr-notice-text></span>{% endnotice %}
   </div>
   {% form_actions cancel_url=cancel_url no_submit=True %}{% endform_actions %}
 {% endif %}
