@@ -772,6 +772,57 @@ def test_shipment_sample_list_rechecks_lab_before_acting(
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("pending", ["launch", "saved plans", "prepared samples"])
+def test_switch_while_shipment_status_is_pending(
+    page, demo, planned_samples, collection_labs, pending
+):
+    _, west, _ = collection_labs
+    prepare = open_shipment(page, demo, planned_samples[0].submission)
+    device = page.context.new_page()
+    device.goto(reverse("field:device"))
+    expect(page.locator("[data-field-recovery-status]")).to_contain_text("No collections")
+    if pending == "prepared samples":
+        prepare.click()
+        expect(page.locator("[data-field-preparation-status]")).to_contain_text("3 of 3")
+    elif pending == "launch":
+        page.evaluate("""() => {
+            window.vrFieldLaunchReady = new Promise(resolve => window.resume = resolve);
+        }""")
+        prepare.click()
+        expect(page.locator("[data-field-preparation-status]")).to_contain_text("Preparing")
+    else:
+        # Hold completion of the prepared plan read during a saved collections refresh.
+        page.evaluate("""() => {
+            const get = IDBObjectStore.prototype.get;
+            IDBObjectStore.prototype.get = function (...args) {
+                const request = get.apply(this, args);
+                if (this.name === "preparationClock") {
+                    IDBObjectStore.prototype.get = get;
+                    const finish = this.transaction.oncomplete;
+                    this.transaction.oncomplete = () => { window.resume = finish; };
+                }
+                return request;
+            };
+            document.querySelector("[data-field-recovery]").dispatchEvent(
+                new Event("vr:field-refresh")
+            );
+        }""")
+        page.wait_for_function("typeof window.resume === 'function'")
+
+    delay_identity_change(page)
+    switch_lab(device, west)
+    requests = []
+    page.on("request", lambda request: requests.append(request.url))
+    if pending == "prepared samples":
+        page.evaluate("window.dispatchEvent(new Event('focus'))")
+    else:
+        page.evaluate("window.resume(true)")
+    status = "[data-field-recovery-status]" if pending == "saved plans" else "#field-samples-closed"
+    expect(page.locator(status)).to_contain_text("switch back")
+    assert not any(url.endswith(reverse("field:collection-status")) for url in requests)
+
+
+@pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("late_page", [False, True])
 def test_prepare_shipment_review_stays_in_the_original_lab(
     page, demo, planned_samples, collection_labs, late_page

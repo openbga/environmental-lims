@@ -1068,10 +1068,17 @@
     }
 
     async function prepareDeclaration(run) {
-      if (!preparedWork || !boundIdentity || !await window.vrFieldLaunchReady) return;
+      // The lab can change while the offline worker starts or the revision check runs.
+      function current() {
+        if (blocked || run !== generation || !declarationPanel.isConnected || !navigator.onLine) return false;
+        if (!sessionChanged()) return true;
+        accessFailure(UNVERIFIED);
+        return false;
+      }
+      if (!preparedWork || !boundIdentity || !await window.vrFieldLaunchReady || !current()) return;
       // Check the displayed revision even when there are no collection forms to fetch.
       const check = await readRegistration(recovery, csrf, [], AbortSignal.timeout(CONNECTION_TIMEOUT), false, [declarationEntry]);
-      if (blocked || run !== generation || !declarationPanel.isConnected || sessionChanged() || !navigator.onLine) return;
+      if (!current()) return;
       if (!sameWindow(check.verified_at, check.offline_until)) {
         accessFailure(UNVERIFIED);
         return;
@@ -1125,6 +1132,10 @@
       let connected = false;
       try {
         for (let start = 0; start < records.length; start += 50) {
+          if (searchSignInChanged()) {
+            accessFailure(UNVERIFIED);
+            return;
+          }
           const batch = records.slice(start, start + 50);
           const check = await readRegistration(recovery, csrf, batch.map(([, { entry }]) => entry),
             AbortSignal.timeout(CONNECTION_TIMEOUT));
@@ -3821,7 +3832,7 @@
       let queuedEntries = [];
       try {
         const entries = await lookup(scope).catch(() => null);
-        if (denied || !navigator.onLine) {
+        if (!currentSignIn() || !navigator.onLine) {
           return;
         }
         if (!entries) {
@@ -3844,6 +3855,8 @@
         const requests = entries.concat(metadata);
         const visible = [];
         for (const [start, end] of statusBatches(requests)) {
+          // Reading prepared plans and confirming earlier batches both yield to other tabs.
+          if (!currentSignIn() || !navigator.onLine) return;
           const batch = requests.slice(start, end);
           const declarations = batch.filter((entry) => entry.sample_id === "");
           const payload = batch.filter((entry) => entry.sample_id !== "").map((entry) =>
