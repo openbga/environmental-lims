@@ -585,7 +585,10 @@ def planned_samples(request):
         ),
         template="commercial/portal/field_planned_samples.html",
         title="Planned samples",
-        extra=collection_context(request, device),
+        extra={
+            **collection_context(request, device),
+            "field_search_login": collection_login_marker(request, device),
+        },
     )
     return allow_field_capture(response, bottle_camera=True)
 

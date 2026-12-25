@@ -711,6 +711,9 @@
     }));
     const available = new Map();
     const boundIdentity = window.vrFieldIdentity?.matches(scope, root.dataset.verifiedAt) && window.vrFieldIdentity.current();
+    // Connected searches still work without an offline grant. Use the sign-in
+    // from the page, even when its response arrives after a lab switch.
+    const searchSignInChanged = () => Boolean(root.dataset.signIn) && !window.vrFieldIdentity?.sameSignIn(root.dataset.signIn);
     const sessionChanged = () => boundIdentity && (!window.vrFieldIdentity.matches(scope, root.dataset.verifiedAt) ||
       !window.vrFieldIdentity.sameSignIn(boundIdentity.loginMarker));
     const eligible = Array.from(items.values()).filter((item) => item.ready);
@@ -722,6 +725,7 @@
     let pending = "";
     let recheck = false;
     let blocked = "";
+    let searchBlocked = false;
     let identityError;
     let result = "";
     let bottleMessage = "";
@@ -793,9 +797,9 @@
       const hasCodes = Array.from(available.values()).some(({ bottleCodes }) => bottleCodes.size);
       const canSelect = !blocked && !pending && !offline;
       if (filters) {
-        filters.elements.namedItem("q").disabled = offline;
+        filters.elements.namedItem("q").disabled = offline || searchBlocked;
         apply.textContent = offline ? "Open prepared sample" : applyLabel;
-        apply.disabled = offline && Boolean(blocked || pending || !count);
+        apply.disabled = searchBlocked || (offline && Boolean(blocked || pending || !count));
         bottle.disabled = apply.disabled;
       }
       if (scanner) {
@@ -807,7 +811,7 @@
         select.disabled = !canSelect || !Array.from(items.values()).some(({ box }) => box);
       }
       const canPrepareDeclaration = declarationPanel?.isConnected && !declarationReady;
-      root.hidden = !shipmentRevision && !items.size && !offline;
+      root.hidden = !shipmentRevision && !items.size && !offline && !searchBlocked;
       button.hidden = !items.size && !declarationPanel?.isConnected;
       button.disabled = !canSelect || !checked && !canPrepareDeclaration;
       if (declarationStatus) declarationStatus.hidden = Boolean(blocked);
@@ -893,6 +897,7 @@
     }
 
     function accessFailure(state) {
+      searchBlocked ||= state === REVOKED || searchSignInChanged();
       // The cookie can disappear first. The private form is already gone, but its
       // exact error can still receive the server's more specific reason.
       if (state === REVOKED && identityError?.isConnected) identityError.data = PREPARATION_REVOKED;
@@ -1134,7 +1139,8 @@
     }
 
     (scanner || filters)?.addEventListener("submit", (event) => {
-      if (!scanner && navigator.onLine) return;
+      if (searchSignInChanged()) accessFailure(UNVERIFIED);
+      if (!scanner && navigator.onLine && !searchBlocked) return;
       event.preventDefault();
       watchExpiry();
       if (blocked || pending || !available.size) return;
@@ -1341,7 +1347,7 @@
       }
     });
     document.addEventListener("vr:field-identity-changed", () => {
-      if (sessionChanged() && blocked !== PREPARATION_REVOKED) {
+      if ((searchSignInChanged() || sessionChanged()) && blocked !== PREPARATION_REVOKED) {
         accessFailure(UNVERIFIED);
       }
     });
@@ -1376,6 +1382,7 @@
       }
     });
     panel.querySelectorAll("[data-field-selection]").forEach((control) => { control.hidden = false; });
+    if (searchSignInChanged()) accessFailure(UNVERIFIED);
     watchExpiry();
     render();
   }

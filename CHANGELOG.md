@@ -6,7 +6,7 @@ What was added or changed in OpenBGA Environmental LIMS, newest first. Changes a
 grouped by the calendar month they were merged in and ranked from high to low impact.
 The same list is shown in the application under What's new.
 
-## December 2026 (2026-12-01 to 2026-12-24)
+## December 2026 (2026-12-01 to 2026-12-25)
 
 ### High impact
 
@@ -729,6 +729,10 @@ The same list is shown in the application under What's new.
   When a sample arrives with collection details that differ from the client’s declaration, intake staff record the reason. The submission history shows the declared and received values, the accepted version and who received the sample.
 
 ### Low impact
+
+- **Fixed:** Keep planned sample searches in the original laboratory (2026-12-25, Planned samples)
+
+  If you switch labs in another tab, Planned samples now stops searches and bottle lookups in the old tab. Switch back and reopen Planned samples to search the original lab.
 
 - **Fixed:** Keep online review in the lab that prepared the field work (2026-12-24, Field device)
 
