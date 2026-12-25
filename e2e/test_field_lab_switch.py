@@ -251,6 +251,10 @@ def test_switch_keeps_saved_planned_collection(
         open_collection(page, sample)
     else:
         page.goto(reverse("field:collect-sample", args=[sample.submission_id, sample.pk]))
+    plan = page.get_by_role("region", name="Collection plan")
+    expect(plan).to_be_visible()
+    shipment = page.get_by_role("dialog").get_by_role("link", name=sample.submission.number)
+    expect(shipment).to_be_visible()
     form = page.locator("[data-field-collection][data-scope]")
     field(form, "Collection location").fill("Original field location")
     save_collection_on_device(form)
@@ -266,12 +270,45 @@ def test_switch_keeps_saved_planned_collection(
     expect(form.locator("[data-field-collection-status]")).to_contain_text("switch back")
     expect(form.locator("form")).to_be_hidden()
     expect(form.locator("[data-field-print]")).to_be_hidden()
+    expect(plan).to_be_hidden()
+    expect(shipment).to_be_hidden()
     assert _saved_rows(device) == saved
     switch_lab(device, main)
     device.get_by_role("region", name="Saved collections").get_by_role(
         "link", name=sample.client_sample_id, exact=True
     ).click()
     expect(field(device, "Collection location")).to_have_value("Original field location")
+    expect(device.get_by_role("region", name="Collection plan")).to_be_visible()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("delayed", [False, True])
+def test_switch_hides_collection_plan_without_requested_tests(
+    page, demo, planned_samples, collection_labs, delayed
+):
+    _, west, _ = collection_labs
+    open_planned_samples(page, demo)
+    dialog = open_collection(page, planned_samples[-1])
+    plan = dialog.get_by_role("region", name="Collection plan")
+    edit = dialog.get_by_role("link", name="Edit sample")
+    expect(plan).to_be_visible()
+    expect(edit).to_be_visible()
+    edit_url = edit.get_attribute("href")
+    requests = []
+    page.on("request", lambda request: requests.append(request.url))
+    device = page.context.new_page()
+    device.goto(reverse("field:device"))
+    edit.focus()
+    if delayed:
+        delay_identity_change(page)
+    switch_lab(device, west)
+    if delayed:
+        edit.press("Enter")
+    expect(plan).to_be_hidden()
+    expect(edit).to_be_hidden()
+    expect(dialog).to_contain_text("switch back")
+    expect(dialog.locator("[data-field-collection-status]")).to_be_focused()
+    assert not any(url.endswith(edit_url) for url in requests)
 
 
 def switch_during_status_check(page, device, west):
@@ -735,6 +772,7 @@ def test_late_planned_collection_form_cannot_adopt_the_new_lab(
     open_after_switch(page, url, device, west)
     expect(page.locator("[data-field-collection-status]")).to_contain_text("switch back")
     expect(page.locator("[data-field-collection] form")).to_be_hidden()
+    expect(page.get_by_role("region", name="Collection plan")).to_be_hidden()
 
 
 @pytest.mark.django_db(transaction=True)

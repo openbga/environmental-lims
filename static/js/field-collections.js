@@ -2485,6 +2485,49 @@
     }
   }, true);
 
+  function collectionRecoveryMessage(root) {
+    return root.hasAttribute("data-multi-lab") ? LAB_SWITCH_GUIDANCE :
+      "Sign in again with the account that opened this collection, then reopen the form.";
+  }
+
+  function hideCollectionPlan(root) {
+    // The plan, shipment link and missing-test warning are outside the entry form.
+    let hadFocus = false;
+    root.closest("[data-vr-form-page]")?.querySelectorAll(
+      ".vr-page-meta, #field-collection-plan, [data-field-no-tests]"
+    ).forEach((part) => {
+      hadFocus ||= part.contains(document.activeElement);
+      part.remove();
+    });
+    return hadFocus;
+  }
+
+  function checkReadOnlyPlan() {
+    const root = document.querySelector("[data-field-plan-only]");
+    if (!root?.dataset.signIn || window.vrFieldIdentity?.sameSignIn(root.dataset.signIn)) return;
+    const notice = root.querySelector("[data-field-collection-status]");
+    if (!notice.hidden) return;
+    const focused = hideCollectionPlan(root);
+    notice.querySelector("[data-vr-notice-text]").textContent = collectionRecoveryMessage(root);
+    notice.hidden = false;
+    if (focused) notice.focus();
+  }
+
+  // Check before the dialog handles a shipment or Edit sample link. A polling
+  // browser may not have reported the switch in the other tab yet.
+  function guardPlanLink(event) {
+    const link = event.target.closest(".vr-page-meta a, [data-field-no-tests] a");
+    const root = link?.closest("[data-vr-form-page]")?.querySelector(
+      "[data-field-plan-only], [data-field-collection][data-sign-in]"
+    );
+    if (!root?.dataset.signIn || window.vrFieldIdentity?.sameSignIn(root.dataset.signIn)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    refreshForms();
+  }
+  window.addEventListener("click", guardPlanLink, true);
+  window.addEventListener("auxclick", guardPlanLink, true);
+
   function collection(root, offlineForm) {
     const form = root.querySelector("form");
     const clocks = collectionClocks(root, form);
@@ -2526,8 +2569,7 @@
     // A form response can arrive after another tab has switched laboratories.
     const formSignIn = offlineForm?.loginMarker || root.dataset.signIn || window.vrFieldIdentity?.signIn();
     const sameFormSignIn = () => window.vrFieldIdentity?.sameSignIn(formSignIn);
-    const recoveryMessage = root.hasAttribute("data-multi-lab") ? LAB_SWITCH_GUIDANCE :
-      "Sign in again with the account that opened this collection, then reopen the form.";
+    const recoveryMessage = collectionRecoveryMessage(root);
     const entryKey = [scope, root.dataset.submissionId, root.dataset.sampleId];
     const planIdentity = {
       sample: root.dataset.clientSampleId,
@@ -2643,7 +2685,7 @@
       // The offline shell keeps unsaved notes available to copy when only the grant expires.
       let focusNotice = false;
       if (!localOnly && lostIdentity()) {
-        focusNotice = form.contains(document.activeElement) || print === document.activeElement;
+        focusNotice = hideCollectionPlan(root) || form.contains(document.activeElement) || print === document.activeElement;
         unverified = true;
         form.hidden = true;
         print.hidden = true;
@@ -4071,6 +4113,7 @@
   });
 
   function refreshForms(verify = false) {
+    checkReadOnlyPlan();
     document.querySelectorAll("[data-field-collection] form").forEach((form) => {
       const state = forms.get(form);
       state?.update();
@@ -4098,6 +4141,7 @@
     review?.addEventListener("click", updateShipmentReview);
     review?.addEventListener("auxclick", updateShipmentReview);
     init();
+    checkReadOnlyPlan();
   });
   document.addEventListener("vr:field-identity-changed", () => {
     updateShipmentReview();
