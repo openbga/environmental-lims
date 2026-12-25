@@ -1,6 +1,7 @@
 """Prepared forms follow the selected laboratory throughout a single sign-in."""
 
 import pytest
+from django.core.management import call_command
 from django.db import connection
 from django.urls import reverse
 from helpers import HANDOVER_PRINT, field, pick, sign_in, sign_out
@@ -47,7 +48,9 @@ from test_prepared_field_samples import (
 from test_prepared_field_samples import planned_samples as planned_samples
 from test_print_carrier_handover import stored_handover
 
+from commercial import submissions
 from commercial.field_collection_access import GRANT_COOKIE, LOGIN_COOKIE
+from commercial.models import Submission
 from core.lab_access import add_lab
 from core.management.commands._demo_full import seed_second_sampler
 from core.models import Lab
@@ -277,6 +280,9 @@ def test_switch_keeps_saved_planned_collection(
     expect(form.locator("[data-field-print]")).to_be_hidden()
     expect(plan).to_be_hidden()
     expect(shipment).to_be_hidden()
+    if surface == "review":
+        expect(page.locator("#shipment-review-closed")).to_be_visible()
+        expect(page.locator("#shipment-submit-blocker")).to_have_count(0)
     assert _saved_rows(device) == saved
     switch_lab(device, main)
     device.get_by_role("region", name="Saved collections").get_by_role(
@@ -606,6 +612,65 @@ def test_prepare_shipment_review_stays_in_the_original_lab(
     expect(review).to_be_enabled()
     review.press("Enter")
     expect(page.get_by_role("heading", name="Review shipment", level=1)).to_be_visible()
+
+
+@pytest.fixture
+def ready_shipment(demo):
+    call_command("seed_commercial_demo", verbosity=0)
+    shipment = Submission.objects.get(coc_reference="TC-COC-2026-0303")
+    return submissions.delete_sample(
+        actor=shipment.created_by,
+        submission_id=shipment.pk,
+        sample_id=shipment.samples.get(collected_at=None).pk,
+        expected_revision=shipment.revision,
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("change", ["switch", "late page", "submit", "edit"])
+def test_switch_closes_shipment_review(page, demo, ready_shipment, collection_labs, change):
+    main, west, _ = collection_labs
+    _register_browser(page, demo.password, "Main tablet")
+    device = page.context.new_page()
+    device.goto(reverse("field:device"))
+    url = reverse("field:review-shipment", args=[ready_shipment.pk])
+    submit = page.get_by_role("button", name="Submit to laboratory")
+    edit = page.get_by_role("link", name="Edit shipment")
+    requests = []
+    if change == "late page":
+        open_after_switch(page, url, device, west)
+    else:
+        page.goto(url)
+        expect(submit).to_be_enabled()
+        action = edit if change == "edit" else submit
+        action.focus()
+        edit_url = edit.get_attribute("href")
+        page.on("request", lambda request: requests.append(request.url))
+        if change != "switch":
+            delay_identity_change(page)
+        switch_lab(device, west)
+        if change != "switch":
+            action.press("Enter")
+        assert not any(request.endswith((url, edit_url)) for request in requests)
+
+    notice = page.get_by_role("alert").filter(has_text="switch back")
+    expect(notice).to_be_visible()
+    if change != "late page":
+        expect(notice).to_be_focused()
+    expect(submit).to_be_disabled()
+    expect(edit).to_be_hidden()
+    expect(page.get_by_role("main")).not_to_contain_text(ready_shipment.number, use_inner_text=True)
+    expect(page.get_by_role("region", name="Samples")).to_be_hidden()
+    with lab_scope(ready_shipment.created_by, main.pk):
+        assert not ready_shipment.snapshots.exists()
+
+    switch_lab(device, main)
+    expect(submit).to_be_disabled()
+    page.reload()
+    submit.press("Enter")
+    expect(page.get_by_text("Shipment submitted for laboratory review.")).to_be_visible()
+    with lab_scope(ready_shipment.created_by, main.pk):
+        assert ready_shipment.snapshots.count() == 1
 
 
 @pytest.fixture
