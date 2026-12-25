@@ -340,6 +340,10 @@ The same list is shown in the application under What's new.
 
 ### Medium impact
 
+- **Fixed:** Keep project searches in the selected laboratory (2026-12-25, New collections)
+
+  If you switch labs in another tab, New collections closes the previous lab’s project list before you can search, open or prepare a project there. Switch back and reopen New collections to use the projects you already prepared.
+
 - **Fixed:** Keep a planned sample’s saved observations when switching labs (2026-12-23, Field device)
 
   If you switch laboratories in another tab, the old Record collection form now hides your entries and can no longer overwrite or discard the saved copy. Save before switching. To recover a saved sample, switch back and open Saved collections on Field device while connected.
