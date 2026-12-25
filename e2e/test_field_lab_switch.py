@@ -47,7 +47,7 @@ from test_prepared_field_samples import (
 from test_prepared_field_samples import planned_samples as planned_samples
 from test_print_carrier_handover import stored_handover
 
-from commercial.field_collection_access import LOGIN_COOKIE
+from commercial.field_collection_access import GRANT_COOKIE, LOGIN_COOKIE
 from core.lab_access import add_lab
 from core.management.commands._demo_full import seed_second_sampler
 from core.models import Lab
@@ -435,6 +435,57 @@ def open_after_switch(page, url, device, west):
 
     page.route(f"**{url}", switch_before_opening, times=1)
     page.goto(url)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("late_page", [False, True])
+def test_planned_sample_search_stays_in_the_original_lab(
+    page, demo, planned_samples, collection_labs, late_page
+):
+    main, west, _ = collection_labs
+    sample = planned_samples[0]
+    open_planned_samples(page, demo)
+    device = page.context.new_page()
+    device.goto(reverse("field:device"))
+    url = reverse("field:planned-samples")
+    toolbar = page.get_by_role("search", name="Filter planned samples")
+    search = toolbar.get_by_role("searchbox", name="Search")
+    bottle = toolbar.get_by_label("Planned bottle code", exact=True)
+    code = f"PLN-{sample.submission_id}-{sample.pk}-01"
+    if late_page:
+        open_after_switch(page, f"{url}?q=unmatched", device, west)
+    else:
+        bottle.fill(code)
+        delay_identity_change(page)
+        switch_lab(device, west)
+        bottle.press("Enter")
+
+    expect(page.locator("[data-field-preparation-status]")).to_contain_text("switch back")
+    expect(bottle).to_be_disabled()
+    expect(search).to_be_disabled()
+    expect(toolbar.get_by_role("button", name="Apply")).to_be_disabled()
+    switch_lab(device, main)
+    page.goto(url)
+    bottle.fill(code)
+    bottle.press("Enter")
+    expect(page.locator("[data-field-plan]")).to_have_count(1)
+    expect(page.locator("[data-field-plan]")).to_contain_text(sample.client_sample_id)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_connected_search_survives_loss_of_only_the_offline_grant(
+    page, demo, planned_samples, collection_labs
+):
+    open_planned_samples(page, demo)
+    expect(page.locator("[data-field-recovery-status]")).to_contain_text("No collections")
+    page.context.clear_cookies(name=GRANT_COOKIE)
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(page.locator("[data-field-preparation-status]")).to_contain_text("could not be verified")
+    search = page.get_by_role("searchbox", name="Search", exact=True)
+    expect(search).to_be_enabled()
+    search.fill(planned_samples[0].client_sample_id)
+    search.press("Enter")
+    expect(page.locator("[data-field-plan]")).to_have_count(1)
 
 
 @pytest.mark.django_db(transaction=True)
