@@ -437,6 +437,37 @@ def open_after_switch(page, url, device, west):
     page.goto(url)
 
 
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("late_page", [False, True])
+def test_prepare_shipment_review_stays_in_the_original_lab(
+    page, demo, planned_samples, collection_labs, late_page
+):
+    main, west, _ = collection_labs
+    shipment = planned_samples[0].submission
+    open_planned_samples(page, demo)
+    device = page.context.new_page()
+    device.goto(reverse("field:device"))
+    url = reverse("field:prepare-shipment", args=[shipment.pk])
+    review = page.get_by_role("link", name="Review shipment", exact=True)
+    if late_page:
+        open_after_switch(page, url, device, west)
+    else:
+        page.goto(url)
+        expect(review).to_be_enabled()
+        delay_identity_change(page)
+        switch_lab(device, west)
+        review.press("Enter")
+
+    expect(review).to_be_disabled()
+    expect(page.locator("[data-field-review-offline]")).to_contain_text("switch back")
+    switch_lab(device, main)
+    page.bring_to_front()
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(review).to_be_enabled()
+    review.press("Enter")
+    expect(page.get_by_role("heading", name="Review shipment", level=1)).to_be_visible()
+
+
 @pytest.fixture
 def dispatch_tabs(page, demo, accepted_shipment, collection_labs):
     main, west, _ = collection_labs

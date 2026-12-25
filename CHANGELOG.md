@@ -734,6 +734,10 @@ The same list is shown in the application under What's new.
 
   If another tab switches labs, Field work offline now stops online review and explains how to return to the original lab. Save your observations before switching labs. Switch back and open Field device while connected to recover your prepared work during the same sign-in.
 
+- **Fixed:** Keep shipment review in the draft’s laboratory (2026-12-24, Prepare shipment)
+
+  If another tab switches labs, Prepare shipment now disables Review shipment and tells you how to return. Switch back to the original lab to review the draft while connected.
+
 - **Fixed:** Recover saved handovers and transfers after switching labs (2026-12-24, Field device)
 
   If another tab switches labs, Field device now hides the previous lab’s saved handovers and transfers and tells you how to reopen them. Switch back and open Field device while connected to review your unsent entries.
