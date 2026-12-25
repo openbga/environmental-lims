@@ -734,6 +734,10 @@ The same list is shown in the application under What's new.
 
 ### Low impact
 
+- **Fixed:** Close the planned sample list when you switch labs (2026-12-25, Planned samples)
+
+  If you switch labs in another tab, Planned samples now closes the old list before you can open a sample or shipment or prepare samples for offline use. Switch back and reopen Planned samples to continue.
+
 - **Fixed:** Close the shipment review when you switch labs (2026-12-25, Review shipment)
 
   If you switch labs in another tab, Review shipment now hides the previous lab’s draft and edit links and disables Submit to laboratory. Switch back in the other tab and reload the review to check the latest draft.

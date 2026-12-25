@@ -7,6 +7,9 @@
 {% block content %}
 {% url 'client_commercial:submission-list' as submissions_url %}
 {% include "commercial/portal/_field_saved_collections.html" with field_scope=field_scope field_collection_check_url=field_collection_check_url csrf_token=csrf_token panel_class="mb-3" only %}
+{% notice tone="warning" label="Sample list closed" blocking=True focus=True hidden=True id="field-samples-closed" %}
+  If you switched labs, switch back and reopen Planned samples. Otherwise, sign in again and reopen this page.
+{% endnotice %}
 {% panel title="Planned samples" heading_id="planned-samples-heading" table=True hidden_title=True %}
   {% grid_toolbar label="Filter planned samples" placeholder="Sample ID, project, submission or COC reference" grid="field.planned-samples" inline=inline invalid=filter_form.errors chips=active_filters sort=sort %}
   {% include "commercial/portal/_field_bottle_camera.html" only %}
