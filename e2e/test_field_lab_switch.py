@@ -817,8 +817,11 @@ def test_switch_while_shipment_status_is_pending(
         page.evaluate("window.dispatchEvent(new Event('focus'))")
     else:
         page.evaluate("window.resume(true)")
-    status = "[data-field-recovery-status]" if pending == "saved plans" else "#field-samples-closed"
-    expect(page.locator(status)).to_contain_text("switch back")
+    status = page.locator(
+        "[data-field-recovery-status]" if pending == "saved plans" else "#field-samples-closed"
+    )
+    expect(status).to_be_visible()
+    expect(status).to_contain_text("switch back")
     assert not any(url.endswith(reverse("field:collection-status")) for url in requests)
 
 
