@@ -13,6 +13,10 @@ cannot prepare new work, or "").
 {% endblock %}
 {% block content %}
 {% include "commercial/portal/_field_saved_new_collections.html" with field_scope=field_scope field_collection_check_url=field_collection_check_url csrf_token=csrf_token panel_class="mb-3" only %}
+{% notice tone="warning" label="Project list closed" blocking=True focus=True hidden=True id="field-projects-closed" %}
+  If you switched labs, switch back and reopen New collections. Otherwise, sign in again and reopen this page.
+{% endnotice %}
+<div data-field-projects data-sign-in="{{ field_search_login }}">
 {% if start_unavailable %}
   {% notice tone="warning" label="Unavailable" blocking=True class="mb-3" %}{{ start_unavailable }}{% endnotice %}
 {% endif %}
@@ -53,4 +57,5 @@ cannot prepare new work, or "").
   </div>
   {% endlist_results %}
 {% endpanel %}
+</div>
 {% endblock %}

@@ -25,6 +25,7 @@ from .field_collection_access import (
     SCOPE_HEADER,
     STATE_HEADER,
     collection_context,
+    collection_login_marker,
     scope_error,
 )
 from .field_device_forms import FieldNewCollectionForm, SavedCollectionPhotoForm
@@ -74,7 +75,11 @@ def new_collections(request):
         search_fields=("name", "number", "site_address", "program"),
         template="commercial/portal/field_new_collections.html",
         title="New collections",
-        extra={**context, "start_unavailable": _start_unavailable(context)},
+        extra={
+            **context,
+            "field_search_login": collection_login_marker(request, device),
+            "start_unavailable": _start_unavailable(context),
+        },
     )
 
 

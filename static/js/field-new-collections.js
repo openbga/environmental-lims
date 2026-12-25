@@ -726,6 +726,40 @@ window.vrNewCollections = function (field) {
 
   // ------------------------------------------------------------------ preparation
 
+  // A late project list belongs to the sign-in that requested it. Connected
+  // searches still work when the offline grant alone has expired.
+  const projects = document.querySelector("[data-field-projects]");
+  const projectSignIn = projects?.dataset.signIn;
+
+  function currentProjects(event) {
+    if (!projectSignIn || (projects.isConnected && window.vrFieldIdentity?.sameSignIn(projectSignIn))) return true;
+    event?.preventDefault();
+    event?.stopPropagation();
+    if (projects.isConnected) {
+      const focused = projects.contains(document.activeElement);
+      projects.remove();
+      const notice = document.getElementById("field-projects-closed");
+      notice.hidden = false;
+      // The Columns dialog can no longer return focus to its opener.
+      const columns = document.querySelector("#vr-columns-dialog[aria-modal=true]");
+      if (columns) {
+        columns.addEventListener("hidden.bs.modal", () => notice.focus(), { once: true });
+      } else if (focused) {
+        notice.focus();
+      }
+    }
+    return false;
+  }
+
+  if (projectSignIn) {
+    // The action can arrive before the browser reports a cookie change.
+    for (const type of ["click", "auxclick", "submit"]) {
+      projects.addEventListener(type, currentProjects, true);
+    }
+    document.addEventListener("vr:field-identity-changed", () => currentProjects());
+    currentProjects();
+  }
+
   function preparation(root) {
     const panel = root.closest(".vr-table-card") || document;
     const { scope, verifiedAt } = root.dataset;
@@ -848,6 +882,7 @@ window.vrNewCollections = function (field) {
       let failed = 0;
       try {
         for (const row of selected) {
+          if (!currentProjects()) break;
           if (blocked || !navigator.onLine) {
             failed++;
             continue;
@@ -1015,7 +1050,7 @@ window.vrNewCollections = function (field) {
     const sentList = root.querySelector("[data-field-new-sent-list]");
     const refusalTemplate = root.querySelector("template[data-field-new-refusal]");
     const csrf = root.querySelector("[name=csrfmiddlewaretoken]").value;
-    const signIn = window.vrFieldIdentity?.signIn();
+    const signIn = projectSignIn || window.vrFieldIdentity?.signIn();
     let request = 0;
     let denied = "";
     let sending = false;

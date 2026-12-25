@@ -537,6 +537,74 @@ def open_after_switch(page, url, device, west):
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("action", ["search", "open", "prepare", "late", "columns"])
+def test_new_collection_projects_stay_in_the_original_lab(page, demo, collection_labs, action):
+    main, west, _ = collection_labs
+    row = prepare_project(page, demo)
+    device = page.context.new_page()
+    device.goto(reverse("field:device"))
+    url = reverse("field:new-collections")
+    search = page.get_by_role("search", name="Filter projects").get_by_role("searchbox")
+    if action == "late":
+        open_after_switch(page, f"{url}?q=Creek", device, west)
+    elif action == "columns":
+        page.get_by_role("button", name="Columns", exact=True).click()
+        dialog = page.get_by_role("dialog", name="Columns")
+        expect(dialog).to_be_visible()
+        switch_lab(device, west)
+        expect(search).to_have_count(0)
+        dialog.get_by_role("button", name="Done").click()
+        expect(dialog).to_be_hidden()
+    else:
+        search.fill("Creek")
+        delay_identity_change(page)
+        switch_lab(device, west)
+        requests = []
+        page.on("request", lambda request: requests.append(request.url))
+        if action == "search":
+            search.press("Enter")
+        elif action == "open":
+            row.get_by_role("link", name=PROJECT).click()
+        else:
+            page.get_by_role("button", name="Prepare for offline use").click()
+        assert not any(url in request for request in requests)
+
+    notice = page.get_by_role("alert").filter(has_text="Project list closed")
+    expect(notice).to_contain_text("switch back")
+    if action in {"search", "columns"}:
+        expect(notice).to_be_focused()
+    expect(search).to_have_count(0)
+    expect(page.get_by_role("main")).not_to_contain_text(PROJECT)
+    switch_lab(device, main)
+    page.goto(url)
+    expect(row).to_contain_text("Ready offline")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_project_search_needs_the_original_sign_in_but_not_the_offline_grant(
+    page, demo, collection_labs
+):
+    _, west, _ = collection_labs
+    row = prepare_project(page, demo)
+    page.context.clear_cookies(name=GRANT_COOKIE)
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(page.locator("[data-field-project-preparation-status]")).to_contain_text(
+        "could not be verified"
+    )
+    search = page.get_by_role("search", name="Filter projects").get_by_role("searchbox")
+    search.fill("Creek")
+    search.press("Enter")
+    expect(page.get_by_role("link", name="Clear all")).to_be_visible()
+    expect(row).to_be_visible()
+
+    device = page.context.new_page()
+    device.goto(reverse("field:device"))
+    switch_lab(device, west)
+    expect(search).to_have_count(0)
+    expect(row).to_have_count(0)
+
+
+@pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("late_page", [False, True])
 def test_planned_sample_search_stays_in_the_original_lab(
     page, demo, planned_samples, collection_labs, late_page
