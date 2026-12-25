@@ -449,10 +449,7 @@ def test_online_collection_remains_available_when_site_storage_is_blocked(
     assert datetime.fromisoformat(event.after["delivery_clock"]["device_sent_at"]) == dispatch
 
 
-def test_legacy_collection_can_be_corrected_in_the_browser_after_validation(
-    page: Page, demo: Lab, planned_sample: SubmissionSample
-):
-    sample = planned_sample
+def open_legacy_validation(page: Page, demo: Lab, sample: SubmissionSample):
     collect_url = reverse("field:collect-sample", args=[sample.submission_id, sample.pk])
     open_planned_samples(page, demo)
     dialog = open_collection(page, sample)
@@ -474,7 +471,16 @@ def test_legacy_collection_can_be_corrected_in_the_browser_after_validation(
     expect(dialog.get_by_text("This field is required.", exact=True)).to_be_visible()
     expect(dialog.locator('input[name="delivery_id"]')).to_have_count(0)
     expect(dialog.get_by_role("button", name="Save on this device")).to_be_hidden()
+    return dialog
 
+
+def test_legacy_collection_can_be_corrected_in_the_browser_after_validation(
+    page: Page, demo: Lab, planned_sample: SubmissionSample
+):
+    sample = planned_sample
+    dialog = open_legacy_validation(page, demo, sample)
+    collect_url = reverse("field:collect-sample", args=[sample.submission_id, sample.pk])
+    submit = dialog.get_by_role("button", name="Record collection", exact=True)
     location = "Synthetic location supplied after validation"
     field(dialog, "Collection location").fill(location)
     with page.expect_request(

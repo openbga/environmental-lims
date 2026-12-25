@@ -10,12 +10,12 @@
 {% block content %}
 {% url 'field:planned-samples' as cancel_url %}
 {% if not plan.tests %}
-  {% notice tone="warning" label="No tests requested" blocking=True %}
+  {% notice tone="warning" label="No tests requested" blocking=True hook="field-no-tests" %}
     Add a requested test before recording collection. <a href="{% url 'client_commercial:sample-edit' sample.submission_id sample.pk %}">Edit sample</a>
   {% endnotice %}
 {% endif %}
 {% with source=sample.get_source_type_display|default:"Not stated" sample_type=sample.get_sample_type_display collection_type=sample.get_collection_type_display %}
-{% panel title="Collection plan" class="mb-3" %}
+{% panel title="Collection plan" id="field-collection-plan" class="mb-3" %}
   <dl class="vr-facts">
     {% fact label="Planned collection date" value=plan.planned_collection_on empty="Not stated" %}
     {% fact label="Matrix" %}{% matrix_tag matrix=sample.matrix %}{% endfact %}
@@ -126,6 +126,9 @@
     {% include "commercial/portal/_field_print_sheet.html" only %}
   </div>
 {% else %}
+  <div data-field-collection-fallback data-sign-in="{{ field_collection_login }}" {% if request.multi_lab %}data-multi-lab{% endif %}>
+    {% notice tone="info" label="On this device" hook="field-collection-status" hidden=True %}<span data-vr-notice-text></span>{% endnotice %}
+  </div>
   {% form_actions cancel_url=cancel_url no_submit=True %}{% endform_actions %}
 {% endif %}
 {% endwith %}

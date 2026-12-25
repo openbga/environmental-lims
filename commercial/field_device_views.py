@@ -319,11 +319,16 @@ def review_shipment(request, submission_id):
             return redirect("client_commercial:submission-detail", pk=submission_id)
         blocker = field_devices.field_shipment_blocker(shipment)
         declaration = submissions.declaration_data(shipment)
+    can_collect = any(
+        not sample["collected_at"] and sample["tests"] for sample in declaration["samples"]
+    )
     response = render(
         request,
         "commercial/portal/review_shipment.html",
         {
             "page_title": "Review shipment",
+            # Load the collection handlers before the first dialog can open.
+            "field_scope": collection_scope(device) if can_collect else "",
             "shipment": shipment,
             "declaration": declaration,
             "browser_name": device.name,
@@ -331,12 +336,7 @@ def review_shipment(request, submission_id):
             "submit_form": SubmissionActionForm(initial={"expected_revision": shipment.revision}),
         },
     )
-    return allow_field_capture(
-        response,
-        enabled=any(
-            not sample["collected_at"] and sample["tests"] for sample in declaration["samples"]
-        ),
-    )
+    return allow_field_capture(response, enabled=can_collect)
 
 
 @never_cache
