@@ -2395,9 +2395,9 @@ def test_expired_observations_can_be_copied_until_registration_is_revoked(
     expect(location).to_be_hidden()
     dialog.get_by_role("button", name="Close form", exact=True).click()
     disconnect(page)
-    expect(page.get_by_role("button", name="Open prepared sample", exact=True)).to_be_disabled()
-    preparation = page.get_by_role("group", name="Prepare samples for offline use")
-    expect(preparation.get_by_role("status")).to_contain_text(
+    expect(page.get_by_role("button", name="Open prepared sample", exact=True)).to_have_count(0)
+    expect(page.get_by_role("group", name="Prepare samples for offline use")).to_have_count(0)
+    expect(page.locator("#field-samples-closed")).to_contain_text(
         "This browser registration was revoked."
     )
 

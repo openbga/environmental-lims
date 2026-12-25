@@ -39,11 +39,14 @@ from test_prepared_direct_handover import (
     prepare_handover,
 )
 from test_prepared_field_samples import (
+    disconnect,
     launch_field_offline,
     open_field_connected,
     open_reopened_sample,
     open_shipment,
     prepare_samples,
+    sample_row,
+    select_sample,
 )
 from test_prepared_field_samples import planned_samples as planned_samples
 from test_print_carrier_handover import stored_handover
@@ -136,7 +139,11 @@ def test_switch_in_another_tab_keeps_offline_plans(
     device.goto(reverse("field:device"))
     switch_lab(device, west)
     guidance = "switch back in the other tab and open Field device while connected"
-    expect(page.locator("[data-field-preparation-status]")).to_contain_text(guidance)
+    if whole_shipment:
+        expect(page.locator("[data-field-preparation-status]")).to_contain_text(guidance)
+    else:
+        expect(page.locator("#field-samples-closed")).to_contain_text("switch back")
+        expect(page.get_by_role("table", name="Planned samples")).to_have_count(0)
     expect(page.locator("[data-field-recovery-status]")).to_contain_text(guidance)
     if whole_shipment:
         expect(page.locator("[data-field-declaration-status]")).to_contain_text(guidance)
@@ -605,6 +612,64 @@ def test_project_search_needs_the_original_sign_in_but_not_the_offline_grant(
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "action", ["sample", "submission", "prepare", "columns", "dialog", "retry"]
+)
+def test_planned_sample_list_closes_on_lab_switch(
+    page, demo, planned_samples, collection_labs, action
+):
+    main, west, _ = collection_labs
+    sample = planned_samples[0]
+    open_planned_samples(page, demo)
+    device = page.context.new_page()
+    device.goto(reverse("field:device"))
+    row = sample_row(page, sample)
+    if action == "columns":
+        page.get_by_role("button", name="Columns", exact=True).click()
+        dialog = page.get_by_role("dialog", name="Columns")
+        expect(dialog).to_be_visible()
+        switch_lab(device, west)
+        dialog.get_by_role("button", name="Done").click()
+    elif action == "dialog":
+        dialog = open_collection(page, sample)
+        switch_lab(device, west)
+        expect(dialog).to_contain_text("switch back")
+        dialog.get_by_role("button", name="Close form", exact=True).click()
+    else:
+        if action == "retry":
+            disconnect(page)
+            row.get_by_role("link", name=sample.client_sample_id, exact=True).click()
+            dialog = page.get_by_role("dialog", name="Form unavailable")
+            expect(dialog).to_be_visible()
+            page.context.set_offline(False)
+            page.wait_for_function("navigator.onLine")
+        elif action == "prepare":
+            select_sample(page, sample).check()
+        delay_identity_change(page)
+        switch_lab(device, west)
+        requests = []
+        page.on("request", lambda request: requests.append(request.url))
+        if action == "prepare":
+            page.get_by_role("button", name="Prepare for offline use").click()
+        elif action == "retry":
+            dialog.get_by_role("button", name="Try again").click()
+            expect(dialog).to_contain_text("switch back")
+            dialog.get_by_role("button", name="Close form", exact=True).click()
+        else:
+            label = sample.client_sample_id if action == "sample" else sample.submission.number
+            row.get_by_role("link", name=label, exact=True).press("Enter")
+        assert not any("/planned-samples/" in url or "/submissions/" in url for url in requests)
+
+    notice = page.get_by_role("alert").filter(has_text="Sample list closed")
+    expect(notice).to_contain_text("switch back")
+    expect(notice).to_be_focused()
+    expect(page.get_by_role("main")).not_to_contain_text(sample.client_sample_id)
+    switch_lab(device, main)
+    page.goto(reverse("field:planned-samples"))
+    expect(row).to_be_visible()
+
+
+@pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("late_page", [False, True])
 def test_planned_sample_search_stays_in_the_original_lab(
     page, demo, planned_samples, collection_labs, late_page
@@ -627,10 +692,10 @@ def test_planned_sample_search_stays_in_the_original_lab(
         switch_lab(device, west)
         bottle.press("Enter")
 
-    expect(page.locator("[data-field-preparation-status]")).to_contain_text("switch back")
-    expect(bottle).to_be_disabled()
-    expect(search).to_be_disabled()
-    expect(toolbar.get_by_role("button", name="Apply")).to_be_disabled()
+    expect(page.locator("#field-samples-closed")).to_be_visible()
+    expect(toolbar).to_have_count(0)
+    expect(bottle).to_have_count(0)
+    expect(search).to_have_count(0)
     switch_lab(device, main)
     page.goto(url)
     bottle.fill(code)

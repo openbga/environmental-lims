@@ -690,6 +690,7 @@
     const declarationEntry = { submission_id: root.dataset.submissionId, expected_revision: shipmentRevision };
     const plannedPath = root.dataset.fieldPlannedUrl || location.pathname;
     const filters = shipmentRevision ? null : panel.querySelector("form[role=search]");
+    const closedNotice = document.getElementById("field-samples-closed");
     const scanner = panel.querySelector("[data-field-shipment-lookup]");
     const scannerHint = panel.querySelector("[data-field-shipment-bottle-hint]");
     const scannerStatus = panel.querySelector("[data-field-shipment-bottle-status]");
@@ -896,8 +897,25 @@
       }
     }
 
+    function closeSampleList(state) {
+      // The registration denial can arrive after the login cookie disappears.
+      if (state === REVOKED) closedNotice.querySelector("[data-vr-notice-text]").textContent = PREPARATION_REVOKED;
+      if (!panel.isConnected) return;
+      const focused = panel.contains(document.activeElement);
+      panel.remove();
+      closedNotice.hidden = false;
+      // A dialog can no longer return focus to the row or Columns button.
+      const modal = closedNotice.closest("[inert]") ? dialog : document.querySelector("#vr-columns-dialog[aria-modal=true]");
+      if (modal) {
+        modal.addEventListener("hidden.bs.modal", () => closedNotice.focus(), { once: true });
+      } else if (focused) {
+        closedNotice.focus();
+      }
+    }
+
     function accessFailure(state) {
       searchBlocked ||= state === REVOKED || searchSignInChanged();
+      if (searchBlocked && closedNotice) closeSampleList(state);
       // The cookie can disappear first. The private form is already gone, but its
       // exact error can still receive the server's more specific reason.
       if (state === REVOKED && identityError?.isConnected) identityError.data = PREPARATION_REVOKED;
@@ -1138,8 +1156,21 @@
       }
     }
 
+    if (closedNotice && root.dataset.signIn) {
+      // Catch row links before the document's form dialog, even if the
+      // browser has not yet reported a cookie change in the other tab.
+      function guardList(event) {
+        if (!panel.contains(event.target) || !searchSignInChanged()) return;
+        event.preventDefault();
+        event.stopPropagation();
+        accessFailure(UNVERIFIED);
+      }
+      for (const type of ["click", "auxclick", "submit"]) {
+        window.addEventListener(type, guardList, true);
+      }
+    }
+
     (scanner || filters)?.addEventListener("submit", (event) => {
-      if (searchSignInChanged()) accessFailure(UNVERIFIED);
       if (!scanner && navigator.onLine && !searchBlocked) return;
       event.preventDefault();
       watchExpiry();
@@ -1206,6 +1237,10 @@
           }
         }
         for (let start = 0; start < batch.length && !blocked && navigator.onLine && run === generation; start += 4) {
+          if (searchSignInChanged()) {
+            accessFailure(UNVERIFIED);
+            break;
+          }
           const outcomes = await Promise.allSettled(batch.slice(start, start + 4).map((item) => prepare(item, run)));
           failed += outcomes.filter((outcome) => outcome.value !== true).length;
         }
@@ -1230,9 +1265,10 @@
       const { url, source, transportFailed, show, fail } = event.detail;
       const item = items.get(url);
       const scan = scanned?.item === item ? scanned : null;
-      if (!item || item.link !== source || navigator.onLine && !transportFailed && !scan) {
-        return;
-      }
+      if (!item || item.link !== source) return;
+      // Try again lives in the dialog, outside the list that opened it.
+      if (searchSignInChanged()) accessFailure(UNVERIFIED);
+      if (!searchBlocked && navigator.onLine && !transportFailed && !scan) return;
       event.preventDefault();
       watchExpiry();
       const record = available.get(item);
