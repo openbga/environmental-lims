@@ -736,7 +736,7 @@ The same list is shown in the application under What's new.
 
 - **Fixed:** Device clock checks stop when you switch labs (2026-12-26, Field device)
 
-  If another tab switches labs, Field device clears the clock comparison and ignores late readings. Switch back and reopen Field device to check the clock again.
+  When Field device detects a lab switch in another tab, it clears the clock comparison and ignores late readings. Switch back and reopen Field device to check the clock again.
 
 - **Fixed:** Close the planned sample list when you switch labs (2026-12-25, Planned samples)
 

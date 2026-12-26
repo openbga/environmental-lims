@@ -524,9 +524,11 @@
     root.hidden = false;
 
     function reset(message = ready) {
-      request?.abort();
-      request = null;
       if (!sameSignIn()) blocked ||= PREPARATION_UNVERIFIED;
+      // Revocation can clear the login cookie before the denial arrives. Discard
+      // the reading but let readRegistration finish clearing this device's data.
+      if (!blocked) request?.abort();
+      request = null;
       status.textContent = blocked || (navigator.onLine ? message : CLOCK_OFFLINE);
       button.setAttribute("aria-disabled", blocked || !navigator.onLine ? "true" : "false");
     }
