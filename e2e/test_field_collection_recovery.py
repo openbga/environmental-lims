@@ -23,6 +23,7 @@ from test_field_collection import (
 
 from accounts.models import User
 from commercial import field_devices, submissions
+from commercial.field_collection_access import LOGIN_COOKIE
 from commercial.models import FieldCollectionDelivery, FieldDevice, Submission, SubmissionSample
 from commercial.pricing import test_label as requested_test_label
 from core.models import AuditEvent
@@ -94,6 +95,34 @@ def open_collection(page: Page, sample: SubmissionSample) -> Locator:
     dialog = page.get_by_role("dialog", name="Record collection")
     expect(dialog).to_be_visible()
     return dialog
+
+
+def test_device_clock_processes_revocation_after_cookie_change(page, demo, planned_sample):
+    open_planned_samples(page, demo)
+    save_collection_on_device(open_collection(page, planned_sample))
+    page.goto(reverse("field:device"))
+    expect(page.get_by_role("region", name="Saved collections")).to_contain_text(
+        planned_sample.client_sample_id
+    )
+    field_devices.revoke_device(
+        actor=User.objects.get(username="demo_custodian"),
+        pk=FieldDevice.objects.get(owner=planned_sample.submission.created_by).pk,
+        reason="Retired tablet.",
+    )
+
+    def revoke_before_body(route):
+        response = route.fetch()
+        assert response.status == 403 and response.json()["state"] == "registration-revoked"
+        # A browser can process the Set-Cookie header before it reads the denial.
+        page.context.clear_cookies(name=LOGIN_COOKIE)
+        page.evaluate("document.dispatchEvent(new Event('vr:field-identity-changed'))")
+        route.fulfill(response=response)
+
+    page.route(f"**{reverse('field:collection-status')}", revoke_before_body, times=1)
+    clock = page.get_by_role("region", name="Device clock")
+    clock.get_by_role("button", name="Check device clock").click()
+    expect(clock.get_by_role("status")).to_contain_text("registration was revoked")
+    wait_for_local_collection_count(page, 0)
 
 
 def test_collection_clock_check_survives_an_offline_save_and_reaches_intake(
