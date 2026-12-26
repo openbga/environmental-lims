@@ -255,19 +255,23 @@ def delay_identity_change(page):
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("saved", [False, True])
+@pytest.mark.parametrize("entry", ["online", "saved", "legacy"])
 def test_late_collection_confirmation_stays_in_original_lab(
-    page, demo, planned_samples, collection_labs, saved
+    page, demo, planned_samples, collection_labs, entry
 ):
     main, west, _ = collection_labs
     sample = planned_samples[0]
-    open_planned_samples(page, demo)
+    if entry == "legacy":
+        dialog = open_legacy_validation(page, demo, sample)
+        field(dialog, "Collection location").fill("Synthetic corrected location")
+    else:
+        open_planned_samples(page, demo)
+        dialog = open_collection(page, sample)
+        field(dialog, "Collected at").fill("2025-01-15T08:45")
+        if entry == "saved":
+            save_collection_on_device(dialog)
     device = page.context.new_page()
     device.goto(reverse("field:device"))
-    dialog = open_collection(page, sample)
-    field(dialog, "Collected at").fill("2025-01-15T08:45")
-    if saved:
-        save_collection_on_device(dialog)
     delay_identity_change(page)
 
     def switch_before_confirmation(route):
@@ -281,11 +285,12 @@ def test_late_collection_confirmation_stays_in_original_lab(
     page.route(f"**{url}", switch_before_confirmation, times=1)
     navigations = []
     page.on("framenavigated", lambda frame: navigations.append(frame.url))
-    action = "Send saved collection" if saved else "Record collection"
+    action = "Send saved collection" if entry == "saved" else "Record collection"
     dialog.get_by_role("button", name=action, exact=True).click()
     expect(dialog.locator("[data-field-collection-status]")).to_contain_text("switch back")
     expect(dialog.locator("[data-field-collection] form")).to_be_hidden()
-    wait_for_local_collection_count(page, 0)
+    if entry == "saved":
+        wait_for_local_collection_count(page, 0)
     dialog.get_by_role("button", name="Close form", exact=True).click()
     expect(dialog).to_be_hidden()
     assert not navigations

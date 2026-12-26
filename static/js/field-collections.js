@@ -4162,11 +4162,16 @@
   });
 
   document.addEventListener("htmx:beforeOnLoad", (event) => {
-    const state = forms.get(event.detail.elt);
+    const { elt, xhr } = event.detail;
+    const state = forms.get(elt);
+    const redirect = xhr.getResponseHeader("HX-Redirect");
     if (!state) {
+      // Corrected legacy forms have no delivery ID or local draft handlers.
+      if (redirect && blockUnmanagedPlan(elt.closest?.("[data-field-collection-fallback]"))) {
+        event.preventDefault();
+      }
       return;
     }
-    const xhr = event.detail.xhr;
     const denied = xhr.getResponseHeader("X-Field-Collection-State");
     if (denied === REVOKED) {
       state.revoked();
@@ -4178,7 +4183,6 @@
       return;
     }
     const sent = state.sent;
-    const redirect = xhr.getResponseHeader("HX-Redirect");
     const recorded = xhr.getResponseHeader("X-Field-Collection-Recorded");
     if (xhr.status < 300 && redirect && recorded && UUID.test(recorded)) {
       event.preventDefault();
@@ -4188,10 +4192,8 @@
         state.confirm();
         cleanups.push(replace(key(sent), sent, undefined));
       }
-      // Complete browser cleanup before navigating. The connected recovery view also
-      // checks prepared entries, including returns from a full-page submission.
-      // A confirmation still retires its local copy if another tab switched labs.
-      // Check again after storage finishes, just before opening Planned samples.
+      // Retire the confirmed copy even after a switch. Recheck the lab after
+      // storage finishes, just before opening Planned samples.
       Promise.allSettled(cleanups).then(() => {
         if (state.canRedirect()) location.assign(redirect);
       });
