@@ -750,6 +750,10 @@ The same list is shown in the application under What's new.
 
   If you switch labs in another tab, Record collection now hides the original lab’s bottle codes, field notes and shipment instructions along with the entry form. Switch back and open Field device while connected to resume work.
 
+- **Fixed:** Keep collection confirmations with the lab that recorded the sample (2026-12-25, Planned samples)
+
+  If another tab switches labs while you send a planned collection, the confirmation no longer opens the other lab’s sample list. On sites with multiple labs, the confirmation names the lab that recorded the collection.
+
 - **Fixed:** Keep planned sample searches in the original laboratory (2026-12-25, Planned samples)
 
   If you switch labs in another tab, Planned samples now stops searches and bottle lookups in the old tab. Switch back and reopen Planned samples to search the original lab.
