@@ -2936,6 +2936,11 @@
 
     forms.set(form, {
       scope, offlineKey: entryKey, verifiedAt: root.dataset.verifiedAt, get sent() { return sent; }, update, verify, revoked: revokedHere, unverified: unverifiedHere,
+      canRedirect() {
+        if (!lostIdentity() && !revoked) return true;
+        update();
+        return false;
+      },
       preparedOnline(state) {
         preparedOnline = state;
         if (state && otherRevision()) {
@@ -4185,7 +4190,13 @@
       }
       // Complete browser cleanup before navigating. The connected recovery view also
       // checks prepared entries, including returns from a full-page submission.
-      Promise.allSettled(cleanups).then(() => location.assign(redirect));
+      // A confirmation still retires its local copy if another tab switched labs.
+      // Check again after storage finishes, just before opening Planned samples.
+      Promise.allSettled(cleanups).then(() => {
+        if (state.canRedirect()) location.assign(redirect);
+      });
+    } else if (redirect && !state.canRedirect()) {
+      event.preventDefault();
     }
   });
 

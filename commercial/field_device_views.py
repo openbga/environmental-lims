@@ -811,28 +811,30 @@ def collect_sample(request, submission_id, sample_id):
                     return HttpResponse(status=409, headers={STATE_HEADER: "delivery-conflict"})
                 return HttpResponse(status=204, headers={RECORDED_HEADER: str(delivery_id)})
             response = redirect("field:planned-samples")
+            # Another tab can switch labs before the next page displays these messages.
+            origin = f"{request.lab.name} — " if request.multi_lab else ""
             if outcome == "conflict":
                 messages.error(
                     request,
-                    "This delivery was already used with different collection details. "
+                    f"{origin}This delivery was already used with different collection details. "
                     "The laboratory has kept both entries for review.",
                 )
             else:
                 if delivery_id is not None:
                     response[RECORDED_HEADER] = str(delivery_id)
-                messages.success(
-                    request,
+                confirmation = (
                     "Collection already recorded."
                     if outcome == "replayed"
-                    else "Collection recorded.",
+                    else "Collection recorded."
                 )
+                messages.success(request, origin + confirmation)
                 if outcome == "recorded":
                     for warning in field_readings.late_steps(
                         values.get("field_data"),
                         collection_type=sample.collection_type,
                         collected_at=values["collected_at"],
                     ):
-                        messages.warning(request, warning["text"])
+                        messages.warning(request, origin + warning["text"])
             return response
     if saved_send:
         return JsonResponse(

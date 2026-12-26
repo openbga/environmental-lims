@@ -6,7 +6,11 @@ from django.db import connection
 from django.urls import reverse
 from helpers import HANDOVER_PRINT, field, pick, sign_in, sign_out
 from playwright.sync_api import expect
-from test_field_collection import open_planned_samples, save_collection_on_device
+from test_field_collection import (
+    open_planned_samples,
+    save_collection_on_device,
+    wait_for_local_collection_count,
+)
 from test_field_collection_recovery import _saved_rows, open_collection, open_legacy_validation
 from test_field_dispatch import _register_browser
 from test_field_dispatch import accepted_shipment as accepted_shipment
@@ -248,6 +252,48 @@ def delay_identity_change(page):
             event.stopImmediatePropagation();
         }, true);
     }""")
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("saved", [False, True])
+def test_late_collection_confirmation_stays_in_original_lab(
+    page, demo, planned_samples, collection_labs, saved
+):
+    main, west, _ = collection_labs
+    sample = planned_samples[0]
+    open_planned_samples(page, demo)
+    device = page.context.new_page()
+    device.goto(reverse("field:device"))
+    dialog = open_collection(page, sample)
+    field(dialog, "Collected at").fill("2025-01-15T08:45")
+    if saved:
+        save_collection_on_device(dialog)
+    delay_identity_change(page)
+
+    def switch_before_confirmation(route):
+        response = route.fetch()
+        assert response.status == 204
+        assert response.headers["hx-redirect"] == reverse("field:planned-samples")
+        switch_lab(device, west)
+        route.fulfill(response=response)
+
+    url = reverse("field:collect-sample", args=[sample.submission_id, sample.pk])
+    page.route(f"**{url}", switch_before_confirmation, times=1)
+    navigations = []
+    page.on("framenavigated", lambda frame: navigations.append(frame.url))
+    action = "Send saved collection" if saved else "Record collection"
+    dialog.get_by_role("button", name=action, exact=True).click()
+    expect(dialog.locator("[data-field-collection-status]")).to_contain_text("switch back")
+    expect(dialog.locator("[data-field-collection] form")).to_be_hidden()
+    wait_for_local_collection_count(page, 0)
+    dialog.get_by_role("button", name="Close form", exact=True).click()
+    expect(dialog).to_be_hidden()
+    assert not navigations
+    device.reload()
+    expect(device.locator(".vr-messages")).to_contain_text(f"{main.name} — Collection recorded.")
+    with lab_scope(sample.submission.created_by, main.pk):
+        sample.refresh_from_db()
+        assert sample.collected_at is not None
 
 
 @pytest.mark.django_db(transaction=True)
