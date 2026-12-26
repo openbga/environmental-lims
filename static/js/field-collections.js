@@ -518,15 +518,17 @@
     const status = root.querySelector("[role=status]");
     const ready = status.textContent;
     const csrf = root.querySelector("[name=csrfmiddlewaretoken]").value;
+    const sameSignIn = () => window.vrFieldIdentity?.sameSignIn(root.dataset.signIn);
     let request;
-    let revoked = false;
+    let blocked = "";
     root.hidden = false;
 
     function reset(message = ready) {
       request?.abort();
       request = null;
-      status.textContent = revoked ? PREPARATION_REVOKED : navigator.onLine ? message : CLOCK_OFFLINE;
-      button.setAttribute("aria-disabled", revoked || !navigator.onLine ? "true" : "false");
+      if (!sameSignIn()) blocked ||= PREPARATION_UNVERIFIED;
+      status.textContent = blocked || (navigator.onLine ? message : CLOCK_OFFLINE);
+      button.setAttribute("aria-disabled", blocked || !navigator.onLine ? "true" : "false");
     }
 
     if (!supportsClockCheck()) {
@@ -536,33 +538,36 @@
     }
 
     button.addEventListener("click", async () => {
-      if (request || revoked || !navigator.onLine) return;
+      if (!sameSignIn()) return reset();
+      if (request || blocked || !navigator.onLine) return;
       const current = new AbortController();
       request = current;
       button.setAttribute("aria-disabled", "true");
       status.textContent = CLOCK_CHECKING;
       const timeout = setTimeout(() => current.abort(), CONNECTION_TIMEOUT);
+      let message;
       try {
         const { registration, sent_ms, received_ms, elapsed_ms } = await measureDeviceClock(root, csrf, current.signal);
-        if (request === current) {
-          status.textContent = clockReading(registration.server_now, sent_ms, received_ms, elapsed_ms) || CLOCK_INCONSISTENT;
-        }
+        message = clockReading(registration.server_now, sent_ms, received_ms, elapsed_ms) || CLOCK_INCONSISTENT;
       } catch {
-        if (request === current) status.textContent = CLOCK_FAILED;
+        message = CLOCK_FAILED;
       } finally {
         clearTimeout(timeout);
         if (request === current) {
           request = null;
-          button.setAttribute("aria-disabled", "false");
+          reset(message);
         }
       }
     });
 
     document.addEventListener("vr:field-access-denied", (event) => {
       if (event.detail.scope === root.dataset.scope) {
-        revoked ||= event.detail.state === REVOKED;
+        if (event.detail.state === REVOKED) blocked = PREPARATION_REVOKED;
         reset(RECONNECT);
       }
+    });
+    document.addEventListener("vr:field-identity-changed", () => {
+      if (!sameSignIn()) reset();
     });
     window.addEventListener("offline", () => reset());
     window.addEventListener("online", () => reset());

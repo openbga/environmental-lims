@@ -6,7 +6,7 @@ What was added or changed in OpenBGA Environmental LIMS, newest first. Changes a
 grouped by the calendar month they were merged in and ranked from high to low impact.
 The same list is shown in the application under What's new.
 
-## December 2026 (2026-12-01 to 2026-12-25)
+## December 2026 (2026-12-01 to 2026-12-26)
 
 ### High impact
 
@@ -733,6 +733,10 @@ The same list is shown in the application under What's new.
   When a sample arrives with collection details that differ from the client’s declaration, intake staff record the reason. The submission history shows the declared and received values, the accepted version and who received the sample.
 
 ### Low impact
+
+- **Fixed:** Device clock checks stop when you switch labs (2026-12-26, Field device)
+
+  If another tab switches labs, Field device clears the clock comparison and ignores late readings. Switch back and reopen Field device to check the clock again.
 
 - **Fixed:** Close the planned sample list when you switch labs (2026-12-25, Planned samples)
 

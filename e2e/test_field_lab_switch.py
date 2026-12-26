@@ -235,6 +235,7 @@ def test_missing_field_marker_requires_sign_in_to_recover_new_collections(
     saved = stored_collections(device)
     device.context.clear_cookies(name=LOGIN_COOKIE)
     device.reload()
+    expect(device.get_by_role("button", name="Check device clock")).to_be_disabled()
     panel = device.get_by_role("region", name="Saved new collections")
     expect(panel.get_by_role("status")).to_contain_text("sign in again")
     expect(panel).not_to_contain_text(SAMPLE_ID)
@@ -616,6 +617,7 @@ def test_late_page_skips_saved_work_checks_in_another_lab(
     expect(late.locator("[data-field-recovery-status]")).to_contain_text("switch back")
     assert not any(url.endswith(reverse("field:collection-status")) for url in requests)
     if route == "field:device":
+        expect(late.get_by_role("region", name="Device clock")).to_contain_text("switch back")
         expect(late.locator("[data-field-new-recovery-status]")).to_contain_text("switch back")
         expect(late.locator("[data-field-handover-recovery-status]")).to_contain_text(
             ["switch back"] * 3
@@ -625,6 +627,43 @@ def test_late_page_skips_saved_work_checks_in_another_lab(
     expect(device.get_by_role("region", name="Saved collections")).to_contain_text(
         sample.client_sample_id
     )
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("switch", ["before check", "during check", "after check"])
+def test_device_clock_stays_in_the_original_lab(page, demo, collection_labs, switch):
+    main, west, _ = collection_labs
+    _register_browser(page, demo.password, "Clock tablet")
+    expect(page.locator("[data-field-recovery-status]")).to_contain_text("No collections")
+    clock = page.get_by_role("region", name="Device clock")
+    check = clock.get_by_role("button", name="Check device clock")
+    status = clock.get_by_role("status")
+    device = page.context.new_page()
+    device.goto(reverse("field:device"))
+    if switch == "before check":
+        delay_identity_change(page)
+        switch_lab(device, west)
+        requests = []
+        page.on("request", lambda request: requests.append(request.url))
+        check.press("Enter")
+        assert not any(url.endswith(reverse("field:collection-status")) for url in requests)
+    elif switch == "during check":
+        switch_during_status_check(page, device, west)
+        check.click()
+    else:
+        # The online clock comparison does not need the offline capture grant.
+        page.context.clear_cookies(name=GRANT_COOKIE)
+        check.click()
+        expect(status).to_contain_text("Checked at")
+        switch_lab(device, west)
+
+    expect(status).to_contain_text("switch back")
+    expect(status).not_to_contain_text("Checked at")
+    expect(check).to_be_disabled()
+    switch_lab(device, main)
+    page.reload()
+    check.click()
+    expect(status).to_contain_text("Checked at")
 
 
 @pytest.mark.django_db(transaction=True)
