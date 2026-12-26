@@ -340,6 +340,10 @@ The same list is shown in the application under What's new.
 
 ### Medium impact
 
+- **Fixed:** Keep each offline Field work tab with its original lab (2026-12-26, Field device)
+
+  If you register a browser with two labs, returning to an offline tab or going back to its list now keeps the other lab’s work hidden. Open Field work in a new tab for the other lab, or switch back and open Field device while connected to resume your original work.
+
 - **Fixed:** Keep the offline list and bottle lookup in the same lab (2026-12-26, Field device)
 
   If you switch labs in another tab, Field work offline closes the previous lab’s list and clears the bottle lookup, even when saved entries are still loading. Switch back and open Field device while connected to return to your prepared work.

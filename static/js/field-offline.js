@@ -559,7 +559,10 @@ window.vrPreparedWork = function (database) {
     const bottleStatus = lookup.querySelector("#prepared-bottle-status");
     const camera = bottleCamera(lookup, lookupForm, bottle, submit);
     const switched = "If you switched labs, switch back and open Field device while connected. Otherwise, reopen Field work under your own sign-in.";
-    let timer, active, listed, selection, switchedMarker, request = 0, dirty = false;
+    // The marker is specific to this lab and sign-in. Keep it even when the
+    // list is cleared and another lab verifies its own registration.
+    const launchMarker = window.vrFieldIdentity.signIn();
+    let timer, active, listed, selection, request = 0, dirty = false;
 
     function bottleError(message) {
       bottleStatus.textContent = message;
@@ -631,7 +634,7 @@ window.vrPreparedWork = function (database) {
 
     function refuse(message, canRetain) {
       const restoreFocus = body.contains(document.activeElement) || document.activeElement === online ||
-        lookup.contains(document.activeElement) || itemKey(document.activeElement);
+        document.activeElement === back || lookup.contains(document.activeElement) || itemKey(document.activeElement);
       if (dirty && active && canRetain && body.querySelector("form")) {
         if (!active.retained) {
           body.replaceChildren(preserve(body.querySelector("form")));
@@ -654,26 +657,23 @@ window.vrPreparedWork = function (database) {
 
     // A list action must use the registration that supplied the rows, even before
     // the browser reports a cookie change or while saved entries are loading.
-    function guardList() {
-      if (!listed) return true;
-      const current = identity();
-      if (current && listed.loginMarker === current.loginMarker && listed.scope === current.scope &&
-          listed.verifiedAt === current.verifiedAt) return true;
+    function guardWindow() {
+      const marker = window.vrFieldIdentity.signIn();
+      if (marker && marker === launchMarker && (!listed || matches(listed.scope, listed.verifiedAt))) return true;
       ++request;
-      switchedMarker = window.vrFieldIdentity.sameSignIn(listed.loginMarker) ? null : window.vrFieldIdentity.signIn();
-      refuse(switchedMarker ? switched : UNVERIFIED);
+      refuse(marker && launchMarker && marker !== launchMarker ? switched : UNVERIFIED);
       return false;
     }
 
     async function refresh() {
-      if (!guardList()) return;
+      if (!guardWindow()) return;
       const version = ++request;
       const binding = listed || identity();
       if (!active) listed = binding;
       const opening = selection;
       let entryKey = opening?.key || active?.key;
       const result = await read(binding, entryKey, opening?.bottleLookup, true).catch(() => ({ error: UNAVAILABLE }));
-      if (version !== request || !guardList()) return;
+      if (version !== request || !guardWindow()) return;
       selection = null;
       if (!binding || !window.vrFieldIdentity.sameSignIn(binding.loginMarker) || !matches(binding.scope, binding.verifiedAt) || result.error) {
         const expired = !binding && expiredHere();
@@ -809,10 +809,10 @@ window.vrPreparedWork = function (database) {
         // Saved new collections of this sign-in. Only identifiers and labels reach the list.
         const saved = newCollections ? await newCollections.list(binding.scope, result.clock.windowKey,
           binding.verifiedAt).catch(() => null) : [];
-        if (version !== request || !guardList()) return;
+        if (version !== request || !guardWindow()) return;
         const pending = result.rows.some((row) => row.key[2] === TRANSFER) ?
           await transfers.list(binding).catch(() => null) : [];
-        if (version !== request || !guardList()) return;
+        if (version !== request || !guardWindow()) return;
         clearLists();
         for (const row of result.rows) {
           if (isNewCollection(row.key[2])) {
@@ -955,11 +955,11 @@ window.vrPreparedWork = function (database) {
     }
 
     lookup.addEventListener("click", (event) => {
-      if (event.target.closest("[data-field-camera-start]") && !guardList()) event.stopPropagation();
+      if (event.target.closest("[data-field-camera-start]") && !guardWindow()) event.stopPropagation();
     }, true);
     lookupForm.addEventListener("submit", (event) => {
       event.preventDefault();
-      if (submit.disabled || !guardList()) return;
+      if (submit.disabled || !guardWindow()) return;
       const typed = bottle.value.trim().toUpperCase();
       const match = BOTTLE_CODE.exec(typed);
       if (match) {
@@ -1018,9 +1018,13 @@ window.vrPreparedWork = function (database) {
     online.addEventListener("auxclick", reviewOnline);
 
     back.addEventListener("click", () => {
+      if (!guardWindow()) return;
       const question = active?.handover ? "Leave this handover and discard unsaved changes?" :
         "Leave this collection and discard unsaved changes?";
-      if (dirty && !window.confirm(question)) return;
+      if (dirty) {
+        const discard = window.confirm(question);
+        if (!guardWindow() || !discard) return;
+      }
       const key = active?.savedId || active?.key.join("/");
       const matchedBottle = active?.matchedBottle;
       clear();
@@ -1043,23 +1047,12 @@ window.vrPreparedWork = function (database) {
       if (dirty) event.preventDefault();
     });
     function recheck() {
-      if (active && !window.vrFieldIdentity.sameSignIn(active.loginMarker)) {
-        switchedMarker = window.vrFieldIdentity.signIn();
-      }
-      // A focus event can follow the cookie change before the new lab has a grant.
-      if (switchedMarker && window.vrFieldIdentity.sameSignIn(switchedMarker) &&
-          (active || !identity())) {
-        ++request;
-        refuse(switched);
-        return;
-      }
-      switchedMarker = null;
-      if (active && (!window.vrFieldIdentity.sameSignIn(active.loginMarker) ||
-          !matches(active.key[0], active.verifiedAt) && !expiredHere())) clear();
+      if (!guardWindow()) return;
+      if (active && !matches(active.key[0], active.verifiedAt) && !expiredHere()) clear();
       refresh();
     }
     document.addEventListener("vr:field-identity-changed", () => {
-      if (!guardList()) return;
+      if (!guardWindow()) return;
       if (!active) clear();
       recheck();
     });
