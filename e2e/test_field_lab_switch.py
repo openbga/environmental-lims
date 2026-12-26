@@ -514,6 +514,42 @@ def test_offline_list_stays_in_its_laboratory(prepared_review, action):
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("action", ["focus", "back"])
+def test_offline_tab_stays_with_its_lab_when_both_labs_are_registered(prepared_review, action):
+    offline, device, main, west, sample = prepared_review
+    status = offline.locator("[data-field-offline-status]")
+    if action == "back":
+        open_reopened_sample(offline, sample)
+        delay_identity_change(offline)
+    else:
+        expect(offline_sample(offline, sample)).to_be_visible()
+
+    switch_lab(device, west)
+    field(device, "Device name").fill("West tablet")
+    device.get_by_role("button", name="Register this browser").click()
+    expect(device.locator(".vr-page-meta .vr-status")).to_have_text("Active")
+    if action == "back":
+        offline.get_by_role("button", name="Back to prepared samples").press("Enter")
+    else:
+        offline.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(status).to_contain_text("switch back")
+    expect(offline.locator("[data-field-offline-form]")).to_be_empty()
+
+    # A fresh launch belongs to West. It must not pick up Main's prepared
+    # shipment when the original tab recovers.
+    away = launch_field_offline(offline.context.new_page())
+    away_status = away.locator("[data-field-offline-status]")
+    expect(away_status).to_contain_text("No field work is prepared")
+    offline.context.set_offline(False)
+    switch_lab(device, main)
+    offline.evaluate("window.dispatchEvent(new Event('focus'))")
+    open_reopened_sample(offline, sample)
+    away.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(away_status).to_contain_text("switch back")
+    expect(offline_sample(away, sample)).to_have_count(0)
+
+
+@pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("review", ["collection", "shipment"])
 def test_lab_switch_stops_online_review_from_prepared_work(prepared_review, review):
     offline, device, main, west, sample = prepared_review
