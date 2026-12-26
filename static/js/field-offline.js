@@ -558,7 +558,8 @@ window.vrPreparedWork = function (database) {
     const submit = lookupForm.querySelector("button[type=submit]");
     const bottleStatus = lookup.querySelector("#prepared-bottle-status");
     const camera = bottleCamera(lookup, lookupForm, bottle, submit);
-    let timer, active, selection, switchedMarker, request = 0, dirty = false;
+    const switched = "If you switched labs, switch back and open Field device while connected. Otherwise, reopen Field work under your own sign-in.";
+    let timer, active, listed, selection, switchedMarker, request = 0, dirty = false;
 
     function bottleError(message) {
       bottleStatus.textContent = message;
@@ -601,7 +602,7 @@ window.vrPreparedWork = function (database) {
       online.removeAttribute("href");
       online.removeAttribute("aria-busy");
       status.textContent = "";
-      active = selection = null;
+      active = listed = selection = null;
       dirty = false;
     }
 
@@ -629,7 +630,8 @@ window.vrPreparedWork = function (database) {
     }
 
     function refuse(message, canRetain) {
-      const restoreFocus = body.contains(document.activeElement) || document.activeElement === online;
+      const restoreFocus = body.contains(document.activeElement) || document.activeElement === online ||
+        lookup.contains(document.activeElement) || itemKey(document.activeElement);
       if (dirty && active && canRetain && body.querySelector("form")) {
         if (!active.retained) {
           body.replaceChildren(preserve(body.querySelector("form")));
@@ -650,15 +652,28 @@ window.vrPreparedWork = function (database) {
       }
     }
 
+    // A list action must use the registration that supplied the rows, even before
+    // the browser reports a cookie change or while saved entries are loading.
+    function guardList() {
+      if (!listed) return true;
+      const current = identity();
+      if (current && listed.loginMarker === current.loginMarker && listed.scope === current.scope &&
+          listed.verifiedAt === current.verifiedAt) return true;
+      ++request;
+      switchedMarker = window.vrFieldIdentity.sameSignIn(listed.loginMarker) ? null : window.vrFieldIdentity.signIn();
+      refuse(switchedMarker ? switched : UNVERIFIED);
+      return false;
+    }
+
     async function refresh() {
+      if (!guardList()) return;
       const version = ++request;
-      const binding = identity();
-      const requested = selection?.binding;
-      const opening = binding && requested?.scope === binding.scope && requested.verifiedAt === binding.verifiedAt &&
-        requested.loginMarker === binding.loginMarker ? selection : null;
+      const binding = listed || identity();
+      if (!active) listed = binding;
+      const opening = selection;
       let entryKey = opening?.key || active?.key;
       const result = await read(binding, entryKey, opening?.bottleLookup, true).catch(() => ({ error: UNAVAILABLE }));
-      if (version !== request) return;
+      if (version !== request || !guardList()) return;
       selection = null;
       if (!binding || !window.vrFieldIdentity.sameSignIn(binding.loginMarker) || !matches(binding.scope, binding.verifiedAt) || result.error) {
         const expired = !binding && expiredHere();
@@ -762,6 +777,7 @@ window.vrPreparedWork = function (database) {
           else if (direct) online.textContent = "Review current handover online";
           else online.textContent = declaration ? "Review current shipment online" : "Review current collection online";
           online.href = record.url;
+          listed = null;
           active = {
             key: entryKey, revision: record.revision, declaration, handover: isHandover(entryKey[2]) ? entryKey[2] : null,
             newCollection, savedId: opening?.savedId, label, loadedAt: record.loadedAt, preparationId: record.preparationId,
@@ -793,9 +809,10 @@ window.vrPreparedWork = function (database) {
         // Saved new collections of this sign-in. Only identifiers and labels reach the list.
         const saved = newCollections ? await newCollections.list(binding.scope, result.clock.windowKey,
           binding.verifiedAt).catch(() => null) : [];
+        if (version !== request || !guardList()) return;
         const pending = result.rows.some((row) => row.key[2] === TRANSFER) ?
           await transfers.list(binding).catch(() => null) : [];
-        if (version !== request) return;
+        if (version !== request || !guardList()) return;
         clearLists();
         for (const row of result.rows) {
           if (isNewCollection(row.key[2])) {
@@ -932,14 +949,17 @@ window.vrPreparedWork = function (database) {
     }
 
     function open(target) {
-      selection = { ...target, binding: identity() };
+      selection = target;
       camera?.(false);
       refresh();
     }
 
+    lookup.addEventListener("click", (event) => {
+      if (event.target.closest("[data-field-camera-start]") && !guardList()) event.stopPropagation();
+    }, true);
     lookupForm.addEventListener("submit", (event) => {
       event.preventDefault();
-      if (submit.disabled) return;
+      if (submit.disabled || !guardList()) return;
       const typed = bottle.value.trim().toUpperCase();
       const match = BOTTLE_CODE.exec(typed);
       if (match) {
@@ -1030,7 +1050,7 @@ window.vrPreparedWork = function (database) {
       if (switchedMarker && window.vrFieldIdentity.sameSignIn(switchedMarker) &&
           (active || !identity())) {
         ++request;
-        refuse("If you switched labs, switch back and open Field device while connected. Otherwise, reopen Field work under your own sign-in.");
+        refuse(switched);
         return;
       }
       switchedMarker = null;
@@ -1039,6 +1059,7 @@ window.vrPreparedWork = function (database) {
       refresh();
     }
     document.addEventListener("vr:field-identity-changed", () => {
+      if (!guardList()) return;
       if (!active) clear();
       recheck();
     });

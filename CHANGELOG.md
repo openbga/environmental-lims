@@ -340,6 +340,10 @@ The same list is shown in the application under What's new.
 
 ### Medium impact
 
+- **Fixed:** Keep the offline list and bottle lookup in the same lab (2026-12-26, Field device)
+
+  If you switch labs in another tab, Field work offline closes the previous lab’s list and clears the bottle lookup, even when saved entries are still loading. Switch back and open Field device while connected to return to your prepared work.
+
 - **Fixed:** Keep project searches in the selected laboratory (2026-12-25, New collections)
 
   If you switch labs in another tab, New collections closes the previous lab’s project list before you can search, open or prepare a project there. Switch back and reopen New collections to use the projects you already prepared.

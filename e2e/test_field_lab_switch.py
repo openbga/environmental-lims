@@ -45,10 +45,12 @@ from test_prepared_direct_handover import (
 from test_prepared_field_samples import (
     disconnect,
     launch_field_offline,
+    offline_sample,
     open_field_connected,
     open_reopened_sample,
     open_shipment,
     prepare_samples,
+    reopened_bottle_lookup,
     sample_row,
     select_sample,
 )
@@ -459,6 +461,56 @@ def prepared_review(page, demo, planned_samples, collection_labs):
     device = offline.context.new_page()
     device.goto(reverse("field:device"))
     return offline, device, main, west, sample
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("action", ["bottle", "sample", "camera", "pending", "notification"])
+def test_offline_list_stays_in_its_laboratory(prepared_review, action):
+    offline, device, main, west, sample = prepared_review
+    row = offline_sample(offline, sample)
+    expect(row).to_be_visible()
+    bottle = field(reopened_bottle_lookup(offline), "Planned bottle code")
+    bottle.fill(f"PLN-{sample.submission_id}-{sample.pk}-01")
+    if action != "notification":
+        delay_identity_change(offline)
+    if action == "pending":
+        # Hold the saved entries while the prepared list refreshes.
+        offline.evaluate("""() => {
+            const read = IDBIndex.prototype.getAll;
+            IDBIndex.prototype.getAll = function (...args) {
+                const request = read.apply(this, args);
+                if (this.objectStore.name === "collections") {
+                    IDBIndex.prototype.getAll = read;
+                    const tx = this.objectStore.transaction;
+                    const finish = tx.oncomplete;
+                    tx.oncomplete = () => { window.finishList = finish; };
+                }
+                return request;
+            };
+            window.dispatchEvent(new Event("focus"));
+        }""")
+        offline.wait_for_function("!!window.finishList")
+    switch_lab(device, west)
+    if action == "pending":
+        offline.evaluate("window.finishList()")
+    elif action == "sample":
+        row.press("Enter")
+    elif action == "camera":
+        offline.get_by_role("button", name="Scan with camera").press("Enter")
+    elif action == "bottle":
+        bottle.press("Enter")
+
+    status = offline.locator("[data-field-offline-status]")
+    expect(row).to_have_count(0)
+    expect(reopened_bottle_lookup(offline)).to_be_hidden()
+    expect(status).to_contain_text("switch back")
+    expect(status).to_be_focused()
+    expect(offline.locator("[data-field-offline-form]")).to_be_empty()
+    switch_lab(device, main)
+    offline.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(bottle).to_be_visible()
+    expect(bottle).to_have_value("")
+    open_reopened_sample(offline, sample)
 
 
 @pytest.mark.django_db(transaction=True)
