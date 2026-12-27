@@ -447,96 +447,13 @@
   --vr-motion-fast: 140ms;
 }
 
-/* Damson is scoped to the staff dashboard, including its dialogs and Help. */
-@media screen {
-  :root:has(body.vr-dashboard) {
-    --vr-paper: #f6f3f7;
-    --vr-surface: #fffdff;
-    --vr-surface-2: #f6f3f7;
-    --vr-surface-hover: #f2e7f3;
-    --vr-border: #e7e1ea;
-    --vr-text: #28212c;
-    --vr-text-muted: #6a606f;
-    --vr-placeholder: #6a606f;
-    --vr-ink: #713870;
-    --vr-ink-rgb: 113, 56, 112;
-    --vr-ink-hover: #582558;
-    --vr-on-ink: #fffdff;
-    --vr-border-strong: #89788f;
-    --vr-focus-halo: rgba(113, 56, 112, 0.16);
-    --vr-danger-text: #a62741;
-    --vr-danger-bg: #fce9ed;
-    --vr-warning-text: #8b4a0b;
-    --vr-warning-bg: #fff0d8;
-    --vr-success-text: #146552;
-    --vr-success-bg: #def4ec;
-    --vr-stage: #99629d;
-    --vr-late: #d55328;
-    --vr-row-stripe: #fbf8fc;
-  }
-
-  :root[data-bs-theme="dark"]:has(body.vr-dashboard) {
-    --vr-paper: #1e1923;
-    --vr-surface: #2c2432;
-    --vr-surface-2: #382e3e;
-    --vr-surface-hover: #4b3153;
-    --vr-border: #473a4d;
-    --vr-text: #f9f5fa;
-    --vr-text-muted: #c2b6c8;
-    --vr-placeholder: #c2b6c8;
-    --vr-ink: #e3ade8;
-    --vr-ink-rgb: 227, 173, 232;
-    --vr-ink-hover: #f4cdf7;
-    --vr-on-ink: #2c2432;
-    --vr-border-strong: #98879d;
-    --vr-focus-halo: rgba(227, 173, 232, 0.18);
-    --vr-danger-text: #ffafbf;
-    --vr-danger-bg: #55232f;
-    --vr-warning-text: #ffd38e;
-    --vr-warning-bg: #50371b;
-    --vr-success-text: #97e6cb;
-    --vr-success-bg: #1b4339;
-    --vr-stage: #bb8ec5;
-    --vr-late: #ff956b;
-    --vr-row-stripe: #322939;
-  }
-
-  :root:has(body.vr-dashboard) {
-    --vr-help-bg: var(--vr-surface);
-    --vr-help-step: var(--vr-ink);
-    --vr-on-help-step: var(--vr-on-ink);
-    --vr-help-tip-bg: var(--vr-surface-2);
-    --vr-help-label-bg: var(--vr-surface-hover);
-    --vr-topbar-height: 4.625rem;
-    --vr-topbar-bg: var(--vr-surface);
-    --vr-topbar-text: var(--vr-text);
-    --vr-topbar-text-muted: var(--vr-text-muted);
-    --vr-topbar-field: var(--vr-paper);
-    --vr-topbar-field-border: var(--vr-border-strong);
-    --vr-topbar-field-text: var(--vr-text);
-    --vr-topbar-field-muted: var(--vr-text-muted);
-    --vr-topbar-accent: var(--vr-ink);
-    --vr-shell-chip: var(--vr-surface-2);
-    --vr-shell-hover: var(--vr-surface-hover);
-    --vr-shell-current: var(--vr-ink);
-    --vr-on-shell-current: var(--vr-on-ink);
-    --vr-text-strong: var(--vr-text);
-    --vr-raised: var(--vr-surface);
-    --vr-selection: var(--vr-surface-hover);
-    --vr-pen: var(--vr-ink);
-    --vr-pen-hover: var(--vr-ink-hover);
-    --vr-focus: var(--vr-ink);
-    --vr-button-secondary: var(--vr-surface-hover);
-    --vr-button-secondary-hover: var(--vr-border);
-    --vr-th-bg: var(--vr-surface-2);
-    --vr-row-hover: var(--vr-surface-hover);
-    --vr-radius-button: var(--vr-radius-lg);
-    --vr-board-gap: 1.375rem;
-    --vr-board-gutter: max(min(4.4vw, 4rem), (100vw - 87rem) / 2);
-    --vr-figure-size: 2.125rem;
-    --bs-link-color-rgb: var(--vr-ink-rgb);
-    --bs-link-hover-color-rgb: var(--vr-ink-rgb);
-  }
+/* Dashboard geometry. Colours come from the shared Evergreen theme above. */
+:root:has(body.vr-dashboard) {
+  --vr-topbar-height: 4.625rem;
+  --vr-radius-button: var(--vr-radius-lg);
+  --vr-board-gap: 1.375rem;
+  --vr-board-gutter: max(min(4.4vw, 4rem), (100vw - 87rem) / 2);
+  --vr-figure-size: 2.125rem;
 }
 
 /* Derived tokens and the Bootstrap mapping, re-evaluated per mode because the tokens change
@@ -5648,7 +5565,7 @@ details.card:not([open]) > summary.card-header {
 .vr-board-side .vr-station-body > :first-child { font-size: var(--vr-font-size-4); }
 .vr-board-side .vr-station-body { gap: var(--vr-space-1) var(--vr-space-2); }
 .vr-dashboard .vr-station .vr-status { white-space: normal; }
-.vr-stage-key .vr-icon { color: var(--vr-late); }
+.vr-stage-key .vr-icon { color: var(--vr-danger-solid); }
 .vr-stage-key { color: var(--vr-text-muted); font-size: var(--vr-font-size-2); }
 .vr-stage-bar { display: grid; grid-column: 1 / -1; margin-top: var(--vr-space-2); pointer-events: none; }
 .vr-stage-bar progress {
@@ -5660,9 +5577,9 @@ details.card:not([open]) > summary.card-header {
   overflow: hidden;
   border-radius: var(--vr-radius-sm);
   background: var(--vr-paper);
-  color: var(--vr-stage);
+  color: var(--vr-ink);
 }
-.vr-stage-bar progress + progress { color: var(--vr-late); background: transparent; }
+.vr-stage-bar progress + progress { color: var(--vr-danger-solid); background: transparent; }
 .vr-stage-bar progress::-webkit-progress-bar { background: transparent; }
 .vr-stage-bar progress::-webkit-progress-value { background: currentColor; }
 .vr-stage-bar progress::-moz-progress-bar { background: currentColor; }

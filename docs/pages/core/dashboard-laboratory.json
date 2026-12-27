@@ -81,7 +81,7 @@
         },
         {
           "label": "Queue cards and counts",
-          "description": "The cards show delivery targets, holding time and samples on hold. Risk groups quality records. Under Work in house, the longest bar represents the stage with the most tests. The orange segment shows the overdue part of that stage. Select the overdue count to open only those tests. Performance covers the last complete month. Select a nonzero figure to open the list it counts. Smaller linked counts open just that part of the queue. Where available, Oldest shows how long the oldest item has waited. A muted 0 has no link. “Nothing is waiting for you right now” appears only when all work queues, including personal assignments, are empty."
+          "description": "The cards show delivery targets, holding time and samples on hold. Risk groups quality records. Under Work in house, the longest bar represents the stage with the most tests. The first segment shows the overdue part of that stage when any tests are late. Select the overdue count to open only those tests. Performance covers the last complete month. Select a nonzero figure to open the list it counts. Smaller linked counts open just that part of the queue. Where available, Oldest shows how long the oldest item has waited. A muted 0 has no link. “Nothing is waiting for you right now” appears only when all work queues, including personal assignments, are empty."
         },
         {
           "label": "A section that could not be calculated",

@@ -384,7 +384,8 @@ client's point of view needs another ("Your sample ID").
 ## 12. Visual language
 
 Evergreen, approved by the owner 2026-11-13 (Transit · Evergreen, field treatment A), is the
-default. Staff dashboards use Damson with fine dividers between queue rows and in the menu. `static/css/app.css` holds the one definition of each token and component for light,
+default. Staff dashboards use fine dividers between queue rows and in the menu.
+`static/css/app.css` holds the one definition of each token and component for light,
 dark and print; this section states the intent and the rules.
 
 **Separation by surface, never by lines.** The shell, the content ground, panels, raised layers
@@ -468,7 +469,7 @@ dialogs a deeper shadow over a scrim; the primary button a slight lift. No hard 
   quiet at rest and fades in on hover or focus (no fade under reduced motion). Tables and panels
   keep a visible scrollbar, so overflow is never silent.
 
-**Staff dashboards.** The Damson palette applies to role dashboards and Laboratory performance.
+**Staff dashboards.** Role dashboards and Laboratory performance use the shared Evergreen palette.
 Keep the top bar shortcuts and searchable Menu within the same role limits as the staff sidebar.
 Show work as cards and group risk and assigned queues in panels. Keep status in words, zero
 counts muted and each linked subset independently selectable. Compare counts with bars only
