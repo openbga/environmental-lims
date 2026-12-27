@@ -3178,6 +3178,8 @@ table.dtcr-cloned.dataTable {
   margin-bottom: var(--vr-space-4);
 }
 
+/* Inline filters and grid columns already space their controls with gaps. */
+.d-flex.align-items-end > .vr-field,
 .row > [class*="col"] > .vr-field {
   margin-bottom: 0;
 }
