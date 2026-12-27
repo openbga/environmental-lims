@@ -5608,7 +5608,7 @@ details.card:not([open]) > summary.card-header {
   text-align: left;
   line-height: var(--vr-line-height-tight);
 }
-.vr-metrics .vr-card-arrow { grid-area: 2 / 3; align-self: center; }
+.vr-metrics .vr-queue-arrow { grid-area: 2 / 3; align-self: center; }
 .vr-metrics .vr-status {
   grid-area: 2 / 2;
   align-self: center;

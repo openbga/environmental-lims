@@ -33,7 +33,7 @@ or the portal's line diagram. Compact uses plain status labels.
         {% if presentation %}</div>{% endif %}
       </div>
       <span class="vr-station-count">{{ queue.count|floatformat:"0g" }}</span>
-      {% if presentation == "cards" and queue.count %}{% icon name="chevron-right" class="vr-card-arrow" %}{% endif %}
+      {% if presentation == "cards" and queue.count %}{% icon name="chevron-right" class="vr-queue-arrow" %}{% endif %}
       {% if presentation == "stages" %}
       <span class="vr-stage-bar" aria-hidden="true">
         <progress max="{{ scale }}" value="{{ queue.count }}"></progress>
