@@ -1,4 +1,4 @@
-{% extends "layouts/dashboard.html" %}
+{% extends "base.html" %}
 {% load announcements ui %}
 {% comment %}
 Staff dashboard: one role's page (core.dashboards), the laboratory's current announcements for
@@ -29,11 +29,7 @@ My projects / All projects switch of a scoped page (core.dashboards.scope_links)
 {% if scope_links %}<nav class="mb-2" aria-label="Projects shown"><span class="vr-muted small me-2">Show</span>{% for link in scope_links %}<a class="btn btn-sm {% if link.current %}btn-secondary{% else %}btn-outline-secondary{% endif %}" href="{{ link.url }}"{% if link.current %} aria-current="page"{% endif %}>{{ link.label }}</a> {% endfor %}</nav>{% endif %}
 {% if queues_clear %}<p class="vr-muted" role="status">Nothing is waiting for you right now.</p>{% endif %}
 {% if layout.cards %}
-{% panel title="Work" heading_id="tier-work" hidden_title=True class="vr-work" %}
-  <div class="vr-metrics">
-    {% include "core/dashboard_lines.html" with lines=layout.cards presentation="cards" compact=True %}
-  </div>
-{% endpanel %}
+{% include "core/dashboard_tier.html" with lines=layout.cards title="Work" heading_id="tier-work" hidden_title=True %}
 {% endif %}
 <div class="vr-board">
   {% if layout.risks %}

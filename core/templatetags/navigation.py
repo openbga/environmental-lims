@@ -1,4 +1,4 @@
-"""Application navigation: which sidebar or portal item each page marks, and the section tab sets.
+"""Application navigation: which staff or portal link each page marks, and the section tabs.
 
 This module is the one declaration of the route-to-item mapping (docs/ui-standards.md section 3,
 rule 4). Every page beneath a list marks that list's item, so each item names the routes it owns
@@ -8,8 +8,8 @@ or in its own exemption lists, and that each item's label equals its list page's
 
 Templates use:
   {% load navigation %}
-  {% nav_item "samples" %}            one sidebar item (includes/nav_link.html)
-  {% portal_nav_item "portal-home" %}  one client-portal item (same include, portal markup)
+  {% nav_item "samples" %}            one staff menu item (includes/nav_link.html)
+  {% topbar_item "portal-home" %}     a staff shortcut or a portal link
   {% section_tabs "catalog" %}         a declared tab set (includes/section_tabs.html)
 
 Staff menu visibility follows work capabilities below; views still enforce record access.
@@ -594,10 +594,10 @@ def staff_nav_sections(context):
     ]
 
 
-@register.simple_tag(takes_context=True)
-def dashboard_shortcuts(context):
+@register.simple_tag
+def staff_shortcuts(sections):
     """Keep the first two relevant work destinations beside Dashboard."""
-    visible = {key for section in staff_nav_sections(context) for key in section["items"]}
+    visible = {key for section in sections for key in section["items"]}
     order = (
         "dashboard",
         "samples",
@@ -632,8 +632,8 @@ ACCOUNT_ROUTES = frozenset(
     }
 )
 
-# Section tabs: one sidebar item whose content is two to six sibling lists (standard section 3,
-# rule 2). Every list in a set marks the same sidebar item.
+# Section tabs: one staff menu item whose content is two to six sibling lists (standard section 3,
+# rule 2). Every list in a set marks the same staff menu item.
 SECTION_TABS = {
     "kits": TabSet(
         "Bottle kit sections",
@@ -704,7 +704,7 @@ def _url(url_name):
         return ""
 
 
-def _item_context(context, key, portal):
+def _item_context(context, key, topbar):
     item = ITEMS[key]
     request = context.get("request")
     return {
@@ -713,20 +713,20 @@ def _item_context(context, key, portal):
         "icon": item.icon,
         "current": request is not None
         and current_item_key(request, context.get("nav_item")) == key,
-        "portal": portal,
+        "topbar": topbar,
     }
 
 
 @register.inclusion_tag("includes/nav_link.html", takes_context=True)
 def nav_item(context, key, pinnable=False):
-    """One staff sidebar item, marked current when the page belongs to it."""
-    return {**_item_context(context, key, portal=False), "pin": key if pinnable else ""}
+    """One staff menu item, marked current when the page belongs to it."""
+    return {**_item_context(context, key, topbar=False), "pin": key if pinnable else ""}
 
 
 @register.inclusion_tag("includes/nav_link.html", takes_context=True)
-def portal_nav_item(context, key):
-    """One client-portal top-bar item, marked current when the page belongs to it."""
-    return _item_context(context, key, portal=True)
+def topbar_item(context, key):
+    """One staff shortcut or portal link, marked current when the page belongs to it."""
+    return _item_context(context, key, topbar=True)
 
 
 @register.inclusion_tag("includes/section_tabs.html", takes_context=True)

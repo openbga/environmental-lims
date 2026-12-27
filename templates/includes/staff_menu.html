@@ -1,7 +1,6 @@
 {% load navigation ui %}
 {% comment %}All destinations come from staff_nav_sections. Administrators can narrow
 the list to one section or to their saved keys. Search always covers the full menu.{% endcomment %}
-{% staff_nav_sections as sections %}
 <div class="modal fade vr-destinations" id="vr-destinations" tabindex="-1" aria-labelledby="vr-menu-title">
   <div class="modal-dialog modal-xl modal-dialog-scrollable">
     <div class="modal-content">
@@ -25,7 +24,7 @@ the list to one section or to their saved keys. Search always covers the full me
           {% endfor %}
         </div>
         {% endif %}
-        <nav class="vr-sidenav vr-menu-links" id="vr-nav" aria-label="Primary">
+        <nav class="vr-menu-links" id="vr-nav" aria-label="Primary">
           {% for section in sections %}
           <div data-section="{{ section.key }}">
             <p class="vr-nav-heading" id="vr-nav-{{ section.key }}">{{ section.label|default:"Workspace" }}</p>

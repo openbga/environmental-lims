@@ -152,12 +152,6 @@
       });
       new MutationObserver(refresh).observe(formDialog.querySelector("#vr-form-content"), { childList: true, subtree: true });
     }
-    var topbar = document.querySelector(".vr-topbar");
-    if (topbar && window.ResizeObserver) {
-      new ResizeObserver(function () {
-        document.documentElement.style.setProperty("--vr-documentation-top", topbar.getBoundingClientRect().height + "px");
-      }).observe(topbar);
-    }
     // Jump links scroll the drawer, never the page or its address.
     destination.addEventListener("click", function (event) {
       var link = event.target.closest("[data-vr-help-jump]");

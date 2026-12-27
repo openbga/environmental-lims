@@ -103,7 +103,7 @@ def test_page_size_and_sort_persist_per_user_and_page(client, staff):
 
 
 @pytest.mark.django_db
-def test_sidebar_state_and_anonymous_requests(client, staff):
+def test_legacy_sidebar_setting_and_anonymous_requests(client, staff):
     assert post(client, "nav.collapsed", True).status_code == 302  # sign in first
     user = staff("reviewer-a", "reviewer")
     client.force_login(user)
@@ -179,14 +179,15 @@ def test_two_sessions_cannot_store_more_than_the_cap(staff):
 
 
 @pytest.mark.django_db
-def test_dashboard_pins_are_personal_and_cannot_restore_menu_access(client, staff):
+def test_staff_menu_pins_are_personal_and_cannot_restore_menu_access(client, staff):
     admin = staff("pin-owner", "admin")
     client.force_login(admin)
     assert post(client, "nav.pinned", ["samples", "catalog"]).status_code == 204
     assert post(client, "nav.pinned", ["catalog", "catalog"]).status_code == 400
     assert post(client, "nav.pinned", ["<b>"]).status_code == 400
     assert post(client, "nav.pinned", ["not-a-destination"]).status_code == 400
-    assert page_prefs(client, reverse("dashboard"))["nav.pinned"] == ["samples", "catalog"]
+    for route in ("dashboard", "receipt:client-list", "receipt:sample-list"):
+        assert page_prefs(client, reverse(route))["nav.pinned"] == ["samples", "catalog"]
     analyst = staff("no-pins", "analyst")
     client.force_login(analyst)
     assert "nav.pinned" not in page_prefs(client, reverse("dashboard"))

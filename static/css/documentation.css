@@ -6,7 +6,7 @@
 .vr-documentation[hidden], .vr-documentation-toggle[hidden] { display: none !important; }
 .vr-documentation {
   position: fixed;
-  inset: var(--vr-documentation-top, var(--vr-topbar-height, 3.25rem)) 0 0 auto;
+  inset: var(--vr-topbar-height, 3.25rem) 0 0 auto;
   z-index: 1020;
   display: flex;
   flex-direction: column;

@@ -61,23 +61,19 @@
       "items": [
         {
           "label": "OpenBGA Environmental LIMS / Find sample ID",
-          "description": "The brand (the mark, OpenBGA and Environmental LIMS; the mark alone in the top bar on phones) returns to the workspace home. In the client portal the laboratory name takes its place. On staff pages, Find sample ID submits a search to Samples; its guide describes the search scope. Press Enter to search. In a single lab its name appears beside the brand on wide screens."
+          "description": "Select the logo to return home. The portal shows the laboratory name. On staff pages, use Find sample ID to search Samples by lab or client sample ID. Press Ctrl+K or Command+K to focus the field when it is visible, then Enter to search. The field hides on small screens."
         },
         {
           "label": "Menus and section tabs",
-          "description": "Select a menu destination or a section tab to change pages. The current destination is marked when it appears in your menu, and keyboard focus has a visible outline. The staff sidebar shows destinations for the work your roles can perform, combines destinations when you hold several roles, and omits empty sections. Related record links and direct pages retain their existing access checks, so a readable record may have no sidebar destination for your role; no sidebar item is marked on that page. Portal destinations wrap onto another line on narrow screens; client portal navigation is unchanged."
+          "description": "The top bar and section tabs mark the current destination when it is available. Staff see destinations for their roles and permissions. A related record may still be readable when its destination is absent from the menu. No destination is marked in that case. In the client portal, links stay in the top bar and wrap onto another line when space is short."
         },
         {
-          "label": "Dashboard shortcuts and Menu",
-          "description": "On staff dashboards and Laboratory performance, select Menu to see your destinations. Type a name or section in Find a destination to filter them. Clear the search to return to the list. Select a link to open it or use Close menu or Escape to return. Wide screens also show shortcuts beside Dashboard. Where Find sample ID is visible, Ctrl+K or Command+K focuses it. The initials open the account menu."
+          "label": "Shortcuts and Menu",
+          "description": "Select Menu on any staff page to see your destinations. It appears when you have at least one destination. Type a destination or section name in Find a destination to narrow the list. If nothing matches, clear the search or try another name. Select a link to open it or use Close menu or Escape to return to the page. Wide screens also show shortcuts beside Dashboard."
         },
         {
           "label": "Administrator menu and Quick access",
           "description": "Administrators can select a section to show its destinations or All sections to see every destination. Numbers beside sections count destinations. Search covers all sections. Select + beside a destination to pin it to Quick access for your account. Select the check mark to remove the pin. If saving fails, the change lasts only on the current page. Pins never give additional access."
-        },
-        {
-          "label": "Collapse menu / Expand menu",
-          "description": "On staff pages outside the dashboards and Laboratory performance, the button at the top of the wide-screen sidebar (992px and up) folds the menu into a rail of icons, leaving more room for tables. In the rail, hover over or focus an icon to see its label; the current destination stays highlighted and section names become short coloured rules. Select Expand menu to restore the full menu. The choice is saved for your account, so it follows you to any workstation and does not affect other people. On narrow screens the menu opens from the Menu button instead and is always full width."
         },
         {
           "label": "What's new",
@@ -89,7 +85,7 @@
         },
         {
           "label": "Account menu",
-          "description": "Shows the signed-in name and the role groups for the selected laboratory or your client. The admin group also covers operational roles without listing them separately. Password and Two-factor authentication open account settings pages that show their state; the change itself opens in a dialog. A shared demonstration account, one whose password the deployment publishes on the sign-in page, shows a note instead of those two links: its password, email addresses and two-factor settings cannot be changed, opening those pages returns to the home page with a notice, and no password-reset link is mailed for it. Sign out ends the session."
+          "description": "Select your initials to see your name and the role groups for the selected laboratory or your client. The admin group also covers operational roles without listing them separately. Password and Two-factor authentication open account settings pages that show their state; the change itself opens in a dialog. A shared demonstration account, one whose password the deployment publishes on the sign-in page, shows a note instead of those two links: its password, email addresses and two-factor settings cannot be changed, opening those pages returns to the home page with a notice, and no password-reset link is mailed for it. Sign out ends the session."
         },
         {
           "label": "Laboratory time",
@@ -106,7 +102,7 @@
       ]
     },
     {
-      "title": "Staff sidebar destinations",
+      "title": "Staff menu destinations",
       "items": [
         {
           "label": "Every internal role",
@@ -192,12 +188,14 @@
     "accounts/roles.py",
     "core/templatetags/navigation.py",
     "templates/includes/nav_staff.html",
+    "templates/includes/staff_menu.html",
+    "templates/includes/topbar_tools.html",
+    "templates/includes/sample_lookup.html",
+    "templates/layouts/portal.html",
+    "static/js/navigation.js",
+    "core/templatetags/preferences.py",
     "tests/test_navigation.py",
-    "static/js/sidebar.js",
-    "templates/layouts/dashboard.html",
-    "templates/includes/dashboard_menu.html",
     "templates/includes/nav_link.html",
-    "static/js/dashboard.js",
     "e2e/test_access.py",
     "static/js/preferences.js",
     "core/preferences.py",

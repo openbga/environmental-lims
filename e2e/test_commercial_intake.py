@@ -185,7 +185,8 @@ def test_planned_quote_and_coc_become_an_actual_receipt_schedule_and_labels(
     first_code, second_code = PLANNED_CODE.findall(text)
     assert "VR-" not in text, "a planned label must not carry a laboratory accession"
 
-    page.get_by_role("link", name="Chains of custody").click()
+    page.get_by_role("button", name="Menu", exact=True).click()
+    page.get_by_role("dialog", name="Menu").get_by_role("link", name="Chains of custody").click()
     page.get_by_role("link", name=COC).click()
     order_path = urlparse(page.url).path
     expect(page.get_by_text("No samples received on this chain of custody yet")).to_be_visible()
@@ -268,7 +269,8 @@ def test_planned_quote_and_coc_become_an_actual_receipt_schedule_and_labels(
     # History: the full schedule page lists it (form dialogs leave history panels out).
     schedule = page.request.get(f"{order_path}schedule/")
     assert "Agreed with the client at receipt" in schedule.text()
-    page.get_by_role("link", name="Delivery schedule").click()
+    page.get_by_role("button", name="Menu", exact=True).click()
+    page.get_by_role("dialog", name="Menu").get_by_role("link", name="Delivery schedule").click()
     grid_search(page, "Filter the delivery schedule").fill(lab_id)
     page.get_by_role("button", name="Apply").click()
     rows = page.locator("table.vr-table tbody tr").filter(has_text=lab_id)

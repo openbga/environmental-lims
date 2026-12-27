@@ -10,6 +10,10 @@ The same list is shown in the application under What's new.
 
 ### High impact
 
+- **Changed:** Use Menu from every staff page (2026-12-27, Navigation)
+
+  Select Menu in the top bar to find a destination on any staff page. The sidebar is gone, leaving the full width for dashboards, tables and records. Administrators can use their Quick access pins throughout the workspace. Client Home now shows work and requests for attention on cards.
+
 - **Added:** Work in several laboratories with one account (2026-12-19, Laboratory profile)
 
   Staff can switch between assigned laboratories, each with its own projects, samples, methods, work queues and report identity. The organization shares clients and contacts. Client users can switch laboratories in the portal and see only their own work.

@@ -54,9 +54,12 @@ def test_labels_are_centred_in_their_box(page: Page, demo, theme):
     for selector in [
         ".vr-page-actions .btn-primary",
         ".vr-grid-toolbar .btn-outline-secondary",
-        ".vr-sidenav a.vr-navlink:not([aria-current])",
         ".vr-table .vr-status",
+        ".vr-menu-links a.vr-navlink:not([aria-current])",
     ]:
+        if selector.startswith(".vr-menu-links"):
+            page.get_by_role("button", name="Menu", exact=True).click()
+            page.locator(".vr-menu-links").wait_for()
         element = page.locator(selector).first
         element.evaluate(PROBE)
         page.wait_for_timeout(50)

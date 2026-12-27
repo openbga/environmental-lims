@@ -24,6 +24,7 @@
   }
 
   const menu = document.getElementById("vr-destinations");
+  if (!menu) return;
   const search = menu.querySelector("input");
   const groups = menu.querySelectorAll("[data-group]");
   const sections = menu.querySelectorAll("[data-section]");

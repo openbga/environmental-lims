@@ -54,7 +54,7 @@
         "Only an active signed-in account linked to a client can use these pages. Every project, sample, report and download is limited to that client. Other clients’ records are treated as missing. Internal staff and unrelated accounts cannot use the portal. These reporting views are read-only; drafts never appear here.",
         "When Demonstration appears, all clients, samples and results are synthetic and must not be used as laboratory results or for regulatory or compliance purposes.",
         "Announcements from the laboratory for client users appear at the top of this page, newest first, each marked Notice or Important with a title and a plain-text message in which web addresses are links. Every client portal account sees the same announcements; they are not specific to your organization, cannot be dismissed, and disappear when the laboratory ends or withdraws them. Nothing appears when none is current.",
-        "The portal’s top navigation marks the current area. No staff work queue or result-edit controls are available here."
+        "The portal’s top navigation marks the current area. Select your initials to open the account menu. No staff work queue or result-edit controls are available here."
       ],
       "items": [
         {
@@ -68,6 +68,10 @@
         {
           "label": "Quotes",
           "description": "Open the separate client quote workflow."
+        },
+        {
+          "label": "Invoices",
+          "description": "Open invoices the laboratory has issued to your organization."
         },
         {
           "label": "Submissions",
@@ -86,6 +90,10 @@
     {
       "title": "Figures",
       "items": [
+        {
+          "label": "Work and attention cards",
+          "description": "Select a card with a count above zero to open the list behind it. Select the smaller count of samples past their delivery date to see only those samples. A muted zero has no link. If a figure could not be calculated, the card explains that it is unavailable."
+        },
         {
           "label": "Figures calculated",
           "description": "The time the page's figures were counted, in the laboratory time zone. They are counted again each time the page loads."
@@ -239,6 +247,7 @@
     "reporting/portal_home.py",
     "core/dashboards.py",
     "templates/core/dashboard_tier.html",
+    "templates/core/dashboard_lines.html",
     "commercial/portal_views.py",
     "tests/test_dashboard.py",
     "core/lab_access.py",

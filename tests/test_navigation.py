@@ -1,6 +1,6 @@
 """Navigation contract (docs/ui-standards.md section 3 and section 11).
 
-Every named route is classified exactly once: a page that marks one sidebar or portal item (the
+Every named route is classified exactly once: a page that marks one staff menu or portal item (the
 mapping in core/templatetags/navigation.py), an account page in the user's shell that marks none,
 an entrance page without the shell, or an endpoint that is not a page. Routes that render without
 URL arguments (lists, overviews, create forms) are rendered and must mark exactly their declared
@@ -204,8 +204,8 @@ def region(content, start):
     return page[begin : page.index("</nav>", begin)] if begin >= 0 else None
 
 
-def sidebar_current(response):
-    nav = region(response.content, '<nav class="vr-sidenav')
+def menu_current(response):
+    nav = region(response.content, '<nav class="vr-menu-links')
     assert nav is not None, "staff shell expected"
     return [
         text(label)
@@ -329,8 +329,8 @@ ROLE_MENUS = {
 }
 
 
-def sidebar_links(response):
-    nav = region(response.content, '<nav class="vr-sidenav')
+def staff_links(response):
+    nav = region(response.content, '<nav class="vr-menu-links')
     assert nav is not None
     links = re.findall(r'<a class="vr-navlink" href="([^"]+)"', nav)
     assert len(links) == len(set(links)), "Menu destinations must not repeat"
@@ -346,13 +346,13 @@ def test_staff_menu_matches_work_capabilities_and_every_destination_opens(client
     client.force_login(staff(f"menu-{role}", role))
     response = client.get(reverse("dashboard"))
     assert response.status_code == 200
-    assert sidebar_links(response) == menu_urls(ROLE_MENUS[role])
-    nav = region(response.content, '<nav class="vr-sidenav')
+    assert staff_links(response) == menu_urls(ROLE_MENUS[role])
+    nav = region(response.content, '<nav class="vr-menu-links')
     # Hidden destinations must not leave empty headings or inaccessible list labels behind.
     for key, label, keys in STAFF_SECTIONS:
         if label:
             assert (f'id="vr-nav-{key}"' in nav) == bool(set(keys) & ROLE_MENUS[role])
-    for url in sidebar_links(response):
+    for url in staff_links(response):
         assert client.get(url).status_code == 200, (role, url)
 
 
@@ -360,11 +360,11 @@ def test_combined_roles_and_revocations_change_the_next_menu(client, staff):
     user = staff("combined-menu", "analyst")
     user.groups.add(Group.objects.get_or_create(name="custodian")[0])
     client.force_login(user)
-    assert sidebar_links(client.get(reverse("dashboard"))) == menu_urls(
+    assert staff_links(client.get(reverse("dashboard"))) == menu_urls(
         ROLE_MENUS["analyst"] | ROLE_MENUS["custodian"]
     )
     user.groups.remove(Group.objects.get(name="custodian"))
-    assert sidebar_links(client.get(reverse("dashboard"))) == menu_urls(ROLE_MENUS["analyst"])
+    assert staff_links(client.get(reverse("dashboard"))) == menu_urls(ROLE_MENUS["analyst"])
 
 
 @pytest.mark.parametrize("group_grant", [False, True])
@@ -375,21 +375,21 @@ def test_explicit_release_grant_adds_reports_and_revocation_removes_it(client, s
     )
     grants = reviewer.groups.get().permissions if group_grant else reviewer.user_permissions
     client.force_login(reviewer)
-    assert sidebar_links(client.get(reverse("dashboard"))) == menu_urls(ROLE_MENUS["reviewer"])
+    assert staff_links(client.get(reverse("dashboard"))) == menu_urls(ROLE_MENUS["reviewer"])
     grants.add(permission)
-    assert sidebar_links(client.get(reverse("dashboard"))) == menu_urls(
+    assert staff_links(client.get(reverse("dashboard"))) == menu_urls(
         ROLE_MENUS["reviewer"] | {"reports"}
     )
     grants.remove(permission)
-    assert sidebar_links(client.get(reverse("dashboard"))) == menu_urls(ROLE_MENUS["reviewer"])
+    assert staff_links(client.get(reverse("dashboard"))) == menu_urls(ROLE_MENUS["reviewer"])
 
 
 def test_hidden_readable_page_does_not_restore_its_menu_or_grant_actions(client, staff):
     client.force_login(staff("analyst-related", "analyst"))
     response = client.get(reverse("receipt:sample-list"))
     assert response.status_code == 200  # related records retain their existing read access
-    assert sidebar_links(response) == menu_urls(ROLE_MENUS["analyst"])
-    assert sidebar_current(response) == []
+    assert staff_links(response) == menu_urls(ROLE_MENUS["analyst"])
+    assert menu_current(response) == []
     assert client.get(reverse("receipt:sample-create")).status_code == 403
     assert client.post(reverse("receipt:sample-create"), {}).status_code == 403
 
@@ -414,6 +414,8 @@ def test_staff_menu_respects_account_boundaries(staff, kind):
     rendered = render_to_string("includes/nav_staff.html", {"request": request})
     links = re.findall(r'<a class="vr-navlink" href="([^"]+)"', rendered)
     assert links == ([reverse("admin:index")] if kind == "owner" else [])
+    assert ('id="vr-destinations"' in rendered) == bool(links)
+    assert ('data-bs-target="#vr-destinations"' in rendered) == bool(links)
 
 
 def test_pages_without_arguments_mark_their_declared_item(client, admin_user, client_user):
@@ -432,7 +434,10 @@ def test_pages_without_arguments_mark_their_declared_item(client, admin_user, cl
         client.force_login(client_user if portal else admin_user)
         response = client.get(url)
         assert response.status_code == 200, (name, response.status_code)
-        current = portal_current(response) if portal else sidebar_current(response)
+        assert b"data-vr-nav-toggle" not in response.content, name
+        assert (b'id="vr-destinations"' in response.content) == (not portal), name
+        assert (b'class="vr-shortcuts"' in response.content) == (not portal), name
+        current = portal_current(response) if portal else menu_current(response)
         assert current == [ITEMS[key].label], (name, current)
         rendered += 1
     assert rendered >= 50  # every list, overview and create form; fewer means routes went missing
@@ -456,7 +461,7 @@ def test_item_labels_equal_their_page_titles(client, admin_user, client_user):
 def test_account_pages_keep_the_shell_and_mark_nothing(client, admin_user, client_user):
     url = reverse("account_change_password")
     client.force_login(admin_user)
-    assert sidebar_current(client.get(url)) == []
+    assert menu_current(client.get(url)) == []
     client.force_login(client_user)
     assert portal_current(client.get(url)) == []
 
@@ -465,13 +470,13 @@ def test_error_pages_keep_the_shell_for_signed_in_users(client, admin_user, clie
     missing = "/no-such-page/"
     anonymous = client.get(missing)
     assert anonymous.status_code == 404
-    assert b"vr-entrance" in anonymous.content and b"vr-sidenav" not in anonymous.content
+    assert b"vr-entrance" in anonymous.content and b"vr-menu-links" not in anonymous.content
     assert heading(anonymous) == "Page not found"
 
     client.force_login(admin_user)
     signed_in = client.get(missing)
     assert signed_in.status_code == 404
-    assert sidebar_current(signed_in) == [] and heading(signed_in) == "Page not found"
+    assert menu_current(signed_in) == [] and heading(signed_in) == "Page not found"
 
     client.force_login(client_user)
     denied = client.get(reverse("receipt:sample-list"))
@@ -484,7 +489,7 @@ def test_error_pages_keep_the_shell_for_signed_in_users(client, admin_user, clie
     request.session = {}
     rejected = bad_request(request, SuspiciousOperation())
     assert rejected.status_code == 400
-    assert sidebar_current(rejected) == []
+    assert menu_current(rejected) == []
     assert heading(rejected) == "The request could not be accepted"
 
 

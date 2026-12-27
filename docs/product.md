@@ -1651,7 +1651,7 @@ delivery target as the client first agreed it where an order was created without
   the rest of the page still renders. Every page shows the time its figures were calculated.
 - **Presentation.** Staff dashboards lead with queue cards, followed by risks and personal
   assignments. Laboratory highlights deadlines and holds, with bars comparing test counts and
-  overdue parts across stages. Portal queues use the line diagram. Both show the linked label,
+  overdue parts across stages. Client Home uses cards for work and requests for attention. Both show the linked label,
   status in words, count and oldest item. Lists of five are tables. Performance figures
   are a table with the current period, the previous period and the change, each with its
   numerator and denominator; a trend is a Chart.js line with the same table as its text
@@ -1907,7 +1907,10 @@ The project wants clean, reusable code, standard libraries and components, a pro
 
 - Prefer a few well-modeled concepts (sample, container, test, batch, result, report version) over configurable generality. Add configuration only where a lab must change it: methods, analytes, units, limits, holding rules, qualifiers.
 - Professional means dense, scannable, keyboard-friendly tables for receipt, batches and review, with clear status, holding-time warnings and queues per role. Chemists work in volume.
-- Staff navigation shows work destinations for the account’s effective roles and explicit capabilities, combines destinations across roles, and omits empty sections. Related record links and direct pages retain their existing authorization; client portal navigation remains separate.
+- Every staff workspace uses the same searchable menu and role-based shortcuts. Show the
+  destinations for the account’s combined roles and explicit capabilities. Omit empty sections.
+  The client portal has separate destinations. Related records and direct pages keep their access
+  checks. Use the available width for the content, including when Help is open.
 - Tests concentrate on the rules in the table above: holding-time computation, QC evaluation, separation of duties, report immutability and amendment lineage, audit completeness. Skip tests that restate framework behavior.
 - Keep documentation to intent and constraints. Do not duplicate the code in prose.
 - Every application page has contextual operator documentation, opened by a top-right icon

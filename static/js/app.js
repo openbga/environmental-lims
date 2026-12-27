@@ -2,6 +2,14 @@
 (function () {
   "use strict";
 
+  // Portal links wrap on phones. Keep scroll targets and Help below the sticky header.
+  var topbar = document.querySelector(".vr-topbar");
+  if (topbar && window.ResizeObserver) {
+    new ResizeObserver(function () {
+      document.documentElement.style.setProperty("--vr-topbar-height", topbar.getBoundingClientRect().height + "px");
+    }).observe(topbar);
+  }
+
   // Shared markup for the other scripts (grid.js, form-dialog.js, test-picker.js), so they build
   // the same icon as includes/icon.html and the button roles of docs/ui-standards.md section 8.
   var BUTTON_ROLES = {
