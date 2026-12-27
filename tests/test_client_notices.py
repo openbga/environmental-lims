@@ -834,6 +834,11 @@ def reverse_core_0007():
     return MigrationExecutor(connection).migrate([("core", "0006_user_preference")])
 
 
+def report_notice_enabled_at_0007():
+    # A refused reversal leaves Lab at 0007. Later columns are absent until restore_schema.
+    return Lab.objects.values_list("notify_report_issued", flat=True).get(pk=1)
+
+
 @pytest.fixture
 def restore_schema():
     yield
@@ -864,7 +869,7 @@ def test_a_settings_save_in_flight_is_waited_for_and_then_refuses_the_reversal(
         reverse_core_0007()  # waits for the open settings save, then sees its switch
     assert time.monotonic() - started >= 0.8
     future.result()
-    assert Lab.objects.get(pk=1).notify_report_issued is True  # the committed switch survived
+    assert report_notice_enabled_at_0007() is True  # the committed switch survived
     assert AuditEvent.objects.filter(action="lab.notices_changed").count() == 1
 
 
@@ -908,7 +913,7 @@ def test_the_reversal_stops_with_an_operator_message_when_a_writer_will_not_fini
     finally:
         released.set()
         future.result()
-    assert Lab.objects.get(pk=1).notify_report_issued is True  # nothing was dropped or changed
+    assert report_notice_enabled_at_0007() is True  # nothing was dropped or changed
 
 
 # --- N3: one time budget per request --------------------------------------------------------

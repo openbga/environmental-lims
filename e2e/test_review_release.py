@@ -18,7 +18,11 @@ def test_nobody_reviews_their_own_results_and_another_reviewer_can(page: Page, d
 
     # The dual-role user sees the batch but may review none of it.
     sign_in(page, "dual_role", demo.password)
-    page.get_by_role("link", name="Technical review", exact=True).click()
+    # The combined role favorites can span both the top bar and its overflow menu.
+    page.get_by_role("button", name="Menu", exact=True).click()
+    menu = page.get_by_role("dialog", name="Menu", exact=True)
+    menu.get_by_role("button", name=re.compile("^Favorites ")).click()
+    menu.get_by_role("link", name="Technical review", exact=True).click()
     row = page.get_by_role("row", name=re.compile(batch.number))
     expect(row).to_contain_text("(1 yours)")
     row.get_by_role("link", name=batch.number).click()
