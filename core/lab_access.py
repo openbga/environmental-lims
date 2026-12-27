@@ -119,13 +119,15 @@ class LabMiddleware:
         if not request.user.is_authenticated:
             return self.get_response(request)
         user = request.user
-        # Fetch only permitted names. The single-lab installation has no grants
+        # Fetch only permitted labs. The single-lab installation has no grants
         # until expansion, and the unconfigured installation has no lab at all.
         labs = Lab.objects.annotate(multiple=Exists(Lab.objects.exclude(pk=1)))
+        fields = ["id", "name"]
         if user.client_id is None:
+            fields.append("menu_defaults")
             grant = user.labs.filter(pk=OuterRef("pk"))
             labs = labs.filter(Q(multiple=False) | Exists(grant))
-        choices = list(labs.only("id", "name").order_by("name"))
+        choices = list(labs.only(*fields).order_by("name"))
         # Clients see every lab, so an empty result means none are configured.
         # Staff may instead be missing assignments to the existing labs.
         if choices:

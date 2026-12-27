@@ -55,6 +55,7 @@ FORM_SURFACES = {
     "announcement-create": "lg",
     "announcement-edit": "lg",
     "client-notice-settings": "lg",
+    "menu-defaults": "lg",
     "account_notices_edit": "lg",
     "lab-profile-edit": "lg",
     "lab-logo-edit": "lg",

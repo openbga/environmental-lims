@@ -1733,9 +1733,10 @@ html:hover::-webkit-scrollbar-thumb,
 
 /* Sample lookup: a field-A box on the shell's field surface. */
 .vr-lookup {
+  container: sample-lookup / inline-size;
   position: relative;
   flex: 0 1 17rem;
-  min-width: 7.5rem;
+  min-width: 9rem;
   margin-right: var(--vr-space-2);
 }
 
@@ -1780,6 +1781,11 @@ html:hover::-webkit-scrollbar-thumb,
   font-size: var(--vr-font-size-1);
 }
 
+@container sample-lookup (max-width: 12rem) {
+  .vr-lookup kbd { display: none; }
+  .vr-lookup .form-control { padding-right: var(--vr-space-2); }
+}
+
 .vr-user-roles {
   display: block;
   font-size: var(--vr-font-size-1);
@@ -1819,7 +1825,7 @@ html:hover::-webkit-scrollbar-thumb,
 
 .vr-admin-label { color: var(--vr-text-muted); font-size: var(--vr-font-size-3); }
 
-.vr-shortcuts, .vr-shortcuts ul, .vr-portal-nav, .vr-portal-nav .nav {
+.vr-shortcuts, .vr-favorites, .vr-favorites > ul, .vr-portal-nav, .vr-portal-nav .nav {
   display: flex;
   align-self: stretch;
   align-items: center;
@@ -1828,6 +1834,20 @@ html:hover::-webkit-scrollbar-thumb,
   padding: 0;
   gap: var(--vr-space-4);
 }
+
+/* Reserve space for Menu and the account tools. Extra favorites go in More favorites. */
+@media (min-width: 62rem) {
+  .vr-topbar:not(.vr-topbar-portal) { flex-wrap: nowrap; }
+  .vr-topbar:not(.vr-topbar-portal) .vr-brand { flex: none; }
+  .vr-topbar:not(.vr-topbar-portal) .vr-topbar-end { flex: 1 0 min-content; }
+  .vr-topbar .vr-lab-name { flex: none; max-width: 14rem; }
+}
+.vr-shortcuts, .vr-favorites, .vr-favorites > ul { min-width: 0; }
+.vr-shortcuts > .btn, .vr-favorites .dropdown, .vr-favorites .nav-item { flex: none; }
+.vr-favorites > ul { overflow: clip; }
+.vr-favorites .nav-link:focus-visible { outline-offset: calc(-1 * var(--vr-space-1)); }
+.vr-favorites .dropdown-menu { max-height: 60vh; overflow-y: auto; }
+.vr-favorites .dropdown-item[aria-current] { font-weight: var(--vr-font-weight-bold); color: var(--vr-ink); }
 
 .vr-topbar .nav-item { align-self: stretch; }
 .vr-topbar .nav-link, .vr-shortcuts .btn {
@@ -1860,7 +1880,7 @@ html:hover::-webkit-scrollbar-thumb,
   .vr-lab-name { display: none; }
 }
 @container topbar (max-width: 75rem) {
-  .vr-shortcuts, .vr-shortcuts ul { gap: var(--vr-space-1); }
+  .vr-shortcuts, .vr-favorites, .vr-favorites > ul { gap: var(--vr-space-1); }
   .vr-portal-nav { order: 3; flex-basis: 100%; min-width: 0; }
   .vr-portal-nav .nav { gap: 0 var(--vr-space-1); }
   .vr-portal-nav .nav-link { font-size: var(--vr-font-size-3); }
@@ -1870,7 +1890,7 @@ html:hover::-webkit-scrollbar-thumb,
   .vr-topbar .vr-admin-label { display: none; }
 }
 @container topbar (max-width: 62rem) {
-  .vr-shortcuts ul { display: none; }
+  .vr-shortcuts .vr-favorites { display: none; }
   .vr-topbar:not(.vr-topbar-portal) .vr-topbar-end { flex-basis: 0; }
 }
 @container topbar (max-width: 45rem) {
@@ -1983,8 +2003,10 @@ a.vr-navlink[aria-current="page"]:hover {
 .vr-menu-search { position: relative; width: min(45%, 26rem); margin-left: auto; }
 .vr-menu-search .vr-icon { position: absolute; top: 50%; transform: translateY(-50%); left: var(--vr-space-3); }
 .vr-menu-search input { padding-left: var(--vr-space-10); background: var(--vr-paper); }
-.vr-destinations .modal-body { padding: 0; display: flex; align-items: flex-start; }
+/* Keep the space for a scrollbar as the number of search results changes. */
+.vr-destinations .modal-body { padding: 0; display: flex; align-items: flex-start; overflow-y: scroll; }
 .vr-destinations .modal-footer { justify-content: start; color: var(--vr-text-muted); border-top: var(--vr-border-width) solid var(--vr-border); }
+.vr-destinations .modal-footer [role="status"] { margin-right: auto; }
 .vr-menu-groups {
   position: sticky;
   top: 0;
@@ -2012,12 +2034,15 @@ a.vr-navlink[aria-current="page"]:hover {
 }
 .vr-menu-links li { display: flex; align-items: center; }
 .vr-menu-links .vr-navlink { flex: 1; font-size: var(--vr-font-size-4); font-weight: var(--vr-font-weight-semibold); }
-.vr-menu-links .vr-navlink:not([aria-current]) .vr-icon, .vr-pin { color: var(--vr-ink); }
-.vr-pin[aria-pressed="true"], .vr-pin:hover { background: var(--vr-surface-hover); }
-.vr-pin[aria-pressed="true"] .vr-icon:first-child,
-.vr-pin[aria-pressed="false"] .vr-icon:last-child { display: none; }
+.vr-menu-links .vr-navlink:not([aria-current]) .vr-icon { color: var(--vr-ink); }
+.vr-favorite { min-width: var(--vr-row-height); min-height: var(--vr-row-height); color: var(--vr-text-muted); }
+.vr-favorite[aria-pressed="true"], .vr-favorite:hover { color: var(--vr-ink); }
+.vr-favorite:hover { background: var(--vr-surface-hover); }
+.vr-favorite[aria-pressed="true"] .vr-icon:first-child,
+.vr-favorite[aria-pressed="false"] .vr-icon:last-child { display: none; }
 
-@media (max-width: 767.98px), (max-height: 620px) {
+/* Below Bootstrap's large dialog breakpoint, put the filters above the links. */
+@media (max-width: 991.98px), (max-height: 620px) {
   .vr-destinations .modal-body { display: block; }
   .vr-menu-groups { position: static; display: flex; flex-wrap: wrap; padding: var(--vr-space-2); }
   .vr-menu-groups .btn { min-height: var(--vr-control-height-sm); }
@@ -2026,10 +2051,18 @@ a.vr-navlink[aria-current="page"]:hover {
   .vr-destinations .vr-menu-links { padding: var(--vr-space-3); }
 }
 
+@media (max-width: 991.98px) {
+  .vr-destinations .modal-header { gap: var(--vr-space-2); padding-inline: var(--vr-space-3); }
+  .vr-destinations .modal-footer { padding: var(--vr-space-2); }
+  .vr-destinations .modal-footer .btn { --bs-btn-padding-x: var(--vr-space-2); }
+  .vr-destinations .modal-footer [role="status"] { flex-basis: 100%; }
+}
+
 /* Without scripting, leave the same authorized links available in the page. */
 @media (scripting: none) {
-  .vr-shortcuts .btn, .vr-destinations .modal-header, .vr-destinations .modal-footer,
-  .vr-destinations .vr-menu-groups, .vr-destinations .vr-pin, .vr-lookup kbd { display: none; }
+  .vr-shortcuts .btn, .vr-destinations .modal-header, .vr-destinations .modal-footer [role="status"],
+  .vr-destinations [data-reset-favorites], .vr-destinations .vr-menu-groups,
+  .vr-destinations .vr-favorite, .vr-lookup kbd { display: none; }
   .vr-destinations.modal {
     display: block;
     position: static;

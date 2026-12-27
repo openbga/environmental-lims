@@ -7,19 +7,24 @@ Parameters:
   icon     Bootstrap Icons name shown before the label (staff menu; decorative)
   current  truthy when the page belongs to this item: renders aria-current="page"
   topbar   a direct link in the staff or client header (Bootstrap .nav-link)
-  pin      item key when the administrator can use Quick access
+  shortcut staff destination key for a link in the header
+  favorite_key, selected   key and initial state of the staff favorite toggle
   count    optional number shown at the end (staff menu)
 Usage: {% load navigation %}<ul class="vr-nav-list">{% nav_item "samples" %}</ul>
 {% endcomment %}
 {% if topbar %}
-{% if url %}<li class="nav-item"><a class="nav-link" href="{{ url }}"{% if current %} aria-current="page"{% endif %}>{{ label }}</a></li>{% endif %}
+{% if url %}<li class="nav-item"{% if shortcut %} data-shortcut="{{ shortcut }}"{% endif %}><a class="nav-link" href="{{ url }}"{% if current %} aria-current="page"{% endif %}>{{ label }}</a></li>{% endif %}
 {% else %}
 <li>
   {% if url %}
   <a class="vr-navlink" href="{{ url }}"{% if current %} aria-current="page"{% endif %}>
     {% if icon %}{% icon name=icon %}{% endif %}<span>{{ label }}</span>{% if count %}<span class="vr-navlink-count">{{ count }}</span>{% endif %}
   </a>
-  {% if pin %}<button type="button" class="btn btn-sm vr-pin" data-pin="{{ pin }}" aria-label="Pin {{ label }} to Quick access" aria-pressed="false">{% icon name="plus-lg" %}{% icon name="check-lg" %}</button>{% endif %}
+  {% if favorite_key %}
+  <button type="button" class="btn btn-sm vr-favorite" data-favorite="{{ favorite_key }}" aria-label="Favorite {{ label }}" aria-pressed="{{ selected|yesno:'true,false' }}">
+    {% icon name="star" %}{% icon name="star-fill" %}
+  </button>
+  {% endif %}
   {% else %}
   <span class="vr-navlink is-unavailable">{% if icon %}{% icon name=icon %}{% endif %}<span>{{ label }}</span> <span class="vr-navlink-note">Planned</span></span>
   {% endif %}

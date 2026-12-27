@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% load ui %}
+{% comment %}Staff menu defaults for the selected lab, restricted to administrators.{% endcomment %}
+{% block breadcrumbs %}{% url 'dashboard' as home %}{% breadcrumbs section="Dashboard" section_url=home %}{% endblock %}
+{% block page_intro %}{% if lab %}<p class="vr-page-intro">Choose top bar favorites for each role at {{ lab.name }}. People who have customized their favorites keep them until they choose Reset favorites.</p>{% endif %}{% endblock %}
+{% block content %}
+{% url 'dashboard' as home %}
+{% if lab %}
+{% form_page form=form cancel_url=home submit_label="Save defaults" no_required_note=True class="vr-narrow" %}
+  <fieldset class="vr-form-section">
+    <legend>Starting favorites</legend>
+    <p class="vr-form-note">Select destinations in the order they should appear. Clear a role to start with no favorites. People with several roles get the combined list.</p>
+    {% for field in form.visible_fields %}{{ field.as_field_group }}{% endfor %}
+  </fieldset>
+  {% for field in form.hidden_fields %}{{ field }}{% endfor %}
+{% endform_page %}
+{% else %}
+{% notice tone="warning" label="Not set up" %}Set up the laboratory before editing role defaults.{% endnotice %}
+{% form_actions cancel_url=home no_submit=True %}{% endform_actions %}
+{% endif %}
+{% endblock %}

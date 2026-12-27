@@ -10,6 +10,14 @@ The same list is shown in the application under What's new.
 
 ### High impact
 
+- **Added:** Choose your top bar favorites (2026-12-27, Menu)
+
+  Open Menu and select a star to add or remove a top bar link on every staff page. Administrators can choose starting links for each role in Edit role defaults. Select Reset favorites to follow your laboratory’s current defaults again.
+
+  Technical notes:
+
+  > Apply core migration 0010_staff_menu_defaults. It adds a defaulted column to the laboratory record. Existing administrator Quick access pins appear alongside the starting links until the user customizes or resets their favorites.
+
 - **Changed:** Use Menu from every staff page (2026-12-27, Navigation)
 
   Select Menu in the top bar to find a destination on any staff page. The sidebar is gone, leaving the full width for dashboards, tables and records. Administrators can use their Quick access pins throughout the workspace. Client Home now shows work and requests for attention on cards.

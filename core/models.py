@@ -56,6 +56,8 @@ class Lab(models.Model):
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     name = models.CharField(max_length=160)
     timezone = models.CharField(max_length=64, default="America/New_York")
+    # Staff shortcuts by assigned role. A missing role uses the built-in selection.
+    menu_defaults = models.JSONField(default=dict, db_default={}, blank=True)
     record_retention_statement = models.TextField(
         blank=True,
         max_length=8000,
@@ -212,7 +214,7 @@ class Announcement(models.Model):
 
 class UserPreference(models.Model):
     """One presentation setting of one user (core.preferences): a grid's columns, its page size
-    and sort, pinned staff menu items. Kept on the server, because lab workstations are shared."""
+    and sort, favorite staff menu items. Kept on the server, because lab workstations are shared."""
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="preferences"

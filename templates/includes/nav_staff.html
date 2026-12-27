@@ -1,15 +1,23 @@
-{% load navigation ui %}{% comment %}
+{% load navigation preferences ui %}{% comment %}
 The header on every staff page. Shortcuts and the full menu share one set of destinations
 for the signed-in account. Content scripts may override extra_js without losing the menu.
 {% endcomment %}
 {% url 'dashboard' as dashboard_url %}
 {% staff_nav_sections as sections %}
-{% staff_shortcuts sections as shortcuts %}
+{% staff_favorites sections as favorites %}
 <header class="vr-topbar">
   {% brand href=dashboard_url|default:"/" %}
   {% if sections %}
   <nav class="vr-shortcuts" aria-label="Shortcuts">
-    {% if shortcuts %}<ul>{% for key in shortcuts %}{% topbar_item key %}{% endfor %}</ul>{% endif %}
+    {% if favorites %}
+    <div class="vr-favorites" data-defaults="{{ favorites.defaults|join:' ' }}"{% if not favorites.selected %} hidden{% endif %}>
+      <ul>{% for key in favorites.selected %}{% topbar_item key %}{% endfor %}</ul>
+      <div class="dropdown" hidden>
+        <button class="btn vr-topbar-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More favorites">{% icon name="three-dots" %}</button>
+        <ul class="dropdown-menu" aria-label="More favorites"></ul>
+      </div>
+    </div>
+    {% endif %}
     <button class="btn vr-topbar-btn" type="button" data-bs-toggle="modal" data-bs-target="#vr-destinations" aria-haspopup="dialog" aria-controls="vr-destinations">Menu {% icon name="chevron-down" %}</button>
   </nav>
   {% endif %}

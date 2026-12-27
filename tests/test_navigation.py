@@ -21,6 +21,7 @@ from django.urls.resolvers import URLResolver
 from django.views.defaults import bad_request
 
 from accounts.models import User
+from core.preferences import FAVORITES_KEY
 from core.templatetags.navigation import (
     ACCOUNT_ROUTES,
     ITEMS,
@@ -380,8 +381,20 @@ def test_explicit_release_grant_adds_reports_and_revocation_removes_it(client, s
     assert staff_links(client.get(reverse("dashboard"))) == menu_urls(
         ROLE_MENUS["reviewer"] | {"reports"}
     )
+    favorite = {"key": FAVORITES_KEY, "value": ["reports"]}
+    assert (
+        client.post(reverse("preference"), favorite, content_type="application/json").status_code
+        == 204
+    )
+    assert b'data-shortcut="reports"' in client.get(reverse("dashboard")).content
     grants.remove(permission)
-    assert staff_links(client.get(reverse("dashboard"))) == menu_urls(ROLE_MENUS["reviewer"])
+    page = client.get(reverse("dashboard"))
+    assert staff_links(page) == menu_urls(ROLE_MENUS["reviewer"])
+    assert b'data-shortcut="reports"' not in page.content
+    assert (
+        client.post(reverse("preference"), favorite, content_type="application/json").status_code
+        == 400
+    )
 
 
 def test_hidden_readable_page_does_not_restore_its_menu_or_grant_actions(client, staff):

@@ -1,5 +1,4 @@
-// Filter the destinations already authorized for this account. Pins only select
-// existing links, so a change of role cannot restore a hidden destination.
+// Filter and favorite only destinations already authorized for this account.
 (function () {
   "use strict";
   const lookup = document.getElementById("vr-lookup-q");
@@ -28,10 +27,7 @@
   const search = menu.querySelector("input");
   const groups = menu.querySelectorAll("[data-group]");
   const sections = menu.querySelectorAll("[data-section]");
-  const pins = [...menu.querySelectorAll("[data-pin]")];
   const empty = menu.querySelector("nav [role=status]");
-  const stored = window.vrPreferences.get("nav.pinned") || [];
-  const saved = new Set(pins.map(pin => pin.dataset.pin).filter(key => stored.includes(key)));
   let current = "all";
 
   function filter() {
@@ -46,7 +42,7 @@
       let count = 0;
       section.querySelectorAll("li").forEach(item => {
         const show =
-          selected === "pinned"
+          selected === "favorites"
             ? item.querySelector('[aria-pressed="true"]')
             : selected === "all" || selected === section.dataset.section;
         item.hidden = !show || !(label + " " + item.textContent.toLowerCase()).includes(term);
@@ -57,8 +53,8 @@
     });
     empty.hidden = matches > 0;
     empty.textContent =
-      selected === "pinned"
-        ? "No pins yet. Choose All sections to pin a destination."
+      selected === "favorites"
+        ? "No favorites yet. Choose All sections and select a star."
         : "No destinations found. Try another name.";
   }
 
@@ -76,38 +72,96 @@
     filter();
   });
 
-  function updatePins() {
-    if (!pins.length) return;
-    let total = 0;
-    pins.forEach(pin => {
-      const pinned = saved.has(pin.dataset.pin);
-      pin.setAttribute("aria-pressed", pinned);
-      if (pinned) total++;
-    });
-    menu.querySelector("[data-total]").textContent = total;
-    filter();
+  const favorites = document.querySelector(".vr-favorites");
+  if (!favorites) return;
+  const list = favorites.querySelector("ul");
+  const more = favorites.querySelector(".dropdown");
+  const toggle = more.querySelector("button");
+  const overflow = more.querySelector("ul");
+  const stars = new Map(
+    [...menu.querySelectorAll("[data-favorite]")].map(button => [button.dataset.favorite, button]),
+  );
+  const reset = menu.querySelector("[data-reset-favorites]");
+  const status = menu.querySelector(".modal-footer [role=status]");
+  const defaults = favorites.dataset.defaults.split(" ").filter(key => stars.has(key));
+  let selected = [...list.children].map(item => item.dataset.shortcut);
+
+  // Measure the whole row, then move links that don't fit into More favorites.
+  // Observe the header, whose width is independent of where these links end up.
+  function fitFavorites() {
+    if (!favorites.clientWidth) {
+      bootstrap.Dropdown.getInstance(toggle)?.hide();
+      return;
+    }
+    const focused = document.activeElement;
+    for (const item of [...overflow.children]) {
+      item.className = "nav-item";
+      item.firstElementChild.className = "nav-link";
+      list.append(item);
+    }
+    const needsMore = list.scrollWidth > favorites.clientWidth + 1;
+    if (!needsMore && !more.hidden) bootstrap.Dropdown.getInstance(toggle)?.hide();
+    more.hidden = !needsMore;
+    if (needsMore) {
+      const edge = list.getBoundingClientRect().right;
+      const extra = [...list.children].filter(item => item.getBoundingClientRect().right > edge + 1);
+      for (const item of extra) {
+        item.removeAttribute("class");
+        item.firstElementChild.className = "dropdown-item";
+        overflow.append(item);
+      }
+    }
+    if (favorites.contains(focused) && focused !== document.activeElement) {
+      (focused.offsetWidth ? focused : toggle).focus();
+    }
+  }
+  new ResizeObserver(fitFavorites).observe(favorites.closest("header"));
+  document.fonts.ready.then(fitFavorites);
+
+  function shortcut(key) {
+    const item = document.createElement("li");
+    item.className = "nav-item";
+    item.dataset.shortcut = key;
+    const source = stars.get(key).closest("li").querySelector("a");
+    const link = document.createElement("a");
+    link.className = "nav-link";
+    link.href = source.href;
+    link.textContent = source.querySelector("span").textContent;
+    if (source.hasAttribute("aria-current")) link.setAttribute("aria-current", "page");
+    item.append(link);
+    return item;
   }
 
-  updatePins();
-  pins.forEach(pin =>
-    pin.addEventListener("click", async () => {
-      if (pin.getAttribute("aria-disabled") === "true") return;
-      const key = pin.dataset.pin;
-      if (saved.has(key)) saved.delete(key);
-      else saved.add(key);
-      if (current === "pinned" && !search.value.trim()) {
-        menu.querySelector('[data-group="pinned"]').focus();
-      }
-      updatePins();
-      const status = menu.querySelector(".modal-footer span");
-      status.textContent = "Saving…";
-      pins.forEach(button => button.setAttribute("aria-disabled", "true"));
-      const response = await window.vrPreferences.set("nav.pinned", [...saved]);
-      pins.forEach(button => button.removeAttribute("aria-disabled"));
-      status.textContent =
-        response?.status === 204
-          ? "Quick access saved."
-          : "Could not save Quick access. Changes apply only to this page.";
+  async function save(value) {
+    if (reset.hasAttribute("aria-disabled")) return;
+    status.textContent = "Saving…";
+    for (const button of [...stars.values(), reset]) button.setAttribute("aria-disabled", "true");
+    const response = await window.vrPreferences.set("nav.favorites", value);
+    for (const button of [...stars.values(), reset]) button.removeAttribute("aria-disabled");
+    if (response?.status !== 204) {
+      status.textContent = "Could not save favorites. Try again.";
+      return;
+    }
+    selected = value ?? defaults;
+    stars.forEach((button, key) => button.setAttribute("aria-pressed", selected.includes(key)));
+    menu.querySelector("[data-total]").textContent = selected.length;
+    overflow.replaceChildren();
+    list.replaceChildren(...selected.map(shortcut));
+    favorites.hidden = !selected.length;
+    fitFavorites();
+    if (document.activeElement === reset) search.focus();
+    reset.disabled = value === null;
+    filter();
+    if (menu.querySelector("li[hidden] :focus")) {
+      menu.querySelector('[data-group="favorites"]').focus();
+    }
+    status.textContent = value === null ? "Role defaults restored." : "Favorites saved.";
+  }
+
+  reset.addEventListener("click", () => save(null));
+  stars.forEach((button, key) =>
+    button.addEventListener("click", () => {
+      save(selected.includes(key) ? selected.filter(item => item !== key) : [...selected, key]);
     }),
   );
 })();

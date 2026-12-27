@@ -1909,6 +1909,9 @@ The project wants clean, reusable code, standard libraries and components, a pro
 - Professional means dense, scannable, keyboard-friendly tables for receipt, batches and review, with clear status, holding-time warnings and queues per role. Chemists work in volume.
 - Every staff workspace uses the same searchable menu and role-based shortcuts. Show the
   destinations for the account’s combined roles and explicit capabilities. Omit empty sections.
+  Administrators choose starting favorites for each staff role in their laboratory. Combine
+  assigned roles without duplicates. Staff can star or remove any available destination,
+  keep personal favorites across laboratories and workstations, or restore the current defaults.
   The client portal has separate destinations. Related records and direct pages keep their access
   checks. Use the available width for the content, including when Help is open.
 - Tests concentrate on the rules in the table above: holding-time computation, QC evaluation, separation of duties, report immutability and amendment lineage, audit completeness. Skip tests that restate framework behavior.

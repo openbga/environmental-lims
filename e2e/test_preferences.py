@@ -1,4 +1,4 @@
-"""Per-user settings follow the user, not the workstation: grid columns, page size, menu pins."""
+"""Per-user settings follow the user across workstations, including menu favorites."""
 
 import re
 
@@ -53,36 +53,87 @@ def test_grid_columns_and_page_size_are_saved_per_user(page: Page, demo):
     assert "Client / project" not in column_headers(page)
 
 
-def test_pins_follow_the_account_across_staff_pages(page: Page, demo):
-    make_user("menu_first", PASSWORD, "admin")
-    make_user("menu_second", PASSWORD, "admin")
-    page.set_viewport_size({"width": 1280, "height": DESKTOP["height"]})
+def test_favorites_follow_the_account_across_staff_pages(page: Page, demo):
+    make_user("menu_first", PASSWORD, "project_manager")
+    make_user("menu_second", PASSWORD, "project_manager")
+    page.set_viewport_size({"width": 1600, "height": DESKTOP["height"]})
     sign_in(page, "menu_first", PASSWORD)
     page.goto("/clients/")
     trigger = page.get_by_role("button", name="Menu", exact=True)
     trigger.press("Enter")
     menu = page.get_by_role("dialog", name="Menu")
     expect(menu.get_by_role("searchbox", name="Find a destination")).to_be_focused()
-    pin = menu.get_by_role("button", name="Pin Projects to Quick access")
-    pin.press("Enter")
-    expect(menu.get_by_text("Quick access saved.")).to_be_visible()
+    expect(menu.get_by_role("link", name="Edit role defaults")).to_have_count(0)
+    star = menu.get_by_role("button", name="Favorite Projects", exact=True)
+    star.press("Enter")
+    expect(menu.get_by_text("Favorites saved.")).to_be_visible()
     page.keyboard.press("Escape")
     expect(trigger).to_be_focused()
+    bar = page.get_by_role("navigation", name="Shortcuts")
+    expect(bar.get_by_role("link")).to_have_text(["Dashboard", "Samples", "Clients", "Projects"])
     sign_out(page)
 
     sign_in(page, "menu_second", PASSWORD)
     page.goto("/samples/")
     trigger.click()
-    expect(menu.get_by_role("button", name="Quick access 0")).to_be_visible()
-    expect(pin).to_have_attribute("aria-pressed", "false")
+    expect(menu.get_by_role("button", name="Favorites 3")).to_be_visible()
+    expect(star).to_have_attribute("aria-pressed", "false")
     page.keyboard.press("Escape")
     expect(trigger).to_be_focused()
     sign_out(page)
 
     sign_in(page, "menu_first", PASSWORD)
     page.goto("/samples/")
-    trigger.click()
-    menu.get_by_role("button", name="Quick access 1").click()
-    expect(menu.get_by_role("link")).to_have_text(["Projects"])
-    menu.get_by_role("link", name="Projects", exact=True).press("Enter")
+    bar.get_by_role("link", name="Projects", exact=True).press("Enter")
     expect(page.get_by_role("heading", level=1, name="Projects")).to_be_visible()
+    expect(bar.get_by_role("link", name="Projects")).to_have_attribute("aria-current", "page")
+    trigger.click()
+    menu.get_by_role("button", name="Favorites 4").click()
+    expect(star).to_have_attribute("aria-pressed", "true")
+    menu.get_by_role("button", name="Reset favorites").click()
+    expect(menu.get_by_text("Role defaults restored.")).to_be_visible()
+    page.reload()
+    expect(bar.get_by_role("link")).to_have_text(["Dashboard", "Samples", "Clients"])
+
+
+def test_role_defaults_are_ordered_and_overflow_stays_reachable(page: Page, sign_in_as):
+    sign_in_as("admin")
+    page.get_by_role("button", name="Menu", exact=True).click()
+    page.get_by_role("link", name="Edit role defaults").click()
+    editor = page.get_by_role("dialog", name="Edit role defaults")
+    analyst = editor.get_by_role("combobox", name="Analyst")
+    expect(analyst).to_be_visible()
+    pick(analyst, label=["Training", "Preparation batches", "Subcontracted tests"])
+    editor.get_by_role("button", name="Save defaults").click()
+    expect(page.get_by_text("Role defaults saved.")).to_be_visible()
+    sign_out(page)
+    sign_in_as("analyst")
+    bar = page.get_by_role("navigation", name="Shortcuts")
+    page.set_viewport_size({"width": 2150, "height": DESKTOP["height"]})
+    labels = [
+        "Dashboard",
+        "Worklist",
+        "Batches & QC",
+        "Training",
+        "Preparation batches",
+        "Subcontracted tests",
+    ]
+    expect(bar.get_by_role("link")).to_have_text(labels)
+    page.set_viewport_size({"width": 1120, "height": DESKTOP["height"]})
+    more = bar.get_by_role("button", name="More favorites")
+    more.press("Enter")
+    expect(bar.get_by_role("link")).to_have_text(labels)
+    bar.get_by_role("link", name="Subcontracted tests").click()
+    expect(page.get_by_role("heading", level=1, name="Subcontracted tests")).to_be_visible()
+    assert page.console_errors == []
+
+
+def test_failed_favorite_save_leaves_the_previous_selection(page: Page, sign_in_as):
+    sign_in_as("project_manager")
+    page.route("**/preferences/", lambda route: route.fulfill(status=400))
+    page.get_by_role("button", name="Menu", exact=True).click()
+    star = page.get_by_role("button", name="Favorite Projects", exact=True)
+    star.click()
+    expect(page.get_by_text("Could not save favorites. Try again.")).to_be_visible()
+    expect(star).to_have_attribute("aria-pressed", "false")
+    expect(page.get_by_role("button", name="Reset favorites")).to_be_disabled()
