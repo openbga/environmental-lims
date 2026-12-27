@@ -716,6 +716,10 @@ def test_deferred_equipment_correction_cannot_reference_another_lab(owner, web_r
 def test_rollback_cannot_combine_laboratory_histories(db):
     Lab.objects.create(name="Main")
     Lab.objects.create(pk=2, name="West")
+    # The test keeps setup and rollback in one transaction. Finish the inserts' deferred
+    # checks before reversing later Lab columns so PostgreSQL reaches the isolation guard.
+    with connection.cursor() as cursor:
+        cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
     with pytest.raises(RuntimeError, match="Cannot combine separate laboratory histories"):
         MigrationExecutor(connection).migrate([("core", "0008_lab_workspaces")])
     assert Lab.objects.count() == 2
