@@ -28,9 +28,10 @@ from django.db import connection, transaction
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.views.decorators.http import require_POST
 
-from accounts.roles import require_role, require_staff
+from accounts.roles import assigned_groups, require_role, require_staff
 from core.changelog import valid_marker
 from core.grids import PAGE_SIZES
+from core.menu_defaults import starting_favorites
 from core.models import ClientNotice, UserPreference
 from core.templatetags.navigation import visible_staff_items
 
@@ -197,7 +198,13 @@ def preference(request):
         save(request, key, value)
     except (ValueError, KeyError, TypeError) as error:
         return HttpResponseBadRequest(str(error))
-    return HttpResponse(status=204)
+    response = HttpResponse(status=204)
+    if key == FAVORITES_KEY and value is None:
+        # The defaults may have changed while this page was open. Send the current
+        # ordered keys with the normal empty response so the user can keep editing.
+        defaults = starting_favorites(request.lab, assigned_groups(request.user))
+        response["X-VR-Default-Favorites"] = " ".join(defaults)
+    return response
 
 
 class GridPreferenceMiddleware:

@@ -113,7 +113,7 @@ def test_roles_and_portal_users_cannot_edit_defaults(client, staff):
         client.force_login(actor)
         assert client.get(url).status_code == 403
         assert client.post(url, {"original_state": record_token(lab)}).status_code == 403
-        assert b"Edit role defaults" not in client.get(reverse("dashboard")).content
+        assert f'href="{url}"' not in client.get(reverse("dashboard")).content.decode()
         with pytest.raises(PermissionDenied):
             menu_defaults.save_defaults(
                 actor=actor, selections=menu_defaults.BUILT_IN, expected_state=record_token(lab)

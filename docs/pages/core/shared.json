@@ -73,7 +73,7 @@
         },
         {
           "label": "Favorites and More favorites",
-          "description": "Select an outline star in Menu to add a destination to the end of your top bar. Select a filled star to remove it. Menu stays available even if you remove every favorite. More favorites holds links that do not fit. On a phone, open Menu and choose Favorites. This shows your starred links grouped by section. If it is empty, choose All sections to find a link to star. A failed save leaves the previous choices in place. Try again."
+          "description": "Select an outline star in Menu to add a destination to the end of your top bar. Select a filled star to remove it. Menu stays available even if you remove every favorite. More favorites holds links that do not fit. On a phone, open Menu and choose Favorites. This shows your starred links grouped by section. If it is empty, choose All sections to find a link to star. A failed save leaves the previous choices in place. Try again. Without JavaScript, use the full list of links on the page. Stars and top bar shortcuts require JavaScript."
         },
         {
           "label": "Reset favorites",

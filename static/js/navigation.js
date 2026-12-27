@@ -83,7 +83,6 @@
   );
   const reset = menu.querySelector("[data-reset-favorites]");
   const status = menu.querySelector(".modal-footer [role=status]");
-  const defaults = favorites.dataset.defaults.split(" ").filter(key => stars.has(key));
   let selected = [...list.children].map(item => item.dataset.shortcut);
 
   // Measure the whole row, then move links that don't fit into More favorites.
@@ -142,7 +141,9 @@
       status.textContent = "Could not save favorites. Try again.";
       return;
     }
-    selected = value ?? defaults;
+    // Reset uses the defaults in effect when the request was handled.
+    selected = value ?? (response.headers.get("X-VR-Default-Favorites") || "")
+      .split(" ").filter(key => stars.has(key));
     stars.forEach((button, key) => button.setAttribute("aria-pressed", selected.includes(key)));
     menu.querySelector("[data-total]").textContent = selected.length;
     overflow.replaceChildren();

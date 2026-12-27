@@ -2060,7 +2060,7 @@ a.vr-navlink[aria-current="page"]:hover {
 
 /* Without scripting, leave the same authorized links available in the page. */
 @media (scripting: none) {
-  .vr-shortcuts .btn, .vr-destinations .modal-header, .vr-destinations .modal-footer [role="status"],
+  .vr-shortcuts, .vr-destinations .modal-header, .vr-destinations .modal-footer [role="status"],
   .vr-destinations [data-reset-favorites], .vr-destinations .vr-menu-groups,
   .vr-destinations .vr-favorite, .vr-lookup kbd { display: none; }
   .vr-destinations.modal {

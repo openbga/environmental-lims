@@ -40,6 +40,5 @@ def staff_favorites(context, sections):
         selected = [key for key in saved if key in visible]
     return {
         "selected": selected,
-        "defaults": defaults,
         "personal": saved is not None or selected != defaults,
     }

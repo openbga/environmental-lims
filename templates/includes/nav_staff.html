@@ -10,7 +10,7 @@ for the signed-in account. Content scripts may override extra_js without losing 
   {% if sections %}
   <nav class="vr-shortcuts" aria-label="Shortcuts">
     {% if favorites %}
-    <div class="vr-favorites" data-defaults="{{ favorites.defaults|join:' ' }}"{% if not favorites.selected %} hidden{% endif %}>
+    <div class="vr-favorites"{% if not favorites.selected %} hidden{% endif %}>
       <ul>{% for key in favorites.selected %}{% topbar_item key %}{% endfor %}</ul>
       <div class="dropdown" hidden>
         <button class="btn vr-topbar-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="More favorites">{% icon name="three-dots" %}</button>

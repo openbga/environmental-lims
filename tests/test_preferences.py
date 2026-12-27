@@ -202,7 +202,9 @@ def test_favorites_are_ordered_personal_and_resettable(client, staff):
     assert shortcuts(client) == ["training", "worklist"]
     assert post(client, FAVORITES_KEY, []).status_code == 204
     assert shortcuts(client) == []
-    assert post(client, FAVORITES_KEY, None).status_code == 204
+    reset = post(client, FAVORITES_KEY, None)
+    assert reset.status_code == 204
+    assert reset["X-VR-Default-Favorites"].split() == updated
     assert shortcuts(client) == updated
     assert not UserPreference.objects.filter(user=first, key=FAVORITES_KEY).exists()
 
