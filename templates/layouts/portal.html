@@ -3,7 +3,7 @@
 {% load navigation %}
 {% comment %}
 Client portal shell: same page-header and content blocks as base.html, client-facing top
-navigation, no staff rail. Portal views extend this template, never base.html directly.
+navigation and shared account controls. Portal views extend this template, never base.html directly.
 The portal items and the routes that mark each one current are declared in
 core/templatetags/navigation.py (PORTAL_NAV); Home is current on the landing page.
 {% endcomment %}
@@ -22,24 +22,19 @@ core/templatetags/navigation.py (PORTAL_NAV); Home is current on the landing pag
   {% if portal_home_url %}
   <nav class="vr-portal-nav" aria-label="Portal">
     <ul class="nav">
-      {% portal_nav_item "portal-home" %}
-      {% portal_nav_item "portal-projects" %}
-      {% portal_nav_item "portal-quotes" %}
-      {% portal_nav_item "portal-invoices" %}
-      {% portal_nav_item "portal-submissions" %}
-      {% portal_nav_item "portal-samples" %}
-      {% portal_nav_item "portal-reports" %}
+      {% topbar_item "portal-home" %}
+      {% topbar_item "portal-projects" %}
+      {% topbar_item "portal-quotes" %}
+      {% topbar_item "portal-invoices" %}
+      {% topbar_item "portal-submissions" %}
+      {% topbar_item "portal-samples" %}
+      {% topbar_item "portal-reports" %}
     </ul>
   </nav>
   {% endif %}
-  <div class="vr-topbar-end">
-    {% include "documentation/button.html" %}
-    {% include "includes/theme_menu.html" %}
-    {% if user.is_authenticated %}{% include "includes/user_menu.html" %}{% endif %}
-  </div>
+  {% include "includes/topbar_tools.html" with staff_tools=False %}
 </header>
 {% endblock topbar %}
-{% block sidenav %}{% endblock %}
 {% block extra_js %}{{ block.super }}
   {% if request.resolver_match.namespace == "field" or handover_samples or direct_handovers %}
     <script src="{% static 'js/field-identity.js' %}" defer></script>

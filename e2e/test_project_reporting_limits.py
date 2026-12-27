@@ -65,7 +65,7 @@ def test_project_requirement_form_and_staff_flags(page, sign_in_as, width, theme
         page.get_by_text("Check the current reporting limit requirements", exact=False)
     ).to_be_visible()
 
-    sign_out(page, who=r"^(Account$|Demo )")
+    sign_out(page)
     sign_in_as("reviewer")
     for name, url in (
         ("result", reverse("analytical:result-detail", args=[revision.result_id])),

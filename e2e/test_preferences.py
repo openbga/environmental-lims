@@ -1,4 +1,4 @@
-"""Per-user settings follow the user, not the workstation: grid columns, page size, sidebar."""
+"""Per-user settings follow the user, not the workstation: grid columns, page size, menu pins."""
 
 import re
 
@@ -53,38 +53,36 @@ def test_grid_columns_and_page_size_are_saved_per_user(page: Page, demo):
     assert "Client / project" not in column_headers(page)
 
 
-def test_sidebar_collapses_to_an_icon_rail_and_remembers_it(page: Page, demo):
-    make_user("rail_first", PASSWORD, "custodian")
-    make_user("rail_second", PASSWORD, "custodian")
+def test_pins_follow_the_account_across_staff_pages(page: Page, demo):
+    make_user("menu_first", PASSWORD, "admin")
+    make_user("menu_second", PASSWORD, "admin")
     page.set_viewport_size({"width": 1280, "height": DESKTOP["height"]})
-    sign_in(page, "rail_first", PASSWORD)
-    page.goto("/samples/")
-    nav = page.get_by_role("navigation", name="Primary")
-    toggle = nav.get_by_role("button", name="Collapse menu")
-    expect(toggle).to_have_attribute("aria-expanded", "true")
-    expect(toggle).to_have_attribute("aria-controls", "vr-nav")
-    toggle.focus()
-    page.keyboard.press("Enter")
-    expand = nav.get_by_role("button", name="Expand menu")
-    expect(expand).to_have_attribute("aria-expanded", "false")
-    settled(page)
-
-    # Icons only; the label is still the link's name and shows as a tooltip on keyboard focus.
-    samples = nav.get_by_role("link", name="Samples", exact=True)
-    expect(samples).to_have_attribute("aria-current", "page")
-    assert samples.bounding_box()["width"] < 64
-    samples.focus()
-    tooltip = page.locator(".tooltip.vr-nav-tooltip")
-    expect(tooltip).to_have_text("Samples")
-    box = tooltip.bounding_box()
-    assert box["x"] > samples.bounding_box()["x"] + samples.bounding_box()["width"]
-    assert box["x"] + box["width"] <= 1280  # inside the window, not clipped by the rail
-
-    page.reload()
-    expect(nav.get_by_role("button", name="Expand menu")).to_be_visible()
+    sign_in(page, "menu_first", PASSWORD)
+    page.goto("/clients/")
+    trigger = page.get_by_role("button", name="Menu", exact=True)
+    trigger.press("Enter")
+    menu = page.get_by_role("dialog", name="Menu")
+    expect(menu.get_by_role("searchbox", name="Find a destination")).to_be_focused()
+    pin = menu.get_by_role("button", name="Pin Projects to Quick access")
+    pin.press("Enter")
+    expect(menu.get_by_text("Quick access saved.")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(trigger).to_be_focused()
     sign_out(page)
-    sign_in(page, "rail_second", PASSWORD)
+
+    sign_in(page, "menu_second", PASSWORD)
     page.goto("/samples/")
-    expect(nav.get_by_role("button", name="Collapse menu")).to_have_attribute(
-        "aria-expanded", "true"
-    )
+    trigger.click()
+    expect(menu.get_by_role("button", name="Quick access 0")).to_be_visible()
+    expect(pin).to_have_attribute("aria-pressed", "false")
+    page.keyboard.press("Escape")
+    expect(trigger).to_be_focused()
+    sign_out(page)
+
+    sign_in(page, "menu_first", PASSWORD)
+    page.goto("/samples/")
+    trigger.click()
+    menu.get_by_role("button", name="Quick access 1").click()
+    expect(menu.get_by_role("link")).to_have_text(["Projects"])
+    menu.get_by_role("link", name="Projects", exact=True).press("Enter")
+    expect(page.get_by_role("heading", level=1, name="Projects")).to_be_visible()

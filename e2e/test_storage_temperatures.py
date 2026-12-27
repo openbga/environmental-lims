@@ -37,7 +37,7 @@ def test_record_and_correct_storage_temperature(page, sign_in_as, demo):
     sign_out(page)
     sign_in(page, "demo_custodian", demo.password)
     page.get_by_role("button", name="Menu", exact=True).click()
-    page.locator(".vr-sidenav").get_by_role("link", name="Equipment", exact=True).click()
+    page.locator(".vr-menu-links").get_by_role("link", name="Equipment", exact=True).click()
     page.get_by_role("button", name="Help", exact=True).click()
     expect(drawer.get_by_text("Find storage units and their last reading")).to_be_visible()
     drawer.get_by_role("button", name="Close documentation", exact=True).click()

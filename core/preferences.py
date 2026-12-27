@@ -3,8 +3,8 @@
 Keys and the values they accept:
   grid:<grid>:v<version>  {"order": [column id, …], "hidden": [column id, …]}, static/js/grid.js
   page:<view name>        {"per_page": 25 | 50 | 100, "sort": "<-column>"}, the middleware below
-  nav.pinned              list of dashboard menu item keys, static/js/dashboard.js
-  nav.collapsed           true | false, static/js/sidebar.js
+  nav.pinned              list of staff menu item keys, static/js/navigation.js
+  nav.collapsed           legacy sidebar preference, accepted for older open pages
   dashboard.page          "<page key>", the last role dashboard chosen (core.dashboards), written
                           only by that page's view; an unknown or no longer held key is ignored
   notices.off             [notice kind, …] the client notices this user switched off; written by
@@ -185,7 +185,7 @@ def preference(request):
             if value is not None and (
                 clean(key, value) is None or not set(value) <= visible_staff_items(request.user)
             ):
-                raise ValueError("Choose destinations from the dashboard menu.")
+                raise ValueError("Choose destinations from the staff menu.")
         save(request, key, value)
     except (ValueError, KeyError, TypeError) as error:
         return HttpResponseBadRequest(str(error))

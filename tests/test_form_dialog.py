@@ -180,7 +180,7 @@ def test_dialog_fragment_has_no_shell_and_no_history(client, staff):
     assert b"<!doctype html>" in client.get(url).content
     fragment = client.get(url, headers=DIALOG).content
     assert b"data-vr-form-page" in fragment
-    assert b"<!doctype html>" not in fragment and b"vr-sidenav" not in fragment
+    assert b"<!doctype html>" not in fragment and b"vr-menu-links" not in fragment
     assert b"vr-history" not in fragment and b"vr-timeline" not in fragment
 
 

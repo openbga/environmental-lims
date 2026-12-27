@@ -1,17 +1,17 @@
 {% load ui %}{% comment %}
-One navigation item, rendered by the {% nav_item %} and {% portal_nav_item %} tags
+One navigation item, rendered by the {% nav_item %} and {% topbar_item %} tags
 (core/templatetags/navigation.py), which declare every item and the routes that mark it current.
 Parameters:
-  url      resolved URL; empty renders a "Planned" placeholder (sidebar only)
+  url      resolved URL; empty renders a "Planned" placeholder (staff menu only)
   label    link text
-  icon     Bootstrap Icons name shown before the label (sidebar; decorative)
+  icon     Bootstrap Icons name shown before the label (staff menu; decorative)
   current  truthy when the page belongs to this item: renders aria-current="page"
-  portal   truthy for the client-portal top bar (Bootstrap .nav-link) instead of the staff rail
-  pin      item key when the dashboard offers Quick access
-  count    optional number shown at the end (sidebar)
+  topbar   a direct link in the staff or client header (Bootstrap .nav-link)
+  pin      item key when the administrator can use Quick access
+  count    optional number shown at the end (staff menu)
 Usage: {% load navigation %}<ul class="vr-nav-list">{% nav_item "samples" %}</ul>
 {% endcomment %}
-{% if portal %}
+{% if topbar %}
 {% if url %}<li class="nav-item"><a class="nav-link" href="{{ url }}"{% if current %} aria-current="page"{% endif %}>{{ label }}</a></li>{% endif %}
 {% else %}
 <li>

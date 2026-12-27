@@ -84,8 +84,7 @@ def test_role_menu_on_desktop_and_mobile(
 ):
     page.set_viewport_size(viewport)
     sign_in_as(role)
-    nav = page.locator("#vr-nav")  # Bootstrap exposes the open mobile rail as a dialog.
-    mobile = viewport == NARROW
+    nav = page.get_by_role("navigation", name="Primary")
     page.get_by_role("button", name="Menu", exact=True).click()
     expect(nav).to_be_visible()
     for label in absent:
@@ -103,21 +102,21 @@ def test_role_menu_on_desktop_and_mobile(
         page.screenshot(path=directory / f"menu-{role}-{viewport['width']}.png")
     link.press("Enter")
     expect(page.get_by_role("heading", level=1, name=destination, exact=True)).to_be_visible()
-    if mobile:
-        page.get_by_role("button", name="Menu", exact=True).click()
+    trigger = page.get_by_role("button", name="Menu", exact=True)
+    trigger.click()
     expect(nav.get_by_role("link", name=destination, exact=True)).to_have_attribute(
         "aria-current", "page"
     )
-    if mobile:
-        expect(nav).to_have_class(re.compile(r"\bshow\b"))
-        nav.press("Escape")
-        expect(nav).to_be_hidden()
+    expect(page.get_by_role("searchbox", name="Find a destination")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(nav).to_be_hidden()
+    expect(trigger).to_be_focused()
     page.locator(".vr-topbar [data-vr-documentation-toggle]").click()
     panel = page.locator("#vr-documentation")
     expect(panel).to_be_visible()
     # The reference sits under the page's tasks, collapsed; its filter opens the matching section.
     panel.get_by_role("searchbox", name="Find a field or action").fill("Every internal role")
-    expect(panel.locator("summary", has_text="Staff sidebar destinations")).to_be_visible()
+    expect(panel.locator("summary", has_text="Staff menu destinations")).to_be_visible()
     expect(panel.get_by_role("term").filter(has_text="Every internal role").first).to_be_visible()
     assert page.console_errors == []
 
@@ -144,7 +143,8 @@ def test_dashboard_menu_search_and_quick_access(page: Page, sign_in_as):
     expect(menu.get_by_text("Quick access saved.")).to_be_visible()
     page.keyboard.press("Escape")
     expect(trigger).to_be_focused()
-    page.reload()
+    page.get_by_role("link", name="Clients", exact=True).click()
+    expect(page.get_by_role("heading", level=1, name="Clients", exact=True)).to_be_visible()
     page.set_viewport_size(NARROW)
     trigger.click()
     menu.get_by_role("button", name="Quick access 1").click()
@@ -154,3 +154,35 @@ def test_dashboard_menu_search_and_quick_access(page: Page, sign_in_as):
     expect(menu.get_by_text("No pins yet.", exact=False)).to_be_visible()
     expect(menu.get_by_text("Quick access saved.")).to_be_visible()
     assert page.console_errors == []
+
+
+@pytest.mark.parametrize(
+    ("role", "paths"),
+    [
+        ("admin", ["/dashboard/laboratory/", "/clients/", "/samples/"]),
+        ("client", ["/portal/", "/portal/samples/"]),
+    ],
+)
+def test_pages_use_the_available_width_with_and_without_help(page: Page, sign_in_as, role, paths):
+    page.set_viewport_size({"width": 2240, "height": 1100})
+    sign_in_as(role)
+    for path in paths:
+        page.goto(path)
+        for show_help in (False, True):
+            if show_help:
+                page.locator(".vr-topbar [data-vr-documentation-toggle]").click()
+                expect(page.locator("#vr-documentation")).to_be_visible()
+            # Check the real panel, not just the outer container. A fixed-width dashboard
+            # would leave hundreds of unused pixels on either side of a wide monitor.
+            panel = page.locator(".vr-shell > main > .card").first
+            expect(panel).to_be_visible()
+            assert panel.evaluate(
+                """panel => {
+                    const content = panel.getBoundingClientRect();
+                    const shell = panel.closest('.vr-shell').getBoundingClientRect();
+                    return content.width >= shell.width - 80 && content.right <= shell.right
+                        && document.documentElement.scrollWidth <= innerWidth;
+                }"""
+            ), (path, show_help)
+        page.get_by_role("button", name="Close documentation").click()
+        expect(page.locator("#vr-documentation")).to_be_hidden()

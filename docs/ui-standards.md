@@ -29,14 +29,14 @@ the published guidance splits, the rule below is a house decision and says so.
   | Scale | Tokens |
   | --- | --- |
   | Spacing | `--vr-space-N` = N x 0.25rem: 0-5, 1, 1-5, 2, 2-5, 3, 3-5, 4, 5, 6, 8, 10, 12 |
-  | Type | `--vr-font-sans` and `--vr-font-data` (Overpass; data adds tabular figures and a slashed zero), `--vr-font-mono` for code; `--vr-font-size-1` (0.75rem) to `-9` (1.875rem, the page title) |
+  | Type | `--vr-font-sans` and `--vr-font-data` (Overpass; data adds tabular figures and a slashed zero), `--vr-font-mono` for code; `--vr-font-size-1` (0.75rem) to `-9` (2.125rem, the page title) |
   | Font weight | `--vr-font-weight-regular` 400, `-medium` 500, `-semibold` 600, `-bold` 700, `-black` 800 (titles) |
   | Line height | `--vr-line-height-tight` 1.2, `-snug` 1.3, `-base` 1.5; `--vr-tracking-title`, `--vr-tracking-label` |
-  | Radius | `--vr-radius-sm` 4px, `--vr-radius` 8px, `-lg` 10px (fields, rows, nav), `-button` and `-menu` 12px, `-lane` 14px, `-xl` 16px (panels), `-dialog` and `-main` 18px, `-pill` |
-  | Line width | `--vr-border-width` 1px, `-md` 1.5px (checkboxes), `-lg` 2px, `-xl` 3px (station rings); `--vr-line-width` 4px (line diagram); `--vr-focus-width`, `--vr-focus-offset`, `--vr-halo-width` |
+  | Radius | `--vr-radius-sm` 4px, `--vr-radius` 8px, `-lg` and `-button` 10px (fields, rows, nav and buttons), `-menu` 12px, `-xl` 16px (panels), `-dialog` 18px, `-pill` |
+  | Line width | `--vr-border-width` 1px, `-md` 1.5px (checkboxes), `-lg` 2px, `-xl` 3px (current link); `--vr-line-width` 4px (line diagram); `--vr-focus-width`, `--vr-focus-offset`, `--vr-halo-width` |
   | Shadow | `--vr-shadow-panel`, `-raised` (menus), `-dialog`, `-button`, `-current`, `-scroll-top`, `-scroll-bottom`; `--vr-field-focus-ring`, `--vr-field-invalid-ring` (none in print) |
   | Stacking | `--vr-z-below`, `-base`, `-raised`, `-sticky`, `-topbar`, `-menu`, `-skip` |
-  | Sizes | `--vr-control-height` (36px), `-sm` (30px), `--vr-nav-item-height`, `--vr-cell-py`/`-px`, `--vr-badge-*`, `--vr-topbar-height`, `--vr-sidenav-width`, `--vr-shell-gutter`, `--vr-scrollbar-*`, `--vr-form-width` |
+  | Sizes | `--vr-control-height` (36px), `-sm` (30px), `--vr-cell-py`/`-px`, `--vr-badge-*`, `--vr-topbar-height`, `--vr-page-gutter`, `--vr-scrollbar-*`, `--vr-form-width` |
 
   rem steps follow a 16px root. Bootstrap's semantic colours
   (`--bs-primary`, `secondary`, `info`, `success`, `warning`, `danger` with their `-rgb`,
@@ -59,7 +59,7 @@ the published guidance splits, the rule below is a house decision and says so.
   the line diagram's CSS dots, rings, ticks and stubs (section 12). To add an icon, copy its `<symbol>` from the pinned
   `bootstrap-icons` package (`icons/<name>.svg`: its `viewBox` and inner markup, unchanged) into
   `icons.svg`, then run `tests/test_icons.py`.
-- One term per thing. The sidebar label, the page title, the breadcrumb and the button that
+- One term per thing. The menu label, the page title, the breadcrumb and the button that
   leads to a page use the same words (section 9).
 - The server decides. Hidden controls are a courtesy; every rule here sits on top of server-side
   authorization and validation, never in place of them.
@@ -83,41 +83,42 @@ Every page is one of these. The type fixes its header, layout and navigation beh
 1. The staff menu owns work destinations. Show destinations for the account’s effective roles and
    explicit capabilities, combine them across roles, and omit empty sections. Existing record
    links and direct pages retain their authorization even when their destination is absent from
-   the menu. Staff dashboards show Menu and up to three shortcuts from the same destinations.
-   Other staff pages use a sidebar without repeating its destinations as tabs or header buttons.
-2. Section tabs exist for one case only: one sidebar item whose content is two to six sibling
-   lists that are not themselves sidebar items (Catalog: Tests, Methods, Analytes; Inventory:
+   the menu. Every staff page uses the same searchable Menu and up to three shortcuts.
+   Administrators can pin destinations to Quick access. Recheck visibility on every request.
+2. Section tabs exist for one case only: one menu item whose content is two to six sibling
+   lists that are not themselves menu items (Catalog: Tests, Methods, Analytes; Inventory:
    Lots, Materials), or sibling sub-views of one action (the sections of a sample correction).
    They are links with their own URLs, rendered by `includes/section_tabs.html` directly under
    the page header, with `aria-current="page"` and no tab roles. One visual style. Tabs stay
    visible on every list in the set and never appear on record or form pages.
 3. A long page with four or more sections gets an "On this page" list of anchors
    (`includes/page_toc.html`). It is not a tab set and does not hide content.
-4. Each list, overview, record, form and action page maps to one sidebar item. Mark that item
+4. Each list, overview, record, form and action page maps to one menu item. Mark that item
    current only when it is visible for the account; a permitted page whose destination is absent
    marks none. Pages reached from the user menu (password, two-factor) also mark none. The
-   mapping from route to sidebar item is declared in one place and checked by a test (section
+   mapping from route to menu item is declared in one place and checked by a test (section
    11). A route shared by two kinds of record (QC pages of an analytical or a preparation batch)
    is declared as shared, and the view names the item for the record at hand.
 5. Breadcrumbs appear on every record, form, action, entry and document page, and never on lists
-   or overviews. The trail is `Sidebar item › Record identifier › Action`; the last crumb is the
+   or overviews. The trail is `Menu item › Record identifier › Action`; the last crumb is the
    current page and is not a link. Under a tabbed section the trail is `Section › Tab › …`, where
    the section is text and the tab links to its list. Rendered by `includes/breadcrumbs.html`.
    There is no separate Back link.
 6. Cross-links to another section belong in the content where they are relevant (a batch number
    in a table cell), not in the page header as a button.
 7. Signed-in users keep the application shell on error pages (400, 403, 404).
-8. The client portal has a top navigation bar and no sidebar. The same rules apply: one current
-   item, including Home on the landing page.
+8. The client portal uses its own top navigation and keeps all destinations visible, including
+   Home on the landing page. Its links wrap on narrow screens.
 
 ## 4. Page header
 
-Top to bottom, all through the blocks of `templates/layouts/document.html` (which `base.html` extends):
+All pages use the blocks of `templates/layouts/document.html` (which `base.html` extends):
 
 | Part | Block | Rule |
 | --- | --- | --- |
 | Breadcrumbs | `breadcrumbs` | Section 3, rule 5 |
-| Title | `page_heading` | List and overview: the sidebar label. Record: the record's identifier. Form: `New <thing>` or `Edit <identifier>`. Action: the same words as the button that opened it |
+| Overview date | `page_dateline` | Above the title when shown |
+| Title | `page_heading` | List and overview: the menu label. Record: the record's identifier. Form: `New <thing>` or `Edit <identifier>`. Action: the same words as the button that opened it |
 | Key facts | `page_meta` | Record pages: status first (section 8), then at most four facts that identify the record. Not used for prose |
 | Description | `page_intro` | At most one sentence, under the title. Explanatory text never floats between the header and the first panel |
 | Actions | `page_actions` | Right of the title on one row at every width from 992px. Order left to right: destructive (outline danger), secondary actions, primary last. At most one primary and three secondary; anything further goes in a `More` dropdown |
@@ -150,7 +151,8 @@ hides and reorders columns. One list is one `section.card.vr-table-card`.
    Column layout, rows per page and sort are saved per user on the server (`core/preferences.py`:
    lab workstations are shared, so nothing is kept in the browser); a list opened without
    `per_page` or `sort` uses the user's saved values, and `Clear all` removes filters only.
-   Rows are at most two lines; identifiers, dates, figures and statuses never wrap inside
+   On phones, long names in the first column wrap to leave space for other columns. On larger
+   screens, aim for at most two lines per row. Identifiers, dates, figures and statuses never wrap inside
    themselves, and a truncated value carries its full text in a tooltip and for screen readers. Identifier first
    and locked; status next to the identifier in queues; numbers right-aligned with the unit in
    the header; dates as `YYYY-MM-DD HH:MM` in a `<time>` element; actions last and locked.
@@ -340,7 +342,7 @@ Buttons:
 | Detach a child | `Remove` | |
 | Apply filters / reset them | `Apply` / `Clear all` | |
 
-Sentence case everywhere. A title, its breadcrumb, its sidebar item and the button that opens
+Sentence case everywhere. A title, its breadcrumb, its menu item and the button that opens
 it use the same words. Staff and portal pages use the same term for the same thing unless the
 client's point of view needs another ("Your sample ID").
 
@@ -377,58 +379,56 @@ client's point of view needs another ("Your sample ID").
   `i-<bootstrap-name>` on Bootstrap's 16-unit grid, every icon name used in code present in the
   sprite, only allow-listed SVG data URIs in `app.css`, and status glyphs drawn by icons.
 - `tests/test_navigation.py` resolves every HTML route and asserts that it marks exactly one
-  sidebar or portal item (or is declared as an account page), and that the item's label equals
+  menu or portal item (or is declared as an account page), and that the item's label equals
   the list page's title.
 - The browser suite keeps one journey per page type and the contrast check for both themes.
 
 ## 12. Visual language
 
 Evergreen, approved by the owner 2026-11-13 (Transit · Evergreen, field treatment A), is the
-default. Staff dashboards use fine dividers between queue rows and in the menu.
+default. Use fine dividers below the top bar, in the menu and between queue rows.
 `static/css/app.css` holds the one definition of each token and component for light,
 dark and print; this section states the intent and the rules.
 
-**Separation by surface, never by lines.** The shell, the content ground, panels, raised layers
-and hover each have their own tint. Panels, table rows, the shell and dialogs have no outlines.
-The only lines are field outlines, checkbox and radio edges, focus rings, the invalid outline and
-the coloured lines of the line diagram. No pure black or white on screen.
+**Surfaces.** The shell, the page background, panels, raised layers and hover each have their
+own tint. Keep panels, table rows and dialogs free of outlines. Fields, checkboxes, radio
+buttons, focus rings and invalid controls have visible edges. Avoid pure black or white on screen.
 
 **Palette roles.**
 
 | Role | Tokens | Used for |
 | --- | --- | --- |
-| Shell | `--vr-topbar-*`, `--vr-shell-chip`, `--vr-shell-hover`, `--vr-shell-current`, `--vr-on-shell-current` | The top bar and sidebar, one surface: pale sage by day, forest night in dark mode; the laboratory chip; nav hover; the current nav item (forest fill) |
-| Ground and panels | `--vr-paper`, `--vr-surface`, `--vr-surface-2`, `--vr-surface-hover`, `--vr-raised` | The content sheet (rounded where it meets the shell); panels and table cards; counts, wells and history items; hover; menus, dialogs and popovers |
+| Shell | `--vr-topbar-*`, `--vr-shell-chip`, `--vr-shell-hover`, `--vr-shell-current`, `--vr-on-shell-current` | Top bar and menu, pale sage by day, forest night in dark mode; the laboratory chip; nav hover; the current nav item (forest fill) |
+| Ground and panels | `--vr-paper`, `--vr-surface`, `--vr-surface-2`, `--vr-surface-hover`, `--vr-raised` | The page background; panels and table cards; counts, wells and history items; hover; menus, dialogs and popovers |
 | Text | `--vr-text`, `--vr-text-strong`, `--vr-text-muted`, `--vr-placeholder` | Body text; titles and emphasised values; secondary text; placeholders |
 | Action (forest) | `--vr-ink`, `--vr-on-ink`, `--vr-pen`, `--vr-focus`, `--vr-focus-halo` | The primary button, the current page and checked controls; links; focus |
 | Selection | `--vr-selection` | Selected rows, filter chips, matched text, text selection |
 | Fields | `--vr-border-strong`, `--vr-border-strong-hover`, `--vr-danger-border` | The 1px field outline and checkbox edge (3:1 on every surface); its hover; the invalid outline |
 | Tables | `--vr-th-bg`, `--vr-row-stripe`, `--vr-row-hover` | The header row fill, the faint zebra, the hover fill |
 | Status tones | `--vr-{neutral,info,progress,success,warning,danger,hold}-{text,bg}` | Status pills and notices only |
-| Lines | `--vr-line-{intake,sales,bench,release,lab,setup,pending}`, `--vr-lane`, `--vr-count` | The line diagram and the sidebar group stubs: accents for laboratory areas, never status |
+| Lines | `--vr-line-{intake,sales,bench,release,lab,setup,pending}`, `--vr-count` | Accents for performance charts and the sample route |
 | Red pencil | `--vr-pencil` | The required-field mark and struck prior values |
 
 **Type.** One family, Overpass (OFL, self-hosted in `static/vendor/overpass-5.3.0`), with a little
 extra word spacing. Data (identifiers, dates and times, counts, right-aligned figures) uses the
 same family with tabular figures and a slashed zero (`--vr-font-data`). The system monospace is
-for code only. Page titles are 30px weight 800 with slight negative tracking; dialog titles 24px;
+for code only. Page titles are 34px weight 800 with slight negative tracking; dialog titles 24px;
 panel titles 16px bold; body 14px; tables 13px; labels 13px bold. Uppercase tracked labels appear
-only in sidebar group headings and table heads.
+only in menu group headings and table heads.
 
-**Shape and elevation.** Fields, nav items, table rows and menu options 10px radius; buttons and
-menus 12px; panels and notices 16px; dialogs and the content sheet's corner 18px; pills fully
-round. Elevation is soft: panels a faint two-layer shadow, menus and popovers a menu shadow,
+**Shape and elevation.** Fields, buttons, nav items, table rows and menu options have a 10px
+radius. Menus use 12px, panels and notices 16px, and dialogs 18px. Pills are fully round. Elevation is soft: panels a faint two-layer shadow, menus and popovers a menu shadow,
 dialogs a deeper shadow over a scrim; the primary button a slight lift. No hard offsets.
 
 **Components.**
 
-- Shell: the brand lock-up, the laboratory name as a tonal pill, the sample lookup as a field on
-  the shell, quiet Help, Theme and Account buttons. The sidebar keeps a gutter so its scrollbar
-  stays inside the shell. Group labels open with a short stub in the area's line colour; the
-  current item is the forest fill with bold text and `aria-current="page"`.
-- Page header: breadcrumbs on records only; the title; key facts as a row of muted text with the
-  status pill first; actions right, aligned to the foot of the title block (secondary buttons,
-  then the one primary). An overview's dateline sits under the title, never above it.
+- Use a shared top bar on every workspace page. Keep the logo, shortcuts, Menu, sample lookup
+  and account controls in the same positions. Staff and portal navigation share the current
+  destination underline. The menu marks it with a forest fill and `aria-current="page"`.
+- Pages use the full available width with a small responsive gutter. Help reduces the space for
+  content when docked. Keep form controls and dialogs at a readable size.
+- Place an overview’s dateline above its title. Centre actions beside the title and key facts,
+  with secondary buttons before the primary action.
 - Panels: the surface fill, 16px radius, the panel shadow; the head carries the title, its count
   as a pill and tools on the right, with no rule under it. Spacing is defined once in the panel
   component: every panel body (`.vr-panel-body`, also each `{% panel_section %}`) insets its
@@ -464,24 +464,15 @@ dialogs a deeper shadow over a scrim; the primary button a slight lift. No hard 
   Bootstrap's own, with a 1.5px edge and forest when checked.
 - Dialogs: the raised surface, 18px radius, the dialog shadow and scrim, no rules; the header
   takes a soft shadow while the body is scrolled, and the sticky action row always carries one.
-- Scrollbars: thin, rounded and inset on a transparent track; stronger when the container is
-  hovered, strongest on the thumb. Never hidden, with one exception: the sidebar's scrollbar is
-  quiet at rest and fades in on hover or focus (no fade under reduced motion). Tables and panels
-  keep a visible scrollbar, so overflow is never silent.
+- Keep scrollbars visible, thin and inset. Increase contrast on hover.
 
-**Staff dashboards.** Role dashboards and Laboratory performance use the shared Evergreen palette.
-Keep the top bar shortcuts and searchable Menu within the same role limits as the staff sidebar.
-Show work as cards and group risk and assigned queues in panels. Keep status in words, zero
-counts muted and each linked subset independently selectable. Compare counts with bars only
-when the queues share a unit and a scale.
+**Dashboards.** Use the same Evergreen work cards on staff dashboards and client Home. Group
+risk and assigned queues in panels. Keep status in words, zero counts muted and each linked
+subset independently selectable. Compare counts with bars only when queues share a unit and scale.
 
-**The line diagram.** Each laboratory area has a line colour. On the portal home its work queues
-are stations on a lane: a ring with the queue link, its status pill, the oldest item and a count
-badge when work waits; a short tick, a muted label and a muted 0 when empty. A sample record shows
-its route (received, disposition, in a batch, results entered, reviewed, reported) on one line:
-done stops filled, the current stop ringed with a soft halo, pending stops muted. The sidebar's
-group stubs use the same colours. These dots, rings, ticks and stubs are shapes of the diagram,
-not icons: they are the one exception to the icon rule in section 1.
+**The sample route.** Show receipt, disposition, batching, entry, review and reporting on one
+line. Fill completed stops, ring the current stop and mute pending stops. These shapes belong
+to the diagram and are the exception to the icon rule in section 1.
 
 **Retained devices.** Record foot line: the record's identifier, and when and by whom the view
 was produced, under the last panel and on its printout; it is a viewing note, not a statement

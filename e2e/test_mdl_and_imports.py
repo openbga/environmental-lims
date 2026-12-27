@@ -150,7 +150,8 @@ def test_mdl_study_is_reviewed_independently_and_charts_keep_limit_kinds_apart(
     expect(page.get_by_text("No MDL has been adopted for this test yet.")).to_have_count(0)
 
     # ---- the QC chart: configured limits decide status; statistical limits only describe
-    page.get_by_role("link", name="QC control charts").click()
+    page.get_by_role("button", name="Menu", exact=True).click()
+    page.get_by_role("dialog", name="Menu").get_by_role("link", name="QC control charts").click()
     grid_search(page, "Filter QC series").fill("Lead")
     page.get_by_role("button", name="Apply").click()
     row = page.locator("table.vr-table tbody tr").filter(has_text="Laboratory control sample")

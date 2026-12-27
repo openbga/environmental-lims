@@ -212,7 +212,7 @@ class Announcement(models.Model):
 
 class UserPreference(models.Model):
     """One presentation setting of one user (core.preferences): a grid's columns, its page size
-    and sort, the sidebar's state. Kept on the server, because lab workstations are shared."""
+    and sort, pinned staff menu items. Kept on the server, because lab workstations are shared."""
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="preferences"

@@ -1,0 +1,13 @@
+{% load whats_new %}{% comment %}
+Shared account and appearance controls. Only the staff header includes the sample lookup
+and What's new. The client portal keeps its own destinations.
+{% endcomment %}
+<div class="vr-topbar-end">
+  {% if staff_tools %}
+    {% include "includes/sample_lookup.html" %}
+    {% whats_new_button %}
+  {% endif %}
+  {% include "documentation/button.html" %}
+  {% include "includes/theme_menu.html" %}
+  {% if user.is_authenticated %}{% include "includes/user_menu.html" %}{% endif %}
+</div>

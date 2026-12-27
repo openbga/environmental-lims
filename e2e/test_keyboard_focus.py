@@ -117,9 +117,11 @@ def test_staff_shell_fits_enlarged_text(page: Page, sign_in_as, role):
     assert page.locator(".vr-topbar-end").evaluate(
         "el => el.getBoundingClientRect().right <= innerWidth"
     )
-    assert page.locator(".vr-sidenav .vr-navlink").evaluate_all(
+    page.get_by_role("button", name="Menu", exact=True).click()
+    expect(page.get_by_role("searchbox", name="Find a destination")).to_be_focused()
+    assert page.locator(".vr-menu-links .vr-navlink").evaluate_all(
         "els => els.every(el => el.scrollWidth <= el.clientWidth)"
-    ), "Sidebar labels clip at 200% text"
+    ), "Menu labels clip at enlarged text"
 
 
 @pytest.mark.parametrize("width,height", [(1366, 860), (820, 1180), (390, 844)])

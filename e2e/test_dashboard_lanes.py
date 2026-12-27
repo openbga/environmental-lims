@@ -1,4 +1,4 @@
-"""Dashboard cards and portal lanes keep counts clear of labels beside Help."""
+"""Staff and portal dashboard cards keep counts clear of labels beside Help."""
 
 import pytest
 from playwright.sync_api import Page, expect
@@ -51,8 +51,8 @@ def open_help(page: Page):
     expect(page.locator("#vr-documentation")).to_be_visible()
 
 
-def lane_columns(page: Page) -> int:
-    return page.locator(".vr-lines").first.evaluate(
+def card_columns(page: Page) -> int:
+    return page.locator(".vr-metrics").first.evaluate(
         "grid => getComputedStyle(grid).gridTemplateColumns.split(' ').length"
     )
 
@@ -89,11 +89,11 @@ def test_dashboard_cards_fit_beside_help_without_a_count_over_its_label(page: Pa
     assert page.console_errors == []
 
 
-def test_portal_home_lanes_wrap_beside_help(page: Page, sign_in_as):
+def test_portal_home_cards_fit_beside_help(page: Page, sign_in_as):
     page.set_viewport_size(WIDE)
     sign_in_as("client")
-    expect(page.locator(".vr-line").first).to_be_visible()
+    expect(page.locator(".vr-metrics .vr-station").first).to_be_visible()
     open_help(page)
-    assert lane_columns(page) < 5
+    assert card_columns(page) < 5
     assert page.evaluate(OVERLAPS) == []
     assert page.console_errors == []

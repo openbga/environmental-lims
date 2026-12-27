@@ -1,19 +1,19 @@
-{% load navigation %}{% comment %}
-Staff work destinations and their visibility are declared in core/templatetags/navigation.py.
-Empty sections disappear. Views and domain services continue to enforce every permission.
+{% load navigation ui %}{% comment %}
+The header on every staff page. Shortcuts and the full menu share one set of destinations
+for the signed-in account. Content scripts may override extra_js without losing the menu.
 {% endcomment %}
+{% url 'dashboard' as dashboard_url %}
 {% staff_nav_sections as sections %}
-{% for section in sections %}
-{% if section.label %}
-<div class="vr-nav-section">
-  <p class="vr-nav-heading" id="vr-nav-{{ section.key }}">{{ section.label }}</p>
-  <ul class="vr-nav-list" aria-labelledby="vr-nav-{{ section.key }}">
-    {% for key in section.items %}{% nav_item key %}{% endfor %}
-  </ul>
-</div>
-{% else %}
-<ul class="vr-nav-list">
-  {% for key in section.items %}{% nav_item key %}{% endfor %}
-</ul>
-{% endif %}
-{% endfor %}
+{% staff_shortcuts sections as shortcuts %}
+<header class="vr-topbar">
+  {% brand href=dashboard_url|default:"/" %}
+  {% if sections %}
+  <nav class="vr-shortcuts" aria-label="Shortcuts">
+    {% if shortcuts %}<ul>{% for key in shortcuts %}{% topbar_item key %}{% endfor %}</ul>{% endif %}
+    <button class="btn vr-topbar-btn" type="button" data-bs-toggle="modal" data-bs-target="#vr-destinations" aria-haspopup="dialog" aria-controls="vr-destinations">Menu {% icon name="chevron-down" %}</button>
+  </nav>
+  {% endif %}
+  {% if lab.name and not request.lab_choices %}<span class="vr-lab-name">{{ lab.name }}</span>{% endif %}
+  {% include "includes/topbar_tools.html" with staff_tools=True %}
+</header>
+{% if sections %}{% include "includes/staff_menu.html" %}{% endif %}

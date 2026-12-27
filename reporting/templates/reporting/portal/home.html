@@ -47,7 +47,7 @@ latest, rows {report, url, pdf_url}). Also status_counts, project_count, open_co
 {% endpanel %}
 {% endfor %}
 {% else %}
-{% include "core/dashboard_tier.html" %}
+{% include "core/dashboard_tier.html" with lines=group.sections title=group.name heading_id="tier-"|add:group.key caption=group.caption %}
 {% for section in group.sections %}{% if section.table %}
 {% panel title=section.table.title heading_id="table-"|add:section.key table=True flush=True class="mb-3" %}
   {% fill actions %}<a class="btn btn-sm btn-outline-secondary" href="{{ section.table.url }}">{{ section.table.link_label }}</a>{% endfill %}

@@ -1136,7 +1136,7 @@ def test_account_menu_reaches_two_factor_index_for_staff_and_clients(client, sta
         index = client.get(reverse("mfa_index"))  # read-only status page in the user's own shell
         assert index.status_code == 200
         assert b"Two-factor authentication" in index.content
-        assert (b"vr-sidenav" in index.content) == (user.client_id is None)
+        assert (b"vr-menu-links" in index.content) == (user.client_id is None)
 
 
 def test_external_source_review_queue_excludes_the_reviewers_own_entries(

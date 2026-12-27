@@ -134,13 +134,23 @@ def test_help_narrow_anonymous_portal_and_per_user_preferences(page: Page, demo)
     panel.get_by_role("button", name="Close documentation", exact=True).click()
     sign_in(page, "demo_client", demo.password, visit=False)
     expect(panel).to_be_hidden()
+    # The portal links wrap on a phone. In-page jumps must clear the entire header.
+    section = page.get_by_role("main").get_by_role("heading", level=2).first
+    expect(section).to_be_visible()
+    assert section.evaluate(
+        """el => {
+            el.scrollIntoView({block: "start", behavior: "instant"});
+            const header = document.querySelector(".vr-topbar");
+            return el.getBoundingClientRect().top >= header.getBoundingClientRect().bottom;
+        }"""
+    )
     # Portal uses the shared help control and its own route-specific content.
     page.locator(".vr-topbar [data-vr-documentation-toggle]").click()
     expect(panel).to_be_visible()
     assert help_id(page) != anonymous_help
     page.reload()
     expect(panel).to_be_visible()
-    sign_out(page, who="^Account$")
+    sign_out(page, who="^demo_client$")
     expect(panel).to_be_hidden()  # Anonymous preference was closed.
     sign_in(page, "demo_client", demo.password, visit=False)
     expect(panel).to_be_visible()  # The client's preference survived sign-out.

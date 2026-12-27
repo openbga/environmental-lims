@@ -119,7 +119,8 @@ def test_external_result_flows_to_a_report_correction_amendment_and_disposal(
         page.get_by_text("External handoff recorded for the selected containers.")
     ).to_be_visible()
     subcontract_url = page.url
-    page.get_by_role("link", name="Delivery schedule").click()
+    page.get_by_role("button", name="Menu", exact=True).click()
+    page.get_by_role("dialog", name="Menu").get_by_role("link", name="Delivery schedule").click()
     grid_search(page, "Filter the delivery schedule").fill(lab_id)
     page.get_by_role("button", name="Apply").click()
     expect(
@@ -215,7 +216,9 @@ def test_external_result_flows_to_a_report_correction_amendment_and_disposal(
     expect(page.get_by_text("Source 1").first).to_be_visible()  # the original stays listed
     expect(page.get_by_text("historical").first).to_be_visible()
     # The analyst can inspect delivery state by URL, but cannot manage the delivery schedule.
-    expect(page.locator("#vr-nav").get_by_role("link", name="Delivery schedule")).to_have_count(0)
+    expect(
+        page.locator("#vr-nav").get_by_role("link", name="Delivery schedule", include_hidden=True)
+    ).to_have_count(0)
     page.goto("/schedule/")
     grid_search(page, "Filter the delivery schedule").fill(lab_id)
     page.get_by_role("button", name="Apply").click()

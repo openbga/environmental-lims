@@ -1,12 +1,9 @@
-{% comment %}
-One tier of a dashboard page: a panel of lines, each line a section and each station a figure.
-Read: `group` ({key, name, total, sections}; core.dashboards.tiers). Used by the client portal home (reporting/portal/home.html). A section is
-{key, title, family, total, queues, links, error}; a queue is {label, count, url, oldest_at, tone,
-status, note, parts}.
+{% load ui %}{% comment %}
+Queue cards on staff dashboards and portal home. The portal labels each group and gives
+its total. On staff dashboards the work heading is for screen readers.
 {% endcomment %}
-{% load ui %}
-{% panel title=group.name heading_id="tier-"|add:group.key count=group.caption flush=True class="mb-3" %}
-  <div class="vr-lines">
-    {% include "core/dashboard_lines.html" with lines=group.sections compact=True %}
+{% panel title=title heading_id=heading_id count=caption hidden_title=hidden_title flush=True class="vr-work" %}
+  <div class="vr-metrics">
+    {% include "core/dashboard_lines.html" with lines=lines presentation="cards" compact=True %}
   </div>
 {% endpanel %}
