@@ -3404,13 +3404,28 @@
       list.replaceChildren();
       list.hidden = true;
       status.textContent = state === REVOKED ? PREPARATION_REVOKED : LAB_RECOVERY || RECONNECT;
-      if (hadFocus) focusStatus();
+      if (hadFocus) {
+        focusStatus();
+        // A long list can leave the message above the viewport or under the portal header.
+        status.scrollIntoView({ block: "center" });
+      }
     }
 
     // Another tab can switch labs before the browser delivers its cookie change event.
     function currentSignIn() {
       if (!denied && signInChanged()) showDenial(UNVERIFIED);
       return !denied;
+    }
+
+    // Check before the document's form dialog can open a saved sample link
+    // and before a row action can show details or start a delivery check.
+    function guardSavedAction(event) {
+      if (!list.contains(event.target) || currentSignIn()) return;
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    for (const type of ["click", "auxclick", "contextmenu"]) {
+      window.addEventListener(type, guardSavedAction, true);
     }
 
     function focusStatus() {

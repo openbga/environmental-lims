@@ -11,7 +11,12 @@ from test_field_collection import (
     save_collection_on_device,
     wait_for_local_collection_count,
 )
-from test_field_collection_recovery import _saved_rows, open_collection, open_legacy_validation
+from test_field_collection_recovery import (
+    _open_saved_ready_collection,
+    _saved_rows,
+    open_collection,
+    open_legacy_validation,
+)
 from test_field_dispatch import _register_browser
 from test_field_dispatch import accepted_shipment as accepted_shipment
 from test_field_new_collection import (
@@ -619,6 +624,44 @@ def test_switch_during_planned_collection_discard_keeps_the_draft(
     form.get_by_role("button", name="Discard", exact=True).click()
     expect(form.locator("[data-field-collection-status]")).to_contain_text("switch back")
     assert _saved_rows(device) == saved
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("action", ["open", "context menu", "send", "details"])
+def test_saved_collection_actions_recheck_lab_before_use(
+    page, demo, planned_samples, collection_labs, action
+):
+    main, west, _ = collection_labs
+    sample = planned_samples[0]
+    panel, send = _open_saved_ready_collection(page, demo, sample)
+    saved = _saved_rows(page)
+    link = panel.get_by_role("link", name=sample.client_sample_id, exact=True)
+    details = panel.get_by_text("View saved details", exact=True)
+    control = {"open": link, "context menu": link, "send": send, "details": details}[action]
+    device = page.context.new_page()
+    device.goto(reverse("field:device"))
+    control.focus()
+    delay_identity_change(page)
+    switch_lab(device, west)
+    requests = []
+    page.on("request", lambda request: requests.append(request.url))
+    if action == "context menu":
+        # A keyboard menu can offer Open link in new tab without a click.
+        assert not link.evaluate("""link => link.dispatchEvent(
+            new MouseEvent("contextmenu", {bubbles: true, cancelable: true})
+        )""")
+    else:
+        control.press("Enter")
+    expect(panel.get_by_role("status")).to_contain_text("switch back")
+    expect(panel.get_by_role("status")).to_be_focused()
+    expect(panel).not_to_contain_text(sample.client_sample_id)
+    collection_url = reverse("field:collect-sample", args=[sample.submission_id, sample.pk])
+    status_url = reverse("field:collection-status")
+    assert not any(url.endswith((collection_url, status_url)) for url in requests)
+    assert _saved_rows(device) == saved
+    switch_lab(device, main)
+    recovered = device.get_by_role("button", name=f"Send collection for {sample.client_sample_id}")
+    expect(recovered).to_be_enabled()
 
 
 @pytest.mark.django_db(transaction=True)
