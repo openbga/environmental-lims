@@ -164,10 +164,14 @@ def test_dashboard_menu_search_and_quick_access(page: Page, sign_in_as):
     ],
 )
 def test_pages_use_the_available_width_with_and_without_help(page: Page, sign_in_as, role, paths):
-    page.set_viewport_size({"width": 2240, "height": 1100})
     sign_in_as(role)
     for path in paths:
+        page.set_viewport_size(NARROW)
         page.goto(path)
+        expect(page.locator(".vr-shell > main > .card").first).to_be_visible()
+        # Resizing a short page can remove a scrollbar as the header unwraps.
+        # The new width should settle without triggering a resize loop.
+        page.set_viewport_size({"width": 2240, "height": 1100})
         for show_help in (False, True):
             if show_help:
                 page.locator(".vr-topbar [data-vr-documentation-toggle]").click()
@@ -186,3 +190,4 @@ def test_pages_use_the_available_width_with_and_without_help(page: Page, sign_in
             ), (path, show_help)
         page.get_by_role("button", name="Close documentation").click()
         expect(page.locator("#vr-documentation")).to_be_hidden()
+    assert page.console_errors == []

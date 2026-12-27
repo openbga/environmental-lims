@@ -1548,9 +1548,13 @@ html:hover::-webkit-scrollbar-thumb,
 
 /* ================================================================ Application shell */
 
-/* Shared by every signed-in workspace. The header and content use the same gutters. */
-.vr-app:not(.vr-entrance-page) {
-  background-color: var(--vr-paper);
+/* Let the workspace fill the space below the header as it wraps. Using its measured
+   height here can toggle a scrollbar and trigger another resize of the header. */
+@media screen {
+  .vr-app:not(.vr-entrance-page) {
+    display: flex;
+    flex-direction: column;
+  }
 }
 
 .vr-skip:focus {
@@ -1793,9 +1797,9 @@ html:hover::-webkit-scrollbar-thumb,
 }
 
 .vr-shell {
+  flex: 1 0 auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  min-height: calc(100vh - var(--vr-topbar-height));
 }
 
 .vr-topbar .vr-topbar-btn > .d-xl-inline { display: none !important; }
