@@ -1,0 +1,53 @@
+{% load ui %}{% comment %}
+Sections of queues for the staff overview and client portal. Each queue and its parts
+keep their own destination. Presentation: cards, rows, stages (scale = largest stage),
+or the portal's line diagram. Compact uses plain status labels.
+{% endcomment %}
+{% for section in lines %}
+<section class="vr-line" data-family="{{ section.family }}" aria-labelledby="line-{{ section.tier }}-{{ section.key }}">
+  <h3 class="vr-line-name" id="line-{{ section.tier }}-{{ section.key }}">{% if not presentation %}<span class="vr-line-roundel" aria-hidden="true"></span>{% endif %}{{ section.title }}{% if not section.error and section.tier != "performance" %}<span class="vr-line-total">{{ section.total|floatformat:"0g" }}</span>{% endif %}</h3>
+  <ol class="vr-stations">
+    {% if section.error %}
+    <li class="vr-station" data-state="zero">
+      {% if not presentation %}<span class="vr-station-dot" aria-hidden="true"></span>{% endif %}
+      <div class="vr-station-body"><span class="vr-queue-label" role="status">{% if presentation == "cards" %}{{ section.title }}. {% endif %}{{ section.error }}</span></div>
+      <span class="vr-station-count" aria-hidden="true">&ndash;</span>
+    </li>
+    {% endif %}
+    {% for queue in section.queues %}
+    <li class="vr-station" data-state="{% if queue.count %}active{% else %}zero{% endif %}"{% if queue.count %} data-tone="{{ queue.tone }}"{% endif %}>
+      {% if not presentation %}<span class="vr-station-dot" aria-hidden="true"></span>{% endif %}
+      {% if presentation == "cards" %}
+        {% if queue.tone == "danger" %}{% icon name="exclamation-circle-fill" %}
+        {% elif queue.tone == "warning" %}{% icon name="clock-history" %}
+        {% elif queue.tone == "hold" %}{% icon name="pause-circle-fill" %}
+        {% elif queue.tone == "progress" %}{% icon name="layers" %}
+        {% else %}{% icon name="inbox" %}{% endif %}
+      {% endif %}
+      <div class="vr-station-body">
+        {% if queue.count %}<a class="vr-queue-link" href="{{ queue.url }}">{{ queue.label }}</a>{% status label=queue.status tone=queue.tone plain=compact %}{% else %}<span class="vr-queue-label">{{ queue.label }}</span>{% endif %}
+        {% if presentation %}<div class="vr-queue-detail">{% endif %}
+        {% if queue.oldest_at %}<span class="vr-station-old">Oldest <time datetime="{{ queue.oldest_at|date:'c' }}" title="{{ queue.oldest_at|date:'Y-m-d H:i T' }}">{{ queue.oldest_at|timesince }}</time></span>{% endif %}
+        {% for part in queue.parts %}{% if part.count %}<span class="vr-station-old"><a href="{{ part.url }}">{{ part.count|floatformat:"0g" }} {{ part.label }}</a></span>{% endif %}{% endfor %}
+        {% if queue.note %}<span class="vr-station-old">{{ queue.note }}</span>{% endif %}
+        {% if presentation %}</div>{% endif %}
+      </div>
+      <span class="vr-station-count">{{ queue.count|floatformat:"0g" }}</span>
+      {% if presentation == "cards" and queue.count %}{% icon name="chevron-right" class="vr-queue-arrow" %}{% endif %}
+      {% if presentation == "stages" %}
+      <span class="vr-stage-bar" aria-hidden="true">
+        <progress max="{{ scale }}" value="{{ queue.count }}"></progress>
+        {% if queue.parts.0.count %}<progress max="{{ scale }}" value="{{ queue.parts.0.count }}"></progress>{% endif %}
+      </span>
+      {% endif %}
+    </li>
+    {% endfor %}
+    {% for link in section.links %}
+    <li class="vr-station" data-state="zero">
+      {% if not presentation %}<span class="vr-station-dot" aria-hidden="true"></span>{% endif %}
+      <div class="vr-station-body"><a class="vr-queue-link" href="{{ link.url }}">{{ link.label }}</a></div>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endfor %}

@@ -93,6 +93,7 @@ def test_calculated_result_from_rule_to_reviewed_worksheet(page: Page, demo: Lab
 
     # ---- administrator: the rule, through the shared form dialog
     sign_in(page, "demo_admin", demo.password)
+    page.get_by_role("button", name="Menu", exact=True).click()
     page.get_by_role("link", name="QC configuration").click()
     rules = page.get_by_role("region", name="Calculation rules")
     rules.get_by_role("link", name="Add calculation rule").first.click()

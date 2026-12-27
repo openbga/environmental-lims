@@ -3,6 +3,7 @@
 Keys and the values they accept:
   grid:<grid>:v<version>  {"order": [column id, …], "hidden": [column id, …]}, static/js/grid.js
   page:<view name>        {"per_page": 25 | 50 | 100, "sort": "<-column>"}, the middleware below
+  nav.pinned              list of dashboard menu item keys, static/js/dashboard.js
   nav.collapsed           true | false, static/js/sidebar.js
   dashboard.page          "<page key>", the last role dashboard chosen (core.dashboards), written
                           only by that page's view; an unknown or no longer held key is ignored
@@ -26,9 +27,11 @@ from django.db import connection, transaction
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.views.decorators.http import require_POST
 
+from accounts.roles import require_role
 from core.changelog import valid_marker
 from core.grids import PAGE_SIZES
 from core.models import ClientNotice, UserPreference
+from core.templatetags.navigation import visible_staff_items
 
 MAX_PREFERENCES = 300  # per user: grids and pages are a bounded set
 MAX_BODY = 8_000  # bytes of one request
@@ -66,6 +69,8 @@ def clean(key, value):
         if isinstance(value.get("sort"), str) and SORT.match(value["sort"]):
             cleaned["sort"] = value["sort"]
         return cleaned or None
+    if key == "nav.pinned":
+        return value if _columns(value) and len(set(value)) == len(value) else None
     if key == "nav.collapsed":
         return value if isinstance(value, bool) else None
     if key == DASHBOARD_KEY:
@@ -171,8 +176,16 @@ def preference(request):
     try:
         data = json.loads(request.body)
         key, value = data["key"], data["value"]
-        if not isinstance(key, str) or not (GRID_KEY.match(key) or key == "nav.collapsed"):
+        if not isinstance(key, str) or not (
+            GRID_KEY.match(key) or key in ("nav.collapsed", "nav.pinned")
+        ):
             raise ValueError("Unknown preference.")
+        if key == "nav.pinned":
+            require_role(request.user, "admin")
+            if value is not None and (
+                clean(key, value) is None or not set(value) <= visible_staff_items(request.user)
+            ):
+                raise ValueError("Choose destinations from the dashboard menu.")
         save(request, key, value)
     except (ValueError, KeyError, TypeError) as error:
         return HttpResponseBadRequest(str(error))

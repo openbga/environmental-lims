@@ -594,6 +594,24 @@ def staff_nav_sections(context):
     ]
 
 
+@register.simple_tag(takes_context=True)
+def dashboard_shortcuts(context):
+    """Keep the first two relevant work destinations beside Dashboard."""
+    visible = {key for section in staff_nav_sections(context) for key in section["items"]}
+    order = (
+        "dashboard",
+        "samples",
+        "clients",
+        "review",
+        "worklist",
+        "reports",
+        "batches",
+        "client-submissions",
+        "training",
+    )
+    return [key for key in order if key in visible][:3]
+
+
 # Pages reached from the user menu or the top bar (What's new): they render inside the user's
 # shell and mark no item.
 ACCOUNT_ROUTES = frozenset(
@@ -700,9 +718,9 @@ def _item_context(context, key, portal):
 
 
 @register.inclusion_tag("includes/nav_link.html", takes_context=True)
-def nav_item(context, key):
+def nav_item(context, key, pinnable=False):
     """One staff sidebar item, marked current when the page belongs to it."""
-    return _item_context(context, key, portal=False)
+    return {**_item_context(context, key, portal=False), "pin": key if pinnable else ""}
 
 
 @register.inclusion_tag("includes/nav_link.html", takes_context=True)

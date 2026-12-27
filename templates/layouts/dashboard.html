@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% load static navigation ui %}
+{% comment %}Shared staff dashboard shell, including the monthly report. The same authorized
+destinations supply both the shortcuts and the full menu. The portal keeps its own layout.{% endcomment %}
+{% block body_class %}vr-app vr-dashboard{% endblock %}
+{% block staff_navigation %}
+  {% brand href=dashboard_url %}
+  <nav class="vr-shortcuts" aria-label="Shortcuts">
+    {% dashboard_shortcuts as shortcuts %}
+    <ul>{% for key in shortcuts %}{% portal_nav_item key %}{% endfor %}</ul>
+    <button class="btn vr-topbar-btn" type="button" data-bs-toggle="modal" data-bs-target="#vr-destinations" aria-haspopup="dialog" aria-controls="vr-destinations">Menu {% icon name="chevron-down" %}</button>
+  </nav>
+  {% if lab.name and not request.lab_choices %}<span class="vr-lab-name">{{ lab.name }}</span>{% endif %}
+{% endblock %}
+{% block sidenav %}
+  {% include "includes/dashboard_menu.html" %}
+{% endblock %}
+{% block extra_js %}<script src="{% static 'js/dashboard.js' %}" defer></script>{% endblock %}

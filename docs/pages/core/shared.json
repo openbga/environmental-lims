@@ -68,8 +68,16 @@
           "description": "Select a menu destination or a section tab to change pages. The current destination is marked when it appears in your menu, and keyboard focus has a visible outline. The staff sidebar shows destinations for the work your roles can perform, combines destinations when you hold several roles, and omits empty sections. Related record links and direct pages retain their existing access checks, so a readable record may have no sidebar destination for your role; no sidebar item is marked on that page. Portal destinations wrap onto another line on narrow screens; client portal navigation is unchanged."
         },
         {
+          "label": "Dashboard shortcuts and Menu",
+          "description": "On staff dashboards and Laboratory performance, select Menu to see your destinations. Type a name or section in Find a destination to filter them. Clear the search to return to the list. Select a link to open it or use Close menu or Escape to return. Wide screens also show shortcuts beside Dashboard. Where Find sample ID is visible, Ctrl+K or Command+K focuses it. The initials open the account menu."
+        },
+        {
+          "label": "Administrator menu and Quick access",
+          "description": "Administrators can select a section to show its destinations or All sections to see every destination. Numbers beside sections count destinations. Search covers all sections. Select + beside a destination to pin it to Quick access for your account. Select the check mark to remove the pin. If saving fails, the change lasts only on the current page. Pins never give additional access."
+        },
+        {
           "label": "Collapse menu / Expand menu",
-          "description": "On wide screens (992px and up) the button at the top of the staff sidebar folds the menu into a rail of icons, leaving more room for tables. In the rail, hover over or focus an icon to see its label; the current destination stays highlighted and section names become short coloured rules. Select Expand menu to restore the full menu. The choice is saved for your account, so it follows you to any workstation and does not affect other people. On narrow screens the menu opens from the Menu button instead and is always full width."
+          "description": "On staff pages outside the dashboards and Laboratory performance, the button at the top of the wide-screen sidebar (992px and up) folds the menu into a rail of icons, leaving more room for tables. In the rail, hover over or focus an icon to see its label; the current destination stays highlighted and section names become short coloured rules. Select Expand menu to restore the full menu. The choice is saved for your account, so it follows you to any workstation and does not affect other people. On narrow screens the menu opens from the Menu button instead and is always full width."
         },
         {
           "label": "What's new",
@@ -186,6 +194,11 @@
     "templates/includes/nav_staff.html",
     "tests/test_navigation.py",
     "static/js/sidebar.js",
+    "templates/layouts/dashboard.html",
+    "templates/includes/dashboard_menu.html",
+    "templates/includes/nav_link.html",
+    "static/js/dashboard.js",
+    "e2e/test_access.py",
     "static/js/preferences.js",
     "core/preferences.py",
     "core/lab_access.py",

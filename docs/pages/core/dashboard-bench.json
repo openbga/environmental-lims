@@ -14,7 +14,7 @@
     {
       "title": "Pick up the next tests to batch",
       "steps": [
-        "Under Work, find [[Tests not yet in a batch]]. Overdue and due today tell you which orders are late.",
+        "Find the [[Tests not yet in a batch]] card. Check the overdue and due today counts.",
         "Select the label to open the worklist, then add the tests to a batch."
       ]
     },
@@ -35,7 +35,7 @@
     {
       "title": "Clear a QC failure",
       "steps": [
-        "Select the open analytical or preparation batches line with a QC failure.",
+        "Select the queue for open analytical or preparation batches with a QC failure.",
         "Open the batch and record the corrective action for the failing control."
       ]
     }
@@ -72,8 +72,8 @@
           "description": "Opens a new chain of custody for actual receipt. Available to custodians and project managers, including the admin role’s operational access."
         },
         {
-          "label": "Work, Risk panels and their lines",
-          "description": "Each panel holds lines, one per group of related figures. Work is what you act on; Risk is what is about to go wrong. A line shows its total; each figure on it shows a status, the age of its oldest item and any parts, then its count. The line colour only marks the area; the words and icon state the status. A figure’s label opens the list it counts while the count is above zero; a figure at 0 is muted and has no link. “Nothing is waiting for you right now” appears when every figure is 0."
+          "label": "Queue cards and counts",
+          "description": "The cards show work queues. Risk groups the records that need attention. Select a nonzero figure to open the list it counts. Smaller linked counts open just that part of the queue. Where available, Oldest shows how long the oldest item has waited. A muted 0 has no link. “Nothing is waiting for you right now” appears only when all work queues, including personal assignments, are empty."
         },
         {
           "label": "A section that could not be calculated",
@@ -164,7 +164,10 @@
     "core/dashboards.py",
     "core/dashboard_figures.py",
     "core/preferences.py",
+    "templates/layouts/dashboard.html",
     "templates/core/dashboard.html",
+    "templates/core/dashboard_lines.html",
+    "templates/core/dashboard_details.html",
     "accounts/roles.py",
     "tests/test_dashboard.py",
     "core/announcements.py",

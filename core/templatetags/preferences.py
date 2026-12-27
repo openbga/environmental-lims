@@ -23,6 +23,8 @@ def client_preferences(context):
     shared = {
         key: value for key, value in _prefs(context).items() if preferences.CLIENT_KEYS.match(key)
     }
+    if not context.get("page_tabs") or "admin" not in context.get("user_roles", ()):
+        shared.pop("nav.pinned", None)
     return json_script(shared, "vr-preferences")
 
 

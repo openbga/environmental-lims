@@ -1,4 +1,4 @@
-"""The dashboard lanes fit the page beside the Help drawer: no count covers its label."""
+"""Dashboard cards and portal lanes keep counts clear of labels beside Help."""
 
 import pytest
 from playwright.sync_api import Page, expect
@@ -57,7 +57,7 @@ def lane_columns(page: Page) -> int:
     )
 
 
-def test_lanes_wrap_beside_help_without_a_count_over_its_label(page: Page, sign_in_as):
+def test_dashboard_cards_fit_beside_help_without_a_count_over_its_label(page: Page, sign_in_as):
     """Every staff dashboard page at 1440 px with Help open, then closed."""
     page.set_viewport_size(WIDE)
     sign_in_as("admin")
@@ -72,15 +72,19 @@ def test_lanes_wrap_beside_help_without_a_count_over_its_label(page: Page, sign_
         if not page.locator(".vr-line").count():
             continue  # Laboratory performance shows charts, not lanes
         checked += 1
-        assert lane_columns(page) < 5, url  # the narrower page wraps the lanes
+        assert page.locator(".vr-metrics").evaluate(
+            "grid => grid.scrollWidth <= grid.clientWidth"
+        ), url
         assert page.evaluate(OVERLAPS) == [], url
     assert checked >= 5
 
-    # With Help closed the wide page keeps five lanes to a row.
+    # With Help closed the four Bench queues fit on one row.
     page.goto(urls[0])
     page.get_by_role("button", name="Close documentation").click()
     expect(page.locator("#vr-documentation")).to_be_hidden()
-    assert lane_columns(page) == 5
+    assert page.locator(".vr-metrics .vr-station").evaluate_all(
+        "cards => cards.length === 4 && cards.every(c => c.offsetTop === cards[0].offsetTop)"
+    )
     assert page.evaluate(OVERLAPS) == []
     assert page.console_errors == []
 

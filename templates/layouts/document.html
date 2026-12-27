@@ -6,7 +6,8 @@ Application document and staff shell. Block contract (docs/ui-standards.md secti
   body_class     classes on <body>
   body           everything inside <body>; the entrance layout replaces it
   topbar         top bar; the client portal replaces it
-  sidenav        staff navigation rail; the client portal empties it
+  staff_navigation  brand and navigation controls before the shared top bar utilities
+  sidenav        staff navigation rail or dashboard menu; the client portal empties it
   page_header    whole page header; override only for unusual pages
   page_dateline  overview pages: {% include "includes/dateline.html" %} under the title
   breadcrumbs    record, form, action, entry and document pages: {% breadcrumbs %}
@@ -62,9 +63,11 @@ core/templatetags/navigation.py. Error pages (400/403/404) keep this shell for s
   {% url 'dashboard' as dashboard_url %}
   {% block topbar %}
   <header class="vr-topbar">
+    {% block staff_navigation %}
     <button class="btn btn-sm vr-topbar-btn d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#vr-nav" aria-controls="vr-nav">{% icon name="list" %}<span>Menu</span></button>
     {% brand href=dashboard_url|default:"/" %}
     {% if lab.name and not request.lab_choices %}<span class="vr-lab-name d-none d-lg-inline">{{ lab.name }}</span>{% endif %}
+    {% endblock staff_navigation %}
     <div class="vr-topbar-end">
       {% include "includes/sample_lookup.html" %}
       {% whats_new_button %}
@@ -75,7 +78,7 @@ core/templatetags/navigation.py. Error pages (400/403/404) keep this shell for s
   </header>
   {% endblock topbar %}
   {% preference "nav.collapsed" as nav_collapsed %}
-  <div class="vr-shell{% if nav_collapsed %} vr-nav-collapsed{% endif %}">
+  <div class="vr-shell{% if nav_collapsed and not page_tabs %} vr-nav-collapsed{% endif %}">
     {% block sidenav %}
     <nav class="vr-sidenav offcanvas-lg offcanvas-start" id="vr-nav" tabindex="-1" aria-label="Primary">
       <div class="offcanvas-header d-lg-none">

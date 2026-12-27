@@ -7,6 +7,7 @@ Parameters:
   icon     Bootstrap Icons name shown before the label (sidebar; decorative)
   current  truthy when the page belongs to this item: renders aria-current="page"
   portal   truthy for the client-portal top bar (Bootstrap .nav-link) instead of the staff rail
+  pin      item key when the dashboard offers Quick access
   count    optional number shown at the end (sidebar)
 Usage: {% load navigation %}<ul class="vr-nav-list">{% nav_item "samples" %}</ul>
 {% endcomment %}
@@ -18,6 +19,7 @@ Usage: {% load navigation %}<ul class="vr-nav-list">{% nav_item "samples" %}</ul
   <a class="vr-navlink" href="{{ url }}"{% if current %} aria-current="page"{% endif %}>
     {% if icon %}{% icon name=icon %}{% endif %}<span>{{ label }}</span>{% if count %}<span class="vr-navlink-count">{{ count }}</span>{% endif %}
   </a>
+  {% if pin %}<button type="button" class="btn btn-sm vr-pin" data-pin="{{ pin }}" aria-label="Pin {{ label }} to Quick access" aria-pressed="false">{% icon name="plus-lg" %}{% icon name="check-lg" %}</button>{% endif %}
   {% else %}
   <span class="vr-navlink is-unavailable">{% if icon %}{% icon name=icon %}{% endif %}<span>{{ label }}</span> <span class="vr-navlink-note">Planned</span></span>
   {% endif %}

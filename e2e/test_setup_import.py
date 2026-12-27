@@ -35,6 +35,7 @@ def test_upload_preview_commit_and_see_the_records(page: Page, request):
     password = secrets.token_urlsafe(18)
     make_user("e2e_setup_admin", password, "admin")
     sign_in(page, "e2e_setup_admin", password)
+    page.get_by_role("button", name="Menu", exact=True).click()
     page.get_by_role("link", name="Spreadsheet import", exact=True).click()
     expect(page.get_by_role("heading", level=1, name="Spreadsheet import")).to_be_visible()
     expect(page.get_by_role("link", name="Import analytes")).to_be_visible()

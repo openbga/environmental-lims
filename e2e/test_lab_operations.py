@@ -80,6 +80,7 @@ def test_stock_use_expiry_confirmation_and_nonconformance_lifecycle(page: Page, 
 
     # ---- analyst: stock is a ledger; an overdraw is refused and changes nothing
     sign_in(page, "demo_analyst", demo.password)
+    page.get_by_role("button", name="Menu", exact=True).click()
     page.get_by_role("link", name="Inventory").click()
     page.get_by_role("row", name=re.compile("LOT-E2E-A")).get_by_role("link").click()
     expect(page.get_by_text(re.compile(r"100(\.0+)? mL on hand"))).to_be_visible()

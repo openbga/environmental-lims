@@ -3310,6 +3310,19 @@ def test_the_laboratory_page_figures_equal_their_lists_with_work_in_every_sectio
     response = client.get(page_url("laboratory"))
     figures = figures_match_lists(client, response, PAGE_FIGURES["laboratory"])
     by_label = {figure["label"]: figure["count"] for figure in figures}
+    # The bars share one scale. A late test is part of its stage, never added on top.
+    stages = [queue(response, label) for label in STAGE_LABELS]
+    scale = max(stage["count"] for stage in stages)
+    html = response.content.decode()
+    bars = html.split('<span class="vr-stage-bar" aria-hidden="true">')[1:]
+    assert len(bars) == len(stages)
+    for stage, bar in zip(stages, bars, strict=True):
+        marks = bar.split("</span>", 1)[0]
+        late = stage["parts"][0]["count"]
+        assert f'<progress max="{scale}" value="{stage["count"]}">' in marks
+        assert marks.count("<progress ") == (2 if late else 1)
+        if late:
+            assert f'<progress max="{scale}" value="{late}">' in marks
     assert by_label["Nonconformances overdue"] == 1  # the one not yet due is not counted
     assert by_label["Staff training records expired or expiring within 30 days"] >= 1
     # Expired yesterday, ending today, ending in sixty days and long expired: four. Sixty-one days

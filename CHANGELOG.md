@@ -344,6 +344,10 @@ The same list is shown in the application under What's new.
 
   If you switch labs in another tab, Saved collections now closes the list before you can open a sample, view its saved details or start sending it. Switch back and open Field device while connected to resume work with your saved entries.
 
+- **Changed:** Open work queues from dashboard cards and search the menu (2026-12-27, Dashboard)
+
+  Select a card to open its queue, or a smaller count to see just that part of the work. Use Menu on the dashboard to find a destination by name. Administrators can pin destinations to Quick access and compare overdue tests by stage under Work in house.
+
 - **Fixed:** Keep each offline Field work tab with its original lab (2026-12-26, Field device)
 
   If you register a browser with two labs, returning to an offline tab or going back to its list now keeps the other lab’s work hidden. Open Field work in a new tab for the other lab, or switch back and open Field device while connected to resume your original work.
