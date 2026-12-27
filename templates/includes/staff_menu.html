@@ -1,6 +1,5 @@
 {% load navigation ui %}
-{% comment %}All destinations come from staff_nav_sections. Administrators can narrow
-the list to one section or to their saved keys. Search always covers the full menu.{% endcomment %}
+{% comment %}Search always covers the full set of authorized staff destinations.{% endcomment %}
 <div class="modal fade vr-destinations" id="vr-destinations" tabindex="-1" aria-labelledby="vr-menu-title">
   <div class="modal-dialog modal-xl modal-dialog-scrollable">
     <div class="modal-content">
@@ -15,9 +14,9 @@ the list to one section or to their saved keys. Search always covers the full me
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close menu"></button>
       </div>
       <div class="modal-body">
-        {% if "admin" in user_roles %}
+        {% if favorites %}
         <div class="vr-menu-groups" role="group" aria-label="Show destinations">
-          <button class="btn" type="button" data-group="pinned" aria-pressed="false">{% icon name="stars" %}Quick access <span data-total></span></button>
+          <button class="btn" type="button" data-group="favorites" aria-pressed="false">{% icon name="star-fill" %}Favorites <span data-total>{{ favorites.selected|length }}</span></button>
           <button class="btn" type="button" data-group="all" aria-pressed="true">All sections</button>
           {% for section in sections %}
           <button class="btn" type="button" data-group="{{ section.key }}" aria-pressed="false">{{ section.label|default:"Workspace" }} <span>{{ section.items|length }}</span></button>
@@ -30,7 +29,7 @@ the list to one section or to their saved keys. Search always covers the full me
             <p class="vr-nav-heading" id="vr-nav-{{ section.key }}">{{ section.label|default:"Workspace" }}</p>
             <ul class="vr-nav-list" aria-labelledby="vr-nav-{{ section.key }}">
               {% for key in section.items %}
-                {% if "admin" in user_roles %}{% nav_item key pinnable=True %}{% else %}{% nav_item key %}{% endif %}
+                {% if favorites %}{% nav_item key favorites=favorites.selected %}{% else %}{% nav_item key %}{% endif %}
               {% endfor %}
             </ul>
           </div>
@@ -38,7 +37,13 @@ the list to one section or to their saved keys. Search always covers the full me
           <p class="vr-muted" role="status" hidden></p>
         </nav>
       </div>
-      {% if "admin" in user_roles %}<div class="modal-footer"><span role="status">Use + to pin a destination to Quick access.</span></div>{% endif %}
+      {% if favorites %}
+      <div class="modal-footer">
+        <span role="status">Use the stars to choose favorites for the top bar.</span>
+        <button class="btn btn-sm btn-outline-secondary" type="button" data-reset-favorites{% if not favorites.personal %} disabled{% endif %}>{% icon name="arrow-counterclockwise" %}Reset favorites</button>
+        {% if "admin" in user_roles %}<a class="btn btn-sm btn-outline-secondary" href="{% url 'menu-defaults' %}" data-vr-form-document>{% icon name="sliders" %}Edit role defaults</a>{% endif %}
+      </div>
+      {% endif %}
     </div>
   </div>
 </div>

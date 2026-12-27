@@ -1,12 +1,15 @@
 """Per-user presentation preferences (core/preferences.py): kept on the server, never shared."""
 
 import json
+import re
 
 import pytest
 from django.urls import reverse
 
-from core.models import UserPreference
-from core.preferences import clean
+from accounts.models import User
+from core.models import Lab, UserPreference
+from core.preferences import FAVORITES_KEY, clean
+from receipt.models import Client
 
 LAYOUT = {"order": ["client", "lab_id"], "hidden": ["project"]}
 
@@ -178,23 +181,75 @@ def test_two_sessions_cannot_store_more_than_the_cap(staff):
     assert UserPreference.objects.filter(user=user).count() == preferences.MAX_PREFERENCES
 
 
-@pytest.mark.django_db
-def test_staff_menu_pins_are_personal_and_cannot_restore_menu_access(client, staff):
+def shortcuts(client, route="dashboard"):
+    html = client.get(reverse(route)).content.decode()
+    return re.findall(r'data-shortcut="([^"]+)"', html)
+
+
+def test_favorites_are_ordered_personal_and_resettable(client, staff):
+    first = staff("favorites-first", "analyst")
+    second = staff("favorites-second", "analyst")
+    defaults = ["dashboard", "worklist", "batches"]
+    client.force_login(first)
+    assert shortcuts(client) == defaults
+    assert post(client, FAVORITES_KEY, ["training", "worklist"]).status_code == 204
+    # A later change in the lab only reaches someone following the defaults.
+    updated = ["batches", "dashboard"]
+    Lab.objects.create(name="Example lab", menu_defaults={"analyst": updated})
+    client.force_login(second)
+    assert shortcuts(client) == updated
+    client.force_login(first)
+    assert shortcuts(client) == ["training", "worklist"]
+    assert post(client, FAVORITES_KEY, []).status_code == 204
+    assert shortcuts(client) == []
+    reset = post(client, FAVORITES_KEY, None)
+    assert reset.status_code == 204
+    assert reset["X-VR-Default-Favorites"].split() == updated
+    assert shortcuts(client) == updated
+    assert not UserPreference.objects.filter(user=first, key=FAVORITES_KEY).exists()
+
+
+def test_legacy_admin_pins_add_to_defaults_until_reset(client, staff):
     admin = staff("pin-owner", "admin")
     client.force_login(admin)
+    defaults = ["dashboard", "samples", "clients"]
+    assert post(client, "nav.pinned", []).status_code == 204
+    assert shortcuts(client) == defaults
     assert post(client, "nav.pinned", ["samples", "catalog"]).status_code == 204
-    assert post(client, "nav.pinned", ["catalog", "catalog"]).status_code == 400
-    assert post(client, "nav.pinned", ["<b>"]).status_code == 400
-    assert post(client, "nav.pinned", ["not-a-destination"]).status_code == 400
     for route in ("dashboard", "receipt:client-list", "receipt:sample-list"):
-        assert page_prefs(client, reverse(route))["nav.pinned"] == ["samples", "catalog"]
-    analyst = staff("no-pins", "analyst")
-    client.force_login(analyst)
-    assert "nav.pinned" not in page_prefs(client, reverse("dashboard"))
-    assert post(client, "nav.pinned", ["catalog"]).status_code == 403
-    admin.groups.set(analyst.groups.all())
+        assert shortcuts(client, route) == [*defaults, "catalog"]
+    assert post(client, FAVORITES_KEY, ["catalog"]).status_code == 204
+    assert shortcuts(client) == ["catalog"]
+    assert post(client, FAVORITES_KEY, None).status_code == 204
+    assert shortcuts(client) == defaults
+
+
+def test_favorites_are_checked_on_save_and_after_access_changes(client, staff):
+    admin = staff("favorite-owner", "admin")
     client.force_login(admin)
+    assert post(client, FAVORITES_KEY, ["catalog", "training"]).status_code == 204
+    assert shortcuts(client) == ["catalog", "training"]
+    analyst = staff("analyst-favorites", "analyst")
+    admin.groups.set(analyst.groups.all())
+    assert shortcuts(client) == ["training"]
+    assert FAVORITES_KEY not in page_prefs(client, reverse("dashboard"))
     html = client.get(reverse("dashboard")).content.decode()
-    assert "nav.pinned" not in html
-    assert 'data-pin="' not in html
-    assert f'href="{reverse("receipt:sample-list")}"' not in html
+    assert 'data-favorite="catalog"' not in html
+    assert 'data-shortcut="catalog"' not in html
+    assert post(client, "nav.pinned", ["training"]).status_code == 403
+    for value in (["catalog"], ["worklist", "worklist"], ["<b>"], ["unknown"], "training"):
+        assert post(client, FAVORITES_KEY, value).status_code == 400
+    assert shortcuts(client) == ["training"]
+
+
+@pytest.mark.django_db
+def test_clients_and_unassigned_accounts_cannot_change_staff_favorites(client):
+    assert post(client, FAVORITES_KEY, []).status_code == 302
+    for account in (None, Client.objects.create(name="Example account")):
+        name = f"favorites-{bool(account)}"
+        client.force_login(
+            User.objects.create_user(name, f"{name}@example.invalid", client=account)
+        )
+        for value in ([], ["dashboard"], None):
+            assert post(client, FAVORITES_KEY, value).status_code == 403
+    assert b"data-favorite=" not in client.get(reverse("portal:home")).content

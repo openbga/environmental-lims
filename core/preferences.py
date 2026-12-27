@@ -3,7 +3,8 @@
 Keys and the values they accept:
   grid:<grid>:v<version>  {"order": [column id, …], "hidden": [column id, …]}, static/js/grid.js
   page:<view name>        {"per_page": 25 | 50 | 100, "sort": "<-column>"}, the middleware below
-  nav.pinned              list of staff menu item keys, static/js/navigation.js
+  nav.favorites           ordered personal favorites (absent follows role defaults, [] clears)
+  nav.pinned              previous administrator Quick access pins, added to starting favorites
   nav.collapsed           legacy sidebar preference, accepted for older open pages
   dashboard.page          "<page key>", the last role dashboard chosen (core.dashboards), written
                           only by that page's view; an unknown or no longer held key is ignored
@@ -27,9 +28,10 @@ from django.db import connection, transaction
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.views.decorators.http import require_POST
 
-from accounts.roles import require_role
+from accounts.roles import assigned_groups, require_role, require_staff
 from core.changelog import valid_marker
 from core.grids import PAGE_SIZES
+from core.menu_defaults import starting_favorites
 from core.models import ClientNotice, UserPreference
 from core.templatetags.navigation import visible_staff_items
 
@@ -42,7 +44,9 @@ SORT = re.compile(r"^-?[a-z0-9_]{1,40}$")
 DASHBOARD_KEY = "dashboard.page"  # written only by the dashboard pages, never by /preferences/
 DASHBOARD_PAGE = re.compile(r"^[a-z]{1,30}$")
 WHATS_NEW_KEY = "whats_new.seen"  # written only by the What's new page, never by /preferences/
-CLIENT_KEYS = re.compile(r"^(grid:|nav\.)")  # what the page hands to its scripts
+FAVORITES_KEY = "nav.favorites"
+LEGACY_PINS_KEY = "nav.pinned"
+CLIENT_KEYS = re.compile(r"^(grid:|nav\.collapsed$)")  # favorites render only in the staff menu
 
 
 def _columns(value):
@@ -69,7 +73,7 @@ def clean(key, value):
         if isinstance(value.get("sort"), str) and SORT.match(value["sort"]):
             cleaned["sort"] = value["sort"]
         return cleaned or None
-    if key == "nav.pinned":
+    if key in (FAVORITES_KEY, LEGACY_PINS_KEY):
         return value if _columns(value) and len(set(value)) == len(value) else None
     if key == "nav.collapsed":
         return value if isinstance(value, bool) else None
@@ -151,8 +155,10 @@ def save(request, key, value):
     """Store (or, for None, remove) one preference of the signed-in user. Raises ValueError."""
     prefs = for_request(request)
     if value is None:
-        UserPreference.objects.filter(user=request.user, key=key).delete()
-        prefs.pop(key, None)
+        keys = [key, LEGACY_PINS_KEY] if key == FAVORITES_KEY else [key]
+        UserPreference.objects.filter(user=request.user, key__in=keys).delete()
+        for name in keys:
+            prefs.pop(name, None)
         _remember(request, prefs)
         return
     if clean(key, value) != value:
@@ -177,11 +183,14 @@ def preference(request):
         data = json.loads(request.body)
         key, value = data["key"], data["value"]
         if not isinstance(key, str) or not (
-            GRID_KEY.match(key) or key in ("nav.collapsed", "nav.pinned")
+            GRID_KEY.match(key) or key in ("nav.collapsed", FAVORITES_KEY, LEGACY_PINS_KEY)
         ):
             raise ValueError("Unknown preference.")
-        if key == "nav.pinned":
-            require_role(request.user, "admin")
+        if key in (FAVORITES_KEY, LEGACY_PINS_KEY):
+            if key == LEGACY_PINS_KEY:
+                require_role(request.user, "admin")
+            else:
+                require_staff(request.user)
             if value is not None and (
                 clean(key, value) is None or not set(value) <= visible_staff_items(request.user)
             ):
@@ -189,7 +198,13 @@ def preference(request):
         save(request, key, value)
     except (ValueError, KeyError, TypeError) as error:
         return HttpResponseBadRequest(str(error))
-    return HttpResponse(status=204)
+    response = HttpResponse(status=204)
+    if key == FAVORITES_KEY and value is None:
+        # The defaults may have changed while this page was open. Send the current
+        # ordered keys with the normal empty response so the user can keep editing.
+        defaults = starting_favorites(request.lab, assigned_groups(request.user))
+        response["X-VR-Default-Favorites"] = " ".join(defaults)
+    return response
 
 
 class GridPreferenceMiddleware:

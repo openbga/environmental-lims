@@ -286,6 +286,29 @@ def test_release_and_client_download_preserve_both_boundaries(
     assert client.get(url).status_code == 404
 
 
+def test_menu_defaults_belong_to_the_selected_laboratory(owner, web_role, client):
+    main = Lab.objects.create(name="Main")
+    west = add_lab(actor=owner, lab=Lab(name="West"))
+    url = reverse("menu-defaults")
+    client.force_login(owner)
+    first = client.get(url).context["form"]
+    original = {key: field.initial for key, field in first.fields.items()}
+    assert switch(client, west).status_code == 302
+    assert client.post(url, original | {"admin": ["training"]}).context["form"].errors
+    second = client.get(url).context["form"]
+    data = {key: field.initial for key, field in second.fields.items()}
+    assert client.post(url, data | {"admin": ["training"]}).status_code == 302
+    main.refresh_from_db()
+    west.refresh_from_db()
+    assert main.menu_defaults == {}
+    assert west.menu_defaults == {"admin": ["training"]}
+    assert b'data-shortcut="training"' in client.get(reverse("dashboard")).content
+    with lab_scope(owner, west.pk):
+        assert AuditEvent.objects.get(action="lab.menu_defaults_changed").workspace_id == west.pk
+    assert switch(client, main).status_code == 302
+    assert b'data-shortcut="training"' not in client.get(reverse("dashboard")).content
+
+
 def test_portal_link_waits_for_a_switch_and_keeps_its_filter(owner, web_role, client):
     main = Lab.objects.create(name="Main")
     user = make_user("customer", client=Client.objects.create(name="Shared client"))
@@ -693,6 +716,10 @@ def test_deferred_equipment_correction_cannot_reference_another_lab(owner, web_r
 def test_rollback_cannot_combine_laboratory_histories(db):
     Lab.objects.create(name="Main")
     Lab.objects.create(pk=2, name="West")
+    # The test keeps setup and rollback in one transaction. Finish the inserts' deferred
+    # checks before reversing later Lab columns so PostgreSQL reaches the isolation guard.
+    with connection.cursor() as cursor:
+        cursor.execute("SET CONSTRAINTS ALL IMMEDIATE")
     with pytest.raises(RuntimeError, match="Cannot combine separate laboratory histories"):
         MigrationExecutor(connection).migrate([("core", "0008_lab_workspaces")])
     assert Lab.objects.count() == 2

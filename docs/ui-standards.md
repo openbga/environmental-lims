@@ -83,8 +83,10 @@ Every page is one of these. The type fixes its header, layout and navigation beh
 1. The staff menu owns work destinations. Show destinations for the account’s effective roles and
    explicit capabilities, combine them across roles, and omit empty sections. Existing record
    links and direct pages retain their authorization even when their destination is absent from
-   the menu. Every staff page uses the same searchable Menu and up to three shortcuts.
-   Administrators can pin destinations to Quick access. Recheck visibility on every request.
+   the menu. Every staff page uses the same searchable Menu. Show staff favorites in the top
+   bar and put any extra links in More favorites. Keep Favorites available in Menu at every
+   width. Use the laboratory’s defaults for the assigned roles until a user saves a personal
+   selection. Recheck visibility on every request.
 2. Section tabs exist for one case only: one menu item whose content is two to six sibling
    lists that are not themselves menu items (Catalog: Tests, Methods, Analytes; Inventory:
    Lots, Materials), or sibling sub-views of one action (the sections of a sample correction).

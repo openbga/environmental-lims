@@ -121,7 +121,7 @@ def test_role_menu_on_desktop_and_mobile(
     assert page.console_errors == []
 
 
-def test_dashboard_menu_search_and_quick_access(page: Page, sign_in_as):
+def test_dashboard_menu_search_and_favorites(page: Page, sign_in_as):
     sign_in_as("admin")
     page.wait_for_load_state()  # The keyboard shortcut is installed by a deferred script.
     page.keyboard.press("Control+k")
@@ -138,21 +138,27 @@ def test_dashboard_menu_search_and_quick_access(page: Page, sign_in_as):
     expect(menu.get_by_text("No destinations found.", exact=False)).to_be_visible()
     search.fill("SAMPLES")
     expect(samples).to_be_visible()
-    pin = menu.get_by_role("button", name="Pin Samples to Quick access")
-    pin.press("Enter")
-    expect(menu.get_by_text("Quick access saved.")).to_be_visible()
+    star = menu.get_by_role("button", name="Favorite Samples", exact=True)
+    expect(star).to_have_attribute("aria-pressed", "true")
+    star.press("Enter")
+    expect(menu.get_by_text("Favorites saved.")).to_be_visible()
     page.keyboard.press("Escape")
     expect(trigger).to_be_focused()
     page.get_by_role("link", name="Clients", exact=True).click()
     expect(page.get_by_role("heading", level=1, name="Clients", exact=True)).to_be_visible()
     page.set_viewport_size(NARROW)
     trigger.click()
-    menu.get_by_role("button", name="Quick access 1").click()
-    expect(menu.get_by_role("link")).to_have_text(["Samples"])
-    expect(pin).to_have_attribute("aria-pressed", "true")
-    pin.click()
-    expect(menu.get_by_text("No pins yet.", exact=False)).to_be_visible()
-    expect(menu.get_by_text("Quick access saved.")).to_be_visible()
+    menu.get_by_role("button", name="Favorites 2").click()
+    links = menu.get_by_role("navigation", name="Primary").get_by_role("link")
+    expect(links).to_have_text(["Dashboard", "Clients"])
+    for label in ("Clients", "Dashboard"):
+        menu.get_by_role("button", name=f"Favorite {label}", exact=True).press("Enter")
+        expect(menu.get_by_role("button", name=re.compile("^Favorites "))).to_be_focused()
+    expect(menu.get_by_text("No favorites yet.", exact=False)).to_be_visible()
+    menu.get_by_role("button", name="Reset favorites").click()
+    expect(menu.get_by_text("Role defaults restored.")).to_be_visible()
+    expect(star).to_have_attribute("aria-pressed", "true")
+    expect(menu.get_by_role("button", name="Reset favorites")).to_be_disabled()
     assert page.console_errors == []
 
 

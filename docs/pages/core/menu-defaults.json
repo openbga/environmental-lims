@@ -1,0 +1,74 @@
+{
+  "id": "core-menu-defaults",
+  "routes": ["menu-defaults"],
+  "title": "Edit role defaults",
+  "purpose": "Choose the starting favorites in the top bar for each staff role in this laboratory.",
+  "summary": "Administrators choose which links staff see in the top bar before they customize their favorites. These settings apply to the selected laboratory.",
+  "tasks": [
+    {
+      "title": "Set the starting links for a role",
+      "steps": [
+        "Open [[Menu]] and select [[Edit role defaults]]. Check the laboratory name.",
+        "Under [[Starting favorites]], choose a role’s field. Type part of a destination name and select the match. Add destinations in the order you want them to appear.",
+        "Select [[Save defaults]]. Staff following these defaults see the changes the next time they load a page."
+      ]
+    },
+    {
+      "title": "Remove or reorder links",
+      "steps": [
+        "Select the cross on a link to remove it. To move it to the end, add it again.",
+        "To start with no favorites for that role, clear the field. Staff can still reach their destinations through [[Menu]].",
+        "Select [[Save defaults]] to apply the changes or [[Cancel]] to leave the settings as they were."
+      ]
+    }
+  ],
+  "good_to_know": [
+    "A role can only start with links available to that role. A personal grant or deployment owner access does not add a choice for the whole role.",
+    "People with several assigned roles get the combined list in the order shown here. Each link appears once.",
+    "A personal list stays in place until its owner selects [[Reset favorites]] in [[Menu]].",
+    "If someone else changed the settings while you were editing, copy your entries and reload to compare before saving again."
+  ],
+  "sections": [
+    {
+      "title": "Starting favorites",
+      "paragraphs": [
+        "Each field accepts several destinations or none. Search by name, select a link to add it, or remove a selected link with its cross. With the field focused, Backspace removes the last selection when the search is empty. The clear button removes every selection for that role.",
+        "Only explicitly assigned roles contribute starting links. An administrator can choose operational destinations for the Administrator field without receiving all the other roles’ starting lists. This form makes no changes to access, report permissions or the client portal."
+      ],
+      "items": [
+        {"label": "Administrator", "description": "Sets starting links for the admin group, including available setup and operational pages."},
+        {"label": "Sample custodian", "description": "Sets starting links for staff assigned to sample custody and receipt."},
+        {"label": "Analyst", "description": "Sets starting links for staff assigned to analytical work."},
+        {"label": "Reviewer", "description": "Sets starting links for staff assigned to technical review."},
+        {"label": "Approver", "description": "Sets starting links for approvers. A Reports link alone does not authorize release."},
+        {"label": "Project manager", "description": "Sets starting links for staff assigned to project management."}
+      ]
+    },
+    {
+      "title": "Changes and access",
+      "items": [
+        {"label": "Save defaults", "description": "Saves all six selections together and returns to the dashboard with confirmation. A change records the administrator and the previous and new lists. An unchanged submission reports that there were no changes. Correct any invalid selection before saving again."},
+        {"label": "Cancel", "description": "Leaves the dialog without saving. If asked, confirm that you want to discard unsaved edits."},
+        {"label": "Not set up", "description": "Only an administrator can open this page. If the laboratory has yet to be set up, the page offers no settings to save."}
+      ]
+    }
+  ],
+  "sources": [
+    "config/urls.py",
+    "accounts/roles.py",
+    "core/form_surfaces.py",
+    "core/menu_views.py",
+    "core/menu_defaults.py",
+    "core/models.py",
+    "core/concurrency.py",
+    "core/templatetags/navigation.py",
+    "core/templatetags/preferences.py",
+    "templates/core/menu_defaults.html",
+    "templates/includes/staff_menu.html",
+    "static/js/controls.js",
+    "static/js/form-dialog.js",
+    "tests/test_menu_defaults.py",
+    "reporting/tests/test_multi_lab.py",
+    "e2e/test_preferences.py"
+  ]
+}

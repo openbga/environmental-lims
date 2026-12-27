@@ -565,11 +565,16 @@ STAFF_MENU_ROLES = {
 }
 
 
+def role_items(roles):
+    """Destinations granted by roles alone, in menu order."""
+    return [key for key, allowed in STAFF_MENU_ROLES.items() if roles.intersection(allowed)]
+
+
 def visible_staff_items(user, roles=None):
     """Keys of the staff menu items this account's current work capabilities show."""
     if roles is None:
         roles = effective_roles(user)
-    visible = {key for key, allowed in STAFF_MENU_ROLES.items() if roles.intersection(allowed)}
+    visible = set(role_items(roles))
     if roles.intersection(ROLES) and "reports" not in visible and can_authorize_release(user):
         visible.add("reports")
     if (
@@ -594,29 +599,12 @@ def staff_nav_sections(context):
     ]
 
 
-@register.simple_tag
-def staff_shortcuts(sections):
-    """Keep the first two relevant work destinations beside Dashboard."""
-    visible = {key for section in sections for key in section["items"]}
-    order = (
-        "dashboard",
-        "samples",
-        "clients",
-        "review",
-        "worklist",
-        "reports",
-        "batches",
-        "client-submissions",
-        "training",
-    )
-    return [key for key in order if key in visible][:3]
-
-
-# Pages reached from the user menu or the top bar (What's new): they render inside the user's
+# Pages reached from the user menu or the top bar: they render inside the user's
 # shell and mark no item.
 ACCOUNT_ROUTES = frozenset(
     {
         "whats-new",
+        "menu-defaults",
         "account_password",
         "account_notices",
         "account_notices_edit",
@@ -718,15 +706,22 @@ def _item_context(context, key, topbar):
 
 
 @register.inclusion_tag("includes/nav_link.html", takes_context=True)
-def nav_item(context, key, pinnable=False):
+def nav_item(context, key, favorites=None):
     """One staff menu item, marked current when the page belongs to it."""
-    return {**_item_context(context, key, topbar=False), "pin": key if pinnable else ""}
+    return {
+        **_item_context(context, key, topbar=False),
+        "favorite_key": key if favorites is not None else "",
+        "selected": favorites is not None and key in favorites,
+    }
 
 
 @register.inclusion_tag("includes/nav_link.html", takes_context=True)
 def topbar_item(context, key):
     """One staff shortcut or portal link, marked current when the page belongs to it."""
-    return _item_context(context, key, topbar=True)
+    return {
+        **_item_context(context, key, topbar=True),
+        "shortcut": key if key in STAFF_MENU_ROLES else "",
+    }
 
 
 @register.inclusion_tag("includes/section_tabs.html", takes_context=True)

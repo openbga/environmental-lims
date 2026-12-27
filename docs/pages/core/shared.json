@@ -68,12 +68,20 @@
           "description": "The top bar and section tabs mark the current destination when it is available. Staff see destinations for their roles and permissions. A related record may still be readable when its destination is absent from the menu. No destination is marked in that case. In the client portal, links stay in the top bar and wrap onto another line when space is short."
         },
         {
-          "label": "Shortcuts and Menu",
-          "description": "Select Menu on any staff page to see your destinations. It appears when you have at least one destination. Type a destination or section name in Find a destination to narrow the list. If nothing matches, clear the search or try another name. Select a link to open it or use Close menu or Escape to return to the page. Wide screens also show shortcuts beside Dashboard."
+          "label": "Menu and Find a destination",
+          "description": "Select Menu on any staff page to see your destinations. It appears when you have at least one destination. Select a section to narrow the list or All sections to see every destination. Numbers beside sections count destinations. Type a destination or section name to search across all sections. Clear the search to return to your selection. Open a link, or use Close menu or Escape to return to the page."
         },
         {
-          "label": "Administrator menu and Quick access",
-          "description": "Administrators can select a section to show its destinations or All sections to see every destination. Numbers beside sections count destinations. Search covers all sections. Select + beside a destination to pin it to Quick access for your account. Select the check mark to remove the pin. If saving fails, the change lasts only on the current page. Pins never give additional access."
+          "label": "Favorites and More favorites",
+          "description": "Select an outline star in Menu to add a destination to the end of your top bar. Select a filled star to remove it. Menu stays available even if you remove every favorite. More favorites holds links that do not fit. On a phone, open Menu and choose Favorites. This shows your starred links grouped by section. If it is empty, choose All sections to find a link to star. A failed save leaves the previous choices in place. Try again. Without JavaScript, use the full list of links on the page. Stars and top bar shortcuts require JavaScript."
+        },
+        {
+          "label": "Reset favorites",
+          "description": "Your assigned roles supply your starting favorites. Your own changes follow your account across workstations and laboratories. Only destinations you can currently use appear. Select Reset favorites to discard your personal list and follow the current laboratory’s defaults again. This button is disabled while you are following the defaults. An administrator’s previous Quick access pins appear alongside the starting favorites until changed or reset."
+        },
+        {
+          "label": "Edit role defaults",
+          "description": "Administrators can choose the starting favorites for each role in this laboratory. People with several assigned roles get the combined list with each destination shown once. Changes leave personal lists in place and never grant access."
         },
         {
           "label": "What's new",
@@ -194,6 +202,11 @@
     "templates/layouts/portal.html",
     "static/js/navigation.js",
     "core/templatetags/preferences.py",
+    "core/menu_defaults.py",
+    "core/menu_views.py",
+    "tests/test_menu_defaults.py",
+    "tests/test_preferences.py",
+    "e2e/test_preferences.py",
     "tests/test_navigation.py",
     "templates/includes/nav_link.html",
     "e2e/test_access.py",
