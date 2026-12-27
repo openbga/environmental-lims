@@ -80,8 +80,8 @@
           "description": "Opens a new chain of custody for actual receipt. Available to custodians and project managers, including the admin role’s operational access."
         },
         {
-          "label": "Work, Risk and Performance panels and their lines",
-          "description": "Each panel holds lines, one per group of related figures. Work is what you act on; Risk is what is about to go wrong; Performance is the last complete month. A line shows its total (Performance lines show none); each figure on it shows a status, the age of its oldest item and any parts, then its count. The line colour only marks the area; the words and icon state the status. A figure’s label opens the list it counts while the count is above zero; a figure at 0 is muted and has no link. “Nothing is waiting for you right now” appears when every Work and Risk figure is 0; the Performance figure does not count as waiting."
+          "label": "Queue cards and counts",
+          "description": "The cards show delivery targets, holding time and samples on hold. Risk groups quality records. Under Work in house, the longest bar represents the stage with the most tests. The orange segment shows the overdue part of that stage. Select the overdue count to open only those tests. Performance covers the last complete month. Select a nonzero figure to open the list it counts. Smaller linked counts open just that part of the queue. Where available, Oldest shows how long the oldest item has waited. A muted 0 has no link. “Nothing is waiting for you right now” appears only when all work queues, including personal assignments, are empty."
         },
         {
           "label": "A section that could not be calculated",
@@ -218,7 +218,10 @@
     "core/dashboards.py",
     "core/dashboard_figures.py",
     "core/preferences.py",
+    "templates/layouts/dashboard.html",
     "templates/core/dashboard.html",
+    "templates/core/dashboard_lines.html",
+    "templates/core/dashboard_details.html",
     "accounts/roles.py",
     "tests/test_dashboard.py",
     "core/announcements.py",

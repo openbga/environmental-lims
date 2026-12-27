@@ -86,16 +86,15 @@ def test_role_menu_on_desktop_and_mobile(
     sign_in_as(role)
     nav = page.locator("#vr-nav")  # Bootstrap exposes the open mobile rail as a dialog.
     mobile = viewport == NARROW
-    if mobile:
-        page.get_by_role("button", name="Menu", exact=True).click()
+    page.get_by_role("button", name="Menu", exact=True).click()
     expect(nav).to_be_visible()
     for label in absent:
         expect(nav.get_by_role("link", name=label, exact=True)).to_have_count(0)
     if role == "approver":
-        expect(nav.locator(".vr-nav-heading")).to_have_text(["Release", "Laboratory"])
+        expect(nav.locator(".vr-nav-heading")).to_have_text(["Workspace", "Release", "Laboratory"])
     link = nav.get_by_role("link", name=destination, exact=True)
     expect(link).to_be_visible()
-    # Keyboard activation works in the responsive menu as well as the desktop rail.
+    # Keyboard activation opens the destination in the standard workspace.
     link.focus()
     expect(link).to_be_focused()
     if output := request.config.getoption("--screenshots-dir"):
@@ -120,4 +119,38 @@ def test_role_menu_on_desktop_and_mobile(
     panel.get_by_role("searchbox", name="Find a field or action").fill("Every internal role")
     expect(panel.locator("summary", has_text="Staff sidebar destinations")).to_be_visible()
     expect(panel.get_by_role("term").filter(has_text="Every internal role").first).to_be_visible()
+    assert page.console_errors == []
+
+
+def test_dashboard_menu_search_and_quick_access(page: Page, sign_in_as):
+    sign_in_as("admin")
+    page.wait_for_load_state()  # The keyboard shortcut is installed by a deferred script.
+    page.keyboard.press("Control+k")
+    expect(page.locator("#vr-lookup-q")).to_be_focused()
+    trigger = page.get_by_role("button", name="Menu", exact=True)
+    trigger.click()
+    menu = page.get_by_role("dialog", name="Menu")
+    search = menu.get_by_role("searchbox", name="Find a destination")
+    expect(search).to_be_focused()
+    menu.get_by_role("button", name=re.compile("^Setup ")).click()
+    samples = menu.get_by_role("link", name="Samples", exact=True)
+    expect(samples).to_be_hidden()
+    search.fill("unknown destination")
+    expect(menu.get_by_text("No destinations found.", exact=False)).to_be_visible()
+    search.fill("SAMPLES")
+    expect(samples).to_be_visible()
+    pin = menu.get_by_role("button", name="Pin Samples to Quick access")
+    pin.press("Enter")
+    expect(menu.get_by_text("Quick access saved.")).to_be_visible()
+    page.keyboard.press("Escape")
+    expect(trigger).to_be_focused()
+    page.reload()
+    page.set_viewport_size(NARROW)
+    trigger.click()
+    menu.get_by_role("button", name="Quick access 1").click()
+    expect(menu.get_by_role("link")).to_have_text(["Samples"])
+    expect(pin).to_have_attribute("aria-pressed", "true")
+    pin.click()
+    expect(menu.get_by_text("No pins yet.", exact=False)).to_be_visible()
+    expect(menu.get_by_text("Quick access saved.")).to_be_visible()
     assert page.console_errors == []

@@ -108,6 +108,7 @@ def test_preservation_rule_assessment_correction_release_and_frozen_evidence(
 
     # ---- admin: explicit rule with a manual check; a reason is required and input is kept
     sign_in(page, "demo_admin", demo.password)
+    page.get_by_role("button", name="Menu", exact=True).click()
     page.get_by_role("link", name="QC configuration").click()
     page.get_by_role("region", name="Preservation rules").get_by_role(
         "link", name=re.compile(r"^Lead · DEMO-METALS-AQ \(demo-1\) · Water$")

@@ -46,6 +46,7 @@ def test_mdl_study_is_reviewed_independently_and_charts_keep_limit_kinds_apart(
 
     # ---- analyst: a study for Lead in water, spikes entered as exact text
     sign_in(page, "demo_analyst", demo.password)
+    page.get_by_role("button", name="Menu", exact=True).click()
     page.get_by_role("link", name="MDL studies").click()
     page.get_by_role("link", name="New MDL study").first.click()
     page.get_by_role("button", name="Create study").click()

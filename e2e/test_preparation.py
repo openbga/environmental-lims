@@ -140,6 +140,7 @@ def test_preparation_batch_aliquot_choice_analysis_and_frozen_report(
 
     # ---- analyst: a preparation batch with actual times, then two labelled aliquots
     sign_in(page, "demo_analyst", demo.password)
+    page.get_by_role("button", name="Menu", exact=True).click()
     page.get_by_role("link", name="Preparation batches").click()
     expect(page.get_by_role("heading", level=1, name="Preparation batches")).to_be_visible()
     shots("list-empty", narrow=True)

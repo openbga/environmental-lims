@@ -33,6 +33,7 @@ def test_admin_sets_an_analyte_limit_and_only_that_analyte_is_flagged(page: Page
     assert wide.duration == timedelta(days=180)
 
     sign_in(page, "demo_admin", demo.password)
+    page.get_by_role("button", name="Menu", exact=True).click()
     page.get_by_role("link", name="QC configuration").click()
     rules = page.get_by_role("region", name="Holding-time rules")
     rules.get_by_role("link", name="Add holding-time rule").first.click()

@@ -85,6 +85,8 @@ def test_release_needs_explicit_permission_and_clients_only_see_their_own_report
 
     # A reviewer without release permission can follow a report URL, but has no Reports menu.
     sign_in_as("reviewer")
+    page.get_by_role("button", name="Menu", exact=True).click()
+    expect(page.get_by_role("navigation", name="Primary")).to_be_visible()
     expect(
         page.get_by_role("navigation", name="Primary").get_by_role("link", name="Reports")
     ).to_have_count(0)

@@ -1,11 +1,17 @@
-{% load ui %}{% comment %}Signed-in user dropdown for the top bar. Account links resolve with the non-raising url-as form, so an unmounted route just hides. Sign-out is a POST (allauth default). A shared demonstration account (user.credentials_locked) gets a note instead of the password and two-factor links; accounts.middleware refuses those pages.{% endcomment %}
+{% load ui %}{% comment %}Signed-in user dropdown for the top bar. Dashboard pages (page_tabs) show initials. Account links resolve with the non-raising url-as form, so an unmounted route just hides. Sign-out is a POST (allauth default). A shared demonstration account (user.credentials_locked) gets a note instead of the password and two-factor links; accounts.middleware refuses those pages.{% endcomment %}
 {% url 'account_logout' as logout_url %}
 {% url 'account_password' as password_url %}
 {% url 'mfa_index' as mfa_url %}
 {% url 'account_notices' as notices_url %}
 <div class="dropdown">
   <button class="btn btn-sm vr-topbar-btn dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+    {% if page_tabs %}
+    {% if "admin" in user_roles %}<span class="vr-admin-label" aria-hidden="true">Administrator</span>{% endif %}
+    <span class="vr-avatar" aria-hidden="true">{{ user.first_name|default:user.username|first|upper }}{{ user.last_name|first|upper }}</span>
+    <span class="visually-hidden">{{ user.get_full_name|default:user.get_username }}</span>
+    {% else %}
     {% icon name="person-circle" %}<span class="d-none d-md-inline">{{ user.get_full_name|default:user.get_username }}</span><span class="visually-hidden d-md-none">Account</span>{% icon name="chevron-down" class="vr-caret" %}
+    {% endif %}
   </button>
   <div class="dropdown-menu dropdown-menu-end">
     <div class="px-2 py-2 mb-1 border-bottom">

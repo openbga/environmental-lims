@@ -176,3 +176,24 @@ def test_two_sessions_cannot_store_more_than_the_cap(staff):
     preferences.save(second, "page:one", {"per_page": 100})
     assert UserPreference.objects.get(user=user, key="page:one").value == {"per_page": 100}
     assert UserPreference.objects.filter(user=user).count() == preferences.MAX_PREFERENCES
+
+
+@pytest.mark.django_db
+def test_dashboard_pins_are_personal_and_cannot_restore_menu_access(client, staff):
+    admin = staff("pin-owner", "admin")
+    client.force_login(admin)
+    assert post(client, "nav.pinned", ["samples", "catalog"]).status_code == 204
+    assert post(client, "nav.pinned", ["catalog", "catalog"]).status_code == 400
+    assert post(client, "nav.pinned", ["<b>"]).status_code == 400
+    assert post(client, "nav.pinned", ["not-a-destination"]).status_code == 400
+    assert page_prefs(client, reverse("dashboard"))["nav.pinned"] == ["samples", "catalog"]
+    analyst = staff("no-pins", "analyst")
+    client.force_login(analyst)
+    assert "nav.pinned" not in page_prefs(client, reverse("dashboard"))
+    assert post(client, "nav.pinned", ["catalog"]).status_code == 403
+    admin.groups.set(analyst.groups.all())
+    client.force_login(admin)
+    html = client.get(reverse("dashboard")).content.decode()
+    assert "nav.pinned" not in html
+    assert 'data-pin="' not in html
+    assert f'href="{reverse("receipt:sample-list")}"' not in html

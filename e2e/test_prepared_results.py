@@ -146,6 +146,7 @@ def test_dry_weight_result_from_readings_to_approved_worksheet(page: Page, demo:
 
     # ---- administrator: the dry-weight rule through the shared form dialog
     sign_in(page, "demo_admin", demo.password)
+    page.get_by_role("button", name="Menu", exact=True).click()
     page.get_by_role("link", name="QC configuration").click()
     rules = page.get_by_role("region", name="Calculation rules")
     rules.get_by_role("link", name="Add calculation rule").first.click()

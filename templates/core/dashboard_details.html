@@ -1,0 +1,126 @@
+{% load ui %}{% comment %}
+The staff dashboard's tables, performance figures and recently received samples.
+Reads tiers and can_receive from the dashboard.
+{% endcomment %}
+{% url 'receipt:sample-list' as samples_url %}
+{% for group in tiers %}
+{% if group.key == "recent" %}
+{% for section in group.sections %}
+{% if can_receive %}{% url 'receipt:order-create' as create_url %}{% endif %}
+{% panel title=section.title heading_id="recent-heading" table=True class="mb-3" %}
+  {% fill actions %}{% if section.recent %}<a class="small" href="{{ samples_url }}">All samples</a>{% endif %}{% endfill %}
+    {% if section.error %}<p class="vr-muted small" role="status">{{ section.error }}</p>{% else %}
+    {% list_results items=section.recent empty_title="No samples received yet" empty_body="Samples appear here once they are received against a chain of custody." action_url=create_url action_label="Receive samples" %}
+    <div class="vr-table-wrap">
+      <table class="table table-hover vr-table">
+        <thead>
+          <tr><th scope="col">Lab ID</th><th scope="col">Client sample ID</th><th scope="col">Client / project</th><th scope="col">Matrix</th><th scope="col">Received</th><th scope="col">Disposition</th><th scope="col">Location</th></tr>
+        </thead>
+        <tbody>
+          {% for sample in section.recent %}
+          <tr>
+            <th scope="row"><a class="vr-row-link vr-id" href="{% url 'receipt:sample-detail' sample.pk %}">{{ sample.lab_id }}</a></th>
+            <td class="vr-id">{{ sample.client_sample_id }}</td>
+            <td class="vr-clip" title="{{ sample.order.project.client }} / {{ sample.order.project.name }}"><span class="vr-clip-main">{{ sample.order.project.client }}</span><span class="vr-sub">{{ sample.order.project.name }}</span></td>
+            <td>{% matrix_tag matrix=sample.matrix %}</td>
+            <td class="vr-nowrap"><time datetime="{{ sample.received_at|date:'c' }}" title="{{ sample.received_at|date:'Y-m-d H:i T' }}">{{ sample.received_at|date:"Y-m-d H:i" }}</time></td>
+            <td>{% include "receipt/disposition.html" with plain=True %}</td>
+            <td>{{ sample.current_location }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endlist_results %}
+    {% endif %}
+{% endpanel %}
+{% endfor %}
+{% else %}
+{% if group.key == "performance" and group.stations %}
+{% panel title=group.name heading_id="tier-performance" count=group.caption class="mb-3 vr-performance" %}
+  {% include "core/dashboard_lines.html" with lines=group.sections presentation="rows" %}
+{% endpanel %}
+{% endif %}
+{% for section in group.sections %}{% if section.table %}
+{% panel title=section.table.title heading_id="table-"|add:section.key table=True class="mb-3" %}
+  {% fill actions %}<a class="small" href="{{ section.table.url }}">{{ section.table.link_label }}</a>{% endfill %}
+    {% list_results items=section.table.rows empty_title=section.table.empty_title empty_body=section.table.empty_body %}
+    <div class="vr-table-wrap">
+      <table class="table table-hover vr-table">
+        {% if section.table.kind == "orders" %}
+        <thead>
+          <tr><th scope="col">Chain of custody</th><th scope="col">Client / project</th><th scope="col">Delivery target</th><th scope="col" class="text-end">Tests outstanding</th><th scope="col">Time</th></tr>
+        </thead>
+        <tbody>
+          {% for row in section.table.rows %}
+          <tr>
+            <th scope="row"><a class="vr-row-link vr-id" href="{{ row.url }}">{{ row.reference }}</a></th>
+            <td class="vr-clip" title="{{ row.client }} / {{ row.project }}"><span class="vr-clip-main">{{ row.client }}</span><span class="vr-sub">{{ row.project }}</span></td>
+            <td class="vr-nowrap">{% if row.due_at %}<time datetime="{{ row.due_at|date:'c' }}" title="{{ row.due_at|date:'Y-m-d H:i T' }}">{{ row.due_at|date:"Y-m-d H:i" }}</time>{% else %}<span class="vr-muted">Not set</span>{% endif %}</td>
+            <td class="text-end">{{ row.outstanding }}</td>
+            <td class="vr-nowrap">{% if row.state %}{% status label=row.state tone=row.tone plain=True %}{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        {% elif section.table.kind == "storage_temperatures" %}
+        <thead>
+          <tr><th scope="col">Asset ID</th><th scope="col">Name</th><th scope="col">Last reading</th><th scope="col">Reading status</th></tr>
+        </thead>
+        <tbody>
+          {% for row in section.table.rows %}
+          <tr>
+            <th scope="row"><a class="vr-row-link vr-id" href="{% url 'laboratory:equipment-detail' row.pk %}">{{ row.asset_id }}</a></th>
+            <td>{{ row.name }}</td>
+            <td class="vr-nowrap">{% if row.last_temperature_at %}<time datetime="{{ row.last_temperature_at|date:'c' }}" title="{{ row.last_temperature_at|date:'Y-m-d H:i:s T' }}">{{ row.last_temperature_at|date:"Y-m-d H:i" }}</time>{% else %}<span class="vr-muted">No readings</span>{% endif %}</td>
+            <td>{% if row.last_temperature_outside %}{% status label="Out of range" tone="warning" plain=True %}{% elif row.last_temperature_at %}In range{% else %}&ndash;{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        {% elif section.table.kind == "performance" %}
+        <caption class="visually-hidden">{{ section.table.title }} for {{ section.table.periods.0 }} and {{ section.table.periods.1 }}. A number opens the orders counted.</caption>
+        <thead>
+          <tr><th scope="col">Figure</th><th scope="col" class="text-end">{{ section.table.periods.0 }}</th><th scope="col">Counted</th><th scope="col" class="text-end">{{ section.table.periods.1 }}</th><th scope="col">Counted</th><th scope="col" class="text-end">Change</th></tr>
+        </thead>
+        <tbody>
+          {% for row in section.table.rows %}
+          <tr>
+            <th scope="row">{{ row.title }}{% if row.note %}<div class="small vr-muted">{{ row.note }}</div>{% endif %}</th>
+            {% if row.count %}
+            <td class="text-end">{{ row.current.numerator|floatformat:"0g" }}</td>
+            <td class="vr-wrap">{% if row.current.numerator %}<a href="{{ row.current.numerator_url }}">orders</a>{% else %}no orders{% endif %}</td>
+            <td class="text-end">{{ row.previous.numerator|floatformat:"0g" }}</td>
+            <td class="vr-wrap">{% if row.previous.numerator %}<a href="{{ row.previous.numerator_url }}">orders</a>{% else %}no orders{% endif %}</td>
+            {% else %}
+            <td class="text-end">{{ row.current.text }}</td>
+            <td class="vr-wrap">{% if row.current.numerator %}<a href="{{ row.current.numerator_url }}">{{ row.current.numerator|floatformat:"0g" }}</a>{% else %}0{% endif %} of {% if row.current.denominator %}<a href="{{ row.current.denominator_url }}">{{ row.current.denominator|floatformat:"0g" }}</a>{% else %}0{% endif %} orders with a target</td>
+            <td class="text-end">{{ row.previous.text }}</td>
+            <td class="vr-wrap">{% if row.previous.numerator %}<a href="{{ row.previous.numerator_url }}">{{ row.previous.numerator|floatformat:"0g" }}</a>{% else %}0{% endif %} of {% if row.previous.denominator %}<a href="{{ row.previous.denominator_url }}">{{ row.previous.denominator|floatformat:"0g" }}</a>{% else %}0{% endif %} orders with a target</td>
+            {% endif %}
+            <td class="text-end">{{ row.change }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        {% else %}
+        <thead>
+          <tr><th scope="col">Lab ID</th><th scope="col">Method</th><th scope="col">Analyte</th><th scope="col">Matrix</th><th scope="col">Holding deadline</th><th scope="col">Time</th></tr>
+        </thead>
+        <tbody>
+          {% for row in section.table.rows %}
+          <tr>
+            <th scope="row"><a class="vr-row-link vr-id" href="{% url 'receipt:sample-detail' row.sample.pk %}">{{ row.sample.lab_id }}</a></th>
+            <td class="vr-id">{{ row.method }}</td>
+            <td>{{ row.analyte }}</td>
+            <td>{% matrix_tag matrix=row.matrix %}</td>
+            <td class="vr-nowrap"><time datetime="{{ row.deadline|date:'c' }}" title="{{ row.deadline|date:'Y-m-d H:i T' }}">{{ row.deadline|date:"Y-m-d H:i" }}</time></td>
+            <td class="vr-nowrap">{% status label=row.state tone=row.tone plain=True %} {{ row.when }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+        {% endif %}
+      </table>
+    </div>
+    {% endlist_results %}
+{% endpanel %}
+{% endif %}{% endfor %}
+{% endif %}
+{% endfor %}

@@ -1,4 +1,4 @@
-{% extends "base.html" %}
+{% extends "layouts/dashboard.html" %}
 {% load static ui %}
 {% comment %}
 Laboratory performance (core.performance_views.performance_page): administrators' monthly report.
@@ -174,7 +174,7 @@ charts: labels, shares and days; the trend table carries the same numbers), deta
 </div>
 {% endif %}
 {% endblock %}
-{% block extra_js %}{% if month %}
+{% block extra_js %}{{ block.super }}{% if month %}
 <script src="{% static 'vendor/chartjs-4.6.1/chart.umd.min.js' %}"></script>
 <script src="{% static 'js/performance-trend.js' %}"></script>
 {% endif %}{% endblock %}

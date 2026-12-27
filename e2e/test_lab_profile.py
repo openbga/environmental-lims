@@ -52,6 +52,7 @@ def test_profile_changes_print_on_the_next_report_only(page: Page, demo, tmp_pat
     seeded = Lab.objects.get().logo_id
 
     sign_in(page, "demo_admin", demo.password)
+    page.get_by_role("button", name="Menu", exact=True).click()
     page.get_by_role("link", name="Laboratory profile", exact=True).click()
     expect(page.get_by_role("heading", level=1)).to_have_text("Laboratory profile")
     main = page.get_by_role("main")

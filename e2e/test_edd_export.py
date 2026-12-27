@@ -159,7 +159,8 @@ def test_edd_is_blocked_until_export_facts_exist_then_frozen_per_version_and_cli
 
     # ---- project manager: blocked means named causes with a place to fix each, and no export
     sign_in(page, "demo_project_manager", demo.password)
-    page.get_by_role("link", name="Reports").first.click()
+    page.get_by_role("button", name="Menu", exact=True).click()
+    page.locator("#vr-nav").get_by_role("link", name="Reports", exact=True).click()
     page.get_by_role("link", name=report.number, exact=True).click()
     version_action(page, 1, "NYSDEC EDD").click()
     expect(page).to_have_url(re.compile(r"/v1/edd/nysdec/$"))

@@ -12,6 +12,24 @@ from .models import AuditEvent, Lab
 from .templatetags.navigation import ITEMS, ROUTE_ITEMS, visible_staff_items
 
 
+def _dashboard_layout(page, sections):
+    """Place each set of queues once. Only the in-house stages share a unit and scale."""
+    layout = {"cards": [], "risks": [], "stages": [], "assigned": []}
+    for section in sections:
+        if page.key == "laboratory" and section["key"] == "stages":
+            layout["stages"].append(section)
+            layout["scale"] = max((q["count"] for q in section["queues"]), default=0) or 1
+        elif section["tier"] == "work" or (
+            page.key == "laboratory" and section["key"] == "holding"
+        ):
+            layout["cards"].append(section)
+        elif section["tier"] == "risk":
+            layout["risks"].append(section)
+        elif section["tier"] == "assigned":
+            layout["assigned"].append(section)
+    return layout
+
+
 def _render_dashboard(request, ctx, pages, page):
     """One role page for `ctx`: its sections, the links to the account's other pages and the
     time its figures were calculated."""
@@ -29,6 +47,7 @@ def _render_dashboard(request, ctx, pages, page):
             "page_tabs": dashboards.tabs(pages, ctx, page.key),
             "scope_links": dashboards.scope_links(page, ctx),
             "tiers": tiers,
+            "layout": _dashboard_layout(page, sections),
             "sections": sections,
             "figures": dashboards.flat_figures(sections),
             "calculated_at": ctx.now,

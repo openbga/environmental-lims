@@ -80,11 +80,11 @@ Every page is one of these. The type fixes its header, layout and navigation beh
 
 ## 3. Navigation
 
-1. The sidebar owns work destinations. Show destinations for the account’s effective roles and
+1. The staff menu owns work destinations. Show destinations for the account’s effective roles and
    explicit capabilities, combine them across roles, and omit empty sections. Existing record
    links and direct pages retain their authorization even when their destination is absent from
-   the sidebar. A destination appears in exactly one navigation component: never in the sidebar
-   and again as tabs, pills or header buttons.
+   the menu. Staff dashboards show Menu and up to three shortcuts from the same destinations.
+   Other staff pages use a sidebar without repeating its destinations as tabs or header buttons.
 2. Section tabs exist for one case only: one sidebar item whose content is two to six sibling
    lists that are not themselves sidebar items (Catalog: Tests, Methods, Analytes; Inventory:
    Lots, Materials), or sibling sub-views of one action (the sections of a sample correction).
@@ -383,8 +383,8 @@ client's point of view needs another ("Your sample ID").
 
 ## 12. Visual language
 
-Evergreen, approved by the owner 2026-11-13 (Transit · Evergreen, field treatment A): everything
-is rounded and borderless. `static/css/app.css` holds the one definition of each token and component for light,
+Evergreen, approved by the owner 2026-11-13 (Transit · Evergreen, field treatment A), is the
+default. Staff dashboards use Damson with fine dividers between queue rows and in the menu. `static/css/app.css` holds the one definition of each token and component for light,
 dark and print; this section states the intent and the rules.
 
 **Separation by surface, never by lines.** The shell, the content ground, panels, raised layers
@@ -468,7 +468,13 @@ dialogs a deeper shadow over a scrim; the primary button a slight lift. No hard 
   quiet at rest and fades in on hover or focus (no fade under reduced motion). Tables and panels
   keep a visible scrollbar, so overflow is never silent.
 
-**The line diagram.** Each laboratory area has a line colour. On the dashboard its work queues
+**Staff dashboards.** The Damson palette applies to role dashboards and Laboratory performance.
+Keep the top bar shortcuts and searchable Menu within the same role limits as the staff sidebar.
+Show work as cards and group risk and assigned queues in panels. Keep status in words, zero
+counts muted and each linked subset independently selectable. Compare counts with bars only
+when the queues share a unit and a scale.
+
+**The line diagram.** Each laboratory area has a line colour. On the portal home its work queues
 are stations on a lane: a ring with the queue link, its status pill, the oldest item and a count
 badge when work waits; a short tick, a muted label and a muted 0 when empty. A sample record shows
 its route (received, disposition, in a batch, results entered, reviewed, reported) on one line:

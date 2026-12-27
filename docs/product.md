@@ -1649,8 +1649,10 @@ delivery target as the client first agreed it where an order was created without
   "No holding-time rules apply to these tests", "12 orders have no delivery target") rather than
   showing 0. If one section's query fails, that section shows that it could not be calculated and
   the rest of the page still renders. Every page shows the time its figures were calculated.
-- **Presentation.** Queues use the existing line diagram (`docs/ui-standards.md`): label as the
-  link, status pill with words, count, oldest item. Lists of five are tables. Performance figures
+- **Presentation.** Staff dashboards lead with queue cards, followed by risks and personal
+  assignments. Laboratory highlights deadlines and holds, with bars comparing test counts and
+  overdue parts across stages. Portal queues use the line diagram. Both show the linked label,
+  status in words, count and oldest item. Lists of five are tables. Performance figures
   are a table with the current period, the previous period and the change, each with its
   numerator and denominator; a trend is a Chart.js line with the same table as its text
   alternative. Status never by colour alone; both themes, phone and desktop, keyboard.

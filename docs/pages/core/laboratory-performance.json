@@ -44,6 +44,10 @@
   ],
   "sections": [
     {
+      "title": "Dashboard navigation",
+      "paragraphs": ["Use the page links to return to a role dashboard. Menu searches all destinations your roles allow. Select Quick access for your pinned links or All sections for the full list."]
+    },
+    {
       "title": "Laboratory access",
       "paragraphs": [
         "Counts and trends cover the selected laboratory. Choose another laboratory in the header to work with its records."
@@ -171,6 +175,7 @@
     "core/performance.py",
     "core/months.py",
     "core/dashboards.py",
+    "templates/layouts/dashboard.html",
     "templates/core/performance.html",
     "templates/core/_performance_methods.html",
     "static/js/performance-trend.js",
