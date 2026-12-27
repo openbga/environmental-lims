@@ -3424,8 +3424,9 @@
       event.preventDefault();
       event.stopPropagation();
     }
-    window.addEventListener("click", guardSavedAction, true);
-    window.addEventListener("auxclick", guardSavedAction, true);
+    for (const type of ["click", "auxclick", "contextmenu"]) {
+      window.addEventListener(type, guardSavedAction, true);
+    }
 
     function focusStatus() {
       status.tabIndex = -1;

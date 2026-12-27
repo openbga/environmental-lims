@@ -627,7 +627,7 @@ def test_switch_during_planned_collection_discard_keeps_the_draft(
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("action", ["open", "send", "details"])
+@pytest.mark.parametrize("action", ["open", "context menu", "send", "details"])
 def test_saved_collection_actions_recheck_lab_before_use(
     page, demo, planned_samples, collection_labs, action
 ):
@@ -637,7 +637,7 @@ def test_saved_collection_actions_recheck_lab_before_use(
     saved = _saved_rows(page)
     link = panel.get_by_role("link", name=sample.client_sample_id, exact=True)
     details = panel.get_by_text("View saved details", exact=True)
-    control = {"open": link, "send": send, "details": details}[action]
+    control = {"open": link, "context menu": link, "send": send, "details": details}[action]
     device = page.context.new_page()
     device.goto(reverse("field:device"))
     control.focus()
@@ -645,7 +645,13 @@ def test_saved_collection_actions_recheck_lab_before_use(
     switch_lab(device, west)
     requests = []
     page.on("request", lambda request: requests.append(request.url))
-    control.press("Enter")
+    if action == "context menu":
+        # A keyboard menu can offer Open link in new tab without a click.
+        assert not link.evaluate("""link => link.dispatchEvent(
+            new MouseEvent("contextmenu", {bubbles: true, cancelable: true})
+        )""")
+    else:
+        control.press("Enter")
     expect(panel.get_by_role("status")).to_contain_text("switch back")
     expect(panel.get_by_role("status")).to_be_focused()
     expect(panel).not_to_contain_text(sample.client_sample_id)
