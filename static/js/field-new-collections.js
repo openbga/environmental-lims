@@ -174,7 +174,8 @@ window.vrNewCollections = function (field) {
         block.append(preview);
         camera.start(scan, input, {
           fieldLabels: true,
-          canRead: () => canRead(slot),
+          // The camera checks before requesting access and again after decoding a frame.
+          canRead: () => canRead(slot) && offlineForm.canScan(),
           check(code) {
             if (!validFieldLabel(code)) return "Use a preprinted FLD label for a new collection.";
             if (Array.from(slots.values()).some((other) => codeOf(other) === code)) {

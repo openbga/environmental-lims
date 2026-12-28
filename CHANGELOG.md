@@ -352,6 +352,10 @@ The same list is shown in the application under What's new.
 
 ### Medium impact
 
+- **Fixed:** Bottle label scans stop when you switch labs (2026-12-28, Field device)
+
+  When you switch labs in another tab, a new collection opened in Field work offline now blocks camera scans and ignores any label still being read. Switch back to the original lab to reopen your saved collection and scan again.
+
 - **Fixed:** Keep saved new collections in their original lab (2026-12-28, Field device)
 
   If another tab switches labs, Saved new collections now closes before you can open saved details or follow a submission link in the wrong lab. Switch back and open Field device while connected to review unsent entries.

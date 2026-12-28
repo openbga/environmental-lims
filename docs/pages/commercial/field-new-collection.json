@@ -27,7 +27,7 @@
     {"title": "Field labels", "items": [
       {"label": "Use preprinted field labels", "description": "Turn this on if every bottle has an unused FLD label issued for your client. Leave it off for handwritten labels. A kit number or a planned label belongs to a different workflow."},
       {"label": "Bottle field code", "description": "Enter one full code per bottle in container order. Check the type and preservative beside the field. Type the code or use a keyboard scanner. Each code can be used once."},
-      {"label": "Scan with camera", "description": "In Field work offline, select this beside an empty code and allow camera access. Show one barcode. Cancel scan to enter the code yourself. Frames stay on the device."},
+      {"label": "Scan with camera", "description": "In Field work offline, select this beside an empty code and allow camera access. Show one barcode. Cancel scan to enter the code yourself. Frames stay on the device. If another tab switches labs before or during a scan, the form closes without entering the code. Switch back to the original lab and reopen your saved collection to scan again."},
       {"label": "Code without a bottle", "description": "If you remove a type or reduce the quantity, restore the bottle or clear its code. To switch to handwritten labels, clear every code before turning the option off."},
       {"label": "Save on this device / Print saved copy", "description": "The local copy and printout keep the codes with the containers. The laboratory checks ownership and availability when you send the collection. Reopen it to correct a refusal."}
     ]},

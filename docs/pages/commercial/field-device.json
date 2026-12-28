@@ -56,7 +56,7 @@
     ]},
     {"title": "Field labels on a saved new collection", "items": [
       {"label": "Before leaving coverage", "description": "Prepare the project in New collections. Take unused labels issued to your client if you plan to use them. A registered browser may retain unsent codes, sample details and a photo. Protect it from other users."},
-      {"label": "Field work offline", "description": "Start or reopen a new collection. Select Use preprinted field labels and enter one FLD code per physical bottle. Scan with camera reads one label at a time where supported. Type the code or use a keyboard scanner instead."},
+      {"label": "Field work offline", "description": "Start or reopen a new collection. Select Use preprinted field labels and enter one FLD code per physical bottle. Scan with camera reads one label at a time where supported. You can also type the code or use a keyboard scanner. Switching labs stops the scan. Switch back and open Field device while connected to find your saved collection."},
       {"label": "Send to the laboratory", "description": "View saved details to compare the codes in order. On refusal, keep the entry and photo, check the label with intake and correct the saved entry offline. Retry an unconfirmed send without changes."}
     ]},
     {"title": "Transfers between samplers", "items": [

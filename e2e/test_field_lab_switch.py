@@ -1344,16 +1344,9 @@ def test_late_carrier_dispatch_cannot_adopt_the_new_lab(page, dispatch_tabs):
     expect(page.locator("[data-field-handover-status]")).to_contain_text("switch back")
 
 
-@pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("scanning", [False, True])
-def test_carrier_scan_stops_on_lab_switch(page, accepted_shipment, dispatch_tabs, scanning):
-    device, main, west, snapshot = dispatch_tabs
-    page.add_init_script(CAMERA_BROWSER)
-    dialog = open_connected_dispatch(page, accepted_shipment)
-    scan = camera_button(dialog)
+def scan_across_switch(page, scan, device, west, scanning, code):
     expect(scan).to_be_enabled()
     delay_identity_change(page)
-    bottles = dialog.locator("[name=bottle_codes]").element_handle()
     if scanning:
         # Hold a valid frame until the other tab has switched laboratories.
         page.evaluate("""() => {
@@ -1365,10 +1358,47 @@ def test_carrier_scan_stops_on_lab_switch(page, accepted_shipment, dispatch_tabs
         page.wait_for_function("() => Boolean(bottleCamera.finish)")
     switch_lab(device, west)
     if scanning:
-        code = snapshot.data["samples"][0]["containers"][0]["bottle_codes"][0]
         page.evaluate("rawValue => bottleCamera.finish([{format: 'code_128', rawValue}])", code)
     else:
         scan.click()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("scanning", [False, True])
+def test_new_collection_label_scan_stops_on_lab_switch(page, demo, collection_labs, scanning):
+    main, west, test = collection_labs
+    page.context.add_init_script(CAMERA_BROWSER)
+    offline = save_offline(page, demo, test)
+    offline.context.set_offline(False)
+    device = offline.context.new_page()
+    device.goto(reverse("field:device"))
+    saved = stored_collections(offline)
+    editor = offline.locator("[data-field-labels]")
+    editor.get_by_role("checkbox", name="Use preprinted field labels").check()
+    bottle = field(editor, "Bottle 1 field code").element_handle()
+    scan = editor.get_by_role("button", name="Scan with camera for bottle 1", exact=True)
+    scan_across_switch(offline, scan, device, west, scanning, "FLD-000001-001")
+    status = offline.locator("[data-field-offline-status]")
+    expect(status).to_contain_text("switch back")
+    expect(status).to_be_focused()
+    expect(editor).to_have_count(0)
+    assert not bottle.evaluate("field => field.value")
+    assert offline.evaluate("bottleCamera.requests.length") == int(scanning)
+    assert offline.evaluate("bottleCamera.tracks.every(track => track.readyState === 'ended')")
+    switch_lab(device, main)
+    assert stored_collections(device) == saved
+    expect(saved_panel(device)).to_contain_text(SAMPLE_ID)
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("scanning", [False, True])
+def test_carrier_scan_stops_on_lab_switch(page, accepted_shipment, dispatch_tabs, scanning):
+    device, main, west, snapshot = dispatch_tabs
+    page.add_init_script(CAMERA_BROWSER)
+    dialog = open_connected_dispatch(page, accepted_shipment)
+    bottles = dialog.locator("[name=bottle_codes]").element_handle()
+    code = snapshot.data["samples"][0]["containers"][0]["bottle_codes"][0]
+    scan_across_switch(page, camera_button(dialog), device, west, scanning, code)
     status = dialog.locator("[data-field-handover-status]")
     expect(status).to_contain_text("switch back")
     expect(status).to_be_focused()

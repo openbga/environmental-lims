@@ -655,11 +655,11 @@ window.vrPreparedWork = function (database) {
       }
     }
 
-    // A list action must use the registration that supplied the rows, even before
+    // Use the registration that supplied the list or form, even before
     // the browser reports a cookie change or while saved entries are loading.
-    function guardWindow() {
+    function guardWindow(binding = listed) {
       const marker = window.vrFieldIdentity.signIn();
-      if (marker && marker === launchMarker && (!listed || matches(listed.scope, listed.verifiedAt))) return true;
+      if (marker && marker === launchMarker && (!binding || matches(binding.scope, binding.verifiedAt))) return true;
       ++request;
       refuse(marker && launchMarker && marker !== launchMarker ? switched : UNVERIFIED);
       return false;
@@ -794,6 +794,7 @@ window.vrPreparedWork = function (database) {
               scope: binding.scope, verifiedAt: binding.verifiedAt, loginMarker: binding.loginMarker,
               windowKey: result.clock.windowKey, key: entryKey, revision: record.revision,
               offlineUntil: result.clock.until, savedId: opening?.savedId,
+              canScan: () => guardWindow(binding),
             });
           } else if (collection) {
             initForm(collection, { ...collection.dataset, windowKey: record.windowKey, loginMarker: binding.loginMarker });
