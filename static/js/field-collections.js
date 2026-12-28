@@ -4095,7 +4095,7 @@
       preparedWork.shell(shell, (root, offlineForm) => {
         window.vrControls?.init(root);
         if (root.hasAttribute("data-field-handover")) {
-          initHandovers();
+          initHandovers(offlineForm.recheck);
         } else if (root.hasAttribute("data-field-direct-handover")) {
           initDirectHandovers();
         } else if (root.hasAttribute("data-field-transfer")) {

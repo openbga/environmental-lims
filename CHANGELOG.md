@@ -356,6 +356,10 @@ The same list is shown in the application under What's new.
 
   If another tab switches labs, Saved new collections now closes before you can open saved details or follow a submission link in the wrong lab. Switch back and open Field device while connected to review unsent entries.
 
+- **Fixed:** Stop carrier dispatch scans when you switch labs (2026-12-28, Field device)
+
+  If another tab switches labs, Record carrier dispatch stops the camera and ignores any bottle code still being read. Switch back to the original lab and reopen the dispatch to scan again.
+
 - **Fixed:** Keep saved collection actions in the original lab (2026-12-27, Field device)
 
   If you switch labs in another tab, Saved collections now closes the list before you can open a sample, view its saved details or start sending it. Switch back and open Field device while connected to resume work with your saved entries.

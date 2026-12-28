@@ -42,7 +42,7 @@
     ]},
     {"title": "Access and shipment", "items": [
       {"label": "Access", "description": "Open the form while connected using your active client account and registered field browser. You can record a handover for your own client’s accepted shipment. If prompted to register, open Field device before returning to the submission."},
-      {"label": "Switching laboratories", "description": "If the form lists eligible bottles, switching labs in another tab hides your entries and stops you from recording or saving the handover there. Switch back to the original lab and reopen Record carrier dispatch from the accepted shipment. If you already saved the handover, open Field device while connected and check Saved carrier handovers before recording it again."},
+      {"label": "Switching laboratories", "description": "If another tab switches labs, the dispatch form hides your entries and stops you from recording or saving the handover there. The camera checks the lab before scanning and ignores a barcode still being read when you switch. Switch back to the original lab and reopen Record carrier dispatch from the accepted shipment. If you already saved the handover, open Field device while connected and check Saved carrier handovers before recording it again."},
       {"label": "Shipment and accepted version", "description": "Check the shipment number, accepted version, registered field device and any draft revision printed on the labels. Preprinted field labels and their replacement copies have no revision. A change to a bottle plan can reassign a code. Reconcile any earlier printed label with the accepted container description and preservation before including it."}
     ]},
     {"title": "Prepare a dispatch before leaving coverage", "items": [

@@ -6,6 +6,7 @@ from django.db import connection
 from django.urls import reverse
 from helpers import HANDOVER_PRINT, field, pick, sign_in, sign_out
 from playwright.sync_api import expect
+from test_field_bottle_camera import CAMERA_BROWSER, camera_button
 from test_field_collection import (
     open_planned_samples,
     save_collection_on_device,
@@ -39,6 +40,8 @@ from test_prepared_carrier_dispatch import (
     SAVE,
     fill_handover,
     open_connected_dispatch,
+    open_prepared_dispatch,
+    prepare_dispatch,
     saved_handovers,
 )
 from test_prepared_direct_handover import (
@@ -1315,6 +1318,68 @@ def test_late_carrier_dispatch_cannot_adopt_the_new_lab(page, dispatch_tabs):
     open_after_switch(page, url, device, west)
     expect(page.locator("[data-field-handover] form")).to_be_hidden()
     expect(page.locator("[data-field-handover-status]")).to_contain_text("switch back")
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("scanning", [False, True])
+def test_carrier_scan_stops_on_lab_switch(page, accepted_shipment, dispatch_tabs, scanning):
+    device, main, west, snapshot = dispatch_tabs
+    page.add_init_script(CAMERA_BROWSER)
+    dialog = open_connected_dispatch(page, accepted_shipment)
+    scan = camera_button(dialog)
+    expect(scan).to_be_enabled()
+    delay_identity_change(page)
+    bottles = dialog.locator("[name=bottle_codes]").element_handle()
+    if scanning:
+        # Hold a valid frame until the other tab has switched laboratories.
+        page.evaluate("""() => {
+            BarcodeDetector.prototype.detect = () => new Promise(resolve => {
+                bottleCamera.finish = resolve;
+            });
+        }""")
+        scan.click()
+        page.wait_for_function("() => Boolean(bottleCamera.finish)")
+    switch_lab(device, west)
+    if scanning:
+        code = snapshot.data["samples"][0]["containers"][0]["bottle_codes"][0]
+        page.evaluate("rawValue => bottleCamera.finish([{format: 'code_128', rawValue}])", code)
+    else:
+        scan.click()
+    status = dialog.locator("[data-field-handover-status]")
+    expect(status).to_contain_text("switch back")
+    expect(status).to_be_focused()
+    expect(dialog.locator("form")).to_be_hidden()
+    assert not bottles.evaluate("field => field.value")
+    assert page.evaluate("bottleCamera.requests.length") == int(scanning)
+    assert page.evaluate("bottleCamera.tracks.every(track => track.readyState === 'ended')")
+    switch_lab(device, main)
+    expect(saved_handovers(device)).to_contain_text("No carrier handovers are saved")
+
+
+@pytest.mark.django_db(transaction=True)
+def test_reopened_dispatch_closes_before_scanning_in_another_lab(
+    page, accepted_shipment, dispatch_tabs
+):
+    device, main, west, _ = dispatch_tabs
+    page.context.add_init_script(CAMERA_BROWSER)
+    prepare_dispatch(page, open_connected_dispatch(page, accepted_shipment))
+    offline = launch_field_offline(page)
+    with lab_scope(accepted_shipment.created_by, main.pk):
+        form = open_prepared_dispatch(offline, accepted_shipment)
+    delay_identity_change(offline)
+    offline.context.set_offline(False)
+    review = offline.get_by_role("link", name="Review current dispatch online")
+    expect(review).to_be_visible()
+    switch_lab(device, west)
+    camera_button(form).click()
+    status = offline.locator("[data-field-offline-status]")
+    expect(status).to_contain_text("switch back")
+    expect(status).to_be_focused()
+    expect(review).to_be_hidden()
+    assert not offline.evaluate("bottleCamera.requests.length")
+    switch_lab(device, main)
+    offline.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(offline.locator("[data-field-offline-dispatch]")).to_be_visible()
 
 
 @pytest.mark.django_db(transaction=True)
