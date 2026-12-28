@@ -992,7 +992,8 @@ window.vrPreparedWork = function (database) {
         recheck();
         return;
       }
-      if (!review.declaration) return;
+      // Opening the link menu must not start a shipment check or navigate.
+      if (event.type === "contextmenu" || !review.declaration) return;
       const verify = () => checkShipment(review.key[0], review.key[1], review.revision);
       if (event.type === "auxclick" || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) {
         // The original tab stays open when the browser opens a separate review.
@@ -1016,6 +1017,7 @@ window.vrPreparedWork = function (database) {
     }
     online.addEventListener("click", reviewOnline);
     online.addEventListener("auxclick", reviewOnline);
+    online.addEventListener("contextmenu", reviewOnline);
 
     back.addEventListener("click", () => {
       if (!guardWindow()) return;

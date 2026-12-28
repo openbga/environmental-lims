@@ -1185,13 +1185,14 @@
       // Catch row links before the document's form dialog, even if the
       // browser has not yet reported a cookie change in the other tab.
       function guardList(event) {
+        if (event.type === "contextmenu" && !event.target.closest?.("a[href]")) return;
         const shipmentLink = shipmentHeader?.contains(event.target) && event.target.closest("a");
         if (!(shipmentLink || panel.contains(event.target)) || !searchSignInChanged()) return;
         event.preventDefault();
         event.stopPropagation();
         accessFailure(UNVERIFIED);
       }
-      for (const type of ["click", "auxclick", "submit"]) {
+      for (const type of ["click", "auxclick", "contextmenu", "submit"]) {
         window.addEventListener(type, guardList, true);
       }
     }
@@ -2605,6 +2606,7 @@
   }
   window.addEventListener("click", guardPlanLink, true);
   window.addEventListener("auxclick", guardPlanLink, true);
+  window.addEventListener("contextmenu", guardPlanLink, true);
   window.addEventListener("vr:form-follow", guardPlanLink, true);
 
   function collection(root, offlineForm) {
@@ -4252,6 +4254,7 @@
     const review = document.querySelector("[data-field-review-url]");
     review?.addEventListener("click", updateShipmentReview);
     review?.addEventListener("auxclick", updateShipmentReview);
+    review?.addEventListener("contextmenu", updateShipmentReview);
     init();
     blockUnmanagedPlan(document.querySelector("[data-field-collection-fallback]"));
   });

@@ -770,6 +770,10 @@ The same list is shown in the application under What's new.
 
 ### Low impact
 
+- **Fixed:** Keep field links in the original lab when opening a link menu (2026-12-28, Field work)
+
+  If you switch labs in another tab, Field work now checks the lab before offering to open a project, sample, shipment or online review link in a new tab. Switch back to the original lab to continue.
+
 - **Fixed:** Device clock checks stop when you switch labs (2026-12-26, Field device)
 
   When Field device detects a lab switch in another tab, it clears the clock comparison and ignores late readings. Switch back and reopen Field device to check the clock again.

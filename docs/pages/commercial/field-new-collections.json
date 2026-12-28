@@ -59,7 +59,7 @@
       {"label": "Discard saved collection / Keep saved collection / Discard", "description": "Removes the entry from this browser after you confirm with Discard. An entry still listed here has not been confirmed by the laboratory, so discarding may remove the only copy. Keep saved collection closes the confirmation."}
     ]},
     {"title": "Read the list", "items": [
-      {"label": "Project list closed", "description": "When this browser detects a different laboratory or can no longer confirm your sign-in, it closes the project list, search and preparation controls. If Columns is open, closing it takes you to this notice. Switch back to the original laboratory and reopen New collections. If your sign-in ended, sign in again. Losing offline access alone still lets you search while connected."},
+      {"label": "Project list closed", "description": "When this browser detects a different laboratory or can no longer confirm your sign-in, it closes the project list, search and preparation controls. Opening a project link’s menu also checks the lab. If Columns is open, closing it takes you to this notice. Switch back to the original laboratory and reopen New collections. If your sign-in ended, sign in again. Losing offline access alone still lets you search while connected."},
       {"label": "Project", "description": "Opens Start new collection for that project while connected."},
       {"label": "Project number / Site or facility", "description": "The project reference and the site recorded by the laboratory, to tell similar projects apart."},
       {"label": "Search / Apply / Clear all", "description": "Search up to 200 characters across project name, project number, site and permit or program ID."},
