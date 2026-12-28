@@ -208,6 +208,39 @@ def test_switch_in_another_tab_closes_saved_new_collections(saved_new_collection
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("action", ["details", "open", "context menu"])
+def test_saved_new_collection_actions_recheck_lab_before_use(saved_new_collection, action):
+    device, main, west = saved_new_collection
+    review = device.context.new_page()
+    route = "field:new-collections" if action == "details" else "field:device"
+    review.goto(reverse(route))
+    panel = saved_panel(review)
+    if action == "details":
+        control = panel.get_by_text("View saved details", exact=True)
+    else:
+        send_button(panel).click()
+        control = panel.get_by_role("link", name="Open SUB-")
+    control.focus()
+    saved = stored_collections(review)
+    delay_identity_change(review)
+    switch_lab(device, west)
+    if action == "context menu":
+        assert not control.evaluate("""link => link.dispatchEvent(
+            new MouseEvent("contextmenu", {bubbles: true, cancelable: true})
+        )""")
+    else:
+        control.press("Enter")
+    expect(panel.get_by_role("status")).to_contain_text("switch back")
+    expect(panel.get_by_role("status")).to_be_focused()
+    expect(panel).not_to_contain_text(SAMPLE_ID)
+    expect(panel.get_by_role("link")).to_have_count(0)
+    assert stored_collections(device) == saved
+    if action == "details":
+        switch_lab(device, main)
+        expect(send_button(saved_panel(device))).to_be_enabled()
+
+
+@pytest.mark.django_db(transaction=True)
 def test_late_confirmation_clears_the_copy_without_reopening_the_old_lab(saved_new_collection):
     device, _, west = saved_new_collection
     panel = saved_panel(device)
