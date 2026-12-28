@@ -132,7 +132,7 @@ window.vrNewCollections = function (field) {
     panel.hidden = false;
 
     function canRead(slot) {
-      return slot.active && toggle.checked && !slot.input.disabled && !codeOf(slot) && entry.isConnected;
+      return slot.active && toggle.checked && !toggle.disabled && !slot.input.disabled && !codeOf(slot) && entry.isConnected;
     }
 
     function syncButtons() {
@@ -150,7 +150,8 @@ window.vrNewCollections = function (field) {
     }, entry);
     if (camera) {
       const removal = new MutationObserver(() => {
-        if (entry.isConnected) return;
+        // Expiry can keep the form on screen as a read-only copy.
+        if (entry.isConnected && !entry.hasAttribute("data-field-transcription")) return;
         removal.disconnect();
         camera.destroy();
       });

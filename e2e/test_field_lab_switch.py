@@ -1397,6 +1397,7 @@ def test_expired_label_scan_keeps_unsaved_observations_for_copying(page, demo, s
     expect(location).to_have_value("Unsaved creek observation")
     expect(location).not_to_be_editable()
     expect(location).to_be_visible()
+    expect(scan).to_be_disabled()
     assert not bottle.evaluate("field => field.value")
     assert offline.evaluate("bottleCamera.tracks.every(track => track.readyState === 'ended')")
 
