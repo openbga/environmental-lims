@@ -242,7 +242,7 @@
       "items": [
         {
           "label": "Record carrier dispatch",
-          "description": "Open the form on a connected, registered browser. Choose Prepare dispatch for offline use and wait for confirmation before closing the tab. Reopen it offline under Prepared carrier dispatches in Field work. At handover you can use the camera to add each bottle from its label or enter the bottles manually. Record the dispatch online or save it on the device and send it from Field device once connected. The shipment must be accepted. Only codes from the accepted declaration for collected samples still awaiting receipt are eligible. A bottle already dispatched cannot be selected again. When a shipment is cancelled or has no eligible bottles, the page shows past dispatches only. If prompted, register the browser at Field device and return here."
+          "description": "Open the form on a connected, registered browser. Choose Prepare dispatch for offline use and wait for confirmation before closing the tab. Reopen it offline under Prepared carrier dispatches in Field work. At handover you can use the camera to add each bottle from its label or enter the bottles manually. If another tab switches labs during a scan, switch back and reopen the dispatch to scan again. Record the dispatch online or save it on the device and send it from Field device once connected. The shipment must be accepted. Only codes from the accepted declaration for collected samples still awaiting receipt are eligible. A bottle already dispatched cannot be selected again. When a shipment is cancelled or has no eligible bottles, the page shows past dispatches only. If prompted, register the browser at Field device and return here."
         },
         {
           "label": "Handed over / Handed over (device clock) / Recorded by laboratory / Relinquished by / Field device",
@@ -468,6 +468,7 @@
     "static/js/field-sampler-transfers.js",
     "static/js/field-offline.js",
     "static/js/field-carrier-handovers.js",
+    "e2e/test_field_lab_switch.py",
     "commercial/tests/test_offline_transfers.py",
     "e2e/test_offline_sampler_transfers.py"
   ]

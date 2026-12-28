@@ -68,7 +68,7 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
     return value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
   }
 
-  function bottleCamera(form, bottles, available, multiline) {
+  function bottleCamera(form, bottles, available, multiline, canScan) {
     const section = form.querySelector("[data-field-dispatch-camera]");
     if (!section) return;
     const root = section.querySelector("[data-bottle-camera]");
@@ -86,7 +86,7 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
 
     start.addEventListener("click", () => camera.start(start, bottles, {
       fieldLabels: Array.from(available).some((code) => code.startsWith("FLD-")),
-      canRead: () => form.isConnected && !form.closest("[inert]") && !bottles.matches(":disabled"),
+      canRead: () => canScan() && !bottles.matches(":disabled"),
       manualEntry: multiline ? undefined : "Choose the bottles from the list.",
       check(code) {
         if (!available.has(code)) return `${code} is unavailable for this dispatch.`;
@@ -116,7 +116,7 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
     return camera;
   }
 
-  function capture(root) {
+  function capture(root, recheckOffline) {
     const {
       scope, submissionId, snapshotNumber, shipmentNumber, cocReference, serverNow, offlineUntil, verifiedAt,
       deliveryMaxBytes,
@@ -136,7 +136,6 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
     const codesFrom = root.querySelector("[data-field-handover-bottles]");
     const available = codesFrom ? new Set(Array.from(codesFrom.querySelectorAll("dd .vr-id"),
       (code) => code.textContent)) : new Set(Array.from(bottles.options, (option) => option.value));
-    const camera = bottleCamera(form, bottles, available, Boolean(codesFrom));
     const controls = OBSERVATIONS.map((name) => form.elements.namedItem(name));
     const elapsed = field.elapsedTimer();
     // A connected form can arrive after another tab has switched laboratories.
@@ -175,6 +174,14 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
 
     const active = () => !leaving && root.isConnected && root.contains(form) && !form.closest("[inert]");
     const focusControl = (control) => (control.tomselect?.focus_node || control).focus();
+    // The reader checks before opening the camera and again after decoding each frame.
+    const camera = bottleCamera(form, bottles, available, Boolean(codesFrom), () => {
+      if (!active() || denied) return false;
+      if (!signInChanged()) return true;
+      if (localOnly && recheckOffline) recheckOffline();
+      else deny(field.UNVERIFIED);
+      return false;
+    });
 
     function dispose() {
       camera?.destroy();
@@ -876,14 +883,14 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
     refresh();
   }
 
-  return () => {
+  return (recheckOffline) => {
     for (const [selector, attach] of [
       ["data-field-handover", capture], ["data-field-handover-recovery", recovery],
     ]) {
       document.querySelectorAll(`[${selector}]:not([data-field-ready])`).forEach((root) => {
         if (root.closest("[inert]")) return;
         root.dataset.fieldReady = "";
-        attach(root);
+        attach(root, recheckOffline);
       });
     }
   };
