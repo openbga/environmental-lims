@@ -228,9 +228,7 @@ def test_saved_new_collection_actions_recheck_lab_before_use(saved_new_collectio
     delay_identity_change(review)
     switch_lab(device, west)
     if action == "context menu":
-        assert not control.evaluate("""link => link.dispatchEvent(
-            new MouseEvent("contextmenu", {bubbles: true, cancelable: true})
-        )""")
+        assert not link_menu_allowed(control)
     else:
         control.press("Enter")
     expect(panel.get_by_role("status")).to_contain_text("switch back")
@@ -287,6 +285,13 @@ def test_missing_field_marker_requires_sign_in_to_recover_new_collections(
     sign_in(device, "demo_client", demo.password)
     device.goto(reverse("field:device"))
     expect(send_button(saved_panel(device))).to_be_enabled()
+
+
+def link_menu_allowed(link):
+    # The browser can offer Open link in new tab without firing a click.
+    return link.evaluate("""link => link.dispatchEvent(
+        new MouseEvent("contextmenu", {bubbles: true, cancelable: true})
+    )""")
 
 
 def delay_identity_change(page):
@@ -400,9 +405,9 @@ def test_switch_keeps_saved_planned_collection(
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("delayed", [False, True])
+@pytest.mark.parametrize("action", ["switch", "edit", "context menu"])
 def test_switch_hides_collection_plan_without_requested_tests(
-    page, demo, planned_samples, collection_labs, delayed
+    page, demo, planned_samples, collection_labs, action
 ):
     _, west, _ = collection_labs
     open_planned_samples(page, demo)
@@ -417,10 +422,12 @@ def test_switch_hides_collection_plan_without_requested_tests(
     device = page.context.new_page()
     device.goto(reverse("field:device"))
     edit.focus()
-    if delayed:
+    if action != "switch":
         delay_identity_change(page)
     switch_lab(device, west)
-    if delayed:
+    if action == "context menu":
+        assert not link_menu_allowed(edit)
+    elif action == "edit":
         edit.press("Enter")
     expect(plan).to_be_hidden()
     expect(edit).to_be_hidden()
@@ -591,8 +598,11 @@ def test_offline_tab_stays_with_its_lab_when_both_labs_are_registered(prepared_r
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("review", ["collection", "shipment"])
-def test_lab_switch_stops_online_review_from_prepared_work(prepared_review, review):
+@pytest.mark.parametrize(
+    ("review", "action"),
+    [("collection", "open"), ("shipment", "open"), ("shipment", "context menu")],
+)
+def test_lab_switch_stops_online_review_from_prepared_work(prepared_review, review, action):
     offline, device, main, west, sample = prepared_review
     shipment = sample.submission
     if review == "shipment":
@@ -601,12 +611,18 @@ def test_lab_switch_stops_online_review_from_prepared_work(prepared_review, revi
         open_reopened_sample(offline, sample)
     link = offline.get_by_role("link", name=f"Review current {review} online")
     expect(link).to_be_visible()
-    if review == "shipment":
+    link.focus()
+    if action == "context menu":
+        assert link_menu_allowed(link)
+    if review == "shipment" and action == "open":
         switch_during_status_check(offline, device, west)
     else:
         delay_identity_change(offline)
         switch_lab(device, west)
-    link.press("Enter")
+    if action == "context menu":
+        assert not link_menu_allowed(link)
+    else:
+        link.press("Enter")
     status = offline.locator("[data-field-offline-status]")
     expect(status).to_contain_text("switch back")
     expect(status).to_be_focused()
@@ -682,10 +698,7 @@ def test_saved_collection_actions_recheck_lab_before_use(
     requests = []
     page.on("request", lambda request: requests.append(request.url))
     if action == "context menu":
-        # A keyboard menu can offer Open link in new tab without a click.
-        assert not link.evaluate("""link => link.dispatchEvent(
-            new MouseEvent("contextmenu", {bubbles: true, cancelable: true})
-        )""")
+        assert not link_menu_allowed(link)
     else:
         control.press("Enter")
     expect(panel.get_by_role("status")).to_contain_text("switch back")
@@ -834,7 +847,7 @@ def test_device_clock_stays_in_the_original_lab(page, demo, collection_labs, swi
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("action", ["search", "open", "prepare", "late", "columns"])
+@pytest.mark.parametrize("action", ["search", "open", "context menu", "prepare", "late", "columns"])
 def test_new_collection_projects_stay_in_the_original_lab(page, demo, collection_labs, action):
     main, west, _ = collection_labs
     row = prepare_project(page, demo)
@@ -862,6 +875,8 @@ def test_new_collection_projects_stay_in_the_original_lab(page, demo, collection
             search.press("Enter")
         elif action == "open":
             row.get_by_role("link", name=PROJECT).click()
+        elif action == "context menu":
+            assert not link_menu_allowed(row.get_by_role("link", name=PROJECT))
         else:
             page.get_by_role("button", name="Prepare for offline use").click()
         assert not any(url in request for request in requests)
@@ -903,7 +918,7 @@ def test_project_search_needs_the_original_sign_in_but_not_the_offline_grant(
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize(
-    "action", ["sample", "submission", "prepare", "columns", "dialog", "retry"]
+    "action", ["sample", "submission", "context menu", "prepare", "columns", "dialog", "retry"]
 )
 def test_planned_sample_list_closes_on_lab_switch(
     page, demo, planned_samples, collection_labs, action
@@ -941,6 +956,10 @@ def test_planned_sample_list_closes_on_lab_switch(
         page.on("request", lambda request: requests.append(request.url))
         if action == "prepare":
             page.get_by_role("button", name="Prepare for offline use").click()
+        elif action == "context menu":
+            link = row.get_by_role("link", name=sample.client_sample_id, exact=True)
+            link.focus()
+            assert not link_menu_allowed(link)
         elif action == "retry":
             dialog.get_by_role("button", name="Try again").click()
             expect(dialog).to_contain_text("switch back")
@@ -1115,9 +1134,9 @@ def test_switch_while_shipment_status_is_pending(
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("late_page", [False, True])
+@pytest.mark.parametrize("action", ["open", "late page", "context menu"])
 def test_prepare_shipment_review_stays_in_the_original_lab(
-    page, demo, planned_samples, collection_labs, late_page
+    page, demo, planned_samples, collection_labs, action
 ):
     main, west, _ = collection_labs
     shipment = planned_samples[0].submission
@@ -1126,7 +1145,7 @@ def test_prepare_shipment_review_stays_in_the_original_lab(
     device.goto(reverse("field:device"))
     url = reverse("field:prepare-shipment", args=[shipment.pk])
     review = page.get_by_role("link", name="Review shipment", exact=True)
-    if late_page:
+    if action == "late page":
         requests = []
         page.on("request", lambda request: requests.append(request.url))
         open_after_switch(page, url, device, west)
@@ -1137,7 +1156,10 @@ def test_prepare_shipment_review_stays_in_the_original_lab(
         expect(review).to_be_enabled()
         delay_identity_change(page)
         switch_lab(device, west)
-        review.press("Enter")
+        if action == "context menu":
+            assert not link_menu_allowed(review)
+        else:
+            review.press("Enter")
 
     expect(review).to_be_disabled()
     expect(page.locator("#field-samples-closed")).to_contain_text("switch back")
@@ -1164,7 +1186,7 @@ def ready_shipment(demo):
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("change", ["switch", "late page", "submit", "edit"])
+@pytest.mark.parametrize("change", ["switch", "late page", "submit", "edit", "context menu"])
 def test_switch_closes_shipment_review(page, demo, ready_shipment, collection_labs, change):
     main, west, _ = collection_labs
     _register_browser(page, demo.password, "Main tablet")
@@ -1179,14 +1201,16 @@ def test_switch_closes_shipment_review(page, demo, ready_shipment, collection_la
     else:
         page.goto(url)
         expect(submit).to_be_enabled()
-        action = edit if change == "edit" else submit
+        action = edit if change in {"edit", "context menu"} else submit
         action.focus()
         edit_url = edit.get_attribute("href")
         page.on("request", lambda request: requests.append(request.url))
         if change != "switch":
             delay_identity_change(page)
         switch_lab(device, west)
-        if change != "switch":
+        if change == "context menu":
+            assert not link_menu_allowed(edit)
+        elif change != "switch":
             action.press("Enter")
         assert not any(request.endswith((url, edit_url)) for request in requests)
 

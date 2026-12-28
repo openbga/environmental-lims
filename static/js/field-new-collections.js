@@ -753,6 +753,9 @@ window.vrNewCollections = function (field) {
 
   if (projectSignIn) {
     // The action can arrive before the browser reports a cookie change.
+    projects.addEventListener("contextmenu", (event) => {
+      if (event.target.closest?.("a[href]")) currentProjects(event);
+    }, true);
     for (const type of ["click", "auxclick", "submit"]) {
       projects.addEventListener(type, currentProjects, true);
     }

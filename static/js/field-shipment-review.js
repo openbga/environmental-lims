@@ -39,6 +39,7 @@
   }
   window.addEventListener("click", guardLink, true);
   window.addEventListener("auxclick", guardLink, true);
+  window.addEventListener("contextmenu", guardLink, true);
   submit.form?.addEventListener("submit", closeIfChanged);
   document.addEventListener("vr:field-identity-changed", () => closeIfChanged());
   closeIfChanged();
