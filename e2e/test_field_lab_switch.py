@@ -1344,31 +1344,95 @@ def test_late_carrier_dispatch_cannot_adopt_the_new_lab(page, dispatch_tabs):
     expect(page.locator("[data-field-handover-status]")).to_contain_text("switch back")
 
 
+def hold_camera_frame(page, scan):
+    page.evaluate("""() => {
+        BarcodeDetector.prototype.detect = () => new Promise(resolve => {
+            bottleCamera.finish = resolve;
+        });
+    }""")
+    scan.click()
+    page.wait_for_function("() => Boolean(bottleCamera.finish)")
+
+
+def scan_across_switch(page, scan, device, west, scanning, code):
+    expect(scan).to_be_enabled()
+    delay_identity_change(page)
+    if scanning:
+        # Hold a valid frame until the other tab has switched laboratories.
+        hold_camera_frame(page, scan)
+    switch_lab(device, west)
+    if scanning:
+        page.evaluate("rawValue => bottleCamera.finish([{format: 'code_128', rawValue}])", code)
+    else:
+        scan.click()
+
+
+def offline_label_scan(page, demo, test):
+    page.context.add_init_script(CAMERA_BROWSER)
+    offline = save_offline(page, demo, test)
+    editor = offline.locator("[data-field-labels]")
+    editor.get_by_role("checkbox", name="Use preprinted field labels").check()
+    bottle = field(editor, "Bottle 1 field code").element_handle()
+    scan = editor.get_by_role("button", name="Scan with camera for bottle 1", exact=True)
+    return offline, scan, bottle
+
+
+@pytest.mark.django_db(transaction=True)
+def test_expired_label_scan_keeps_unsaved_observations_for_copying(page, demo, settings):
+    settings.FIELD_OFFLINE_CAPTURE_DAYS = 1
+    offline, scan, bottle = offline_label_scan(page, demo, water_test())
+    location = field(offline.locator("[data-field-offline-form]"), "Collection location")
+    location.fill("Unsaved creek observation")
+    delay_identity_change(offline)
+    hold_camera_frame(offline, scan)
+    offline.evaluate(
+        """cookie => {
+            const expired = Date.now() + 86_401_000;
+            Date.now = () => expired;
+            document.cookie = cookie + '=; Max-Age=0; Path=/field/';
+            bottleCamera.finish([{format: 'code_128', rawValue: 'FLD-000001-001'}]);
+        }""",
+        GRANT_COOKIE,
+    )
+    expect(location).to_have_value("Unsaved creek observation")
+    expect(location).not_to_be_editable()
+    expect(location).to_be_visible()
+    expect(scan).to_be_disabled()
+    assert not bottle.evaluate("field => field.value")
+    assert offline.evaluate("bottleCamera.tracks.every(track => track.readyState === 'ended')")
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("scanning", [False, True])
+def test_new_collection_label_scan_stops_on_lab_switch(page, demo, collection_labs, scanning):
+    main, west, test = collection_labs
+    offline, scan, bottle = offline_label_scan(page, demo, test)
+    offline.context.set_offline(False)
+    device = offline.context.new_page()
+    device.goto(reverse("field:device"))
+    saved = stored_collections(offline)
+    scan_across_switch(offline, scan, device, west, scanning, "FLD-000001-001")
+    status = offline.locator("[data-field-offline-status]")
+    expect(status).to_contain_text("switch back")
+    expect(status).to_be_focused()
+    expect(offline.locator("[data-field-labels]")).to_have_count(0)
+    assert not bottle.evaluate("field => field.value")
+    assert offline.evaluate("bottleCamera.requests.length") == int(scanning)
+    assert offline.evaluate("bottleCamera.tracks.every(track => track.readyState === 'ended')")
+    switch_lab(device, main)
+    assert stored_collections(device) == saved
+    expect(saved_panel(device)).to_contain_text(SAMPLE_ID)
+
+
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("scanning", [False, True])
 def test_carrier_scan_stops_on_lab_switch(page, accepted_shipment, dispatch_tabs, scanning):
     device, main, west, snapshot = dispatch_tabs
     page.add_init_script(CAMERA_BROWSER)
     dialog = open_connected_dispatch(page, accepted_shipment)
-    scan = camera_button(dialog)
-    expect(scan).to_be_enabled()
-    delay_identity_change(page)
     bottles = dialog.locator("[name=bottle_codes]").element_handle()
-    if scanning:
-        # Hold a valid frame until the other tab has switched laboratories.
-        page.evaluate("""() => {
-            BarcodeDetector.prototype.detect = () => new Promise(resolve => {
-                bottleCamera.finish = resolve;
-            });
-        }""")
-        scan.click()
-        page.wait_for_function("() => Boolean(bottleCamera.finish)")
-    switch_lab(device, west)
-    if scanning:
-        code = snapshot.data["samples"][0]["containers"][0]["bottle_codes"][0]
-        page.evaluate("rawValue => bottleCamera.finish([{format: 'code_128', rawValue}])", code)
-    else:
-        scan.click()
+    code = snapshot.data["samples"][0]["containers"][0]["bottle_codes"][0]
+    scan_across_switch(page, camera_button(dialog), device, west, scanning, code)
     status = dialog.locator("[data-field-handover-status]")
     expect(status).to_contain_text("switch back")
     expect(status).to_be_focused()
