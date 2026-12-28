@@ -1072,6 +1072,7 @@ window.vrNewCollections = function (field) {
       show(denied);
       sentList.replaceChildren();
       sentList.hidden = true;
+      if (document.activeElement === status) status.scrollIntoView({ block: "center" });
     }
 
     // A switch changes the login marker even when both labs have registered
@@ -1079,6 +1080,18 @@ window.vrNewCollections = function (field) {
     function current() {
       if (!denied && !window.vrFieldIdentity?.sameSignIn(signIn)) deny(PREPARATION_UNVERIFIED);
       return !denied;
+    }
+
+    // Another tab can switch labs before the browser reports the cookie change.
+    // Check both saved entries and links to submissions already sent from this page.
+    function guardAction(event) {
+      if (current()) return;
+      event.preventDefault();
+      event.stopPropagation();
+    }
+    for (const type of ["click", "auxclick", "contextmenu"]) {
+      list.addEventListener(type, guardAction, true);
+      sentList.addEventListener(type, guardAction, true);
     }
 
     function refusal(record) {
