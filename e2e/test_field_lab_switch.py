@@ -27,6 +27,7 @@ from test_field_new_collection import (
     intercept_saved_read,
     prepare_project,
     save,
+    saved_button,
     stored_collections,
     water_test,
 )
@@ -1811,6 +1812,72 @@ def test_print_rechecks_the_lab_after_reading_a_saved_new_collection(saved_new_c
     device.evaluate("() => window.finishReadingCollection()")
     expect(panel.get_by_role("status")).to_contain_text("switch back")
     assert not device.evaluate("Boolean(window.printInvoked)")
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("action", ["save", "pending save", "discard", "confirm", "print"])
+def test_reopened_new_collection_closes_on_lab_switch(page, demo, collection_labs, action):
+    main, west, test = collection_labs
+    offline = launch_field_offline(save_offline(page, demo, test))
+    saved_button(offline).click()
+    form = offline.locator("[data-field-new-collection]")
+    expect(field(form, "Your sample ID")).to_have_value(SAMPLE_ID)
+    offline.context.set_offline(False)
+    device = offline.context.new_page()
+    device.goto(reverse("field:device"))
+    saved = stored_collections(device)
+    delay_identity_change(offline)
+    discard = form.get_by_role("button", name="Discard saved collection")
+    if action == "save":
+        # A lab change must take precedence over local validation.
+        field(form, "Collection location").clear()
+    elif action == "pending save":
+        # Delay a failed prepared-project check until the lab has changed.
+        field(form, "Collection location").fill("Upstream of the footbridge")
+        offline.evaluate("""() => {
+            const get = IDBObjectStore.prototype.get;
+            IDBObjectStore.prototype.get = function (...args) {
+                const request = get.apply(this, args);
+                if (this.name === "prepared") {
+                    IDBObjectStore.prototype.get = get;
+                    const finish = this.transaction.onabort;
+                    this.transaction.onabort = () => {
+                        window.finishReadingCollection = finish;
+                        document.body.dataset.readHeld = "yes";
+                    };
+                    this.transaction.abort();
+                }
+                return request;
+            };
+        }""")
+        save(form)
+    elif action == "confirm":
+        discard.click()
+    elif action == "print":
+        offline.evaluate("() => { window.print = () => { window.printInvoked = true; }; }")
+        intercept_saved_read(offline, abort=False)
+        form.get_by_role("button", name="Print saved copy").click()
+    if action in ("pending save", "print"):
+        expect(offline.locator("body")).to_have_attribute("data-read-held", "yes")
+
+    switch_lab(device, west)
+    if action == "save":
+        save(form)
+    elif action == "discard":
+        discard.click()
+    elif action == "confirm":
+        form.get_by_role("button", name="Discard", exact=True).click()
+    else:
+        offline.evaluate("() => window.finishReadingCollection()")
+
+    status = offline.locator("[data-field-offline-status]")
+    expect(status).to_contain_text("switch back")
+    expect(status).to_be_focused()
+    expect(form).to_have_count(0)
+    assert not offline.evaluate("Boolean(window.printInvoked)")
+    switch_lab(device, main)
+    assert stored_collections(device) == saved
+    expect(send_button(saved_panel(device))).to_be_enabled()
 
 
 @pytest.fixture
