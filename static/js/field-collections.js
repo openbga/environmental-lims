@@ -2721,8 +2721,7 @@
     // A lab switch can precede the cookie notification or the location callback.
     function checkPositionAccess() {
       if (!lostIdentity()) return true;
-      if (localOnly) offlineForm.recheck();
-      else update();
+      update();
       return false;
     }
     const position = collectionPosition(form, () => busy || revoked || unverified || conflicting ||
@@ -2773,7 +2772,6 @@
     }
 
     function update() {
-      // The offline shell keeps unsaved notes available to copy when only the grant expires.
       let focusNotice = false;
       if (!localOnly && lostIdentity()) {
         focusNotice = hideCollectionPlan(root) || form.contains(document.activeElement) || print === document.activeElement;
@@ -2783,6 +2781,12 @@
       }
       if (root.closest("[inert]") || form.hasAttribute("data-field-transcription")) {
         position?.update();
+        return;
+      }
+      // Recheck on refusal and after async work. Only the offline shell can
+      // distinguish a lab switch from expiry that still allows copying notes.
+      if (localOnly && lostIdentity()) {
+        if (root.isConnected) offlineForm.recheck();
         return;
       }
       updateClock();

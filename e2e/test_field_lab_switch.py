@@ -61,6 +61,7 @@ from test_prepared_field_samples import (
     prepare_samples,
     reopened_bottle_lookup,
     sample_row,
+    save_reopened_observation,
     select_sample,
 )
 from test_prepared_field_samples import planned_samples as planned_samples
@@ -562,6 +563,34 @@ def test_device_position_stays_in_the_original_lab(prepared_review, settings, su
         assert not page.evaluate("!!window.returnPosition")
     expect(status).to_contain_text("switch back")
     expect(capture).to_be_hidden()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "action",
+    ["Save on this device", "Mark ready to send", "Queue for delivery", "Print saved collection"],
+)
+def test_reopened_collection_actions_recheck_lab_before_use(prepared_review, action):
+    page, device, main, west, sample = prepared_review
+    save_reopened_observation(page, sample, "Saved creek location")
+    form = page.locator("[data-field-offline-form]")
+    field(form, "Collection location").fill("Unsaved change")
+    button = form.get_by_role("button", name=action, exact=True)
+    expect(button).to_be_enabled()
+    page.evaluate("() => { window.print = () => { window.printed = true; }; }")
+    delay_identity_change(page)
+    switch_lab(device, west)
+    button.press("Enter")
+    status = page.locator("[data-field-offline-status]")
+    expect(status).to_contain_text("switch back")
+    expect(status).to_be_focused()
+    expect(form).to_be_empty()
+    assert not page.evaluate("window.printed")
+
+    switch_lab(device, main)
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    open_reopened_sample(page, sample)
+    expect(field(form, "Collection location")).to_have_value("Saved creek location")
 
 
 @pytest.mark.django_db(transaction=True)

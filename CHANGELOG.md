@@ -6,7 +6,7 @@ What was added or changed in OpenBGA Environmental LIMS, newest first. Changes a
 grouped by the calendar month they were merged in and ranked from high to low impact.
 The same list is shown in the application under What's new.
 
-## December 2026 (2026-12-01 to 2026-12-28)
+## December 2026 (2026-12-01 to 2026-12-29)
 
 ### High impact
 
@@ -351,6 +351,10 @@ The same list is shown in the application under What's new.
   > The PDF renders on request. Each sheet supports up to 1 MiB of frozen declaration data and 3,000 test and container entries combined. Shipment instructions and field notes share a limit of 64 KiB and 2,000 line breaks. A download that exceeds these limits or the 10 MiB PDF limit returns a message to arrange a paper copy with the laboratory.
 
 ### Medium impact
+
+- **Fixed:** Close a reopened sample when another tab switches labs (2026-12-29, Field device)
+
+  In Field work offline, trying to save, mark ready, queue or print a prepared sample after a lab switch now closes the form and tells you how to return. Switch back and reopen the sample to see your last saved observations.
 
 - **Fixed:** Bottle label scans stop when you switch labs (2026-12-28, Field device)
 
