@@ -803,7 +803,9 @@ window.vrPreparedWork = function (database) {
               },
             });
           } else if (collection) {
-            initForm(collection, { ...collection.dataset, windowKey: record.windowKey, loginMarker: binding.loginMarker });
+            initForm(collection, {
+              ...collection.dataset, windowKey: record.windowKey, loginMarker: binding.loginMarker, recheck,
+            });
           }
           connectivity();
           status.tabIndex = -1;

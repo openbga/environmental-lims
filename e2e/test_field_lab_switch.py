@@ -31,6 +31,7 @@ from test_field_new_collection import (
     water_test,
 )
 from test_field_new_collection_send import SEND_URL, save_offline, saved_panel, send_button
+from test_field_position import GEOLOCATION
 from test_field_shipment_submission import shipment_entry
 from test_offline_direct_handover import SAVE as DIRECT_SAVE
 from test_offline_sampler_transfers import capture as capture_transfer
@@ -509,6 +510,58 @@ def prepared_review(page, demo, planned_samples, collection_labs):
     device = offline.context.new_page()
     device.goto(reverse("field:device"))
     return offline, device, main, west, sample
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    ("surface", "action"),
+    [
+        ("connected", "capture"),
+        ("connected", "pending"),
+        ("reopened", "capture"),
+        ("reopened", "pending"),
+        ("reopened", "expiry"),
+    ],
+)
+def test_device_position_stays_in_the_original_lab(prepared_review, settings, surface, action):
+    page, device, _, west, sample = prepared_review
+    if surface == "reopened":
+        open_reopened_sample(page, sample)
+        status = page.locator("[data-field-offline-status]")
+    else:
+        page.goto(reverse("field:collect-sample", args=[sample.submission_id, sample.pk]))
+        status = page.locator("[data-field-collection-status]")
+    capture = page.get_by_role("button", name="Capture device position")
+    expect(capture).to_be_enabled()
+    page.evaluate("""() => {
+        navigator.geolocation.getCurrentPosition = success => { window.returnPosition = success; };
+    }""")
+    delay_identity_change(page)
+    pending = action != "capture"
+    if pending:
+        capture.press("Enter")
+        expect(page.get_by_role("button", name="Cancel position request")).to_be_visible()
+        reading = page.locator('input[name="device_position"]').element_handle()
+    switch_lab(device, west)
+    if action == "expiry":
+        # The offline window ends before the callback, while the shell timer is still pending.
+        page.evaluate(
+            """days => {
+                const expired = Date.now() + days * 86_400_000 + 1000;
+                Date.now = () => expired;
+            }""",
+            settings.FIELD_OFFLINE_CAPTURE_DAYS,
+        )
+    if pending:
+        page.evaluate(
+            "coords => window.returnPosition({coords, timestamp: Date.now()})", GEOLOCATION
+        )
+        assert reading.input_value() == ""
+    else:
+        capture.press("Enter")
+        assert not page.evaluate("!!window.returnPosition")
+    expect(status).to_contain_text("switch back")
+    expect(capture).to_be_hidden()
 
 
 @pytest.mark.django_db(transaction=True)

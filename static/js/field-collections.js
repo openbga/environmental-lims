@@ -1591,7 +1591,7 @@
     });
   }
 
-  function collectionPosition(form, blocked, refreshForm) {
+  function collectionPosition(form, blocked, refreshForm, checkAccess) {
     const section = form.querySelector("[data-field-position]");
     const input = form.elements.namedItem("device_position");
     if (!section || !input) {
@@ -1644,7 +1644,7 @@
     }
 
     capture.addEventListener("click", () => {
-      if (!canLocate || pending || blocked() || !active()) {
+      if (!canLocate || pending || !active() || !checkAccess() || blocked()) {
         return;
       }
       const request = Symbol();
@@ -1657,7 +1657,10 @@
           return;
         }
         pending = undefined;
-        if (!active() || blocked()) {
+        // A lab switch must close the form even if offline access just expired.
+        const isActive = active();
+        if (isActive && !checkAccess()) return;
+        if (!isActive || blocked()) {
           refreshForm();
           return;
         }
@@ -1700,7 +1703,7 @@
     });
 
     remove.addEventListener("click", () => {
-      if (pending || blocked() || !active()) {
+      if (pending || !active() || !checkAccess() || blocked()) {
         return;
       }
       message = "Device position removed.";
@@ -1709,7 +1712,7 @@
     });
 
     cancel.addEventListener("click", () => {
-      if (!pending) {
+      if (!pending || !checkAccess()) {
         return;
       }
       pending = undefined;
@@ -2715,9 +2718,16 @@
       form.dispatchEvent(new CustomEvent("vr:form-saved", { bubbles: true }));
     };
     const confirmationPending = () => current?.attempted || Boolean(dispatched);
+    // A lab switch can precede the cookie notification or the location callback.
+    function checkPositionAccess() {
+      if (!lostIdentity()) return true;
+      if (localOnly) offlineForm.recheck();
+      else update();
+      return false;
+    }
     const position = collectionPosition(form, () => busy || revoked || unverified || conflicting ||
       clockRequest || preparedOnline === null || needsPlanCheck() || confirmationPending() ||
-      (isOffline() && expired()), update);
+      (isOffline() && expired()), update, checkPositionAccess);
     const clockBlocked = () => !clockSupported || busy || clockRequest || position?.pending || revoked || unverified ||
       conflicting || needsPlanCheck() || isOffline() || confirmationPending();
 
