@@ -1187,7 +1187,8 @@
       function guardList(event) {
         if (event.type === "contextmenu" && !event.target.closest?.("a[href]")) return;
         const shipmentLink = shipmentHeader?.contains(event.target) && event.target.closest("a");
-        if (!(shipmentLink || panel.contains(event.target)) || !searchSignInChanged()) return;
+        if (!(shipmentLink || declarationPanel?.contains(event.target) || panel.contains(event.target)) ||
+            !searchSignInChanged()) return;
         event.preventDefault();
         event.stopPropagation();
         accessFailure(UNVERIFIED);

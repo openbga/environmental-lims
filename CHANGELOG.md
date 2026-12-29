@@ -352,6 +352,10 @@ The same list is shown in the application under What's new.
 
 ### Medium impact
 
+- **Fixed:** Check the active lab before expanding a shipment declaration (2026-12-29, Field device)
+
+  If another tab switches labs, the preparation page and Field work offline now stop you from expanding the previous lab’s shipment declaration. Switch back and open Field device while connected to use the saved copy again.
+
 - **Fixed:** Close a reopened sample when another tab switches labs (2026-12-29, Field device)
 
   In Field work offline, trying to save, mark ready, queue or print a prepared sample after a lab switch now closes the form and tells you how to return. Switch back and reopen the sample to see your last saved observations.
