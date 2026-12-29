@@ -4113,7 +4113,7 @@
         if (root.hasAttribute("data-field-handover")) {
           initHandovers(offlineForm.recheck);
         } else if (root.hasAttribute("data-field-direct-handover")) {
-          initDirectHandovers();
+          initDirectHandovers(offlineForm.recheck);
         } else if (root.hasAttribute("data-field-transfer")) {
           transfers.capture(root, offlineForm.recheck);
         } else if (root.hasAttribute("data-field-new-collection")) {

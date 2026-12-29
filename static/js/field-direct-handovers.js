@@ -21,7 +21,7 @@ window.vrDirectHandovers = function (field, handoverPrint) {
   const PREPARED = "Handover ready to reopen from Field work on this device.";
   const PREPARED_STALE = "This prepared handover changed. Return to prepared work or reconnect to prepare it again.";
 
-  function capture(root) {
+  function capture(root, recheckOffline) {
     const {
       scope, captureWindow, submissionId, snapshotNumber, sampleId, clientSampleId,
       shipmentNumber, cocReference, samplerName, deviceName, serverNow, verifiedAt, offlineUntil, handoverUrl,
@@ -96,6 +96,8 @@ window.vrDirectHandovers = function (field, handoverPrint) {
 
     function deny(state) {
       if (denied || !root.isConnected) return;
+      // The offline page owns the sample and shipment details and the online review link.
+      if (localOnly && recheckOffline && !sameSignIn()) return recheckOffline();
       denied = true;
       dispose();
       const restoreFocus = root.contains(document.activeElement);
@@ -598,7 +600,7 @@ window.vrDirectHandovers = function (field, handoverPrint) {
     if (localOnly) verify();
   }
 
-  return () => {
+  return (recheckOffline) => {
     const retirements = document.querySelector("[data-field-direct-handover-retirements]:not([data-field-ready])");
     if (retirements && field.preparedWork) {
       retirements.dataset.fieldReady = "";
@@ -610,7 +612,7 @@ window.vrDirectHandovers = function (field, handoverPrint) {
     document.querySelectorAll("[data-field-direct-handover]:not([data-field-ready])").forEach((root) => {
       if (root.closest("[inert]")) return;
       root.dataset.fieldReady = "";
-      capture(root);
+      capture(root, recheckOffline);
     });
   };
 };

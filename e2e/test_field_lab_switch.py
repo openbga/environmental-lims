@@ -66,6 +66,7 @@ from test_prepared_field_samples import (
 )
 from test_prepared_field_samples import planned_samples as planned_samples
 from test_print_carrier_handover import stored_handover
+from test_print_direct_handover import READ_SAVED_HANDOVER
 
 from commercial import submissions
 from commercial.field_collection_access import GRANT_COOKIE, LOGIN_COOKIE
@@ -1587,6 +1588,32 @@ def test_carrier_dispatch_rechecks_lab_before_acting(
         expect(saved_handovers(device)).to_contain_text("No carrier handovers are saved")
 
 
+def check_reopened_handover_switch(button, device, west, review_name, check_url, during_check):
+    page = button.page
+    page.evaluate("() => { window.print = () => { window.printInvoked = true; }; }")
+    delay_identity_change(page)
+    page.context.set_offline(False)
+    review = page.get_by_role("link", name=review_name)
+    expect(review).to_be_visible()
+    expect(button).to_be_enabled()
+
+    def deny_after_switch(route):
+        switch_lab(device, west)
+        route.fulfill(status=403)
+
+    if during_check:
+        page.route(check_url, deny_after_switch, times=1)
+    else:
+        switch_lab(device, west)
+    button.press("Enter")
+    status = page.locator("[data-field-offline-status]")
+    expect(status).to_contain_text("switch back")
+    expect(status).to_be_focused()
+    expect(button).to_be_hidden()
+    expect(review).to_be_hidden()
+    assert not page.evaluate("Boolean(window.printInvoked)")
+
+
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize(
     ("action", "during_check"), [(SAVE, False), (HANDOVER_PRINT, False), (HANDOVER_PRINT, True)]
@@ -1606,34 +1633,59 @@ def test_reopened_dispatch_closes_on_lab_switch_when_saving_or_printing(
         form.get_by_role("button", name=SAVE, exact=True).click()
         expect(button).to_be_enabled()
         saved = stored_handover(page)
-    page.evaluate("() => { window.print = () => { window.printInvoked = true; }; }")
-    delay_identity_change(page)
-    page.context.set_offline(False)
-    review = page.get_by_role("link", name="Review current dispatch online")
-    expect(review).to_be_visible()
-
-    def deny_after_switch(route):
-        switch_lab(device, west)
-        route.fulfill(status=403)
-
-    if during_check:
-        page.route("**/dispatch/?delivery_id=*", deny_after_switch, times=1)
-    else:
-        switch_lab(device, west)
-    button.press("Enter")
-    status = form.locator("[data-field-offline-status]")
-    expect(status).to_contain_text("switch back")
-    expect(status).to_be_focused()
-    expect(button).to_be_hidden()
-    expect(review).to_be_hidden()
+    check_reopened_handover_switch(
+        button,
+        device,
+        west,
+        "Review current dispatch online",
+        "**/dispatch/?delivery_id=*",
+        during_check,
+    )
     expect(form).not_to_contain_text(accepted_shipment.number)
-    assert not page.evaluate("Boolean(window.printInvoked)")
     switch_lab(device, main)
     if action == HANDOVER_PRINT:
         assert stored_handover(page) == saved
         expect(saved_handovers(device)).to_contain_text(accepted_shipment.number)
     else:
         expect(saved_handovers(device)).to_contain_text("No carrier handovers are saved")
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    ("action", "during_check"),
+    [(DIRECT_SAVE, False), (HANDOVER_PRINT, False), (HANDOVER_PRINT, True)],
+)
+def test_reopened_direct_handover_closes_on_lab_switch(
+    page, accepted_shipment, dispatch_tabs, action, during_check
+):
+    device, main, west, snapshot = dispatch_tabs
+    sample = snapshot.data["samples"][0]
+    prepare_handover(open_connected_handover(page, accepted_shipment, snapshot, sample))
+    page = launch_field_offline(page)
+    form = open_prepared_handover(page, accepted_shipment, snapshot, sample)
+    field(form, "Bottle condition").fill("Caps intact")
+    button = form.get_by_role("button", name=action, exact=True)
+    if action == HANDOVER_PRINT:
+        form.get_by_role("button", name=DIRECT_SAVE, exact=True).click()
+        expect(button).to_be_enabled()
+        saved = page.evaluate(READ_SAVED_HANDOVER)
+    check_reopened_handover_switch(
+        button,
+        device,
+        west,
+        "Review current handover online",
+        "**/handover/?delivery_id=*",
+        during_check,
+    )
+    expect(form).not_to_contain_text(sample["client_sample_id"])
+    expect(form).not_to_contain_text(accepted_shipment.number)
+    switch_lab(device, main)
+    panel = device.get_by_role("region", name="Saved direct handovers")
+    if action == HANDOVER_PRINT:
+        assert page.evaluate(READ_SAVED_HANDOVER) == saved
+        expect(panel).to_contain_text(sample["client_sample_id"])
+    else:
+        expect(panel).to_contain_text("No direct handovers are saved")
 
 
 @pytest.mark.django_db(transaction=True)
