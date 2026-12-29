@@ -794,11 +794,13 @@ window.vrPreparedWork = function (database) {
               scope: binding.scope, verifiedAt: binding.verifiedAt, loginMarker: binding.loginMarker,
               windowKey: result.clock.windowKey, key: entryKey, revision: record.revision,
               offlineUntil: result.clock.until, savedId: opening?.savedId,
-              canScan() {
+              canAct() {
                 if (window.vrFieldIdentity.sameSignIn(binding.loginMarker) &&
                     matches(binding.scope, binding.verifiedAt) && !expiredHere()) return true;
                 // A switch closes the form. Expiry alone allows copying unsaved observations.
                 recheck();
+                // A pending print disables its button, so focus may already have left the form.
+                if (!active && document.activeElement === document.body) status.focus();
                 return false;
               },
             });

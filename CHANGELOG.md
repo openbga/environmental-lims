@@ -790,6 +790,10 @@ The same list is shown in the application under What's new.
 
   If another tab switches labs, trying to save or print a prepared direct handover now clears the sample and shipment details and closes the review link. To find a handover you already saved, switch back and open Saved direct handovers on Field device while connected.
 
+- **Fixed:** Reopened new collections close after a lab switch (2026-12-29, Field device)
+
+  If another tab switches labs, trying to save, print or discard a new collection in Field work offline now hides the project and sample details. Switch back and open Field device while connected to review your last saved copy.
+
 - **Fixed:** Keep field links in the original lab when opening a link menu (2026-12-28, Field work)
 
   If you switch labs in another tab, Field work now checks the lab before offering to open a project, sample, shipment or online review link in a new tab. Switch back to the original lab to continue.

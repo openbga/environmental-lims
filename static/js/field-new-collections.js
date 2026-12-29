@@ -176,7 +176,7 @@ window.vrNewCollections = function (field) {
         camera.start(scan, input, {
           fieldLabels: true,
           // The camera checks before requesting access and again after decoding a frame.
-          canRead: () => canRead(slot) && offlineForm.canScan(),
+          canRead: () => canRead(slot) && offlineForm.canAct(),
           check(code) {
             if (!validFieldLabel(code)) return "Use a preprinted FLD label for a new collection.";
             if (Array.from(slots.values()).some((other) => codeOf(other) === code)) {
@@ -486,6 +486,7 @@ window.vrNewCollections = function (field) {
     // before the browser reports the cookie change.
     function current() {
       if (blocked || !root.isConnected) return false;
+      if (offlineForm) return offlineForm.canAct();
       if (!window.vrFieldIdentity?.matches(scope, verifiedAt) || !window.vrFieldIdentity.sameSignIn(loginMarker)) {
         block(PREPARATION_UNVERIFIED);
       } else if (expired()) {
@@ -675,6 +676,10 @@ window.vrNewCollections = function (field) {
 
     save.hidden = false;
     photo.render(saved, false);
+    // Check before validation or opening a discard prompt, as well as during storage access.
+    entry.addEventListener("click", (event) => {
+      if (event.target.closest(".vr-form-actions button") && !current()) event.stopPropagation();
+    }, true);
     save.addEventListener("click", onSave);
     const dismissDiscard = confirmDiscard(discard, async () => {
       if (!saved || busy || !current()) return;
