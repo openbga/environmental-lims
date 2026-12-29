@@ -782,6 +782,10 @@ The same list is shown in the application under What's new.
 
 ### Low impact
 
+- **Fixed:** Carrier dispatch closes if you try to save or print after switching labs (2026-12-29, Field device)
+
+  If another tab switched labs, the dispatch form now tells you to switch back when you try to save or print a handover. To print a handover you already saved, switch back and open Saved carrier handovers on Field device while connected.
+
 - **Fixed:** Keep field links in the original lab when opening a link menu (2026-12-28, Field work)
 
   If you switch labs in another tab, Field work now checks the lab before offering to open a project, sample, shipment or online review link in a new tab. Switch back to the original lab to continue.

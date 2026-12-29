@@ -1574,6 +1574,53 @@ def test_carrier_dispatch_rechecks_lab_before_recording(
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    ("reopened", "action"), [(False, HANDOVER_PRINT), (True, HANDOVER_PRINT), (True, SAVE)]
+)
+def test_carrier_dispatch_closes_on_lab_switch_before_local_action(
+    page, accepted_shipment, dispatch_tabs, reopened, action
+):
+    device, main, west, snapshot = dispatch_tabs
+    code = snapshot.data["samples"][0]["containers"][0]["bottle_codes"][0]
+    form = open_connected_dispatch(page, accepted_shipment)
+    if reopened:
+        prepare_dispatch(page, form)
+        page = launch_field_offline(page)
+        with lab_scope(accepted_shipment.created_by, main.pk):
+            form = open_prepared_dispatch(page, accepted_shipment)
+    fill_handover(form, [code])
+    button = form.get_by_role("button", name=action, exact=True)
+    if action == HANDOVER_PRINT:
+        form.get_by_role("button", name=SAVE, exact=True).click()
+        expect(button).to_be_enabled()
+        saved = stored_handover(page)
+    page.evaluate("() => { window.print = () => { window.printInvoked = true; }; }")
+    delay_identity_change(page)
+    if reopened:
+        page.context.set_offline(False)
+        review = page.get_by_role("link", name="Review current dispatch online")
+        expect(review).to_be_visible()
+    switch_lab(device, west)
+    button.press("Enter")
+    status = form.locator(
+        "[data-field-offline-status]" if reopened else "[data-field-handover-status]"
+    )
+    expect(status).to_contain_text("switch back")
+    expect(status).to_be_focused()
+    expect(button).to_be_hidden()
+    if reopened:
+        expect(review).to_be_hidden()
+        expect(form).not_to_contain_text(accepted_shipment.number)
+    assert not page.evaluate("Boolean(window.printInvoked)")
+    switch_lab(device, main)
+    if action == HANDOVER_PRINT:
+        assert stored_handover(page) == saved
+        expect(saved_handovers(device)).to_contain_text(accepted_shipment.number)
+    else:
+        expect(saved_handovers(device)).to_contain_text("No carrier handovers are saved")
+
+
+@pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("action", [PREPARE, DIRECT_SAVE, HANDOVER_PRINT])
 def test_direct_handover_rechecks_lab_before_acting(page, accepted_shipment, dispatch_tabs, action):
     device, main, west, snapshot = dispatch_tabs
