@@ -176,13 +176,11 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
     const focusControl = (control) => (control.tomselect?.focus_node || control).focus();
     const camera = bottleCamera(form, bottles, available, Boolean(codesFrom), canAct);
 
-    // A lab switch can precede the cookie event. Close the whole reopened dispatch,
-    // including the shipment details and review link outside the form.
+    // Another tab can switch labs before the browser reports the cookie change.
     function canAct() {
       if (!active() || denied) return false;
       if (!signInChanged()) return true;
-      if (localOnly && recheckOffline) recheckOffline();
-      else deny(field.UNVERIFIED);
+      deny(field.UNVERIFIED);
       return false;
     }
 
@@ -232,6 +230,9 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
     }
 
     function deny(state) {
+      // A print check can also report the switch. The offline page owns the
+      // shipment details and review link outside the form, so close them together.
+      if (localOnly && recheckOffline && signInChanged()) return recheckOffline();
       denied = state === field.REVOKED ? REVOKED : denied || recoveryMessage;
       const restoreFocus = root.contains(document.activeElement);
       dispose();
