@@ -1657,11 +1657,13 @@
           return;
         }
         pending = undefined;
-        if (!active() || blocked()) {
+        // A lab switch must close the form even if offline access just expired.
+        const isActive = active();
+        if (isActive && !checkAccess()) return;
+        if (!isActive || blocked()) {
           refreshForm();
           return;
         }
-        if (!checkAccess()) return;
         const returnFocus = document.activeElement === cancel;
         if (readDevicePosition(value)) {
           setReading(value);

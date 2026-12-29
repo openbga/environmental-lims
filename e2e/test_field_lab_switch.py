@@ -513,9 +513,17 @@ def prepared_review(page, demo, planned_samples, collection_labs):
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("surface", ["connected", "reopened"])
-@pytest.mark.parametrize("pending", [False, True])
-def test_device_position_stays_in_the_original_lab(prepared_review, surface, pending):
+@pytest.mark.parametrize(
+    ("surface", "action"),
+    [
+        ("connected", "capture"),
+        ("connected", "pending"),
+        ("reopened", "capture"),
+        ("reopened", "pending"),
+        ("reopened", "expiry"),
+    ],
+)
+def test_device_position_stays_in_the_original_lab(prepared_review, settings, surface, action):
     page, device, _, west, sample = prepared_review
     if surface == "reopened":
         open_reopened_sample(page, sample)
@@ -529,11 +537,21 @@ def test_device_position_stays_in_the_original_lab(prepared_review, surface, pen
         navigator.geolocation.getCurrentPosition = success => { window.returnPosition = success; };
     }""")
     delay_identity_change(page)
+    pending = action != "capture"
     if pending:
         capture.press("Enter")
         expect(page.get_by_role("button", name="Cancel position request")).to_be_visible()
         reading = page.locator('input[name="device_position"]').element_handle()
     switch_lab(device, west)
+    if action == "expiry":
+        # The offline window ends before the callback, while the shell timer is still pending.
+        page.evaluate(
+            """days => {
+                const expired = Date.now() + days * 86_400_000 + 1000;
+                Date.now = () => expired;
+            }""",
+            settings.FIELD_OFFLINE_CAPTURE_DAYS,
+        )
     if pending:
         page.evaluate(
             "coords => window.returnPosition({coords, timestamp: Date.now()})", GEOLOCATION
