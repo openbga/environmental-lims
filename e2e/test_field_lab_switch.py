@@ -1450,6 +1450,35 @@ def test_prepare_transfer_rechecks_lab_before_acting(
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("action", ["open", "context menu"])
+def test_prepared_transfer_field_work_link_stays_in_its_lab(
+    page, demo, accepted_shipment, dispatch_tabs, action
+):
+    device, main, west, _ = dispatch_tabs
+    seed_second_sampler(demo.password)
+    prepare(page, accepted_shipment)
+    link = page.locator("[data-open-transfer]")
+    link.focus()
+    assert link_menu_allowed(link)
+    delay_identity_change(page)
+    switch_lab(device, west)
+    if action == "context menu":
+        assert not link_menu_allowed(link)
+    else:
+        link.press("Enter")
+
+    status = page.locator("#transfer-status")
+    expect(status).to_contain_text("switch back")
+    expect(status).to_be_focused()
+    expect(link).to_be_hidden()
+    expect(page.locator("[data-field-transfer]")).to_have_count(0)
+    switch_lab(device, main)
+    prepare(page, accepted_shipment)
+    link.click()
+    expect(page.locator("[data-transfer-recovery]")).to_be_visible()
+
+
+@pytest.mark.django_db(transaction=True)
 def test_reopened_transfer_rechecks_lab_before_showing_saved_details(
     page, demo, accepted_shipment, dispatch_tabs
 ):
