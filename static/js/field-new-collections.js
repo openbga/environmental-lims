@@ -555,8 +555,8 @@ window.vrNewCollections = function (field) {
     async function onSave() {
       if (busy || save.disabled) return;
       fieldLabels?.refresh();
-      const current = read();
-      const invalid = validate(current);
+      const draft = read();
+      const invalid = validate(draft);
       if (invalid) {
         showStatus(REVIEW_FIELDS, "warning");
         (invalid.tomselect?.focus_node || invalid).focus();
@@ -567,22 +567,24 @@ window.vrNewCollections = function (field) {
         return;
       }
       const capturedEdits = edits;
-      const snapshot = JSON.stringify(current);
+      const snapshot = JSON.stringify(draft);
       busy = true;
       showStatus("Saving on this device…");
       photo.render(saved, true);
       try {
         const image = await photo.prepare(saved);
         if (image.error) {
-          showStatus(image.error, "warning");
+          if (current()) showStatus(image.error, "warning");
           return;
         }
         const denied = await denial();
+        // A lab switch can itself cause the prepared project check to fail.
+        if (!current()) return;
         if (denied) {
           block(denied);
           return;
         }
-        const { fields, rows } = current;
+        const { fields, rows } = draft;
         fields.containers = rows.map(({ description, preservation, quantity, field_labels }) =>
           ({ description, preservation, quantity: Number(quantity), ...(field_labels ? { field_labels } : {}) }));
         const record = {
@@ -604,6 +606,7 @@ window.vrNewCollections = function (field) {
           }
         }
       } catch {
+        if (!current()) return;
         showStatus(photo.hasSelection() ? photos.SAVE_FAILED : STORAGE_UNAVAILABLE + " Your entries were not saved.", "warning");
       } finally {
         busy = false;
@@ -696,7 +699,7 @@ window.vrNewCollections = function (field) {
         showStatus("Saved collection discarded from this device. The entries in this form are not saved.", "warning");
         save.focus();
       } catch {
-        showStatus(STORAGE_UNAVAILABLE + " The saved collection was kept.", "warning");
+        if (current()) showStatus(STORAGE_UNAVAILABLE + " The saved collection was kept.", "warning");
       } finally {
         busy = false;
       }
@@ -713,7 +716,7 @@ window.vrNewCollections = function (field) {
       save.disabled = true;
       showStatus("Opening saved collection…");
       readSaved(scope, offlineForm.savedId).then(async (record) => {
-        if (!root.isConnected) return;
+        if (!current()) return;
         if (!record || record === REVOKED || record.signInKey !== offlineForm.windowKey ||
             record.verifiedAt !== verifiedAt || record.projectId !== root.dataset.projectId) {
           block("This saved collection is no longer available on this device.");
@@ -727,7 +730,9 @@ window.vrNewCollections = function (field) {
         }
         restore(record);
         entry.hidden = false;
-      }).catch(() => block(STORAGE_UNAVAILABLE));
+      }).catch(() => {
+        if (current()) block(STORAGE_UNAVAILABLE);
+      });
     }
   }
 
