@@ -360,6 +360,10 @@ The same list is shown in the application under What's new.
 
   In Field work offline, trying to save, mark ready, queue or print a prepared sample after a lab switch now closes the form and tells you how to return. Switch back and reopen the sample to see your last saved observations.
 
+- **Fixed:** Keep field readings with the selected lab (2026-12-29, Record collection)
+
+  If another tab switches labs, trying to expand Field readings and preservation now hides the previous lab’s collection form, including in Field work offline. Switch back and reopen the sample to see your last saved readings.
+
 - **Fixed:** Bottle label scans stop when you switch labs (2026-12-28, Field device)
 
   When you switch labs in another tab, a new collection opened in Field work offline now blocks camera scans and ignores any label still being read. Switch back to the original lab to reopen your saved collection and scan again.

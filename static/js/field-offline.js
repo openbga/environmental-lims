@@ -737,10 +737,6 @@ window.vrPreparedWork = function (database) {
               return;
             }
             panel.open = true;
-            // Check before the browser expands a collapsed copy, even if the cookie event is late.
-            panel.addEventListener("click", (event) => {
-              if (event.target.closest("summary") && !guardWindow()) event.preventDefault();
-            });
             label = record.shipment + " · Draft revision " + record.revision;
           } else if (dispatch || direct || transfer) {
             const selector = transfer ? "[data-field-transfer]" : dispatch ? "[data-field-handover]" : "[data-field-direct-handover]";
@@ -1052,6 +1048,10 @@ window.vrPreparedWork = function (database) {
           focusItem(key);
         }
       });
+    });
+    // Check before the browser expands a shipment declaration or field readings.
+    body.addEventListener("click", (event) => {
+      if (event.target.closest("summary") && !guardWindow()) event.preventDefault();
     });
     body.addEventListener("input", () => { dirty = true; });
     body.addEventListener("change", () => { dirty = true; });

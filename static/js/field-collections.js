@@ -2596,11 +2596,11 @@
     return true;
   }
 
-  // Check before the dialog handles a shipment or Edit sample link. A polling
-  // browser may not have reported the switch in the other tab yet.
-  function guardPlanLink(event) {
-    const link = event.target.closest?.(".vr-page-meta a, [data-field-no-tests] a");
-    const root = link?.closest("[data-vr-form-page]")?.querySelector(
+  // A polling browser may not have reported a switch in another tab yet.
+  // Check before following plan links or expanding the sampler's readings.
+  function guardPlanAction(event) {
+    const action = event.target.closest?.(".vr-page-meta a, [data-field-no-tests] a, [data-field-data] summary");
+    const root = action?.closest("[data-vr-form-page]")?.querySelector(
       "[data-field-collection-fallback], [data-field-collection][data-sign-in]"
     );
     if (!collectionSignInChanged(root)) return;
@@ -2608,10 +2608,10 @@
     event.stopPropagation();
     refreshForms();
   }
-  window.addEventListener("click", guardPlanLink, true);
-  window.addEventListener("auxclick", guardPlanLink, true);
-  window.addEventListener("contextmenu", guardPlanLink, true);
-  window.addEventListener("vr:form-follow", guardPlanLink, true);
+  window.addEventListener("click", guardPlanAction, true);
+  window.addEventListener("auxclick", guardPlanAction, true);
+  window.addEventListener("contextmenu", guardPlanAction, true);
+  window.addEventListener("vr:form-follow", guardPlanAction, true);
 
   function collection(root, offlineForm) {
     const form = root.querySelector("form");
