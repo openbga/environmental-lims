@@ -794,6 +794,10 @@ The same list is shown in the application under What's new.
 
   If another tab switched labs, the dispatch form now tells you to switch back when you try to save or print a handover. To print a handover you already saved, switch back and open Saved carrier handovers on Field device while connected.
 
+- **Fixed:** Keep the Field work link with the transfer’s lab (2026-12-29, Prepare transfer)
+
+  If another tab switches labs, the Field work link on Prepare transfer now stops before opening the other lab. Switch back and check Saved transfers on Field device.
+
 - **Fixed:** Reopened direct handovers hide sample details after a lab switch (2026-12-29, Field device)
 
   If another tab switches labs, trying to save or print a prepared direct handover now clears the sample and shipment details and closes the review link. To find a handover you already saved, switch back and open Saved direct handovers on Field device while connected.

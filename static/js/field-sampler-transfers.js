@@ -113,6 +113,17 @@ window.vrSamplerTransfers = function (field, handoverPrint) {
       return "Transfer ready offline. Use this form or reopen it from Prepared transfers in Field work.";
     }
 
+    // Field work opens the currently selected lab, which another tab can change
+    // before this page receives the cookie notification.
+    function guardFieldWork(event) {
+      if (active()) return;
+      event.preventDefault();
+      update();
+    }
+    for (const type of ["click", "auxclick", "contextmenu"]) {
+      link.addEventListener(type, guardFieldWork);
+    }
+
     button.addEventListener("click", async () => {
       if (busy || button.disabled) return;
       if (!active()) return update();
