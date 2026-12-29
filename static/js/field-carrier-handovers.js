@@ -174,14 +174,15 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
 
     const active = () => !leaving && root.isConnected && root.contains(form) && !form.closest("[inert]");
     const focusControl = (control) => (control.tomselect?.focus_node || control).focus();
-    // The reader checks before opening the camera and again after decoding each frame.
-    const camera = bottleCamera(form, bottles, available, Boolean(codesFrom), () => {
+    const camera = bottleCamera(form, bottles, available, Boolean(codesFrom), canAct);
+
+    // Another tab can switch labs before the browser reports the cookie change.
+    function canAct() {
       if (!active() || denied) return false;
       if (!signInChanged()) return true;
-      if (localOnly && recheckOffline) recheckOffline();
-      else deny(field.UNVERIFIED);
+      deny(field.UNVERIFIED);
       return false;
-    });
+    }
 
     function dispose() {
       camera?.destroy();
@@ -229,6 +230,9 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
     }
 
     function deny(state) {
+      // A print check can also report the switch. The offline page owns the
+      // shipment details and review link outside the form, so close them together.
+      if (localOnly && recheckOffline && signInChanged()) return recheckOffline();
       denied = state === field.REVOKED ? REVOKED : denied || recoveryMessage;
       const restoreFocus = root.contains(document.activeElement);
       dispose();
@@ -389,7 +393,8 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
 
     save.addEventListener("click", async () => {
       camera?.stop();
-      if (!active() || save.disabled || blocked()) {
+      if (!canAct()) return;
+      if (save.disabled || blocked()) {
         update();
         return;
       }
@@ -434,6 +439,7 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
           message = PREPARED_STALE;
           return;
         }
+        if (!canAct()) return;
         update("Saving handover…");
         const refusal = await saveEntry(entry, () => captureRefusal(photo));
         if (!refusal) field.notifyHandovers(scope, CHANGE_KEY);
@@ -450,7 +456,7 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
             root.closest("[data-field-offline]")?.querySelector("[data-handover-print-template][data-dispatch-url]");
           if (template) {
             print = printButton(template, entry, {
-              allowed: () => active() && !blocked() && !printRefused,
+              allowed: () => canAct() && !blocked() && !printRefused,
               describePhoto: photoControls.describe,
               report(message, refused = false) {
                 printMessage = message;
@@ -475,7 +481,7 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
       } finally {
         if (!saved && active()) lockForm(false);
         busy = false;
-        if (active() && window.vrFieldIdentity.sameSignIn(signIn)) {
+        if (canAct()) {
           update(message);
           if (invalidControl && !invalidControl.closest("[hidden]")) focusControl(invalidControl);
         }
