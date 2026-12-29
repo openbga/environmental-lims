@@ -33,7 +33,7 @@ from test_field_new_collection import (
 )
 from test_field_new_collection_send import SEND_URL, save_offline, saved_panel, send_button
 from test_field_position import GEOLOCATION
-from test_field_shipment_submission import shipment_entry
+from test_field_shipment_submission import declaration_summary, shipment_entry
 from test_offline_direct_handover import SAVE as DIRECT_SAVE
 from test_offline_sampler_transfers import capture as capture_transfer
 from test_offline_sampler_transfers import prepare
@@ -682,6 +682,27 @@ def test_offline_tab_stays_with_its_lab_when_both_labs_are_registered(prepared_r
 
 
 @pytest.mark.django_db(transaction=True)
+def test_reopened_declaration_rechecks_lab_before_expanding(prepared_review):
+    offline, device, main, west, sample = prepared_review
+    shipment_entry(offline, sample.submission).click()
+    summary = declaration_summary(offline)
+    summary.press("Enter")  # The saved declaration opens expanded.
+    expect(summary.locator("..")).to_have_js_property("open", False)
+    delay_identity_change(offline)
+    switch_lab(device, west)
+    summary.press("Enter")
+    status = offline.locator("[data-field-offline-status]")
+    expect(status).to_contain_text("switch back")
+    expect(status).to_be_focused()
+    expect(offline.locator("[data-field-offline-form]")).to_be_empty()
+
+    switch_lab(device, main)
+    offline.evaluate("window.dispatchEvent(new Event('focus'))")
+    shipment_entry(offline, sample.submission).click()
+    expect(summary.locator("..")).to_contain_text(sample.client_sample_id)
+
+
+@pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize(
     ("review", "action"),
     [("collection", "open"), ("shipment", "open"), ("shipment", "context menu")],
@@ -1114,7 +1135,9 @@ def test_connected_search_survives_loss_of_only_the_offline_grant(
 
 
 @pytest.mark.django_db(transaction=True)
-@pytest.mark.parametrize("action", ["sample", "prepare", "bottle", "retry", "shipment"])
+@pytest.mark.parametrize(
+    "action", ["sample", "prepare", "bottle", "retry", "shipment", "declaration"]
+)
 def test_shipment_sample_list_rechecks_lab_before_acting(
     page, demo, planned_samples, collection_labs, action
 ):
@@ -1151,6 +1174,8 @@ def test_shipment_sample_list_rechecks_lab_before_acting(
         dialog.get_by_role("button", name="Close form", exact=True).click()
     elif action == "shipment":
         page.get_by_role("link", name=sample.submission.number, exact=True).press("Enter")
+    elif action == "declaration":
+        declaration_summary(page).press("Enter")
     else:
         link.press("Enter")
     notice = page.get_by_role("alert").filter(has_text="Sample list closed")

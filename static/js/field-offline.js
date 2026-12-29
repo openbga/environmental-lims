@@ -737,6 +737,10 @@ window.vrPreparedWork = function (database) {
               return;
             }
             panel.open = true;
+            // Check before the browser expands a collapsed copy, even if the cookie event is late.
+            panel.addEventListener("click", (event) => {
+              if (event.target.closest("summary") && !guardWindow()) event.preventDefault();
+            });
             label = record.shipment + " · Draft revision " + record.revision;
           } else if (dispatch || direct || transfer) {
             const selector = transfer ? "[data-field-transfer]" : dispatch ? "[data-field-handover]" : "[data-field-direct-handover]";
