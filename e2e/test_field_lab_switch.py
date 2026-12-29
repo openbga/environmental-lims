@@ -441,8 +441,9 @@ def test_switch_hides_collection_plan_without_requested_tests(
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("delayed", [False, True])
 def test_switch_hides_legacy_collection_after_validation(
-    page, demo, planned_samples, collection_labs
+    page, demo, planned_samples, collection_labs, delayed
 ):
     _, west, _ = collection_labs
     dialog = open_legacy_validation(page, demo, planned_samples[0])
@@ -450,7 +451,11 @@ def test_switch_hides_legacy_collection_after_validation(
     location.fill("Synthetic correction")
     device = page.context.new_page()
     device.goto(reverse("field:device"))
+    if delayed:
+        delay_identity_change(page)
     switch_lab(device, west)
+    if delayed:
+        dialog.locator("[data-field-data] summary").press("Enter")
     expect(dialog).to_contain_text("switch back")
     expect(location).to_be_hidden()
     expect(dialog.get_by_role("region", name="Collection plan")).to_be_hidden()
@@ -565,6 +570,35 @@ def test_device_position_stays_in_the_original_lab(prepared_review, settings, su
         assert not page.evaluate("!!window.returnPosition")
     expect(status).to_contain_text("switch back")
     expect(capture).to_be_hidden()
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("surface", ["connected", "reopened"])
+def test_field_readings_recheck_lab_before_expanding(prepared_review, surface):
+    page, device, _, west, sample = prepared_review
+    if surface == "reopened":
+        open_reopened_sample(page, sample)
+        status = page.locator("[data-field-offline-status]")
+    else:
+        page.goto(reverse("field:collect-sample", args=[sample.submission_id, sample.pk]))
+        status = page.locator("[data-field-collection-status]")
+    form = page.locator("[data-field-collection]")
+    summary = form.locator("[data-field-data] summary")
+    summary.click()
+    ph = form.get_by_role("group", name="pH", exact=True)
+    field(ph, "Value").fill("7.2500")
+    field(ph, "Time measured").fill("2025-01-15T08:55")
+    save_collection_on_device(form)
+    saved = _saved_rows(page)
+    summary.click()
+    expect(ph).to_be_hidden()
+    delay_identity_change(page)
+    switch_lab(device, west)
+    summary.press("Enter")
+    expect(status).to_contain_text("switch back")
+    expect(status).to_be_focused()
+    expect(summary).to_be_hidden()
+    assert _saved_rows(device) == saved
 
 
 @pytest.mark.django_db(transaction=True)

@@ -665,6 +665,11 @@ window.vrPreparedWork = function (database) {
       return false;
     }
 
+    // A lab switch can precede the cookie notification. Check before the browser expands the section.
+    function guardExpansion(event) {
+      if (!guardWindow()) event.preventDefault();
+    }
+
     async function refresh() {
       if (!guardWindow()) return;
       const version = ++request;
@@ -737,10 +742,7 @@ window.vrPreparedWork = function (database) {
               return;
             }
             panel.open = true;
-            // Check before the browser expands a collapsed copy, even if the cookie event is late.
-            panel.addEventListener("click", (event) => {
-              if (event.target.closest("summary") && !guardWindow()) event.preventDefault();
-            });
+            panel.querySelector("summary")?.addEventListener("click", guardExpansion);
             label = record.shipment + " · Draft revision " + record.revision;
           } else if (dispatch || direct || transfer) {
             const selector = transfer ? "[data-field-transfer]" : dispatch ? "[data-field-handover]" : "[data-field-direct-handover]";
@@ -767,6 +769,7 @@ window.vrPreparedWork = function (database) {
             template.content.prepend(heading);
           } else if (collection) {
             collection.dataset.serverNow = String(result.clock.server);
+            collection.querySelector("[data-field-data] summary")?.addEventListener("click", guardExpansion);
           } else if (!newCollection) {
             refuse(STALE);
             return;
