@@ -356,6 +356,10 @@ The same list is shown in the application under What's new.
 
   When you switch labs in another tab, a new collection opened in Field work offline now blocks camera scans and ignores any label still being read. Switch back to the original lab to reopen your saved collection and scan again.
 
+- **Fixed:** Keep device position readings with the original lab (2026-12-28, Field device)
+
+  If another tab switches labs, Record collection now blocks new requests for your position and ignores late readings. This also applies to samples reopened in Field work offline. Switch back and reopen the sample to try again.
+
 - **Fixed:** Keep saved new collections in their original lab (2026-12-28, Field device)
 
   If another tab switches labs, Saved new collections now closes before you can open saved details or follow a submission link in the wrong lab. Switch back and open Field device while connected to review unsent entries.

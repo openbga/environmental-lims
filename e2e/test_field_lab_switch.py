@@ -31,6 +31,7 @@ from test_field_new_collection import (
     water_test,
 )
 from test_field_new_collection_send import SEND_URL, save_offline, saved_panel, send_button
+from test_field_position import GEOLOCATION
 from test_field_shipment_submission import shipment_entry
 from test_offline_direct_handover import SAVE as DIRECT_SAVE
 from test_offline_sampler_transfers import capture as capture_transfer
@@ -509,6 +510,40 @@ def prepared_review(page, demo, planned_samples, collection_labs):
     device = offline.context.new_page()
     device.goto(reverse("field:device"))
     return offline, device, main, west, sample
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("surface", ["connected", "reopened"])
+@pytest.mark.parametrize("pending", [False, True])
+def test_device_position_stays_in_the_original_lab(prepared_review, surface, pending):
+    page, device, _, west, sample = prepared_review
+    if surface == "reopened":
+        open_reopened_sample(page, sample)
+        status = page.locator("[data-field-offline-status]")
+    else:
+        page.goto(reverse("field:collect-sample", args=[sample.submission_id, sample.pk]))
+        status = page.locator("[data-field-collection-status]")
+    capture = page.get_by_role("button", name="Capture device position")
+    expect(capture).to_be_enabled()
+    page.evaluate("""() => {
+        navigator.geolocation.getCurrentPosition = success => { window.returnPosition = success; };
+    }""")
+    delay_identity_change(page)
+    if pending:
+        capture.press("Enter")
+        expect(page.get_by_role("button", name="Cancel position request")).to_be_visible()
+        reading = page.locator('input[name="device_position"]').element_handle()
+    switch_lab(device, west)
+    if pending:
+        page.evaluate(
+            "coords => window.returnPosition({coords, timestamp: Date.now()})", GEOLOCATION
+        )
+        assert reading.input_value() == ""
+    else:
+        capture.press("Enter")
+        assert not page.evaluate("!!window.returnPosition")
+    expect(status).to_contain_text("switch back")
+    expect(capture).to_be_hidden()
 
 
 @pytest.mark.django_db(transaction=True)
