@@ -936,6 +936,7 @@ def test_late_page_skips_saved_work_checks_in_another_lab(
     expect(late.locator("[data-field-recovery-status]")).to_contain_text("switch back")
     assert not any(url.endswith(reverse("field:collection-status")) for url in requests)
     if route == "field:device":
+        expect(late.locator(".vr-page-actions a")).to_have_count(0)
         expect(late.get_by_role("region", name="Device clock")).to_contain_text("switch back")
         expect(late.locator("[data-field-new-recovery-status]")).to_contain_text("switch back")
         expect(late.locator("[data-field-handover-recovery-status]")).to_contain_text(
@@ -946,6 +947,49 @@ def test_late_page_skips_saved_work_checks_in_another_lab(
     expect(device.get_by_role("region", name="Saved collections")).to_contain_text(
         sample.client_sample_id
     )
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    ("label", "route", "action"),
+    [
+        ("Start from a kit", "client_commercial:submission-from-kit", "open"),
+        ("New collections", "field:new-collections", "middle click"),
+        ("Planned samples", "field:planned-samples", "context menu"),
+    ],
+)
+def test_device_links_stay_in_the_original_lab(page, demo, collection_labs, label, route, action):
+    main, west, _ = collection_labs
+    _register_browser(page, demo.password, "Field tablet")
+    device = page.context.new_page()
+    device.goto(reverse("field:device"))
+    links = page.locator(".vr-page-actions")
+    link = links.get_by_role("link", name=label)
+    expect(link).to_be_visible()
+    delay_identity_change(page)
+    switch_lab(device, west)
+    requests = []
+    page.context.on("request", lambda request: requests.append(request.url))
+    if action == "open":
+        link.press("Enter")
+    elif action == "middle click":
+        link.click(button="middle")
+    else:
+        assert not link_menu_allowed(link)
+    assert not any(reverse(route) in url for url in requests)
+    expect(page.locator(".vr-page-actions a")).to_have_count(0)
+    notice = page.get_by_role("alert").filter(has_text="Field device links closed")
+    expect(notice).to_contain_text("switch back")
+    expect(notice).to_be_focused()
+
+    switch_lab(device, main)
+    page.reload()
+    page.context.clear_cookies(name=GRANT_COOKIE)
+    link.click()
+    if label == "Start from a kit":
+        expect(page.get_by_role("dialog", name=label)).to_be_visible()
+    else:
+        expect(page).to_have_url(reverse(route))
 
 
 @pytest.mark.django_db(transaction=True)

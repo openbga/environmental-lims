@@ -10,6 +10,11 @@
 {% endblock %}
 {% block content %}
 {% if device %}
+  {% if field_recovery_login %}
+    {% notice tone="warning" label="Field device links closed" blocking=True focus=True hidden=True id="field-device-links-closed" %}
+      <span data-sign-in="{{ field_recovery_login }}"></span>
+    {% endnotice %}
+  {% endif %}
   {% if form.errors %}
     {% notice tone="danger" label="Registration unavailable" blocking=True %}
       {% for errors in form.errors.values %}{% for error in errors %}<div>{{ error }}</div>{% endfor %}{% endfor %}

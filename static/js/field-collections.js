@@ -513,6 +513,34 @@
     return `${difference} ${roundTrip} Checked at ${checkedAt}.`;
   }
 
+  function guardDeviceLinks() {
+    const notice = document.getElementById("field-device-links-closed");
+    const actions = notice?.closest("main").querySelector(".vr-page-actions");
+    if (!actions) return;
+    const message = notice.querySelector("[data-sign-in]");
+
+    function check(event) {
+      if (!notice.hidden || window.vrFieldIdentity?.sameSignIn(message.dataset.signIn)) return;
+      event?.preventDefault();
+      event?.stopPropagation();
+      const focused = actions.contains(document.activeElement);
+      actions.replaceChildren();
+      message.textContent = PREPARATION_UNVERIFIED;
+      notice.hidden = false;
+      if (event || focused) notice.focus();
+    }
+
+    // Run before the document's form dialog can open Start from a kit.
+    function guard(event) {
+      if (actions.contains(event.target) && event.target.closest("a[href]")) check(event);
+    }
+    for (const type of ["click", "auxclick", "contextmenu", "vr:form-follow"]) {
+      window.addEventListener(type, guard, true);
+    }
+    document.addEventListener("vr:field-identity-changed", () => check());
+    check();
+  }
+
   function deviceClock(root) {
     const button = root.querySelector("button");
     const status = root.querySelector("[role=status]");
@@ -4265,6 +4293,7 @@
     refreshForms();
   });
   document.addEventListener("DOMContentLoaded", () => {
+    guardDeviceLinks();
     preparedWork?.prune().catch(() => {});
     const review = document.querySelector("[data-field-review-url]");
     review?.addEventListener("click", updateShipmentReview);
