@@ -2729,6 +2729,7 @@
     let resubmitting = false;
     let edits = 0;
     let savedEdits = 0;
+    let saveConfirmation = "";
     let message = "";
     let printMessage = "";
     let printBlocked = false;
@@ -2855,9 +2856,10 @@
         captureExpired ? expiryMessage :
         verifying ? "Checking the prepared collection plan…" :
         message || (pending ? "Delivery is unconfirmed. Send the saved collection again with the same details." :
-          savedReady ? (edits !== savedEdits ? "Changes have not been saved to this device." :
-            savedQueued ? QUEUED_FOR_DELIVERY + ". Saved on this device. " + QUEUE_INSTRUCTIONS :
+          current && edits !== savedEdits ? "Changes have not been saved to this device." :
+          savedReady ? (savedQueued ? QUEUED_FOR_DELIVERY + ". Saved on this device. " + QUEUE_INSTRUCTIONS :
             READY_TO_SEND + ". Saved on this device." + (offline ? " Reconnect to send it." : "")) :
+          current && saveConfirmation ? saveConfirmation :
           withPhoto ? "Use Mark ready to send or Queue for delivery. " + photos.SEND :
           offline ? (navigator.onLine ? "The connection is unavailable." : "You are offline.") +
           " Save this collection on this device and reconnect to send it." :
@@ -3049,7 +3051,7 @@
           message === REVIEW_COLLECTION_FIELDS || message === QUEUE_REVIEW_FIELDS) {
         clearSaveErrors();
       }
-      if (isReadyToSend(current)) update();
+      if (ready && current) update();
     }
 
     form.addEventListener("input", noteEdit);
@@ -3179,10 +3181,10 @@
             markClean();
           }
           printMessage = "";
-          message = asReady ? "" : unchanged && image.photo ?
+          saveConfirmation = asReady ? "" : image.photo ?
             "Collection and photo saved on this device. Mark ready to send or queue for delivery when complete." :
-            unchanged ? "Collection saved on this device." :
-            "Collection saved on this device. You have newer changes in the form.";
+            "Collection saved on this device.";
+          if (!asReady && !unchanged) message = "Collection saved on this device. You have newer changes in the form.";
         }
       } catch (error) {
         message = photo.hasSelection() ? photos.SAVE_FAILED : STORAGE_UNAVAILABLE + " Your entries are still open in this form.";
@@ -3372,7 +3374,7 @@
             // An unreadable local clock check does not prevent restoring the observations.
           }
           markClean();
-          if (!isReadyToSend(saved) && !saved.attempted) message = "Saved collection restored from this device.";
+          if (!isReadyToSend(saved) && !saved.attempted) saveConfirmation = "Saved collection restored from this device.";
         }
       }
     }).catch(() => { unavailable = true; }).finally(() => {

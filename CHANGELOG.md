@@ -356,6 +356,10 @@ The same list is shown in the application under What's new.
 
   If another tab switches labs, Field device hides Start from a kit, New collections and Planned samples so you don’t open them in the wrong lab. Switch back in the other tab and reopen Field device while connected.
 
+- **Fixed:** Record collection flags unsaved edits to planned samples (2026-12-30, Field work)
+
+  When you edit a planned collection after saving or reopening it, the form now warns that your changes are unsaved, even offline. Save again before closing to keep your changes on the device.
+
 - **Fixed:** Saving a field collection closes an earlier discard prompt (2026-12-30, Field work)
 
   When you save a planned or new collection again, the previous discard prompt closes. To remove the latest copy from this device, select Discard saved collection again and confirm.

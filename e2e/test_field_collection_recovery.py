@@ -422,11 +422,13 @@ def test_stale_tab_cannot_use_an_outdated_saved_collection(
 
     latest_location = "Synthetic location saved in the first tab"
     field(first, "Collection location").fill(latest_location)
+    expect(first.get_by_text("Changes have not been saved to this device.")).to_be_visible()
     save_collection_on_device(first)
     expect(first.get_by_role("button", name="Save on this device")).to_be_enabled()
 
     competing_location = "Synthetic location entered in the stale tab"
     field(second, "Collection location").fill(competing_location)
+    expect(second.get_by_text("Changes have not been saved to this device.")).to_be_visible()
     second_tab.evaluate("() => { window.print = () => { window.printInvoked = true; }; }")
     second.get_by_role("button", name=action, exact=True).click()
     expect(

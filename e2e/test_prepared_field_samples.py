@@ -257,6 +257,7 @@ def test_reopen_prepared_field_work_offline_and_deliver(
     expect(field(form, "Collected at")).to_have_value("2025-01-15 08:45")
     amended_location = f"{location} after the crew moved"
     location_field.fill(amended_location)
+    expect(form.get_by_text("Changes have not been saved to this device.")).to_be_visible()
     launch.context.set_offline(False)
     online_form = launch.get_by_role("link", name="Review current collection online", exact=True)
     expect(online_form).to_be_visible()
