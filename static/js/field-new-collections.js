@@ -569,6 +569,8 @@ window.vrNewCollections = function (field) {
       const capturedEdits = edits;
       const snapshot = JSON.stringify(draft);
       busy = true;
+      dismissDiscard();
+      discard.disabled = true;
       showStatus("Saving on this device…");
       photo.render(saved, true);
       try {
@@ -610,6 +612,7 @@ window.vrNewCollections = function (field) {
         showStatus(photo.hasSelection() ? photos.SAVE_FAILED : STORAGE_UNAVAILABLE + " Your entries were not saved.", "warning");
       } finally {
         busy = false;
+        discard.disabled = blocked;
         photo.render(saved, save.disabled);
       }
     }
