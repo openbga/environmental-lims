@@ -954,6 +954,7 @@ def test_late_page_skips_saved_work_checks_in_another_lab(
     ("label", "route", "action"),
     [
         ("Start from a kit", "client_commercial:submission-from-kit", "open"),
+        ("Start from a kit", "client_commercial:submission-from-kit", "retry"),
         ("New collections", "field:new-collections", "middle click"),
         ("Planned samples", "field:planned-samples", "context menu"),
     ],
@@ -963,31 +964,49 @@ def test_device_links_stay_in_the_original_lab(page, demo, collection_labs, labe
     _register_browser(page, demo.password, "Field tablet")
     device = page.context.new_page()
     device.goto(reverse("field:device"))
-    links = page.locator(".vr-page-actions")
+    links = page.locator("main .vr-page-actions")
     link = links.get_by_role("link", name=label)
     expect(link).to_be_visible()
+    if action == "retry":
+        page.route(f"**{reverse(route)}", lambda request: request.fulfill(status=503), times=1)
+        link.click()
+        retry = page.get_by_role("button", name="Try again")
+        expect(retry).to_be_visible()
     delay_identity_change(page)
     switch_lab(device, west)
     requests = []
     page.context.on("request", lambda request: requests.append(request.url))
     if action == "open":
         link.press("Enter")
+    elif action == "retry":
+        retry.click()
+        dialog = page.get_by_role("dialog")
+        expect(dialog).to_contain_text("switch back")
+        dialog.get_by_role("button", name="Close form", exact=True).click()
     elif action == "middle click":
         link.click(button="middle")
     else:
         assert not link_menu_allowed(link)
     assert not any(reverse(route) in url for url in requests)
-    expect(page.locator(".vr-page-actions a")).to_have_count(0)
+    expect(links.locator("a")).to_have_count(0)
     notice = page.get_by_role("alert").filter(has_text="Field device links closed")
     expect(notice).to_contain_text("switch back")
     expect(notice).to_be_focused()
 
     switch_lab(device, main)
     page.reload()
-    page.context.clear_cookies(name=GRANT_COOKIE)
+    expect(page.locator("[data-field-recovery-status]")).to_contain_text("No collections")
+    page.context.clear_cookies(name=f"{GRANT_COOKIE}_{main.pk}")
+    assert page.evaluate("vrFieldIdentity.current()") is None
     link.click()
     if label == "Start from a kit":
-        expect(page.get_by_role("dialog", name=label)).to_be_visible()
+        dialog = page.get_by_role("dialog", name=label)
+        expect(dialog).to_be_visible()
+        switch_lab(device, west)
+        expect(links.locator("a")).to_have_count(0)
+        page.keyboard.press("Escape")
+        expect(dialog).to_be_hidden()
+        expect(notice).to_be_focused()
     else:
         expect(page).to_have_url(reverse(route))
 
