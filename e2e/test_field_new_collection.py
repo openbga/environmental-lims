@@ -142,6 +142,31 @@ def watch_requests(context):
 
 
 @pytest.mark.only_browser("chromium")
+def test_saving_new_collection_closes_earlier_discard_prompt(page, demo):
+    prepare_project(page, demo)
+    launch = launch_field_offline(page)
+    start_button(launch).click()
+    form = launch.locator("[data-field-offline-form]")
+    fill_grab(form, water_test())
+    save(form)
+    discard = form.get_by_role("button", name="Discard saved collection")
+    confirm = form.get_by_role("button", name="Discard", exact=True)
+    discard.click()
+    expect(confirm).to_be_visible()
+
+    field(form, "Collection location").fill("Corrected creek location")
+    save(form)
+    expect(form.locator("[data-field-new-collection-status]")).to_contain_text(NOT_RECEIVED)
+    [saved] = stored_collections(launch)
+    assert saved["fields"]["collection_location"] == "Corrected creek location"
+    expect(confirm).to_be_hidden()
+    discard.click()
+    confirm.click()
+    expect(discard).to_be_hidden()
+    assert not stored_collections(launch)
+
+
+@pytest.mark.only_browser("chromium")
 @pytest.mark.parametrize("viewport", [None, NARROW], ids=["desktop", "narrow"])
 def test_start_save_reopen_and_recover_an_unplanned_collection_offline(
     page: Page, demo: Lab, viewport

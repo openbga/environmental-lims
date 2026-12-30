@@ -97,6 +97,29 @@ def open_collection(page: Page, sample: SubmissionSample) -> Locator:
     return dialog
 
 
+def test_saving_planned_collection_closes_earlier_discard_prompt(page, demo, planned_sample):
+    open_planned_samples(page, demo)
+    form = open_collection(page, planned_sample)
+    save_collection_on_device(form)
+    discard = form.get_by_role("button", name="Discard saved collection")
+    confirm = form.get_by_role("button", name="Discard", exact=True)
+    discard.click()
+    expect(confirm).to_be_visible()
+
+    field(form, "Collection location").fill("Corrected creek location")
+    save_collection_on_device(form)
+    expect(discard).to_be_enabled()
+    [saved] = _saved_rows(page)
+    assert saved["fields"]["collection_location"] == "Corrected creek location"
+    expect(confirm).to_be_hidden()
+    discard.click()
+    confirm.click()
+    expect(page).to_have_url(
+        reverse("field:collect-sample", args=[planned_sample.submission_id, planned_sample.pk])
+    )
+    assert not _saved_rows(page)
+
+
 def test_device_clock_processes_revocation_after_cookie_change(page, demo, planned_sample):
     open_planned_samples(page, demo)
     save_collection_on_device(open_collection(page, planned_sample))

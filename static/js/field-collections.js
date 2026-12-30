@@ -2901,6 +2901,8 @@
     }
 
     async function saveRow(fields, attempted, readyToSend = false, queuedFor = undefined, image = {}) {
+      // A confirmation for the previous copy must not discard its replacement.
+      dismissDiscard();
       // FormData omits unchecked radios, even when the form displayed those choices.
       const optionalFields = OPTIONAL_PRINT_FIELDS.filter((name) => form.elements.namedItem(name));
       const sameRevision = fields.expected_revision === root.dataset.revision;
@@ -3244,7 +3246,7 @@
       }
     });
 
-    confirmDiscard(discard, async () => {
+    const dismissDiscard = confirmDiscard(discard, async () => {
       if (busy || clockRequest || position?.pending || isOffline() || lostIdentity()) {
         update();
         return;
