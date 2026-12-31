@@ -292,12 +292,28 @@ def test_start_save_reopen_and_recover_an_unplanned_collection_offline(
     expect(field(first, "Quantity")).to_have_value("2")
     expect(form.locator("[data-field-new-collection-status]")).to_contain_text(NOT_RECEIVED)
 
-    # Reading the saved copy should not require agreeing to discard changes.
+    # Searching the catalog leaves the saved copy unchanged.
+    search = form.get_by_role("combobox", name="Intended tests")
+    search.fill("unused search")
+    search.press("Escape")
+    expect(form.locator("[data-field-new-collection-status]")).to_contain_text(NOT_RECEIVED)
     back = launch.get_by_role("button", name="Back to prepared work")
     back.click()
     expect(saved).to_be_focused()
     saved.click()
     expect(field(form, "Collection location")).to_have_value(LOCATION)
+
+    # Removing a selection is an edit, even when made with the same search box.
+    search.press("Backspace")
+    expect(form.locator("select[data-requested-tests]")).to_have_values([])
+    expect(form.locator("[data-field-new-collection-status]")).to_contain_text("Unsaved changes")
+    launch.once("dialog", lambda dialog: dialog.dismiss())
+    back.click()
+    expect(search).to_be_visible()
+    launch.once("dialog", lambda dialog: dialog.accept())
+    back.click()
+    saved.click()
+    expect(form.locator("select[data-requested-tests]")).to_have_values([str(test.pk)])
 
     # A composite keeps both times, and an end before the start is flagged.
     pick(field(form, "Collection type"), "composite")
@@ -402,6 +418,9 @@ def test_expired_offline_window_stops_new_work_and_keeps_the_saved_entry(
     saved_button(unchanged).click()
     reopened = unchanged.locator("[data-field-offline-form]")
     expect(field(reopened, "Collection location")).to_have_value(LOCATION)
+    search = reopened.get_by_role("combobox", name="Intended tests")
+    search.fill("unused search")
+    search.press("Escape")
 
     launch.clock.fast_forward(timedelta(days=1, minutes=1) // timedelta(milliseconds=1))
     expect(unchanged.locator("[data-field-offline-status]")).to_contain_text(
