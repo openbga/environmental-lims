@@ -802,6 +802,10 @@ The same list is shown in the application under What's new.
 
 ### Low impact
 
+- **Fixed:** Return to prepared work after reviewing a saved new collection (2026-12-30, Field work)
+
+  In Field work offline, you can reopen a saved new collection and go back to the list without a discard prompt. If you make changes, the form still asks before you leave without saving.
+
 - **Fixed:** Carrier dispatch closes if you try to save or print after switching labs (2026-12-29, Field device)
 
   If another tab switched labs, the dispatch form now tells you to switch back when you try to save or print a handover. To print a handover you already saved, switch back and open Saved carrier handovers on Field device while connected.

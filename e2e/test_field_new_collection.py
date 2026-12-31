@@ -247,9 +247,19 @@ def test_start_save_reopen_and_recover_an_unplanned_collection_offline(
     expect(field(first, "Quantity")).to_have_value("2")
     expect(form.locator("[data-field-new-collection-status]")).to_contain_text(NOT_RECEIVED)
 
+    # Reading the saved copy should not require agreeing to discard changes.
+    back = launch.get_by_role("button", name="Back to prepared work")
+    back.click()
+    expect(saved).to_be_focused()
+    saved.click()
+    expect(field(form, "Collection location")).to_have_value(LOCATION)
+
     # A composite keeps both times, and an end before the start is flagged.
     pick(field(form, "Collection type"), "composite")
     field(form, "Collection started at").fill("2025-01-15T09:30")
+    launch.once("dialog", lambda dialog: dialog.dismiss())
+    back.click()
+    expect(field(form, "Collection started at")).to_have_value("2025-01-15 09:30")
     save(form)
     expect(form.get_by_text("Start must not be after the end time.")).to_be_visible()
     assert stored_collections(launch)[0]["fields"]["collection_type"] == "grab"
@@ -342,7 +352,18 @@ def test_expired_offline_window_stops_new_work_and_keeps_the_saved_entry(
     expect(form.locator("[data-field-new-collection-status]")).to_contain_text(NOT_RECEIVED)
     field(form, "Collection location").fill("Unsaved change before expiry")
 
+    # Only the tab with actual edits should keep a copy open for transcription.
+    unchanged = launch_field_offline(launch.context.new_page())
+    saved_button(unchanged).click()
+    reopened = unchanged.locator("[data-field-offline-form]")
+    expect(field(reopened, "Collection location")).to_have_value(LOCATION)
+
     launch.clock.fast_forward(timedelta(days=1, minutes=1) // timedelta(milliseconds=1))
+    expect(unchanged.locator("[data-field-offline-status]")).to_contain_text(
+        "Offline access has expired."
+    )
+    expect(reopened).to_be_empty()
+    unchanged.close()
     expect(launch.locator("[data-field-offline-status]")).to_contain_text(
         "Offline access has expired."
     )
