@@ -278,6 +278,41 @@ def test_expiry_closes_the_blank_form_but_keeps_saved_observations(
     assert event.after["condition"] == "Saved before expiry"
 
 
+def test_inline_transfer_warns_before_leaving_until_saved(page, demo, accepted_shipment):
+    receiver = seed_second_sampler(demo.password)
+    sample = accepted_shipment.snapshots.get().data["samples"][0]
+    codes = [code for row in sample["containers"] for code in row["bottle_codes"]]
+    _register_browser(page, demo.password, "Field tablet")
+    prepare(page, accepted_shipment)
+    form = page.locator("[data-field-transfer] form")
+    condition = field(form, "Bottle condition")
+    condition.fill("Caps dry, ice intact")
+    save = form.get_by_role("button", name="Save transfer on device")
+    save.click()
+    expect(form).to_contain_text("Choose your part in this transfer.")
+
+    prompts = []
+
+    def stay(dialog):
+        prompts.append(dialog.type)
+        dialog.dismiss()
+
+    page.on("dialog", stay)
+    leave = page.locator("[data-open-transfer]")
+    leave.click()
+    assert prompts == ["beforeunload"]
+    expect(condition).to_have_value("Caps dry, ice intact")
+
+    pick(field(form, "Your part in the transfer"), "sender")
+    pick(field(form, "Other sampler"), str(receiver.pk))
+    pick(field(form, "Bottles transferred"), codes)
+    save.click()
+    expect(page.locator("[data-transfer-status]")).to_contain_text("Transfer saved on this device.")
+    leave.click()
+    expect(page.locator("[data-transfer-recovery]")).to_contain_text(accepted_shipment.number)
+    assert prompts == ["beforeunload"]
+
+
 def test_inline_preparation_preserves_only_unsaved_input_until_sign_out(
     page, demo, accepted_shipment, settings
 ):

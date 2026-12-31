@@ -6,7 +6,7 @@ What was added or changed in OpenBGA Environmental LIMS, newest first. Changes a
 grouped by the calendar month they were merged in and ranked from high to low impact.
 The same list is shown in the application under What's new.
 
-## December 2026 (2026-12-01 to 2026-12-30)
+## December 2026 (2026-12-01 to 2026-12-31)
 
 ### High impact
 
@@ -801,6 +801,10 @@ The same list is shown in the application under What's new.
   When a sample arrives with collection details that differ from the client’s declaration, intake staff record the reason. The submission history shows the declared and received values, the accepted version and who received the sample.
 
 ### Low impact
+
+- **Fixed:** Warn before leaving an unsaved transfer (2026-12-31, Field device)
+
+  If you enter observations on Prepare transfer, the page now asks your browser to warn you before you leave with unsaved changes. Select Save transfer on device and wait for confirmation before opening Field work.
 
 - **Fixed:** Return to prepared work after reviewing a saved new collection (2026-12-30, Field work)
 
