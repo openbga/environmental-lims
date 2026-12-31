@@ -145,6 +145,9 @@ window.vrSamplerTransfers = function (field, handoverPrint) {
     root.addEventListener("input", () => { dirty = true; });
     root.addEventListener("change", () => { dirty = true; });
     root.addEventListener("vr:form-saved", () => { dirty = false; });
+    window.addEventListener("beforeunload", (event) => {
+      if (dirty) event.preventDefault();
+    });
     document.addEventListener("visibilitychange", () => update());
     document.addEventListener("vr:field-identity-changed", () => update());
     document.addEventListener("vr:field-access-denied", (event) => {

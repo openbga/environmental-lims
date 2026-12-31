@@ -37,6 +37,7 @@
       {"label": "Field work", "description": "After preparation, use this link to open Field device while connected. The link checks the lab before you follow it or open its menu. If another tab switched labs, switch back and check Saved transfers. You can reopen Prepared transfers offline on this browser during the same sign-in until the original deadline. The list shows the shipment and version. It counts unsent entries separately from entries awaiting delivery confirmation."}
     ]},
     {"title": "Transfer observations", "items": [
+      {"label": "Leaving the page", "description": "Save your observations before opening Field work or going back to the submission. If you have unsaved changes, your browser may ask whether to leave. Stay on the page to finish saving. Leaving discards unsaved details."},
       {"label": "Your part in the transfer", "description": "Choose I handed over bottles or I received bottles. Each person records only their own action."},
       {"label": "Other sampler", "description": "Choose the active account for the person handing you the bottles or taking them from you."},
       {"label": "Bottles transferred / Available bottles", "description": "Select each label once. For a large shipment, check Available bottles and enter one code per line. Only collected bottles awaiting receipt and available for dispatch can transfer."},
