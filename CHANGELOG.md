@@ -806,6 +806,10 @@ The same list is shown in the application under What's new.
 
 ### Low impact
 
+- **Fixed:** Leave a blank transfer after searching for a bottle (2026-12-31, Field device)
+
+  Samplers can search the bottle list on a prepared transfer and leave without a discard warning if they made no changes. The blank form also closes when offline access expires.
+
 - **Fixed:** Search intended tests offline without a discard prompt (2026-12-31, Field device)
 
   Samplers can search Intended tests in a saved new collection offline and return to the list without a discard prompt. If they make no edits, the form closes when offline access expires. Adding or removing a test still counts as an edit.

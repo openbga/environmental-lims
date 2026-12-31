@@ -204,6 +204,13 @@ window.vrSamplerTransfers = function (field, handoverPrint) {
     const save = form.querySelector("[data-transfer-save]");
     const status = root.querySelector("[data-transfer-status]");
     const saved = root.querySelector("[data-transfer-saved]");
+    // Both preparation and Field work track edits above the form. Let the native
+    // select report choices without counting temporary picker text as an observation.
+    for (const type of ["input", "change"]) {
+      form.addEventListener(type, (event) => {
+        if (event.target.matches(".ts-wrapper input")) event.stopPropagation();
+      });
+    }
     const fields = ["side", "other_id", "bottle_codes", "condition", "seal_numbers"].map((name) => form.elements.namedItem(name));
     const [side, other, bottles, condition, seals] = fields;
     const errors = new Map(fields.map((input) => [input, field.localSaveError(input)]));

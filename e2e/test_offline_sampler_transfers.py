@@ -278,6 +278,32 @@ def test_expiry_closes_the_blank_form_but_keeps_saved_observations(
     assert event.after["condition"] == "Saved before expiry"
 
 
+@pytest.mark.parametrize("offline", [False, True], ids=["inline", "reopened"])
+def test_bottle_search_alone_leaves_transfer_blank(
+    page, demo, accepted_shipment, settings, offline
+):
+    settings.FIELD_OFFLINE_CAPTURE_DAYS = 1
+    page.clock.install()
+    seed_second_sampler(demo.password)
+    _register_browser(page, demo.password, "Field tablet")
+    prepare(page, accepted_shipment)
+    if offline:
+        page = launch_field_offline(page)
+        page.locator("[data-field-offline-transfer]").click()
+    form = page.locator("[data-field-transfer] form")
+    expect(form.get_by_role("button", name="Save transfer on device")).to_be_enabled()
+    search = form.get_by_role("combobox", name="Bottles transferred")
+    search.fill("unused search")
+    search.press("Escape")
+    expect(form.locator("select[name=bottle_codes] option:checked")).to_have_count(0)
+    can_leave = page.evaluate("window.dispatchEvent(new Event('beforeunload', {cancelable: true}))")
+
+    page.clock.fast_forward(timedelta(days=1, minutes=1) // timedelta(milliseconds=1))
+    expect(page.locator("[data-field-transfer]")).to_have_count(0)
+    expect(page.locator("[data-field-transcription]")).to_have_count(0)
+    assert can_leave
+
+
 def test_inline_transfer_warns_before_leaving_until_saved(page, demo, accepted_shipment):
     receiver = seed_second_sampler(demo.password)
     sample = accepted_shipment.snapshots.get().data["samples"][0]
@@ -285,6 +311,8 @@ def test_inline_transfer_warns_before_leaving_until_saved(page, demo, accepted_s
     _register_browser(page, demo.password, "Field tablet")
     prepare(page, accepted_shipment)
     form = page.locator("[data-field-transfer] form")
+    pick(field(form, "Bottles transferred"), codes)
+    assert not page.evaluate("window.dispatchEvent(new Event('beforeunload', {cancelable: true}))")
     condition = field(form, "Bottle condition")
     condition.fill("Caps dry, ice intact")
     save = form.get_by_role("button", name="Save transfer on device")
@@ -305,7 +333,6 @@ def test_inline_transfer_warns_before_leaving_until_saved(page, demo, accepted_s
 
     pick(field(form, "Your part in the transfer"), "sender")
     pick(field(form, "Other sampler"), str(receiver.pk))
-    pick(field(form, "Bottles transferred"), codes)
     save.click()
     expect(page.locator("[data-transfer-status]")).to_contain_text("Transfer saved on this device.")
     leave.click()
