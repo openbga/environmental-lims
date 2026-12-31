@@ -502,7 +502,12 @@ window.vrCarrierHandovers = function (field, handoverPrint) {
       }
     }, { ...options, capture: true });
     for (const name of ["input", "change"]) {
-      form.addEventListener(name, (event) => errors.get(event.target)?.(), options);
+      form.addEventListener(name, (event) => {
+        // The dialog and offline page track edits above the form. Only the native
+        // select reports bottle choices. Typing in the search box just filters them.
+        if (event.target.matches(".ts-wrapper input")) event.stopPropagation();
+        else errors.get(event.target)?.();
+      }, options);
     }
     document.addEventListener("vr:field-access-denied", (event) => {
       if (event.detail.scope === scope) deny(event.detail.state);

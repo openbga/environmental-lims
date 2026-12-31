@@ -96,6 +96,29 @@ def record_from_another_browser(shipment, snapshot, *codes):
     )
 
 
+@pytest.mark.parametrize("offline", [False, True], ids=["dialog", "reopened"])
+def test_dispatch_warns_for_a_bottle_selection_but_not_a_search(
+    page, demo, accepted_shipment, offline
+):
+    _register_browser(page, demo.password, DEVICE)
+    form = open_connected_dispatch(page, accepted_shipment)
+    if offline:
+        prepare_dispatch(page, form)
+        page = launch_field_offline(page)
+        form = open_prepared_dispatch(page, accepted_shipment)
+
+    search = form.get_by_role("combobox", name="Bottles handed over")
+    search.fill("unused search")
+    search.press("Escape")
+    expect(form.locator("select[name=bottle_codes] option:checked")).to_have_count(0)
+    leave = "window.dispatchEvent(new Event('beforeunload', {cancelable: true}))"
+    assert page.evaluate(leave)
+
+    pick(field(form, "Bottles handed over"), index=0)
+    expect(form.locator("select[name=bottle_codes] option:checked")).to_have_count(1)
+    assert not page.evaluate(leave)
+
+
 def test_explicitly_prepared_dispatch_reopens_in_a_new_tab_and_delivers_original_photo(
     page: Page, demo: Lab, accepted_shipment
 ):
@@ -210,7 +233,11 @@ def test_prepared_dispatch_stays_private_without_current_offline_access(
         launch = launch_field_offline(device)
         message = "Sign in again"
     else:
+        form = open_prepared_dispatch(launch, shipment)
+        form.get_by_role("combobox", name="Bottles handed over").fill("unused search")
         launch.clock.fast_forward(timedelta(days=1, minutes=1) // timedelta(milliseconds=1))
+        expect(launch.locator("[data-field-handover]")).to_have_count(0)
+        expect(launch.locator("[data-field-transcription]")).to_have_count(0)
         launch = launch_field_offline(launch)
         message = "Offline access has expired."
     expect(launch.get_by_text(message, exact=False)).to_be_visible()
