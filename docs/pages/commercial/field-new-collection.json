@@ -50,7 +50,7 @@
       {"label": "Collector / Collection location", "description": "Required. Who collected the sample, and the named place, for example Outfall 001 sampling port."}
     ]},
     {"title": "Intended tests", "items": [
-      {"label": "Intended tests", "description": "Required. Search by analyte, method or unit. Only tests for the chosen matrix can be added; a selected test for another matrix is flagged. The laboratory confirms tests at receipt."}
+      {"label": "Intended tests", "description": "Required. Search by analyte, method or unit. Searching leaves the collection unchanged. Save again if you add or remove a test. You can only add tests for the chosen matrix. The form flags any selected test for another matrix. The laboratory confirms tests at receipt."}
     ]},
     {"title": "Containers", "items": [
       {"label": "Container type / Preservative / Quantity", "description": "Describe each group of identical bottles. Choose from the list or Other to type a value. Container type is required for each group. Quantity is 1 to 20, with at most 20 containers per sample."},

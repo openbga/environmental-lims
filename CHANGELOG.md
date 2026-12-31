@@ -802,6 +802,10 @@ The same list is shown in the application under What's new.
 
 ### Low impact
 
+- **Fixed:** Search intended tests offline without a discard prompt (2026-12-31, Field device)
+
+  Samplers can search Intended tests in a saved new collection offline and return to the list without a discard prompt. If they make no edits, the form closes when offline access expires. Adding or removing a test still counts as an edit.
+
 - **Fixed:** Warn before leaving an unsaved new collection (2026-12-31, Field device)
 
   When you open a project from New collections, the form now asks your browser to warn you before you leave with unsaved observations. Select Save on this device and wait for confirmation, including after any corrections.

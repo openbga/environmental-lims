@@ -311,8 +311,12 @@ window.vrNewCollections = function (field) {
     let edits = 0;
     const warnBeforeLeaving = (event) => event.preventDefault();
     const noteEdit = (event) => {
-      // The picker reports selections through its native select. Search text is temporary.
-      if (!offlineForm && event.target.matches(".ts-wrapper input")) return;
+      // Only the native select reports edits. Keep temporary search text out of
+      // the offline page's leave warning and its check for edits at expiry.
+      if (event.target.matches(".ts-wrapper input")) {
+        if (offlineForm) event.stopPropagation();
+        return;
+      }
       edits += 1;
       // Field work offline handles navigation for its own forms.
       if (!offlineForm) window.addEventListener("beforeunload", warnBeforeLeaving);
