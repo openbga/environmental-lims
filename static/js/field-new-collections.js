@@ -309,14 +309,18 @@ window.vrNewCollections = function (field) {
     let busy = false;
     let expiryTimer;
     let edits = 0;
+    const warnBeforeLeaving = (event) => event.preventDefault();
     const noteEdit = () => {
       edits += 1;
+      // Field work offline handles navigation for its own forms.
+      if (!offlineForm) window.addEventListener("beforeunload", warnBeforeLeaving);
       if (saved && !busy && !save.disabled) {
         showStatus("Unsaved changes. Save again before closing to keep your edits.", "warning");
       }
     };
     entry.addEventListener("input", noteEdit);
     entry.addEventListener("change", noteEdit);
+    entry.addEventListener("vr:form-saved", () => window.removeEventListener("beforeunload", warnBeforeLeaving));
     const photo = photos.capture(entry, field, () => photo.render(saved, busy || blocked));
     const print = printButton(() => current() && saved, (error) => showStatus(error, "warning"), denial);
     print.hidden = true;

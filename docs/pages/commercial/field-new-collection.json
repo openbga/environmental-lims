@@ -17,7 +17,7 @@
     ]}
   ],
   "good_to_know": [
-    "Saved on this device means the entry is only in this browser. The laboratory has not received it.",
+    "Save before leaving, even if your browser gives no warning. [[Save on this device]] keeps the entry in this browser. The laboratory has not received it.",
     "For a composite, the start must not be after the end. A time later than the device clock is refused.",
     "The choices are those your portal offered when the project was prepared. A choice dropped later is flagged when you reopen a saved entry.",
     "Save before switching labs. A switch in another tab closes a form reopened from Field work offline. Switch back and open [[Field device]] while connected to review the saved entry.",
@@ -67,7 +67,7 @@
       {"label": "Clear photo", "description": "Remove the selection and save again to remove a previously saved photo. To replace one, choose a subject and file and save again. Changing other observations keeps the saved photo. If storage is full or a file is refused, clear it to save the observations alone."},
       {"label": "Collection photo", "description": "The saved copy and printout name the subject. Only the original file travels with the observations. A refusal leaves both on the device. After an unconfirmed send, retry with the same subject and file. The same sampler can attach more photos online from this registered browser under Field collections on the shipment, up to six in all."},
       {"label": "Print saved copy", "description": "Print the last save, including the project, sample, times, tests, containers and photo subject. Delivery is unconfirmed. The local copy leaves out the image itself. Check the sample ID and save changes before printing."},
-      {"label": "Cancel", "description": "Returns to New collections without saving."},
+      {"label": "Cancel", "description": "Returns to New collections without saving. If you opened the form from New collections and have unsaved changes, your browser may ask whether to leave, including when you reload or close the tab. Stay to keep editing. A failed save leaves the warning in place. After a successful save, it stops until you edit again."},
       {"label": "Expired or unverified access", "description": "When the offline period ends, your sign-in changes or another tab switches laboratories, you can no longer save, print or discard from this form. Any open discard confirmation closes. Copy unsaved changes before leaving a connected form."},
       {"label": "Switching labs in Field work offline", "description": "Save before switching labs. The form checks the lab before you save, print or discard. A switch closes the form and clears unsaved edits, even while the browser loads a copy to print or waits for you to confirm a discard. Switch back and open Field device while connected to review your last saved copy. Sign in again if needed."}
     ]}
