@@ -352,6 +352,10 @@ The same list is shown in the application under What's new.
 
 ### Medium impact
 
+- **Fixed:** Check bottle counts before saving a new collection (2026-12-31, Field device)
+
+  If you change Quantity on an empty container row, the form now asks for the container type before saving. Previously, the saved collection could omit those bottles. This check works online and offline.
+
 - **Fixed:** Keep Field device links in the original laboratory (2026-12-30, Field device)
 
   If another tab switches labs, Field device hides Start from a kit, New collections and Planned samples so you don’t open them in the wrong lab. Switch back in the other tab and reopen Field device while connected.

@@ -53,7 +53,7 @@
       {"label": "Intended tests", "description": "Required. Search by analyte, method or unit. Searching leaves the collection unchanged. Save again if you add or remove a test. You can only add tests for the chosen matrix. The form flags any selected test for another matrix. The laboratory confirms tests at receipt."}
     ]},
     {"title": "Containers", "items": [
-      {"label": "Container type / Preservative / Quantity", "description": "Describe each group of identical bottles. Choose from the list or Other to type a value. Container type is required for each group. Quantity is 1 to 20, with at most 20 containers per sample."},
+      {"label": "Container type / Preservative / Quantity", "description": "Describe each group of identical bottles. Choose from the list or Other to type a value. Enter 1 to 20 bottles per group, with at most 20 per sample. If you change Quantity or enter a preservative, choose a container type before saving. Leave unused rows blank with Quantity set to 1."},
       {"label": "Add container type / Remove this container type", "description": "Add a group for a different bottle, or tick Remove to leave a group out of the saved entry."}
     ]},
     {"title": "Saving on this device", "items": [
