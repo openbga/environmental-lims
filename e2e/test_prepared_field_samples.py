@@ -292,6 +292,39 @@ def test_reopen_prepared_field_work_offline_and_deliver(
     expect(launch.get_by_text(SAVED_COLLECTION_STATUS, exact=True)).to_have_count(0)
 
 
+@pytest.mark.parametrize("offline", [False, True], ids=["dialog", "reopened"])
+def test_planned_collection_warns_for_a_changed_time_zone_but_not_a_search(
+    page, demo, planned_samples, offline
+):
+    sample = planned_samples[0]
+    open_planned_samples(page, demo)
+    if offline:
+        prepare_samples(page, sample)
+        wait_for_field_launch(page)
+        page = launch_field_offline(page)
+        form = open_reopened_sample(page, sample)
+    else:
+        open_sample(page, sample)
+        form = page.get_by_role("dialog", name="Record collection")
+
+    zone = field(form, "Collection time zone")
+    pick(zone, "America/Los_Angeles")
+    save_collection_on_device(form)
+    zone.click()
+    search = form.get_by_label("Filter options", exact=True)
+    search.fill("Phoenix")
+    search.press("Escape")
+    expect(form.locator("select[name=time_zone]")).to_have_value("America/Los_Angeles")
+    warning = form.get_by_text("Changes have not been saved to this device.")
+    expect(warning).to_be_hidden()
+    leave = "window.dispatchEvent(new Event('beforeunload', {cancelable: true}))"
+    assert page.evaluate(leave)
+
+    pick(zone, "America/Phoenix")
+    expect(warning).to_be_visible()
+    assert not page.evaluate(leave)
+
+
 @pytest.mark.only_browser("chromium")
 def test_mark_prepared_collection_ready_then_send_explicitly(
     page: Page, demo: Lab, planned_samples
