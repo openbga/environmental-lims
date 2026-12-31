@@ -732,6 +732,8 @@ window.vrNewCollections = function (field) {
           return;
         }
         restore(record);
+        // The hidden form fires change events as it fills in the saved choices.
+        entry.dispatchEvent(new Event("vr:form-saved", { bubbles: true }));
         entry.hidden = false;
       }).catch(() => {
         if (current()) block(STORAGE_UNAVAILABLE);
