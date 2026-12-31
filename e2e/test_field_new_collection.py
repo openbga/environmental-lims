@@ -310,7 +310,10 @@ def test_start_save_reopen_and_recover_an_unplanned_collection_offline(
     launch.once("dialog", lambda dialog: dialog.dismiss())
     back.click()
     expect(search).to_be_visible()
-    choose_intended_test(form, test)
+    launch.once("dialog", lambda dialog: dialog.accept())
+    back.click()
+    saved.click()
+    expect(form.locator("select[data-requested-tests]")).to_have_values([str(test.pk)])
 
     # A composite keeps both times, and an end before the start is flagged.
     pick(field(form, "Collection type"), "composite")
