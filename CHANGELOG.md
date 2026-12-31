@@ -806,6 +806,10 @@ The same list is shown in the application under What's new.
 
 ### Low impact
 
+- **Fixed:** Close a carrier dispatch after searching the bottle list (2026-12-31, Field device)
+
+  If you only searched for a bottle, you can close Record carrier dispatch or return to prepared work offline without a discard warning. Selecting a bottle still triggers the warning until you save.
+
 - **Fixed:** Leave a blank transfer after searching for a bottle (2026-12-31, Field device)
 
   Samplers can search the bottle list on a prepared transfer and leave without a discard warning if they made no changes. The blank form also closes when offline access expires.
