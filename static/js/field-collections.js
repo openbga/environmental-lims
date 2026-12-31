@@ -3046,6 +3046,12 @@
     }
 
     function noteEdit(event) {
+      // Only the select changes the zone. Keep filter text out of the dialog
+      // and offline page's unsaved-change checks as well.
+      if (event.target === zone?.tomselect?.control_input) {
+        event.stopPropagation();
+        return;
+      }
       edits += 1;
       if (clocks.isTimeControl(event.target) || FIELD_DATA_FIELDS.includes(event.target.name) ||
           message === REVIEW_COLLECTION_FIELDS || message === QUEUE_REVIEW_FIELDS) {

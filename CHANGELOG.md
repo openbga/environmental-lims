@@ -814,6 +814,10 @@ The same list is shown in the application under What's new.
 
   Samplers can search the bottle list on a prepared transfer and leave without a discard warning if they made no changes. The blank form also closes when offline access expires.
 
+- **Fixed:** Search collection time zones without an unsaved changes warning (2026-12-31, Field device)
+
+  On Record collection, searching for a city or region now leaves the saved status unchanged, even offline. Choosing a different time zone still triggers a warning until you save.
+
 - **Fixed:** Search intended tests offline without a discard prompt (2026-12-31, Field device)
 
   Samplers can search Intended tests in a saved new collection offline and return to the list without a discard prompt. If they make no edits, the form closes when offline access expires. Adding or removing a test still counts as an edit.
