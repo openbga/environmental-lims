@@ -310,7 +310,9 @@ window.vrNewCollections = function (field) {
     let expiryTimer;
     let edits = 0;
     const warnBeforeLeaving = (event) => event.preventDefault();
-    const noteEdit = () => {
+    const noteEdit = (event) => {
+      // The picker reports selections through its native select. Search text is temporary.
+      if (!offlineForm && event.target.matches(".ts-wrapper input")) return;
       edits += 1;
       // Field work offline handles navigation for its own forms.
       if (!offlineForm) window.addEventListener("beforeunload", warnBeforeLeaving);

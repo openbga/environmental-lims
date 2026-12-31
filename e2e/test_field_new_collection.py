@@ -174,6 +174,11 @@ def test_new_collection_warns_before_leaving_until_latest_changes_are_saved(page
 
     save(form)
     expect(status).to_contain_text(NOT_RECEIVED)
+    # Searching without selecting a test does not change the saved observations.
+    search = form.get_by_role("combobox", name="Intended tests")
+    search.fill("unused search")
+    search.press("Escape")
+    expect(status).to_contain_text(NOT_RECEIVED)
     cancel.click()
     expect(page.get_by_role("heading", name="New collections", level=1)).to_be_visible()
     assert prompts == ["beforeunload", "beforeunload"]
