@@ -142,6 +142,51 @@ def watch_requests(context):
 
 
 @pytest.mark.only_browser("chromium")
+def test_new_collection_warns_before_leaving_until_latest_changes_are_saved(page, demo):
+    row = prepare_project(page, demo)
+    row.get_by_role("link", name=PROJECT, exact=True).click()
+    form = page.locator("[data-field-new-collection]")
+    cancel = form.get_by_role("link", name="Cancel", exact=True)
+    status = form.locator("[data-field-new-collection-status]")
+    prompts = []
+
+    def stay(dialog):
+        prompts.append(dialog.type)
+        dialog.dismiss()
+
+    page.on("dialog", stay)
+    location = field(form, "Collection location")
+    location.fill(LOCATION)
+    save(form)
+    expect(status).to_contain_text("Review the highlighted fields")
+    cancel.click()
+    assert prompts == ["beforeunload"]
+    expect(location).to_have_value(LOCATION)
+
+    fill_grab(form, water_test())
+    save(form)
+    expect(status).to_contain_text(NOT_RECEIVED)
+    location.fill("Synthetic creek east bank")
+    expect(status).to_contain_text("Unsaved changes")
+    cancel.click()
+    assert prompts == ["beforeunload", "beforeunload"]
+    expect(location).to_have_value("Synthetic creek east bank")
+
+    save(form)
+    expect(status).to_contain_text(NOT_RECEIVED)
+    # Searching without selecting a test does not change the saved observations.
+    search = form.get_by_role("combobox", name="Intended tests")
+    search.fill("unused search")
+    search.press("Escape")
+    expect(status).to_contain_text(NOT_RECEIVED)
+    cancel.click()
+    expect(page.get_by_role("heading", name="New collections", level=1)).to_be_visible()
+    assert prompts == ["beforeunload", "beforeunload"]
+    [record] = stored_collections(page)
+    assert record["fields"]["collection_location"] == "Synthetic creek east bank"
+
+
+@pytest.mark.only_browser("chromium")
 def test_saving_new_collection_closes_earlier_discard_prompt(page, demo):
     prepare_project(page, demo)
     launch = launch_field_offline(page)

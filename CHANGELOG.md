@@ -802,6 +802,10 @@ The same list is shown in the application under What's new.
 
 ### Low impact
 
+- **Fixed:** Warn before leaving an unsaved new collection (2026-12-31, Field device)
+
+  When you open a project from New collections, the form now asks your browser to warn you before you leave with unsaved observations. Select Save on this device and wait for confirmation, including after any corrections.
+
 - **Fixed:** Warn before leaving an unsaved transfer (2026-12-31, Field device)
 
   If you enter observations on Prepare transfer, the page now asks your browser to warn you before you leave with unsaved changes. Select Save transfer on device and wait for confirmation before opening Field work.
