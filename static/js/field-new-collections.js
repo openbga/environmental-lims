@@ -385,9 +385,10 @@ window.vrNewCollections = function (field) {
         if (data.get(prefix + "DELETE")) continue;
         const description = listOrOther(data, prefix + "description");
         const preservation = listOrOther(data, prefix + "preservation");
-        // An untouched row has only its default quantity: the formset ignores it.
-        if (!description && !preservation) continue;
-        rows.push({ index, description, preservation, quantity: String(data.get(prefix + "quantity") ?? "").trim() });
+        const quantity = String(data.get(prefix + "quantity") ?? "").trim();
+        // Only skip a blank group with the formset's default bottle count.
+        if (!description && !preservation && quantity === "1") continue;
+        rows.push({ index, description, preservation, quantity });
       }
       return rows;
     }

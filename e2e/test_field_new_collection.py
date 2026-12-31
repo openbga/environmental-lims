@@ -187,6 +187,37 @@ def test_new_collection_warns_before_leaving_until_latest_changes_are_saved(page
 
 
 @pytest.mark.only_browser("chromium")
+@pytest.mark.parametrize("offline", [False, True], ids=["connected", "offline"])
+def test_changed_bottle_count_requires_a_container_type(page, demo, offline):
+    row = prepare_project(page, demo)
+    if offline:
+        page = launch_field_offline(page)
+        start_button(page).click()
+    else:
+        row.get_by_role("link", name=PROJECT, exact=True).click()
+    form = page.locator("[data-field-new-collection]")
+    fill_grab(form, water_test())
+    status = form.locator("[data-field-new-collection-status]")
+    save(form)
+    expect(status).to_contain_text(NOT_RECEIVED)
+    [original] = stored_collections(page)
+
+    second = form.locator("[data-formset-row]").nth(1)
+    field(second, "Quantity").fill("3")
+    save(form)
+    expect(second.get_by_text("This field is required.")).to_be_visible()
+    expect(status).to_contain_text("Review the highlighted fields")
+    expect(field(second, "Quantity")).to_have_value("3")
+    assert stored_collections(page) == [original]
+
+    pick(field(second, "Container type"), label="1 L plastic (HDPE)")
+    save(form)
+    expect(status).to_contain_text(NOT_RECEIVED)
+    [corrected] = stored_collections(page)
+    assert [bottle["quantity"] for bottle in corrected["fields"]["containers"]] == [2, 3]
+
+
+@pytest.mark.only_browser("chromium")
 def test_saving_new_collection_closes_earlier_discard_prompt(page, demo):
     prepare_project(page, demo)
     launch = launch_field_offline(page)
