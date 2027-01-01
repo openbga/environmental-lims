@@ -2757,12 +2757,8 @@
       leaseExpired ||= serverNow + elapsed() >= offlineUntil;
       return leaseExpired;
     };
-    const warnBeforeLeaving = (event) => {
-      if (!form.hidden && form.isConnected) event.preventDefault();
-    };
     const markClean = () => {
       savedEdits = edits;
-      window.removeEventListener("beforeunload", warnBeforeLeaving);
       form.dispatchEvent(new CustomEvent("vr:form-saved", { bubbles: true }));
     };
     const confirmationPending = () => current?.attempted || Boolean(dispatched);
@@ -3057,11 +3053,6 @@
         return;
       }
       edits += 1;
-      // The dialog and offline shell handle leaving themselves. A native page
-      // can still record observations when the dialog scripts fail to load.
-      if (form.closest("main[data-vr-form-page]")) {
-        window.addEventListener("beforeunload", warnBeforeLeaving);
-      }
       if (clocks.isTimeControl(event.target) || FIELD_DATA_FIELDS.includes(event.target.name) ||
           message === REVIEW_COLLECTION_FIELDS || message === QUEUE_REVIEW_FIELDS) {
         clearSaveErrors();
@@ -3071,10 +3062,6 @@
 
     form.addEventListener("input", noteEdit);
     form.addEventListener("change", noteEdit);
-    // Only an accepted submit reaches this listener after the capture checks.
-    form.addEventListener("submit", (event) => {
-      if (!event.defaultPrevented) window.removeEventListener("beforeunload", warnBeforeLeaving);
-    });
 
     if (clockInput?.dataset.fieldClockServerNow) {
       try {
@@ -4306,6 +4293,36 @@
     }
   });
 
+  function guardNativeFieldEdits() {
+    // Dialogs and the offline shell handle leaving themselves. On the full page,
+    // listen above the form so bottle and time zone searches stay local to it.
+    const page = document.querySelector("main[data-vr-form-page]");
+    const root = page?.querySelector(
+      "[data-field-handover-form], [data-field-collection]:not([data-field-collection-fallback])"
+    );
+    const form = root?.querySelector("form");
+    if (!form) return;
+    const warn = (event) => {
+      if (!form.hidden && page.contains(form)) event.preventDefault();
+    };
+    const protect = () => window.addEventListener("beforeunload", warn);
+    const edited = (event) => {
+      if (form.contains(event.target)) protect();
+    };
+    const clear = () => window.removeEventListener("beforeunload", warn);
+    // A rejected handover POST can return the sampler's observations on a new page.
+    if (root.matches("[data-field-handover-form][data-bound=true]") &&
+        Array.from(form.elements).some((control) => control.name && control.type !== "hidden" && control.value)) {
+      protect();
+    }
+    page.addEventListener("input", edited);
+    page.addEventListener("change", edited);
+    form.addEventListener("vr:form-saved", clear);
+    form.addEventListener("submit", (event) => {
+      if (!event.defaultPrevented) clear();
+    });
+  }
+
   function refreshForms(verify = false) {
     blockUnmanagedPlan(document.querySelector("[data-field-collection-fallback]"));
     document.querySelectorAll("[data-field-collection] form").forEach((form) => {
@@ -4337,6 +4354,7 @@
     review?.addEventListener("auxclick", updateShipmentReview);
     review?.addEventListener("contextmenu", updateShipmentReview);
     init();
+    guardNativeFieldEdits();
     blockUnmanagedPlan(document.querySelector("[data-field-collection-fallback]"));
   });
   document.addEventListener("vr:field-identity-changed", () => {
