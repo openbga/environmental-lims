@@ -96,16 +96,22 @@ def record_from_another_browser(shipment, snapshot, *codes):
     )
 
 
-@pytest.mark.parametrize("offline", [False, True], ids=["dialog", "reopened"])
+@pytest.mark.parametrize("surface", ["dialog", "reopened", "page"])
 def test_dispatch_warns_for_a_bottle_selection_but_not_a_search(
-    page, demo, accepted_shipment, offline
+    page, demo, accepted_shipment, surface
 ):
     _register_browser(page, demo.password, DEVICE)
-    form = open_connected_dispatch(page, accepted_shipment)
-    if offline:
-        prepare_dispatch(page, form)
-        page = launch_field_offline(page)
-        form = open_prepared_dispatch(page, accepted_shipment)
+    if surface == "page":
+        page.route("**/htmx.min.js", lambda route: route.abort())
+        number = accepted_shipment.snapshots.get().number
+        page.goto(reverse("field:carrier-dispatch", args=[accepted_shipment.pk, number]))
+        form = page.locator("main[data-vr-form-page]")
+    else:
+        form = open_connected_dispatch(page, accepted_shipment)
+        if surface == "reopened":
+            prepare_dispatch(page, form)
+            page = launch_field_offline(page)
+            form = open_prepared_dispatch(page, accepted_shipment)
 
     search = form.get_by_role("combobox", name="Bottles handed over")
     search.fill("unused search")
@@ -117,6 +123,17 @@ def test_dispatch_warns_for_a_bottle_selection_but_not_a_search(
     pick(field(form, "Bottles handed over"), index=0)
     expect(form.locator("select[name=bottle_codes] option:checked")).to_have_count(1)
     assert not page.evaluate(leave)
+
+    if surface == "page":
+        save = form.get_by_role("button", name=SAVE, exact=True)
+        save.click()
+        expect(form.get_by_text("Review the highlighted fields", exact=False)).to_be_visible()
+        assert not page.evaluate(leave)
+        for label, value in DETAILS.items():
+            field(form, label).fill(value)
+        save.click()
+        expect(form.get_by_text("Handover saved on this device", exact=False)).to_be_visible()
+        assert page.evaluate(leave)
 
 
 def test_explicitly_prepared_dispatch_reopens_in_a_new_tab_and_delivers_original_photo(

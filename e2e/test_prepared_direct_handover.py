@@ -257,6 +257,16 @@ def test_native_online_recording_retires_the_prepared_handover_after_redirect(
 
     record = main.get_by_role("button", name="Record handover", exact=True)
     field(main, "Observed seal numbers").fill(SEALS)
+    prompts = []
+
+    def stay(dialog):
+        prompts.append(dialog.type)
+        dialog.dismiss()
+
+    page.on("dialog", stay)
+    main.get_by_role("link", name="Cancel", exact=True).click()
+    assert prompts == ["beforeunload"]
+    expect(field(main, "Observed seal numbers")).to_have_value(SEALS)
     with page.expect_response(native_post) as invalid:
         record.click()
     assert invalid.value.status == 200
@@ -269,6 +279,7 @@ def test_native_online_recording_retires_the_prepared_handover_after_redirect(
     field(main, "Bottle condition").fill(CONDITION)
     with page.expect_response(native_post) as recorded:
         record.click()
+    assert prompts == ["beforeunload"]
     assert recorded.value.status in (302, 303)
     expect(
         page.get_by_text("Handover recorded. Laboratory confirmation is pending.")

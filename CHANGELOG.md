@@ -6,6 +6,14 @@ What was added or changed in OpenBGA Environmental LIMS, newest first. Changes a
 grouped by the calendar month they were merged in and ranked from high to low impact.
 The same list is shown in the application under What's new.
 
+## January 2027 (2027-01-01)
+
+### Medium impact
+
+- **Fixed:** Warn before leaving a handover with unsaved changes (2027-01-01, Field device)
+
+  When Record carrier dispatch or Hand over to laboratory opens as a full page, your browser can now warn you before you leave with unsaved changes. Stay on the page and record the handover or select Save handover on this device to keep your observations.
+
 ## December 2026 (2026-12-01 to 2026-12-31)
 
 ### High impact
