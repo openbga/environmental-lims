@@ -113,7 +113,25 @@ def test_native_collection_warns_before_leaving_unsaved_edits(page, demo, planne
 
     page.on("dialog", stay)
     expect(page.get_by_role("button", name="Save on this device")).to_be_enabled()
+    # The original plan and default time zone alone are safe to leave.
+    page.get_by_role("button", name="Record collection", exact=True).click()
+    expect(page.get_by_text("This field is required.", exact=True).first).to_be_visible()
+    cancel.click()
+    expect(page).to_have_url(reverse("field:planned-samples"))
+    assert not prompts
+
+    page.goto(url)
+    expect(page.get_by_role("button", name="Save on this device")).to_be_enabled()
     location.fill("Synthetic creek west bank")
+    cancel.click()
+    assert prompts == ["beforeunload"]
+    expect(location).to_have_value("Synthetic creek west bank")
+
+    # The server returns the unsaved location when the collection time is missing.
+    prompts.clear()
+    page.get_by_role("button", name="Record collection", exact=True).click()
+    expect(page.get_by_text("This field is required.", exact=True)).to_be_visible()
+    assert not prompts
     cancel.click()
     assert prompts == ["beforeunload"]
     expect(location).to_have_value("Synthetic creek west bank")
@@ -122,6 +140,17 @@ def test_native_collection_warns_before_leaving_unsaved_edits(page, demo, planne
     cancel.click()
     expect(page).to_have_url(reverse("field:planned-samples"))
     assert prompts == ["beforeunload"]
+    page.goto(url)
+    expect(location).to_have_value("Synthetic creek west bank")
+    # The same validation error leaves a matching device copy safe to close.
+    with page.expect_event("domcontentloaded"):
+        page.get_by_role("button", name="Send saved collection", exact=True).click()
+    expect(page.get_by_text("This field is required.", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Send saved collection", exact=True)).to_be_enabled()
+    cancel.click()
+    expect(page).to_have_url(reverse("field:planned-samples"))
+    assert prompts == ["beforeunload"]
+
     page.goto(url)
     expect(location).to_have_value("Synthetic creek west bank")
     location.fill("Synthetic creek east bank")

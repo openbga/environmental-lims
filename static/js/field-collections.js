@@ -3365,6 +3365,8 @@
           // A bound response with the same identifier is a server validation
           // response. Keep the echoed input and any newly shown clock choices.
           conflicting = photos.stored(saved) !== null || !sameFields(saved.fields, clocks.submittedFields());
+          // The full page warns immediately, until we know the observations are safe.
+          if (!conflicting && !edits && root.closest("main[data-vr-form-page]")) markClean();
           if (!conflicting && saved.attempted) {
             await saveRow(saved.fields, false);
           }
@@ -4310,7 +4312,8 @@
       if (form.contains(event.target)) protect();
     };
     const clear = () => window.removeEventListener("beforeunload", warn);
-    // A rejected handover POST can return the sampler's observations on a new page.
+    // A rejected POST can return the sampler's observations on a new page.
+    if (root.hasAttribute("data-field-observation-changes")) protect();
     if (root.matches("[data-field-handover-form][data-bound=true]") &&
         Array.from(form.elements).some((control) => control.name && control.type !== "hidden" && control.value)) {
       protect();
