@@ -356,6 +356,10 @@ The same list is shown in the application under What's new.
 
   If you change Quantity on an empty container row, the form now asks for the container type before saving. Previously, the saved collection could omit those bottles. This check works online and offline.
 
+- **Fixed:** Warn before leaving a planned collection with unsaved edits (2026-12-31, Field device)
+
+  When Record collection opens as a full page, your browser can now warn you before you leave with unsaved observations. Stay on the page and select Save on this device to keep them.
+
 - **Fixed:** Keep Field device links in the original laboratory (2026-12-30, Field device)
 
   If another tab switches labs, Field device hides Start from a kit, New collections and Planned samples so you don’t open them in the wrong lab. Switch back in the other tab and reopen Field device while connected.

@@ -97,6 +97,44 @@ def open_collection(page: Page, sample: SubmissionSample) -> Locator:
     return dialog
 
 
+@pytest.mark.only_browser("chromium")
+def test_native_collection_warns_before_leaving_unsaved_edits(page, demo, planned_sample):
+    open_planned_samples(page, demo)
+    page.route("**/htmx.min.js", lambda route: route.abort())
+    url = reverse("field:collect-sample", args=[planned_sample.submission_id, planned_sample.pk])
+    page.goto(url)
+    cancel = page.get_by_role("link", name="Cancel", exact=True)
+    location = field(page, "Collection location")
+    prompts = []
+
+    def stay(dialog):
+        prompts.append(dialog.type)
+        dialog.dismiss()
+
+    page.on("dialog", stay)
+    expect(page.get_by_role("button", name="Save on this device")).to_be_enabled()
+    location.fill("Synthetic creek west bank")
+    cancel.click()
+    assert prompts == ["beforeunload"]
+    expect(location).to_have_value("Synthetic creek west bank")
+
+    save_collection_on_device(page)
+    cancel.click()
+    expect(page).to_have_url(reverse("field:planned-samples"))
+    assert prompts == ["beforeunload"]
+    page.goto(url)
+    expect(location).to_have_value("Synthetic creek west bank")
+    location.fill("Synthetic creek east bank")
+    cancel.click()
+    assert prompts == ["beforeunload", "beforeunload"]
+    field(page, "Collected at").fill("2025-01-15T08:45")
+    page.get_by_role("button", name="Send saved collection", exact=True).click()
+    expect(page.get_by_text("Collection recorded.", exact=True)).to_be_visible()
+    assert prompts == ["beforeunload", "beforeunload"]
+    planned_sample.refresh_from_db()
+    assert planned_sample.collection_location == "Synthetic creek east bank"
+
+
 def test_saving_planned_collection_closes_earlier_discard_prompt(page, demo, planned_sample):
     open_planned_samples(page, demo)
     form = open_collection(page, planned_sample)
