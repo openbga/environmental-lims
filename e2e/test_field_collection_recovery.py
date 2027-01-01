@@ -118,10 +118,30 @@ def test_native_collection_warns_before_leaving_unsaved_edits(page, demo, planne
     assert prompts == ["beforeunload"]
     expect(location).to_have_value("Synthetic creek west bank")
 
+    # The server returns the unsaved location when the collection time is missing.
+    prompts.clear()
+    page.get_by_role("button", name="Record collection", exact=True).click()
+    expect(page.get_by_text("This field is required.", exact=True)).to_be_visible()
+    assert not prompts
+    cancel.click()
+    assert prompts == ["beforeunload"]
+    expect(location).to_have_value("Synthetic creek west bank")
+
     save_collection_on_device(page)
     cancel.click()
     expect(page).to_have_url(reverse("field:planned-samples"))
     assert prompts == ["beforeunload"]
+    page.goto(url)
+    expect(location).to_have_value("Synthetic creek west bank")
+    # The same validation error leaves a matching device copy safe to close.
+    with page.expect_event("domcontentloaded"):
+        page.get_by_role("button", name="Send saved collection", exact=True).click()
+    expect(page.get_by_text("This field is required.", exact=True)).to_be_visible()
+    expect(page.get_by_role("button", name="Send saved collection", exact=True)).to_be_enabled()
+    cancel.click()
+    expect(page).to_have_url(reverse("field:planned-samples"))
+    assert prompts == ["beforeunload"]
+
     page.goto(url)
     expect(location).to_have_value("Synthetic creek west bank")
     location.fill("Synthetic creek east bank")

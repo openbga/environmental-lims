@@ -14,6 +14,12 @@ The same list is shown in the application under What's new.
 
   When Record carrier dispatch or Hand over to laboratory opens as a full page, your browser can now warn you before you leave with unsaved changes. Stay on the page and record the handover or select Save handover on this device to keep your observations.
 
+### Low impact
+
+- **Fixed:** Keep the warning for unsaved observations after a collection error (2027-01-01, Field device)
+
+  If the full Record collection page comes back with errors, your browser can still warn you before you leave with unsaved observations. You can leave without a warning when the details match the copy saved on your device.
+
 ## December 2026 (2026-12-01 to 2026-12-31)
 
 ### High impact
