@@ -200,6 +200,34 @@ def test_new_collection_reopens_prints_and_retries_the_same_photo(page, demo):
     check_original(image, "sample")
 
 
+def test_discard_new_collection_keeps_unsaved_replacement_photo(page, demo):
+    prepare_project(page, demo)
+    offline = launch_field_offline(page)
+    start_button(offline).click()
+    form = offline.locator("[data-field-offline-form]")
+    fill_grab(form, water_test())
+    include_photo(form, photo_file("sample.png", "PNG", "darkblue"), "sample")
+    save(form)
+    status = form.locator("[data-field-collection-photo-status]")
+    expect(status).to_contain_text("Sample · Saved")
+    [original] = stored_collections(offline)
+
+    replacement = photo_file("label.png", "PNG", "green")
+    include_photo(form, replacement, "label")
+    discard = form.get_by_role("button", name="Discard saved collection")
+    discard.click()
+    form.get_by_role("button", name="Discard", exact=True).click()
+    expect(discard).to_be_hidden()
+    assert not stored_collections(offline)
+    expect(status).to_be_hidden()
+    expect(form.locator('select[name="photo_kind"]')).to_have_value("label")
+    save(form)
+    expect(status).to_contain_text("Bottle label · Saved")
+    [saved] = stored_collections(offline)
+    assert saved["delivery_id"] != original["delivery_id"]
+    assert saved["photo"]["sha256"] == sha256(replacement["buffer"]).hexdigest()
+
+
 def test_invalid_photo_and_browser_quota_keep_typed_observations(page, demo):
     prepare_project(page, demo)
     offline = launch_field_offline(page)

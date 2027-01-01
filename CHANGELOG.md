@@ -24,6 +24,10 @@ The same list is shown in the application under What's new.
 
 ### Low impact
 
+- **Fixed:** Keep a newly selected photo when discarding a saved collection (2027-01-01, New collections)
+
+  On Start new collection, discarding the saved entry removes its saved photo. Any photo you selected since that save stays in the form with your observations. Save again to create a new entry with that photo.
+
 - **Fixed:** Keep the warning for unsaved observations after a collection error (2027-01-01, Field device)
 
   If the full Record collection page comes back with errors, your browser can still warn you before you leave with unsaved observations. You can leave without a warning when the details match the copy saved on your device.
