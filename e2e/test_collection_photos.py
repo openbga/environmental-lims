@@ -79,6 +79,47 @@ def download(page, scope):
     return Path(downloaded.value.path()).read_bytes()
 
 
+@pytest.mark.only_browser("chromium")
+def test_full_page_keeps_unsent_photo_after_blocked_upload(page, demo, planned_sample):
+    _register_browser(page, demo.password, "Synthetic photo tablet")
+    event = record(planned_sample, FieldDevice.objects.get(name="Synthetic photo tablet"))
+    page.route("**/htmx.min.js", lambda route: route.abort())
+    page.goto(reverse("field:add-collection-photo", args=[planned_sample.submission_id, event.pk]))
+    prompts = []
+
+    def stay(dialog):
+        prompts.append(dialog.type)
+        dialog.dismiss()
+
+    page.on("dialog", stay)
+    assert page.evaluate("window.dispatchEvent(new Event('beforeunload', {cancelable: true}))")
+    upload = field(page, "Photo file")
+    upload.set_input_files({"name": "notes.png", "mimeType": "image/png", "buffer": b"notes"})
+    submit = page.get_by_role("button", name=ADD_PHOTO, exact=True)
+    submit.click()
+    expect(page.locator("[data-photo-status]")).to_have_text("Choose what the photo shows.")
+    cancel = page.get_by_role("link", name="Cancel", exact=True)
+    cancel.click()
+    assert prompts == ["beforeunload"]
+    expect(upload).to_have_value(re.compile(r"notes\.png$"))
+
+    # The server clears a rejected file, but returns the unsent photo subject.
+    pick(field(page, "Photo shows"), "label")
+    submit.click()
+    expect(page.get_by_text("Upload a readable, still JPEG or PNG photo.")).to_be_visible()
+    expect(upload).to_have_value("")
+    cancel.click()
+    assert prompts == ["beforeunload", "beforeunload"]
+
+    image = photo_file("synthetic-label.png", "PNG", "navy")
+    upload.set_input_files(image)
+    submit.click()
+    expect(page.get_by_text("Collection photo recorded.", exact=True)).to_be_visible()
+    assert prompts == ["beforeunload", "beforeunload"]
+    photo = CollectionPhoto.objects.get(collection=event)
+    assert (photo.kind, photo.sha256) == ("label", sha256(image["buffer"]).hexdigest())
+
+
 @pytest.mark.browser_context_args(service_workers="block")
 def test_sampler_attaches_and_intake_downloads_collection_photos(
     page: Page, demo: Lab, planned_sample, request
