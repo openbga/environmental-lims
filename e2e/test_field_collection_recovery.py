@@ -425,8 +425,10 @@ def test_recovery_confirms_a_saved_copy_of_an_accepted_send(
     assert sample.collection_location == location
 
     context.set_offline(True)
-    save_collection_on_device(dialog)
+    # Saving the retry copy leaves the lost delivery confirmation outstanding.
+    dialog.get_by_role("button", name="Save on this device", exact=True).click()
     wait_for_local_collection_count(page, 1)
+    expect(dialog.get_by_text("Delivery is unconfirmed.", exact=False)).to_be_visible()
     page.close()
 
     context.set_offline(False)

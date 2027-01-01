@@ -24,6 +24,10 @@ The same list is shown in the application under What's new.
 
   If the full Record collection page comes back with errors, your browser can still warn you before you leave with unsaved observations. You can leave without a warning when the details match the copy saved on your device.
 
+- **Fixed:** Warn before leaving an unsent field photo (2027-01-01, Submissions)
+
+  When you add a collection or handover photo on a full page, your browser can now warn you before you leave. Choose to stay to keep your selection and finish the upload.
+
 ## December 2026 (2026-12-01 to 2026-12-31)
 
 ### High impact
