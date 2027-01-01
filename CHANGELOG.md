@@ -10,6 +10,10 @@ The same list is shown in the application under What's new.
 
 ### Medium impact
 
+- **Fixed:** Keep new observations when a discard is still pending (2027-01-01, Planned samples)
+
+  In Record collection, editing a planned sample closes the discard prompt. If you edit after confirming Discard while the browser checks your registration, the form stays open and your saved copy stays on the device. Select Save on this device to keep your latest changes.
+
 - **Fixed:** Warn before leaving a handover with unsaved changes (2027-01-01, Field device)
 
   When Record carrier dispatch or Hand over to laboratory opens as a full page, your browser can now warn you before you leave with unsaved changes. Stay on the page and record the handover or select Save handover on this device to keep your observations.

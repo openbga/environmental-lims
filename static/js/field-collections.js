@@ -3054,6 +3054,7 @@
         event.stopPropagation();
         return;
       }
+      dismissDiscard();
       edits += 1;
       if (clocks.isTimeControl(event.target) || FIELD_DATA_FIELDS.includes(event.target.name) ||
           message === REVIEW_COLLECTION_FIELDS || message === QUEUE_REVIEW_FIELDS) {
@@ -3261,6 +3262,7 @@
         update();
         return;
       }
+      const confirmedEdits = edits;
       busy = true;
       update();
       try {
@@ -3273,8 +3275,16 @@
           unverifiedHere();
           return;
         }
+        if (!form.isConnected || root.closest("[inert]") || lostIdentity()) return;
+        if (edits !== confirmedEdits) {
+          message = "Discard canceled because the form changed. Save again to keep your edits.";
+          return;
+        }
+        // The reset below would also erase edits made during the storage transaction.
+        form.inert = true;
         if (outcome(await replace(entryKey, current, undefined, { lostIdentity }))) {
           current = undefined;
+          if (!form.isConnected || lostIdentity()) return;
           markClean();
           // Date and choice widgets also have their own visible controls. Reopen
           // this server form to reset them together with the delivery identifier.
@@ -3283,6 +3293,7 @@
       } catch (error) {
         message = RECONNECT + " The saved collection was kept.";
       } finally {
+        form.inert = false;
         busy = false;
         update();
       }
