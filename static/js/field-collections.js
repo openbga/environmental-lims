@@ -2264,6 +2264,8 @@
         const now = BigInt(Date.now()) * 1000n;
         let firstInvalid;
         for (const clock of clocks) {
+          // Switching a new collection to Grab hides the start but keeps its date and occurrence controls.
+          if (!composite && clock.fieldName === "collection_started_at") continue;
           const { instant, repeated, skipped } = times[clock.fieldName];
           const value = fields[clock.fieldName];
           const dateError = complete && clock.date.vrDateField?.error.textContent;
@@ -2276,7 +2278,7 @@
             "This time cannot be in the future according to this device’s clock." :
             reversed && clock.fieldName === "collection_started_at" ? "Start must not be after the end time." : "";
           if (complete && !message && !dateError) {
-            if (!value && (clock.fieldName === "collected_at" || composite && clock.fieldName === "collection_started_at")) {
+            if (!value && (clock.fieldName === "collected_at" || clock.fieldName === "collection_started_at")) {
               message = "Enter the collection date and time.";
             } else if (!value && requiredFieldDataTime(clock.fieldName, fields)) {
               message = requiredFieldDataTime(clock.fieldName, fields);

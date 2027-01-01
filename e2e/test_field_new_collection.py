@@ -187,6 +187,44 @@ def test_new_collection_warns_before_leaving_until_latest_changes_are_saved(page
 
 
 @pytest.mark.only_browser("chromium")
+@pytest.mark.parametrize(
+    ("offline", "start", "error"),
+    [
+        (False, "incomplete", "Enter a date and time as"),
+        (True, "2024-11-03T01:15", "Choose an occurrence for the time shown."),
+    ],
+    ids=["invalid-date", "repeated-hour-offline"],
+)
+def test_grab_ignores_hidden_composite_start(page, demo, offline, start, error):
+    row = prepare_project(page, demo)
+    if offline:
+        page = launch_field_offline(page)
+        start_button(page).click()
+    else:
+        row.get_by_role("link", name=PROJECT, exact=True).click()
+    form = page.locator("[data-field-new-collection]")
+    fill_grab(form, water_test())
+    kind = field(form, "Collection type")
+    status = form.locator("[data-field-new-collection-status]")
+    pick(kind, "composite")
+    field(form, "Collection started at").fill(start)
+    pick(kind, "grab")
+    save(form)
+    expect(status).to_contain_text(NOT_RECEIVED)
+    [record] = stored_collections(page)
+    assert record["fields"]["collection_type"] == "grab"
+    assert record["fields"]["collected_at"] == "2025-01-15T08:45"
+    assert "collection_started_at" not in record["fields"]
+    assert "collection_started_at_occurrence" not in record["fields"]
+
+    pick(kind, "composite")
+    save(form)
+    expect(status).to_contain_text("Review the highlighted fields")
+    expect(form.get_by_text(error)).to_be_visible()
+    assert stored_collections(page) == [record]
+
+
+@pytest.mark.only_browser("chromium")
 @pytest.mark.parametrize("offline", [False, True], ids=["connected", "offline"])
 def test_changed_bottle_count_requires_a_container_type(page, demo, offline):
     row = prepare_project(page, demo)

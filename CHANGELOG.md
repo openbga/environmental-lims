@@ -24,6 +24,10 @@ The same list is shown in the application under What's new.
 
   If the full Record collection page comes back with errors, your browser can still warn you before you leave with unsaved observations. You can leave without a warning when the details match the copy saved on your device.
 
+- **Fixed:** Save a grab sample after switching from Composite (2027-01-01, New collections)
+
+  In Start new collection, you can switch from Composite to Grab and save on this device, even offline. An incomplete start time or a missing choice between two occurrences of the same hour no longer blocks the save.
+
 - **Fixed:** Warn before leaving an unsent field photo (2027-01-01, Submissions)
 
   When you add a collection or handover photo on a full page, your browser can now warn you before you leave. Choose to stay to keep your selection and finish the upload.
