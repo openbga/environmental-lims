@@ -14,6 +14,10 @@ The same list is shown in the application under What's new.
 
   When Record carrier dispatch or Hand over to laboratory opens as a full page, your browser can now warn you before you leave with unsaved changes. Stay on the page and record the handover or select Save handover on this device to keep your observations.
 
+- **Fixed:** Warn before leaving a sampler transfer with unsaved changes (2027-01-01, Submissions)
+
+  When you transfer bottles, confirm receipt from another sampler or withdraw a transfer on a full page, your browser can now warn you before you leave with unsaved changes. Choose to stay if you need to finish the form or correct an error.
+
 ### Low impact
 
 - **Fixed:** Keep the warning for unsaved observations after a collection error (2027-01-01, Field device)

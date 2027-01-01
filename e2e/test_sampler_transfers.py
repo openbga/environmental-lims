@@ -20,6 +20,53 @@ def _open(page, action):
     return dialog
 
 
+@pytest.mark.only_browser("chromium")
+def test_full_page_transfer_protects_unsent_observations(page, demo, accepted_shipment):
+    partner = seed_second_sampler(demo.password)
+    _register_browser(page, demo.password, "Field phone")
+    page.route("**/htmx.min.js", lambda route: route.abort())
+    shipment = accepted_shipment
+    page.goto(
+        reverse("field:sampler-transfer", args=[shipment.pk, shipment.snapshots.get().number])
+    )
+    cancel = page.get_by_role("link", name="Cancel", exact=True)
+    submit = page.get_by_role("button", name="Transfer bottles", exact=True)
+    prompts = []
+
+    def stay(dialog):
+        prompts.append(dialog.type)
+        dialog.dismiss()
+
+    page.on("dialog", stay)
+    search = page.get_by_role("combobox", name="Bottles handed over")
+    search.fill("unused search")
+    search.press("Escape")
+    assert page.evaluate("window.dispatchEvent(new Event('beforeunload', {cancelable: true}))")
+
+    pick(field(page, "Bottles handed over"), index=0)
+    cancel.click()
+    assert prompts == ["beforeunload"]
+    pick(field(page, "Receiving sampler"), str(partner.pk))
+    submit.click()
+    expect(page.get_by_text("This field is required.", exact=True)).to_be_visible()
+    # The server returned the selections, but neither has been recorded yet.
+    cancel.click()
+    assert prompts == ["beforeunload", "beforeunload"]
+    expect(page.locator("select[name=bottle_codes] option:checked")).to_have_count(1)
+    field(page, "Bottle condition").fill("Caps closed")
+    submit.click()
+    transfers = page.get_by_role("region", name="Transfers between samplers")
+    expect(transfers).to_contain_text("Awaiting confirmation")
+    assert prompts == ["beforeunload", "beforeunload"]
+
+    transfers.get_by_role("link", name="Withdraw transfer").click()
+    reason = field(page, "Reason for withdrawal")
+    reason.fill("Wrong bottle selected")
+    cancel.click()
+    assert prompts == ["beforeunload"] * 3
+    expect(reason).to_have_value("Wrong bottle selected")
+
+
 def test_two_samplers_pass_two_bottles_to_carrier_and_intake(
     page, new_context, demo, accepted_shipment, tmp_path
 ):

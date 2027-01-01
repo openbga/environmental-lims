@@ -43,7 +43,7 @@
       </details>
     {% endif %}
     {% form_page form=form cancel_url=cancel_url submit_label=page_title note="The laboratory records your account, browser and time when you submit." %}
-      <fieldset class="vr-form-section">
+      <fieldset class="vr-form-section" data-field-handover-form data-bound="{{ form.is_bound|yesno:'true,false' }}">
         {% for field in form.visible_fields %}{{ field.as_field_group }}{% endfor %}
         {% for field in form.hidden_fields %}{{ field }}{% endfor %}
       </fieldset>
