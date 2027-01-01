@@ -199,17 +199,59 @@ def test_saving_planned_collection_closes_earlier_discard_prompt(page, demo, pla
     expect(confirm).to_be_visible()
 
     field(form, "Collection location").fill("Corrected creek location")
+    expect(confirm).to_be_hidden()
+    discard.click()
+    expect(confirm).to_be_visible()
     save_collection_on_device(form)
     expect(discard).to_be_enabled()
     [saved] = _saved_rows(page)
     assert saved["fields"]["collection_location"] == "Corrected creek location"
     expect(confirm).to_be_hidden()
+    # The discarded editor must stay closed while its replacement loads.
+    field(form, "Collection location").evaluate(
+        """input => window.addEventListener("pagehide", () => {
+            sessionStorage.setItem("discard-closed", String(input.form.hidden));
+        }, { once: true })"""
+    )
     discard.click()
     confirm.click()
     expect(page).to_have_url(
         reverse("field:collect-sample", args=[planned_sample.submission_id, planned_sample.pk])
     )
+    assert page.evaluate("sessionStorage.getItem('discard-closed')") == "true"
     assert not _saved_rows(page)
+
+
+def test_discard_keeps_planned_collection_if_edited_during_registration_check(
+    page, demo, planned_sample
+):
+    open_planned_samples(page, demo)
+    form = open_collection(page, planned_sample)
+    location = field(form, "Collection location")
+    location.fill("Synthetic creek west bank")
+    save_collection_on_device(form)
+    [saved] = _saved_rows(page)
+
+    def edit_before_reply(route):
+        response = route.fetch()
+        assert response.ok
+        location.fill("Synthetic creek east bank")
+        route.fulfill(response=response)
+
+    # A previous print error must not mask the result of the discard.
+    page.evaluate("window.print = undefined")
+    form.get_by_role("button", name="Print saved collection").click()
+    expect(form.get_by_text("Printing is unavailable here")).to_be_visible()
+    form.get_by_role("button", name="Discard saved collection").click()
+    page.route(f"**{reverse('field:collection-status')}", edit_before_reply, times=1)
+    form.get_by_role("button", name="Discard", exact=True).click()
+    expect(form.get_by_text("Discard canceled")).to_be_visible()
+    expect(location).to_have_value("Synthetic creek east bank")
+    assert _saved_rows(page) == [saved]
+
+    save_collection_on_device(form)
+    [updated] = _saved_rows(page)
+    assert updated["fields"]["collection_location"] == "Synthetic creek east bank"
 
 
 def test_device_clock_processes_revocation_after_cookie_change(page, demo, planned_sample):
