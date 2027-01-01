@@ -65,4 +65,7 @@ core/templatetags/navigation.py (PORTAL_NAV); Home is current on the landing pag
     {% endif %}
     <script src="{% static 'js/field-collections.js' %}" defer></script>
   {% endif %}
+  {% if request.resolver_match.namespace == "field" and form_surface and not form_dialog %}
+    <script src="{% static 'js/field-form-edits.js' %}" defer></script>
+  {% endif %}
 {% endblock %}

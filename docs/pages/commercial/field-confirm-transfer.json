@@ -34,8 +34,8 @@
       {"label": "Bottle condition", "description": "Describe the condition you see when the bottles change hands. Enter up to 160 characters."},
       {"label": "Observed seal numbers", "description": "Optionally enter the seals you can read, up to 500 characters in all. Keep any leading zeroes."},
       {"label": "Confirm receiving bottles", "description": "Confirm the complete set together. A missing code or extra bottle needs checking with the sender before you confirm."},
-      {"label": "Cancel / Close form / Back to submission", "description": "Leave without saving. If the action is unavailable, return to the submission to check the latest record."}
+      {"label": "Cancel / Close form / Back to submission", "description": "Leaving discards your observations. On the full page, the browser may warn you about unsaved changes, even after a validation error. Choose to stay to check the condition and seals before confirming. If the action is unavailable, return to the submission to check the latest record."}
     ]}
   ],
-  "sources": ["commercial/field_urls.py", "commercial/sampler_transfer_views.py", "commercial/field_device_forms.py", "commercial/sampler_transfers.py", "commercial/field_dispatch.py", "commercial/templates/commercial/portal/sampler_transfer.html", "commercial/templates/commercial/_transfer_observation.html", "commercial/templates/commercial/_sampler_transfers.html", "commercial/tests/test_sampler_transfers.py", "commercial/tests/test_sampler_transfer_views.py", "e2e/test_sampler_transfers.py"]
+  "sources": ["static/js/field-form-edits.js", "templates/layouts/portal.html", "commercial/field_urls.py", "commercial/sampler_transfer_views.py", "commercial/field_device_forms.py", "commercial/sampler_transfers.py", "commercial/field_dispatch.py", "commercial/templates/commercial/portal/sampler_transfer.html", "commercial/templates/commercial/_transfer_observation.html", "commercial/templates/commercial/_sampler_transfers.html", "commercial/tests/test_sampler_transfers.py", "commercial/tests/test_sampler_transfer_views.py", "e2e/test_sampler_transfers.py"]
 }
