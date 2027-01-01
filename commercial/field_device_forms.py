@@ -616,6 +616,13 @@ class FieldSampleCollectionForm(StyledForm, SubmissionActionForm, FieldDataField
             self._add_occurrence_fields()
 
     @property
+    def has_observation_changes(self):
+        # A new delivery UUID is generated for each form. Only warn about sampler input.
+        return self.is_bound and bool(
+            set(self.changed_data) - {"delivery_id", "expected_revision", "field_scope"}
+        )
+
+    @property
     def occurrence_template(self):
         return occurrence_template()
 

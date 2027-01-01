@@ -80,6 +80,7 @@
        data-sample-type="{{ sample_type }}" data-collection-type="{{ collection_type }}"
        {% if sample.collection_type == "composite" %}data-field-composite{% endif %}
        data-revision="{{ sample.submission.revision|unlocalize }}" data-bound="{{ form.is_bound|yesno:'true,false' }}"
+       {% if form.has_observation_changes %}data-field-observation-changes{% endif %}
        data-server-now="{{ field_server_now|unlocalize }}" data-verified-at="{{ field_verified_at|unlocalize }}"
        data-offline-until="{{ field_offline_until|unlocalize }}">
     <div class="d-flex flex-wrap align-items-center column-gap-2">

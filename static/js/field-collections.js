@@ -4313,7 +4313,8 @@
     };
     const clear = () => window.removeEventListener("beforeunload", warn);
     // A rejected POST can return the sampler's observations on a new page.
-    if (root.dataset.bound === "true" &&
+    if (root.hasAttribute("data-field-observation-changes")) protect();
+    if (root.matches("[data-field-handover-form][data-bound=true]") &&
         Array.from(form.elements).some((control) => control.name && control.type !== "hidden" && control.value)) {
       protect();
     }

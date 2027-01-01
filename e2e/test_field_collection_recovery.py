@@ -113,6 +113,15 @@ def test_native_collection_warns_before_leaving_unsaved_edits(page, demo, planne
 
     page.on("dialog", stay)
     expect(page.get_by_role("button", name="Save on this device")).to_be_enabled()
+    # The original plan and default time zone alone are safe to leave.
+    page.get_by_role("button", name="Record collection", exact=True).click()
+    expect(page.get_by_text("This field is required.", exact=True).first).to_be_visible()
+    cancel.click()
+    expect(page).to_have_url(reverse("field:planned-samples"))
+    assert not prompts
+
+    page.goto(url)
+    expect(page.get_by_role("button", name="Save on this device")).to_be_enabled()
     location.fill("Synthetic creek west bank")
     cancel.click()
     assert prompts == ["beforeunload"]
