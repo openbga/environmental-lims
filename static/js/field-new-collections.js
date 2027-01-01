@@ -704,7 +704,7 @@ window.vrNewCollections = function (field) {
       try {
         if (!await updateSaved(saved.delivery_id, undefined)) return;
         saved = null;
-        photo.saved();
+        // A newly selected photo belongs to the open form, like the typed observations.
         photo.render(null, false);
         print.hidden = true;
         discard.hidden = true;
