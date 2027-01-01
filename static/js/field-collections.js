@@ -2757,8 +2757,12 @@
       leaseExpired ||= serverNow + elapsed() >= offlineUntil;
       return leaseExpired;
     };
+    const warnBeforeLeaving = (event) => {
+      if (!form.hidden && form.isConnected) event.preventDefault();
+    };
     const markClean = () => {
       savedEdits = edits;
+      window.removeEventListener("beforeunload", warnBeforeLeaving);
       form.dispatchEvent(new CustomEvent("vr:form-saved", { bubbles: true }));
     };
     const confirmationPending = () => current?.attempted || Boolean(dispatched);
@@ -3053,6 +3057,11 @@
         return;
       }
       edits += 1;
+      // The dialog and offline shell handle leaving themselves. A native page
+      // can still record observations when the dialog scripts fail to load.
+      if (form.closest("main[data-vr-form-page]")) {
+        window.addEventListener("beforeunload", warnBeforeLeaving);
+      }
       if (clocks.isTimeControl(event.target) || FIELD_DATA_FIELDS.includes(event.target.name) ||
           message === REVIEW_COLLECTION_FIELDS || message === QUEUE_REVIEW_FIELDS) {
         clearSaveErrors();
@@ -3062,6 +3071,10 @@
 
     form.addEventListener("input", noteEdit);
     form.addEventListener("change", noteEdit);
+    // Only an accepted submit reaches this listener after the capture checks.
+    form.addEventListener("submit", (event) => {
+      if (!event.defaultPrevented) window.removeEventListener("beforeunload", warnBeforeLeaving);
+    });
 
     if (clockInput?.dataset.fieldClockServerNow) {
       try {
