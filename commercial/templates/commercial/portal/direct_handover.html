@@ -17,9 +17,9 @@
     <p><a href="{{ cancel_url }}">Back to submission</a></p>
   {% elif form %}
     {% url 'field:direct-handover' shipment.pk snapshot.number sample_id as handover_url %}
-    <div{% if field_direct_handover_login %}
+    <div data-field-handover-form data-bound="{{ form.is_bound|yesno:'true,false' }}"
+         {% if field_direct_handover_login %}
          data-field-direct-handover data-scope="{{ field_scope }}" data-handover-url="{{ handover_url }}"
-         data-bound="{{ form.is_bound|yesno:'true,false' }}"
          data-submission-id="{{ shipment.pk|unlocalize }}" data-snapshot-number="{{ snapshot.number|unlocalize }}"
          data-sample-id="{{ sample_id|unlocalize }}" data-client-sample-id="{{ sample.client_sample_id }}"
          data-shipment-number="{{ shipment.number }}" data-coc-reference="{{ snapshot.data.coc_reference|default_if_none:'' }}"

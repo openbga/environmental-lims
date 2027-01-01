@@ -273,13 +273,15 @@ def test_native_online_recording_retires_the_prepared_handover_after_redirect(
     expect(main.get_by_text("This field is required.", exact=True)).to_be_visible()
     expect(field(main, "Observed seal numbers")).to_have_value(SEALS)
     assert not handovers.exists()
+    main.get_by_role("link", name="Cancel", exact=True).click()
+    assert prompts == ["beforeunload", "beforeunload"]
 
     prepare_handover(main)
     expect(field(main, "Observed seal numbers")).to_have_value(SEALS)
     field(main, "Bottle condition").fill(CONDITION)
     with page.expect_response(native_post) as recorded:
         record.click()
-    assert prompts == ["beforeunload"]
+    assert prompts == ["beforeunload", "beforeunload"]
     assert recorded.value.status in (302, 303)
     expect(
         page.get_by_text("Handover recorded. Laboratory confirmation is pending.")

@@ -4297,17 +4297,24 @@
     // Dialogs and the offline shell handle leaving themselves. On the full page,
     // listen above the form so bottle and time zone searches stay local to it.
     const page = document.querySelector("main[data-vr-form-page]");
-    const form = page?.querySelector(
-      ":is([data-field-collection], [data-field-handover], [data-field-direct-handover]) form"
+    const root = page?.querySelector(
+      "[data-field-handover-form], [data-field-collection]:not([data-field-collection-fallback])"
     );
+    const form = root?.querySelector("form");
     if (!form) return;
     const warn = (event) => {
-      if (!form.hidden && form.isConnected) event.preventDefault();
+      if (!form.hidden && page.contains(form)) event.preventDefault();
     };
+    const protect = () => window.addEventListener("beforeunload", warn);
     const edited = (event) => {
-      if (form.contains(event.target)) window.addEventListener("beforeunload", warn);
+      if (form.contains(event.target)) protect();
     };
     const clear = () => window.removeEventListener("beforeunload", warn);
+    // A rejected handover POST can return the sampler's observations on a new page.
+    if (root.matches("[data-field-handover-form][data-bound=true]") &&
+        Array.from(form.elements).some((control) => control.name && control.type !== "hidden" && control.value)) {
+      protect();
+    }
     page.addEventListener("input", edited);
     page.addEventListener("change", edited);
     form.addEventListener("vr:form-saved", clear);
