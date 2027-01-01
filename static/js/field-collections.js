@@ -2264,6 +2264,8 @@
         const now = BigInt(Date.now()) * 1000n;
         let firstInvalid;
         for (const clock of clocks) {
+          // A planned grab can still show a submitted start after a draft change.
+          if (clock.date.closest("[data-field-composite-only][hidden]")) continue;
           const { instant, repeated, skipped } = times[clock.fieldName];
           const value = fields[clock.fieldName];
           const dateError = complete && clock.date.vrDateField?.error.textContent;

@@ -98,6 +98,31 @@ def open_collection(page: Page, sample: SubmissionSample) -> Locator:
 
 
 @pytest.mark.only_browser("chromium")
+def test_visible_start_is_checked_after_the_plan_changes_to_grab(page, demo, planned_sample):
+    planned_sample.collection_type = "composite"
+    planned_sample.save(update_fields=["collection_type"])
+    open_planned_samples(page, demo)
+    dialog = open_collection(page, planned_sample)
+    start = field(dialog, "Collection started at")
+    start.fill("2024-11-02T01:15")
+
+    # A colleague revises the plan while the sampler has the original form open.
+    planned_sample.collection_type = "grab"
+    planned_sample.save(update_fields=["collection_type"])
+    shipment = planned_sample.submission
+    shipment.revision += 1
+    shipment.save(update_fields=["revision"])
+    dialog.get_by_role("button", name="Record collection", exact=True).click()
+    expect(dialog.get_by_text("This field is required.", exact=True).first).to_be_visible()
+    start.fill("2099-01-15T08:45")
+    dialog.get_by_role("button", name="Save on this device", exact=True).click()
+    expect(
+        dialog.get_by_text("This time cannot be in the future according to this device’s clock.")
+    ).to_be_visible()
+    wait_for_local_collection_count(page, 0)
+
+
+@pytest.mark.only_browser("chromium")
 def test_native_collection_warns_before_leaving_unsaved_edits(page, demo, planned_sample):
     open_planned_samples(page, demo)
     page.route("**/htmx.min.js", lambda route: route.abort())
