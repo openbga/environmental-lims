@@ -238,6 +238,10 @@ def test_discard_keeps_planned_collection_if_edited_during_registration_check(
         location.fill("Synthetic creek east bank")
         route.fulfill(response=response)
 
+    # A previous print error must not mask the result of the discard.
+    page.evaluate("window.print = undefined")
+    form.get_by_role("button", name="Print saved collection").click()
+    expect(form.get_by_text("Printing is unavailable here")).to_be_visible()
     form.get_by_role("button", name="Discard saved collection").click()
     page.route(f"**{reverse('field:collection-status')}", edit_before_reply, times=1)
     form.get_by_role("button", name="Discard", exact=True).click()

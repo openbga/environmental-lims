@@ -3263,6 +3263,7 @@
         return;
       }
       const confirmedEdits = edits;
+      printMessage = "";
       busy = true;
       update();
       try {
