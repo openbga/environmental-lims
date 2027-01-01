@@ -207,11 +207,18 @@ def test_saving_planned_collection_closes_earlier_discard_prompt(page, demo, pla
     [saved] = _saved_rows(page)
     assert saved["fields"]["collection_location"] == "Corrected creek location"
     expect(confirm).to_be_hidden()
+    # The discarded editor must stay closed while its replacement loads.
+    field(form, "Collection location").evaluate(
+        """input => window.addEventListener("pagehide", () => {
+            sessionStorage.setItem("discard-closed", String(input.form.hidden));
+        }, { once: true })"""
+    )
     discard.click()
     confirm.click()
     expect(page).to_have_url(
         reverse("field:collect-sample", args=[planned_sample.submission_id, planned_sample.pk])
     )
+    assert page.evaluate("sessionStorage.getItem('discard-closed')") == "true"
     assert not _saved_rows(page)
 
 

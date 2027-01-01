@@ -3277,7 +3277,7 @@
         }
         if (!form.isConnected || root.closest("[inert]") || lostIdentity()) return;
         if (edits !== confirmedEdits) {
-          message = "Discard canceled because the form changed. Save again to keep your edits.";
+          message = "Discard canceled. Your new observations are still in this form and have not been saved.";
           return;
         }
         // The reset below would also erase edits made during the storage transaction.
@@ -3286,8 +3286,10 @@
           current = undefined;
           if (!form.isConnected || lostIdentity()) return;
           markClean();
-          // Date and choice widgets also have their own visible controls. Reopen
-          // this server form to reset them together with the delivery identifier.
+          // Retire the old editor even if loading the fresh delivery ID and
+          // date and choice widgets takes time or navigation is interrupted.
+          form.hidden = true;
+          message = "Saved collection discarded. If the form does not reload, reopen the sample from Planned samples.";
           window.location.assign(form.action);
         }
       } catch (error) {
