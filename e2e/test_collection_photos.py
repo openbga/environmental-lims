@@ -79,17 +79,8 @@ def download(page, scope):
     return Path(downloaded.value.path()).read_bytes()
 
 
-@pytest.mark.only_browser("chromium")
-def test_changing_subject_while_preparing_photo_requires_another_submit(page, demo, planned_sample):
-    _register_browser(page, demo.password, "Synthetic photo tablet")
-    event = record(planned_sample, FieldDevice.objects.get(name="Synthetic photo tablet"))
-    page.goto(reverse("field:add-collection-photo", args=[planned_sample.submission_id, event.pk]))
-    subject = field(page, "Photo shows")
-    pick(subject, "sample")
-    upload = field(page, "Photo file")
-    image = photo_file("synthetic-label.png", "PNG", "navy")
-    upload.set_input_files(image)
-    # Hold the first file read so the subject changes before the checksum is ready.
+def hold_photo_read(upload):
+    # Hold the first file read until the sampler acts, then allow a normal retry.
     upload.evaluate("""input => {
         const file = input.files[0];
         const read = file.arrayBuffer.bind(file);
@@ -100,6 +91,19 @@ def test_changing_subject_while_preparing_photo_requires_another_submit(page, de
             };
         });
     }""")
+
+
+@pytest.mark.only_browser("chromium")
+def test_changing_subject_while_preparing_photo_requires_another_submit(page, demo, planned_sample):
+    _register_browser(page, demo.password, "Synthetic photo tablet")
+    event = record(planned_sample, FieldDevice.objects.get(name="Synthetic photo tablet"))
+    page.goto(reverse("field:add-collection-photo", args=[planned_sample.submission_id, event.pk]))
+    subject = field(page, "Photo shows")
+    pick(subject, "sample")
+    upload = field(page, "Photo file")
+    image = photo_file("synthetic-label.png", "PNG", "navy")
+    upload.set_input_files(image)
+    hold_photo_read(upload)
     submit = page.get_by_role("button", name=ADD_PHOTO, exact=True)
     submit.click()
     expect(submit).to_be_disabled()
@@ -109,6 +113,46 @@ def test_changing_subject_while_preparing_photo_requires_another_submit(page, de
         "Review the photo and what it shows, then submit again."
     )
     assert not CollectionPhoto.objects.filter(collection=event).exists()
+    submit.click()
+    expect(page.get_by_text("Collection photo recorded.", exact=True)).to_be_visible()
+    photo = CollectionPhoto.objects.get(collection=event)
+    assert (photo.kind, photo.sha256) == ("label", sha256(image["buffer"]).hexdigest())
+
+
+@pytest.mark.only_browser("chromium")
+@pytest.mark.parametrize("keep_editing", [False, True], ids=["discard", "keep"])
+def test_discard_prompt_stops_photo_preparation(page, demo, planned_sample, keep_editing):
+    _register_browser(page, demo.password, "Synthetic photo tablet")
+    event = record(planned_sample, FieldDevice.objects.get(name="Synthetic photo tablet"))
+    page.goto(reverse("client_commercial:submission-detail", args=[planned_sample.submission_id]))
+    page.get_by_role("link", name=re.compile(f"^{ADD_PHOTO}")).click()
+    dialog = page.get_by_role("dialog", name=ADD_PHOTO, exact=True)
+    pick(field(dialog, "Photo shows"), "label")
+    upload = field(dialog, "Photo file")
+    image = photo_file("synthetic-label.png", "PNG", "navy")
+    upload.set_input_files(image)
+    hold_photo_read(upload)
+    submit = dialog.get_by_role("button", name=ADD_PHOTO, exact=True)
+    submit.click()
+    dialog.get_by_role("button", name="Close form").click()
+    confirm = page.get_by_role("dialog", name="Discard unsaved changes?")
+    keep = confirm.get_by_role("button", name="Keep editing")
+    expect(keep).to_be_focused()
+    if keep_editing:
+        # A slow read can outlast the entire confirmation.
+        keep.click()
+        expect(confirm).to_be_hidden()
+    page.evaluate("window.finishRead()")
+    expect(dialog.locator("[data-photo-status]")).to_have_text(
+        "Review the photo and what it shows, then submit again."
+    )
+    assert not CollectionPhoto.objects.filter(collection=event).exists()
+    if not keep_editing:
+        confirm.get_by_role("button", name="Discard changes").click()
+        expect(dialog).to_be_hidden()
+        return
+
+    expect(upload).to_have_value(re.compile(r"synthetic-label\.png$"))
     submit.click()
     expect(page.get_by_text("Collection photo recorded.", exact=True)).to_be_visible()
     photo = CollectionPhoto.objects.get(collection=event)
