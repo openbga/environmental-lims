@@ -24,6 +24,10 @@ The same list is shown in the application under What's new.
 
 ### Low impact
 
+- **Fixed:** Check a changed photo subject before uploading (2027-01-01, Field device)
+
+  If you change what a collection or handover photo shows while the browser prepares it, the upload stops. Check the file and subject, then submit again.
+
 - **Fixed:** Keep a newly selected photo when discarding a saved collection (2027-01-01, New collections)
 
   On Start new collection, discarding the saved entry removes its saved photo. Any photo you selected since that save stays in the form with your observations. Save again to create a new entry with that photo.
