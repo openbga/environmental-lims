@@ -94,12 +94,17 @@ def hold_photo_read(upload):
 
 
 @pytest.mark.only_browser("chromium")
-def test_changing_subject_while_preparing_photo_requires_another_submit(page, demo, planned_sample):
+@pytest.mark.parametrize("interruption", ["change-subject", "cancel"])
+def test_interrupted_photo_preparation_requires_another_submit(
+    page, demo, planned_sample, interruption
+):
     _register_browser(page, demo.password, "Synthetic photo tablet")
     event = record(planned_sample, FieldDevice.objects.get(name="Synthetic photo tablet"))
+    if interruption == "cancel":
+        page.route("**/htmx.min.js", lambda route: route.abort())
     page.goto(reverse("field:add-collection-photo", args=[planned_sample.submission_id, event.pk]))
     subject = field(page, "Photo shows")
-    pick(subject, "sample")
+    pick(subject, "sample" if interruption == "change-subject" else "label")
     upload = field(page, "Photo file")
     image = photo_file("synthetic-label.png", "PNG", "navy")
     upload.set_input_files(image)
@@ -107,7 +112,13 @@ def test_changing_subject_while_preparing_photo_requires_another_submit(page, de
     submit = page.get_by_role("button", name=ADD_PHOTO, exact=True)
     submit.click()
     expect(submit).to_be_disabled()
-    pick(subject, "label")
+    if interruption == "cancel":
+        with page.expect_event("dialog") as warning:
+            page.once("dialog", lambda dialog: dialog.dismiss())
+            page.get_by_role("link", name="Cancel", exact=True).click()
+        assert warning.value.type == "beforeunload"
+    else:
+        pick(subject, "label")
     page.evaluate("window.finishRead()")
     expect(page.locator("[data-photo-status]")).to_have_text(
         "Review the photo and what it shows, then submit again."
