@@ -6,9 +6,13 @@ What was added or changed in OpenBGA Environmental LIMS, newest first. Changes a
 grouped by the calendar month they were merged in and ranked from high to low impact.
 The same list is shown in the application under What's new.
 
-## January 2027 (2027-01-01)
+## January 2027 (2027-01-01 to 2027-01-02)
 
 ### Medium impact
+
+- **Fixed:** Stop a field photo upload when the discard prompt opens (2027-01-02, Field device)
+
+  If you try to close the dialog while the browser prepares a collection or handover photo, the discard prompt stops the upload. Choose Keep editing to keep the selected file and submit again when ready.
 
 - **Fixed:** Keep new observations when a discard is still pending (2027-01-01, Planned samples)
 
