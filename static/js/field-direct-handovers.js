@@ -536,11 +536,12 @@ window.vrDirectHandovers = function (field, handoverPrint) {
       event.preventDefault();
       event.stopImmediatePropagation();
       const submitted = observations.map((control) => control.value);
-      // The sampler can open and dismiss the discard prompt during the storage wait.
+      // The sampler can dismiss either the dialog or browser warning during the wait.
       const discard = form.closest("#vr-form-dialog") && document.getElementById("vr-form-discard");
       let canceled = false;
       const cancel = () => { canceled = true; };
       discard?.addEventListener("show.bs.modal", cancel);
+      window.addEventListener("beforeunload", cancel);
       try {
         await work.retireDirect(scope, submissionId, sampleId, snapshotNumber);
         preparationResult = "";
@@ -548,6 +549,7 @@ window.vrDirectHandovers = function (field, handoverPrint) {
         // Site storage can be blocked. Online recording still uses server validation.
       } finally {
         discard?.removeEventListener("show.bs.modal", cancel);
+        window.removeEventListener("beforeunload", cancel);
       }
       if (canceled || observations.some((control, index) => control.value !== submitted[index])) {
         submitting = false;

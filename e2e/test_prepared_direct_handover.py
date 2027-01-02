@@ -220,7 +220,7 @@ def test_reopen_two_prepared_samples_without_overwriting_and_deliver_one_for_int
     assert shipment.order.samples.count() == 1
 
 
-@pytest.mark.parametrize("interruption", ["edit", "discard", "keep"])
+@pytest.mark.parametrize("interruption", ["edit", "cancel", "discard", "keep"])
 def test_record_handover_requires_retry_after_interruption(
     page: Page, demo: Lab, accepted_shipment, interruption
 ):
@@ -229,7 +229,7 @@ def test_record_handover_requires_retry_after_interruption(
     sample = snapshot.data["samples"][0]
     handovers = direct_handover.history(shipment).filter(action="submission.direct_handover")
     _register_browser(page, demo.password, DEVICE)
-    if interruption == "edit":
+    if interruption in {"edit", "cancel"}:
         # Exercise the full page without the automatic dialog enhancement.
         page.route("**/htmx.min.js", lambda route: route.abort())
         page.goto(
@@ -256,6 +256,11 @@ def test_record_handover_requires_retry_after_interruption(
     page.wait_for_function("() => Boolean(window.finishRetirement)")
     if interruption == "edit":
         field(surface, "Observed seal numbers").fill(SEALS)
+    elif interruption == "cancel":
+        with page.expect_event("dialog") as warning:
+            page.once("dialog", lambda dialog: dialog.dismiss())
+            surface.get_by_role("link", name="Cancel", exact=True).click()
+        assert warning.value.type == "beforeunload"
     else:
         surface.get_by_role("button", name="Close form").click()
         prompt = page.get_by_role("dialog", name="Discard unsaved changes?")
