@@ -6,6 +6,7 @@ import pytest
 from conftest import NARROW
 from helpers import HANDOVER_PRINT_HOOK, field, pick
 from playwright.sync_api import expect
+from test_collection_photos import hold_photo_read
 from test_dispatch_photos import photo_file
 from test_field_collection import open_planned_samples, wait_for_local_collection_count
 from test_field_collection_queue import (
@@ -89,6 +90,39 @@ def check_original(image, kind):
     assert photo.sha256 == sha256(image["buffer"]).hexdigest()
     assert bytes(photo.content) == image["buffer"]
     assert FieldCollectionDelivery.objects.filter(event_id=photo.collection_id).count() == 1
+
+
+@pytest.mark.parametrize("action", ["Queue for delivery", "Mark ready to send"])
+def test_edit_during_photo_read_requires_review_before_delivery(
+    page, demo, planned_samples, action
+):
+    sample = planned_samples[0]
+    open_planned_samples(page, demo)
+    prepare_samples(page, sample)
+    wait_for_field_launch(page)
+    offline = launch_field_offline(page)
+    form = open_reopened_sample(offline, sample)
+    fill_collection(form, "Original observation")
+    image = photo_file("creek.jpg", "JPEG", "darkgreen")
+    include_photo(form, image)
+    hold_photo_read(field(form, "Photo file"))
+    button = form.get_by_role("button", name=action, exact=True)
+    button.click()
+    offline.wait_for_function("typeof window.finishRead === 'function'")
+    field(form, "Collection location").fill("Corrected station")
+    offline.evaluate("window.finishRead()")
+    expect(button).to_be_enabled()
+    wait_for_local_collection_count(offline, 0)
+    expect(
+        form.get_by_text("The collection changed. Review your entries and try again.")
+    ).to_be_visible()
+
+    queue_collection(form)
+    device = open_field_connected(offline)
+    wait_for_local_collection_count(device, 0)
+    check_original(image, "sampling_point")
+    sample.refresh_from_db()
+    assert sample.collection_location == "Corrected station"
 
 
 def test_planned_photo_survives_reopening_and_serial_queue(page, demo, planned_samples):

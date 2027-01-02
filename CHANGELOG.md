@@ -10,6 +10,10 @@ The same list is shown in the application under What's new.
 
 ### Medium impact
 
+- **Fixed:** Review edits before queuing a planned collection (2027-01-02, Field device)
+
+  If you edit a planned collection while the browser prepares it for delivery, the form asks you to review your changes and choose Queue for delivery or Mark ready to send again. An earlier saved copy keeps its delivery status.
+
 - **Fixed:** Review last-minute changes before recording a direct handover (2027-01-02, Field device)
 
   Changing the bottle condition or seal numbers while the browser prepares to send a direct handover stops the submission. The discard prompt and the browser’s leave warning also stop it. Check your entries and select Record handover again when ready.
