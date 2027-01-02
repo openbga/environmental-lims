@@ -2906,7 +2906,7 @@
       return result === "ok";
     }
 
-    async function saveRow(fields, attempted, { readyToSend = false, queuedFor, image, unchanged } = {}) {
+    async function saveRow(fields, attempted, { readyToSend = false, queuedFor, image = {}, unchanged } = {}) {
       // A confirmation for the previous copy must not discard its replacement.
       dismissDiscard();
       // FormData omits unchecked radios, even when the form displayed those choices.
