@@ -450,6 +450,23 @@ def test_collection_plan_shows_sample_classification_and_blank_shipment_in_page_
             expect(fact.locator("dd")).to_have_text(value)
 
 
+def test_retry_saved_collection_from_the_same_form(page, demo, planned_sample):
+    open_planned_samples(page, demo)
+    dialog = open_collection(page, planned_sample)
+    field(dialog, "Collected at").fill("2025-01-15T08:45")
+    field(dialog, "Collection location").fill("Synthetic station")
+    save_collection_on_device(dialog)
+    delivery_id = dialog.locator('input[name="delivery_id"]').input_value()
+    send = dialog.get_by_role("button", name="Send saved collection", exact=True)
+    page.route("**/collect/", lambda route: route.abort(), times=1)
+    send.click()
+    expect(dialog).to_contain_text("Your confirmation did not arrive.")
+    send.click()
+    expect(page.get_by_text("Collection recorded.", exact=True)).to_be_visible()
+    assert str(FieldCollectionDelivery.objects.get().delivery_id) == delivery_id
+    wait_for_local_collection_count(page, 0)
+
+
 def test_recovery_confirms_a_saved_copy_of_an_accepted_send(
     page: Page, playwright: Playwright, demo: Lab, planned_sample: SubmissionSample
 ):

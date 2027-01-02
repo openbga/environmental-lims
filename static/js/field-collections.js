@@ -312,7 +312,7 @@
     });
   }
 
-  async function replace(entryKey, before, after, { offlineForm, queuedBySampler, lostIdentity } = {}) {
+  async function replace(entryKey, before, after, { offlineForm, queuedBySampler, lostIdentity, unchanged } = {}) {
     if (after?.photo && plannedVersion < 3) {
       const old = await database();
       if (old.version < 3 && plannedVersion < 3) {
@@ -330,6 +330,8 @@
             done("conflict");
           } else if (lostIdentity?.()) {
             done(UNVERIFIED);
+          } else if (unchanged && !unchanged()) {
+            done("edited");
           } else {
             if (after) drafts.put(after);
             else drafts.delete(entryKey);
@@ -2904,7 +2906,7 @@
       return result === "ok";
     }
 
-    async function saveRow(fields, attempted, readyToSend = false, queuedFor = undefined, image = {}) {
+    async function saveRow(fields, attempted, { readyToSend = false, queuedFor, image = {}, unchanged } = {}) {
       // A confirmation for the previous copy must not discard its replacement.
       dismissDiscard();
       // FormData omits unchecked radios, even when the form displayed those choices.
@@ -2921,8 +2923,14 @@
         current.clockCheck === clockCheck && current.photoBlob === image.photoBlob &&
         current.photo === image.photo && sameFields(current.fields, fields) ? current :
         { ...rowFor(entryKey, fields, { attempted, readyToSend, queuedFor, identity, optionalFields, clockCheck }), ...image };
-      const options = { offlineForm, queuedBySampler: Boolean(queuedFor), lostIdentity };
-      if (outcome(await replace(entryKey, current, next, options))) {
+      const options = { offlineForm, queuedBySampler: Boolean(queuedFor), lostIdentity, unchanged };
+      const result = await replace(entryKey, current, next, options);
+      if (result === "edited") {
+        printMessage = "";
+        message = "The collection changed. Review your entries and try again.";
+        return false;
+      }
+      if (outcome(result)) {
         current = next;
         return true;
       }
@@ -3182,9 +3190,13 @@
           return;
         }
         if (expired() || lostIdentity() || (asQueue && !sameFormSignIn())) return;
-        if (await saveRow(fields, attempted, asReady, queuedFor, image)) {
-          const unchanged = capturedEdits === edits && sameFields(fields, readFields());
-          if (unchanged) {
+        // A photo read or storage wait can outlast an edit. Check delivery consent
+        // at the write, then check again before clearing the unsaved-changes warning.
+        const unchanged = () => capturedEdits === edits && sameFields(fields, readFields());
+        const options = { readyToSend: asReady, queuedFor, image, unchanged: asReady ? unchanged : undefined };
+        if (await saveRow(fields, attempted, options)) {
+          const savedLatest = unchanged();
+          if (savedLatest) {
             photo.saved();
             if (asReady) clocks.adoptReadyZone(fields);
             markClean();
@@ -3193,7 +3205,7 @@
           saveConfirmation = asReady ? "" : image.photo ?
             "Collection and photo saved on this device. Mark ready to send or queue for delivery when complete." :
             "Collection saved on this device.";
-          if (!asReady && !unchanged) message = "Collection saved on this device. You have newer changes in the form.";
+          if (!asReady && !savedLatest) message = "Collection saved on this device. You have newer changes in the form.";
         }
       } catch (error) {
         message = photo.hasSelection() ? photos.SAVE_FAILED : STORAGE_UNAVAILABLE + " Your entries are still open in this form.";
