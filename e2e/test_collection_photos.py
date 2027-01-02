@@ -80,6 +80,42 @@ def download(page, scope):
 
 
 @pytest.mark.only_browser("chromium")
+def test_changing_subject_while_preparing_photo_requires_another_submit(page, demo, planned_sample):
+    _register_browser(page, demo.password, "Synthetic photo tablet")
+    event = record(planned_sample, FieldDevice.objects.get(name="Synthetic photo tablet"))
+    page.goto(reverse("field:add-collection-photo", args=[planned_sample.submission_id, event.pk]))
+    subject = field(page, "Photo shows")
+    pick(subject, "sample")
+    upload = field(page, "Photo file")
+    image = photo_file("synthetic-label.png", "PNG", "navy")
+    upload.set_input_files(image)
+    # Hold the first file read so the subject changes before the checksum is ready.
+    upload.evaluate("""input => {
+        const file = input.files[0];
+        const read = file.arrayBuffer.bind(file);
+        file.arrayBuffer = () => new Promise(resolve => {
+            window.finishRead = () => {
+                delete file.arrayBuffer;
+                resolve(read());
+            };
+        });
+    }""")
+    submit = page.get_by_role("button", name=ADD_PHOTO, exact=True)
+    submit.click()
+    expect(submit).to_be_disabled()
+    pick(subject, "label")
+    page.evaluate("window.finishRead()")
+    expect(page.locator("[data-photo-status]")).to_have_text(
+        "Review the photo and what it shows, then submit again."
+    )
+    assert not CollectionPhoto.objects.filter(collection=event).exists()
+    submit.click()
+    expect(page.get_by_text("Collection photo recorded.", exact=True)).to_be_visible()
+    photo = CollectionPhoto.objects.get(collection=event)
+    assert (photo.kind, photo.sha256) == ("label", sha256(image["buffer"]).hexdigest())
+
+
+@pytest.mark.only_browser("chromium")
 def test_full_page_keeps_unsent_photo_after_blocked_upload(page, demo, planned_sample):
     _register_browser(page, demo.password, "Synthetic photo tablet")
     event = record(planned_sample, FieldDevice.objects.get(name="Synthetic photo tablet"))

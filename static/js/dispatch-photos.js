@@ -39,7 +39,8 @@
     const button = event.submitter || form.querySelector("button[type=submit]");
     const fileInput = form.elements.uploaded;
     const file = fileInput.files[0];
-    if (!form.elements.kind.value) {
+    const kind = form.elements.kind.value;
+    if (!kind) {
       setStatus(form, form.id === "collection-photo-form" ? "Choose what the photo shows." : "Choose a photo type.");
       (form.elements.kind.tomselect?.control_input || form.elements.kind).focus();
       return;
@@ -60,8 +61,9 @@
     setStatus(form, "Preparing the photo…");
     try {
       const digest = await window.crypto.subtle.digest("SHA-256", await file.arrayBuffer());
-      if (!form.isConnected || form.closest("[inert]") || fileInput.files[0] !== file) {
-        setStatus(form, "Review the selected file and submit again.");
+      if (!form.isConnected || form.closest("[inert]") || fileInput.files[0] !== file ||
+          form.elements.kind.value !== kind) {
+        setStatus(form, "Review the photo and what it shows, then submit again.");
         return;
       }
       form.elements.sha256.value = Array.from(new Uint8Array(digest), (byte) =>
