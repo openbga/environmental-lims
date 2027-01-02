@@ -220,6 +220,77 @@ def test_reopen_two_prepared_samples_without_overwriting_and_deliver_one_for_int
     assert shipment.order.samples.count() == 1
 
 
+@pytest.mark.parametrize("interruption", ["edit", "cancel", "discard", "keep"])
+def test_record_handover_requires_retry_after_interruption(
+    page: Page, demo: Lab, accepted_shipment, interruption
+):
+    shipment = accepted_shipment
+    snapshot = shipment.snapshots.get()
+    sample = snapshot.data["samples"][0]
+    handovers = direct_handover.history(shipment).filter(action="submission.direct_handover")
+    _register_browser(page, demo.password, DEVICE)
+    if interruption in {"edit", "cancel"}:
+        # Exercise the full page without the automatic dialog enhancement.
+        page.route("**/htmx.min.js", lambda route: route.abort())
+        page.goto(
+            reverse("field:direct-handover", args=[shipment.pk, snapshot.number, sample["id"]])
+        )
+        surface = page.get_by_role("main")
+    else:
+        surface = open_connected_handover(page, shipment, snapshot, sample)
+    field(surface, "Bottle condition").fill(CONDITION)
+    # Hold the notification that the browser finished retiring the blank offline copy.
+    page.evaluate("""() => {
+        const get = IDBObjectStore.prototype.get;
+        IDBObjectStore.prototype.get = function(key) {
+            if (this.name === "prepared" && String(key[2]).startsWith("direct:")) {
+                IDBObjectStore.prototype.get = get;
+                const finish = this.transaction.oncomplete;
+                this.transaction.oncomplete = () => { window.finishRetirement = finish; };
+            }
+            return get.call(this, key);
+        };
+    }""")
+    record = surface.get_by_role("button", name="Record handover", exact=True)
+    record.click()
+    page.wait_for_function("() => Boolean(window.finishRetirement)")
+    if interruption == "edit":
+        field(surface, "Observed seal numbers").fill(SEALS)
+    elif interruption == "cancel":
+        with page.expect_event("dialog") as warning:
+            page.once("dialog", lambda dialog: dialog.dismiss())
+            surface.get_by_role("link", name="Cancel", exact=True).click()
+        assert warning.value.type == "beforeunload"
+    else:
+        surface.get_by_role("button", name="Close form").click()
+        prompt = page.get_by_role("dialog", name="Discard unsaved changes?")
+        keep = prompt.get_by_role("button", name="Keep editing")
+        expect(keep).to_be_focused()
+        if interruption == "keep":
+            keep.click()
+            expect(prompt).to_be_hidden()
+    page.evaluate("window.finishRetirement()")
+    expect(surface.locator("[data-direct-handover-status]")).to_contain_text(
+        "Review the bottle condition and seals"
+    )
+    assert not handovers.exists()
+    if interruption == "discard":
+        prompt.get_by_role("button", name="Discard changes").click()
+        expect(surface).to_be_hidden()
+        assert not handovers.exists()
+        return
+    expect(field(surface, "Bottle condition")).to_have_value(CONDITION)
+    record.click()
+    expect(
+        page.get_by_text("Handover recorded. Laboratory confirmation is pending.")
+    ).to_be_visible()
+    handover = handovers.get()
+    assert handover.after["condition"] == CONDITION
+    assert handover.after["seal_numbers"].splitlines() == (
+        SEALS.splitlines() if interruption == "edit" else []
+    )
+
+
 def test_native_online_recording_retires_the_prepared_handover_after_redirect(
     page: Page, demo: Lab, accepted_shipment
 ):

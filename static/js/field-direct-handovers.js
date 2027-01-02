@@ -12,6 +12,7 @@ window.vrDirectHandovers = function (field, handoverPrint) {
   const EXPIRED = "The offline capture period has expired. Sign in again before saving a new handover.";
   const UNAVAILABLE = "This sample is unavailable for direct handover. Return to the submission to check its current status.";
   const CHECKING = "Checking handover eligibility…";
+  const REVIEW = "Handover not sent. Review the bottle condition and seals, then select Record handover again.";
   const SAVE_HINT = "At handover, enter the bottle condition and any observed seals, then record or save the handover.";
   const SAVE_OFFLINE = "Connection lost. Save the handover on this device before closing the form.";
   const SAVE_PREPARED = "Save the handover on this device when you transfer the bottles.";
@@ -206,7 +207,7 @@ window.vrDirectHandovers = function (field, handoverPrint) {
       if (submit) submit.disabled = locked || checkingStorage || preparing || !navigator.onLine;
       save.disabled = locked || checkingStorage || submitting || preparing || Boolean(reason);
       if (device) device.hidden = !saved || saved.message === REMOVED;
-      const note = saved?.message || reason || message ||
+      const note = saved?.message || (message === REVIEW ? REVIEW : reason || message) ||
         (localOnly ? SAVE_PREPARED :
           navigator.onLine ? SAVE_HINT : preparationResult === PREPARED ? SAVE_PREPARED : SAVE_OFFLINE);
       if (saveNote.textContent !== note) saveNote.textContent = note;
@@ -534,11 +535,26 @@ window.vrDirectHandovers = function (field, handoverPrint) {
       // Finish retiring the blank copy before either transport can leave this page.
       event.preventDefault();
       event.stopImmediatePropagation();
+      const submitted = observations.map((control) => control.value);
+      // The sampler can dismiss either the dialog or browser warning during the wait.
+      const discard = form.closest("#vr-form-dialog") && document.getElementById("vr-form-discard");
+      let canceled = false;
+      const cancel = () => { canceled = true; };
+      discard?.addEventListener("show.bs.modal", cancel);
+      window.addEventListener("beforeunload", cancel);
       try {
         await work.retireDirect(scope, submissionId, sampleId, snapshotNumber);
         preparationResult = "";
       } catch {
         // Site storage can be blocked. Online recording still uses server validation.
+      } finally {
+        discard?.removeEventListener("show.bs.modal", cancel);
+        window.removeEventListener("beforeunload", cancel);
+      }
+      if (canceled || observations.some((control, index) => control.value !== submitted[index])) {
+        submitting = false;
+        update(REVIEW);
+        return;
       }
       if (active() && sameSignIn() && navigator.onLine && !saved && !custodyUnavailable) {
         resumeSubmit = true;
