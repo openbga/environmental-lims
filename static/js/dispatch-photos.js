@@ -59,11 +59,12 @@
     button.disabled = true;
     form.elements.sha256.value = "";
     setStatus(form, "Preparing the photo…");
-    // The discard prompt can open and close before the file read finishes.
+    // A discard prompt or browser leave warning can close before the file read finishes.
     const discard = form.closest("#vr-form-dialog") && document.getElementById("vr-form-discard");
     let canceled = false;
     const cancel = () => { canceled = true; };
     discard?.addEventListener("show.bs.modal", cancel);
+    window.addEventListener("beforeunload", cancel);
     try {
       const digest = await window.crypto.subtle.digest("SHA-256", await file.arrayBuffer());
       if (canceled || !form.isConnected || form.closest("[inert]") || fileInput.files[0] !== file ||
@@ -79,6 +80,7 @@
       return;
     } finally {
       discard?.removeEventListener("show.bs.modal", cancel);
+      window.removeEventListener("beforeunload", cancel);
       preparing.delete(form);
       button.disabled = false;
     }

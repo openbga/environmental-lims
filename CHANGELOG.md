@@ -18,6 +18,10 @@ The same list is shown in the application under What's new.
 
   If you try to close the dialog while the browser prepares a collection or handover photo, the discard prompt stops the upload. Choose Keep editing to keep the selected file and submit again when ready.
 
+- **Fixed:** The browser’s leave warning stops pending field photo uploads (2027-01-02, Field device)
+
+  If your browser asks whether to leave while it prepares a collection or handover photo, the upload stops. If you stay on the page, check the selected photo and submit it again when ready.
+
 - **Fixed:** Keep new observations when a discard is still pending (2027-01-01, Planned samples)
 
   In Record collection, editing a planned sample closes the discard prompt. If you edit while the browser checks your registration after you confirm, it cancels the discard. Your saved copy stays on the device and the new observations stay in the form until you save them or leave.
